@@ -1,0 +1,58 @@
+// Poki Production Bundle Builder
+//   node build.mjs          -> dist/        (official Poki SDK v2 kept, for Poki playtest / final submission)
+//   node build.mjs --pitch  -> dist-pitch/  (zero external scripts, zero 3rd-party marks: business-team Pitch demo)
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PITCH = process.argv.includes('--pitch');
+const OUT = path.join(ROOT, PITCH ? 'dist-pitch' : 'dist');
+
+// Try local esbuild or sibling overload-express-tt/node_modules/esbuild
+let esbuild;
+try {
+  esbuild = await import('esbuild');
+} catch {
+  const fallback = path.resolve(ROOT, '..', 'overload-express-tt', 'node_modules', 'esbuild', 'lib', 'main.js');
+  esbuild = await import(`file:///${fallback.replace(/\\/g, '/')}`);
+}
+
+const result = await esbuild.build({
+  entryPoints: [path.join(ROOT, 'main.js')],
+  bundle: true,
+  minify: true,
+  write: false,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2018',
+  charset: 'utf8',
+  legalComments: 'none',
+});
+
+const bundleBuf = result.outputFiles[0].contents;
+const rawHtml = await fs.readFile(path.join(ROOT, 'index.html'), 'utf8');
+let prodHtml = rawHtml.replace(
+  '<script type="module" src="./main.js"></script>',
+  '<script src="./game.bundle.js"></script>'
+);
+if (PITCH) {
+  prodHtml = prodHtml.replace(
+    /<!-- POKI_SDK_START -->[\s\S]*?<!-- POKI_SDK_END -->/,
+    '<script>window.__POKI_PITCH_MODE__=true;</script>'
+  );
+}
+prodHtml = prodHtml.replace(/<!--[\s\S]*?-->/g, '').replace(/\s*\n\s*/g, '').replace(/\s{2,}/g, ' ');
+
+await fs.mkdir(OUT, { recursive: true });
+await fs.writeFile(path.join(OUT, 'game.bundle.js'), bundleBuf);
+await fs.writeFile(path.join(OUT, 'index.html'), prodHtml, 'utf8');
+
+const totalBytes = bundleBuf.byteLength + Buffer.byteLength(prodHtml, 'utf8');
+console.log(JSON.stringify({
+  target: PITCH ? 'poki-pitch' : 'poki',
+  bytes: totalBytes,
+  kb: (totalBytes / 1024).toFixed(1),
+  files: ['index.html', 'game.bundle.js'],
+  out: OUT,
+}));
