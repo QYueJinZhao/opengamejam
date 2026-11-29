@@ -2,6 +2,7 @@ const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, f
 // 纯 Canvas2D 矢量图标库：全面替代系统 Emoji，确保安卓/iOS/开发者工具千机一面、绝不出现豆腐块或错位！
 
 function _s0(c){c.stroke();}
+function _fr(c,x,y,w,h){c.fillRect(x,y,w,h);}
 function _cp(c){c.closePath();}
 function _ar(c,x,y,r,a,b){c.arc(x,y,r,a,b);}
 function _sv(c){c.save();}
@@ -32,10 +33,10 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       ctx.roundRect ? ctx.roundRect(-8, -7, 16, 12, 3) : ctx.rect(-8, -7, 16, 12);
       _f0(ctx);
       _fs(ctx,'#0F172A');
-      ctx.fillRect(-5, -4, 4, 4);
-      ctx.fillRect(1, -4, 4, 4);
+      _fr(ctx,-5, -4, 4, 4);
+      _fr(ctx,1, -4, 4, 4);
       _fs(ctx,color);
-      ctx.fillRect(3, -10, 3, 3);
+      _fr(ctx,3, -10, 3, 3);
       _bp(ctx);
       _ar(ctx,-4.5, 7, 2.2, 0, _PI * 2);
       _ar(ctx,4.5, 7, 2.2, 0, _PI * 2);
@@ -90,7 +91,7 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       break;
     }
     case 'camera': {
-      ctx.fillRect(-9, -5.5, 12.5, 11);
+      _fr(ctx,-9, -5.5, 12.5, 11);
       _bp(ctx);
       _mt(ctx,3.5, -2.5); _lt(ctx,9, -5.5); _lt(ctx,9, 5.5); _lt(ctx,3.5, 2.5); _cp(ctx);
       _f0(ctx);
@@ -98,7 +99,7 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
     }
     case 'gift': {
       ctx.strokeRect(-7.5, -2.5, 15, 10);
-      ctx.fillRect(-8.5, -5.5, 17, 3.2);
+      _fr(ctx,-8.5, -5.5, 17, 3.2);
       _bp(ctx);
       _mt(ctx,0, -5.5); _lt(ctx,0, 7.5);
       _s0(ctx);
@@ -137,7 +138,7 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       _mt(ctx,-3.5, -8.5); _lt(ctx,-3.5, -4.5);
       _mt(ctx,3.5, -8.5); _lt(ctx,3.5, -4.5);
       _s0(ctx);
-      ctx.fillRect(-3, 1.2, 6, 4);
+      _fr(ctx,-3, 1.2, 6, 4);
       break;
     }
     case 'infinity': {
@@ -150,7 +151,7 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       break;
     }
     case 'lock': {
-      ctx.fillRect(-6, -1, 12, 8.5);
+      _fr(ctx,-6, -1, 12, 8.5);
       _bp(ctx);
       _ar(ctx,0, -1, 4, _PI, 0);
       _s0(ctx);

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>车顶人塔与特快邮递 · Overload Express 游戏体验设计</title>
+<style>
+:root{color-scheme:light;--ink:#192f33;--muted:#4e6466;--green:#225f57;--red:#963e32;--paper:#f9f4e9;--line:#c9c7b8;--gold:#ffbd4c}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:"Microsoft YaHei UI","Noto Sans SC",system-ui,sans-serif;line-height:1.7}a{color:var(--green);text-underline-offset:3px}a:focus-visible,button:focus-visible{outline:3px solid #ba4c2f;outline-offset:3px}header{background:var(--ink);color:#fff6dc;border-top:6px solid var(--gold)}header>div,main,footer>div{max-width:1120px;margin:auto;padding-inline:clamp(18px,4vw,48px)}header>div{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:13px}header strong{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:900;letter-spacing:.08em}header a{background:var(--gold);border-radius:5px;color:var(--ink);padding:6px 14px;text-decoration:none;font-weight:800;font-size:.92rem}
+main{padding-block:32px 48px}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,4.3vw,56px);line-height:1.15;text-wrap:balance;letter-spacing:-.045em;margin:8px 0 12px}h2{font-size:clamp(22px,3vw,30px);line-height:1.35;letter-spacing:-.035em;margin-bottom:14px}h3{font-size:19px;margin-bottom:4px}p+p{margin-top:8px}.hero{display:grid;grid-template-columns:minmax(240px,.78fr) minmax(380px,1.25fr);gap:clamp(20px,4vw,44px);align-items:center;padding:8px 0 30px}.eyebrow{color:var(--red);font-weight:800;font-size:.88rem;letter-spacing:.08em}.lead{font-size:clamp(17px,2vw,21px);line-height:1.65}.hands{margin-top:16px;color:var(--muted);font-size:.92rem}.hero figure{margin:0;border:1px solid #aeaa97;border-radius:9px;overflow:hidden;background:#fffaf0;box-shadow:4px 4px 0 #e3d9bd}.hero img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#213842}.controls{display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px 0}.controls button{cursor:pointer;background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:.9rem;padding:4px 10px;border-radius:4px;border:1px solid #c8c3b1}.controls button[aria-pressed="true"]{background:var(--green);color:white;border-color:var(--green)}figcaption{padding:8px 14px 12px;font-size:.92rem;color:var(--muted);min-height:49px}
+section{border-top:2px solid var(--ink);padding-block:24px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}.cols article+article{border-left:1px solid var(--line);padding-left:30px}.strong{font-weight:700}.note{font-size:.92rem;color:var(--muted);margin-top:10px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{background:#eae4d5;color:#364e50;font-size:.9rem;white-space:nowrap}td:last-child{white-space:nowrap;font-weight:750}.success td{background:#e2eee5}.rank{font-family:"Barlow Condensed",Arial,sans-serif;font-weight:900}
+.stages{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.stages article{border-top:3px solid var(--green);padding-top:8px}.stages small{display:block;font-weight:700;color:var(--red);margin-bottom:3px}.stages h3{font-size:18px}details{margin-top:14px}summary{cursor:pointer;font-weight:750;color:var(--green)}details p{margin-top:8px}.links{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:10px}footer{background:#e9e3d5;color:#415253}footer>div{padding-block:15px;font-size:.86rem}
+@media(max-width:760px){main{padding-top:20px}.hero,.cols{grid-template-columns:1fr}.hero{gap:14px}.cols{gap:18px}.cols article+article{border-left:0;padding:0}.stages{grid-template-columns:1fr;gap:12px}.table-wrap{font-size:.9rem}th,td{padding:8px}.controls button{min-height:40px}.hero figure{max-width:640px}.hands{margin-top:8px}}
+@media(prefers-reduced-motion:no-preference){header a{transition:background-color .12s}}
+</style></head>
+<body>
+<header><div><strong>OVERLOAD EXPRESS</strong><a href="../../dist-pitch/index.html">试玩本地版 →</a></div></header>
+<main>
+<div class="hero">
+<div><p class="eyebrow">Poki 版 · 游戏体验设计</p><h1>车顶人塔与特快邮递</h1><p class="lead">你亲手搭的人塔能伸多高，又能压多低？把第五个人放在空车顶，可以稳稳送到站。让他站上队友的肩，就有机会接住红邮袋，但过桥时得亲手护住他。</p><p class="hands">试玩首站时，点车顶上客，再点乘客头上的叠放标记。发车后站直接袋，见低桥按住 S、↓ 或触屏「缩头」，等邮袋完全过桥再松手。</p></div>
+<figure><a id="full" href="02-catch.png"><img id="frame" src="02-catch.png" width="640" height="360" alt="两名乘客叠在车顶，其中一人举起刚接到的红邮袋"></a>
+<div class="controls" role="group" aria-label="选择实玩画面">
+<button type="button" data-file="01-stack" data-caption="发车前，肩上的标记可以直接点。低处还留着空位，这一次由玩家决定第五个人放在哪里。" aria-pressed="false">叠人</button>
+<button type="button" data-file="02-catch" data-caption="红邮袋挂到接住它的乘客身上。这时只算接到，还没有得到投递分。" aria-pressed="true">接袋</button>
+<button type="button" data-file="03-bridge" data-caption="邮袋完整越过桥尾后才出现安全反馈。提前抬头，邮袋会被桥挂落。" aria-pressed="false">护送</button>
+<button type="button" data-file="04-delivery" data-caption="安全到站，投递的 3 分单独列在总分算式里。" aria-pressed="false">到站</button>
+<button type="button" data-file="06-missed-bridge" data-caption="同一套五人阵形不缩头，结算会指出撞桥，并告诉玩家下次何时操作。" aria-pressed="false">撞桥</button>
+</div><figcaption id="caption" aria-live="polite">红邮袋挂到接住它的乘客身上。这时只算接到，还没有得到投递分。</figcaption></figure>
+</div>
+<section><h2>旧版哪里有趣，哪里断了</h2><div class="cols">
+<article><h3>叠人已经值得玩</h3><p>低重心的一排人会晃，肩上再放一人会更高，也更难护住。布娃娃的倾斜和抓握把风险直接演给玩家看。乐趣就在一瞬间反过来的心情——刚想让塔尖再高一点够到邮袋，看见桥沿，又恨不得让所有人马上趴下。对这款短局游戏，好的体验是玩家能预判一次摆放的代价，途中有机会救回来，结算时知道下一趟能试哪个不同的动作。</p></article>
+<article><h3>首站把高潮留给了自动驾驶</h3><p>旧构建从新档发车，五人平铺后全程不按键，得到 10 分 S；五人叠高也不按键，得到 18 分 SS。两次第一次看到刹车提示都在约第 6 秒。单独的固定种子复现里，平铺还会自动捡六枚普通票环并进入狂热。</p><p class="note">旧版保留的两张结算原图可直接对照。<a href="before-flat.png">平铺</a> · <a href="before-tower.png">叠高</a></p></article>
+</div></section>
+<section><h2>一次摆放，承担两次后果</h2><div class="cols">
+<article><h3>先给玩家一个值得冒险的理由</h3><p>平铺仍能过关。选跑者、点队友头上的标记，他会抓住对方的肩。只有真的有人托住、而且高度够的乘客才能接袋。首站把普通票环移到桥后，让车顶人塔和一只红邮袋先获得注意。</p></article>
+<article><h3>再给玩家一次凭手艺送达的机会</h3><p>站直才能接；缩头要覆盖邮差穿过桥口到离开桥尾的整段路。太早蹲、桥下抬头、途中失去邮差，会得到不同结果。乘客和邮袋都到站才在倍率结算后加 3 分。重试保留发车阵形，所以可以单独练一次时机。</p></article>
+</div><p class="note">这里借用 Poki 对视觉引导、逐步教动作和难度递进的建议。首站只引入缩头，第三站再通过黄色天桥教跳跃。<a href="https://developers.poki.com/guide/easy-access">Poki · Easy Access</a> · <a href="https://developers.poki.com/guide/engagement">Poki · Engagement</a></p></section>
+<section><h2>同样五人，实际跑出四种结果</h2><p>新版首站使用 640 × 360 的浏览器窗口。前四人位置相同，第五人选择空车顶或肩上标记。每次都从新档进入，使用画布按钮和键盘完成。</p>
+<div class="table-wrap"><table><thead><tr><th>第五人的位置</th><th>发车后怎么做</th><th>可见后果</th><th>到站成绩</th></tr></thead><tbody>
+<tr><td>平铺</td><td>全程不按</td><td>车稳，够不到邮袋，照样通关。</td><td>10 分 <span class="rank">A</span></td></tr>
+<tr><td>肩上</td><td>全程不按</td><td>拿到了邮袋，在低桥被挂掉。</td><td>12 分 <span class="rank">S</span></td></tr>
+<tr><td>肩上</td><td>从发车起一直缩头</td><td>能避桥，接袋时却伸不够高。</td><td>15 分 <span class="rank">S</span></td></tr>
+<tr class="success"><td>肩上</td><td>站直接袋，过桥按住缩头，急刹再稳车</td><td>邮差到站。基础 8 × 1.85 四舍五入为 15，再加投递 3 分。</td><td>18 分 <span class="rank">SS</span></td></tr>
+</tbody></table></div><p class="note">首站 B、A 门槛仍为 5、7 分。S、SS 从 10、12 调至 12、16 分。旧版和新版的分数对比同时受关卡及评级调整影响；表内四行使用同一新版构建。</p></section>
+<section><h2>三座邮务站，各练一个判断</h2><div class="stages">
+<article><small>第 1 站 · 晴日草原</small><h3>先伸手，再低头</h3><p>第一只邮袋后只有一座低桥。在固定种子的五人跑法中，第 2.89 秒接袋，约第 3.5 秒出现低桥操作提示，第 6.08 秒完整通过。第一次选择在终点前已经有了答案。</p></article>
+<article><small>第 2 站 · 钢铁高架</small><h3>找三次过桥节奏</h3><p>一只邮袋连续过三座桥。桥间可以松手恢复体力，再对下一座桥做判断。固定阵形在三座桥各收到一次安全反馈。</p></article>
+<article><small>第 7 站 · 矿山隧道</small><h3>用熟悉动作读快车速</h3><p>两座低桥，最高速度高于首站。队伍还可能顺路救人。邮袋始终属于当初接住它的那个人，补上其他乘客不能代他交件。</p></article></div></section>
+<section><h2>验证范围</h2><p>已用固定种子的物理测试覆盖肩上抓握、全桥缩头、提前松手、邮差跌落、多桥和恢复阵形，并用真实网页输入核对结算。中文横屏触控通过浏览器模拟。普通票环仍记入车费，红邮袋则影响本站评级。</p><p class="note">这里测出了操作是否改变结果。首次玩家能否自己发现叠放标记、撞桥后是否愿意用原阵形再跑一趟，要靠玩家试玩判断。</p>
+<div class="links"><a href="05-touch-zh.png">中文触控结算</a><a href="evidence.json">构建、原图指纹与运行记录</a><a href="../../tests/mail_pitch.py">浏览器对照脚本</a></div></section>
+</main><footer><div>Overload Express · 本地 Pitch 构建 · 2026 年 11 月 29 日</div></footer>
+<script>
+const frame=document.getElementById('frame'), full=document.getElementById('full'), caption=document.getElementById('caption');
+const buttons=[...document.querySelectorAll('button[data-file]')];
+for(const button of buttons) button.addEventListener('click',()=>{
+  for(const other of buttons) other.setAttribute('aria-pressed',String(other===button));
+  frame.src=button.dataset.file+'.png'; full.href=frame.src;
+  frame.alt=button.textContent+'阶段的游戏实拍'; caption.textContent=button.dataset.caption;
+});
+</script></body></html>

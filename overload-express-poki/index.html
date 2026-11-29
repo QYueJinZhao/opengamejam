@@ -5,67 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#38BDF8" />
+  <meta name="theme-color" content="#172b39" />
   <title>Overload Express</title>
   <!-- Poki SDK (automatically falls back to local dev stub when offline) -->
   <!-- POKI_SDK_START --><script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js" onerror="window.__POKI_OFFLINE__=true"></script><!-- POKI_SDK_END -->
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    html, body {
-      width: 100%; height: 100%; overflow: hidden;
-      position: fixed; inset: 0;
-      overscroll-behavior: none;
-      background: #38BDF8;
-      touch-action: none;
-      font-family: "Fredoka", "Nunito", "Segoe UI Rounded", "Arial Rounded MT Bold", system-ui, -apple-system, sans-serif;
+    * { box-sizing: border-box; }
+    html, body { position: fixed; inset: 0; margin: 0; overflow: hidden; overscroll-behavior: none; background: #172b39; color: #fff1d5; font-family: system-ui, sans-serif; }
+    #game { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
+    #rotate-hint { display: none; }
+    body.force-landscape #game {
+      position: fixed; top: 50%; left: 50%; width: 100vh; height: 100vw; width: 100dvh; height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
     }
-    canvas#game {
-      display: block;
-      width: 100%;
-      height: 100%;
-      cursor: pointer;
-    }
-    #rotate-hint, #rot-fab { display: none; }
-    body.force-landscape #rotate-hint { display: none !important; }
-    body.force-landscape canvas#game {
-      position: fixed; top: 50%; left: 50%;
-      width: 100vh; height: 100vw; width: 100dvh; height: 100dvw;
-      transform: translate(-50%, -50%) rotate(90deg); transform-origin: center center;
-    }
-    body.force-landscape #rot-fab, body.portrait-play #rot-fab {
-      display: block; position: fixed; left: 10px; bottom: 10px; z-index: 12;
-      padding: 6px 10px; border-radius: 14px; border: 2px solid #0F172A;
-      background: rgba(15,23,42,.78); color: #FACC15; font: 900 11px system-ui, sans-serif;
-    }
-    @media (orientation: landscape) { #rot-fab { display: none !important; } }
     @media (orientation: portrait) and (pointer: coarse) {
-      #rotate-hint {
-        display: flex; position: fixed; inset: 0; z-index: 10;
-        flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-        background: rgba(15, 23, 42, 0.92); color: #fff; text-align: center; padding: 20px;
-      }
-      #rotate-hint svg { width: 88px; height: 88px; animation: rot 2.2s ease-in-out infinite; }
-      #rotate-hint b { font-size: 20px; letter-spacing: 0.5px; }
-      #rotate-hint button {
-        padding: 11px 22px; border-radius: 22px; border: 3px solid #0F172A;
-        background: #FACC15; color: #0F172A; font: 900 14px system-ui, sans-serif; cursor: pointer;
-      }
-      #rotate-hint button.sub { background: rgba(255,255,255,0.14); color: #E2E8F0; border-color: rgba(255,255,255,0.3); font-size: 12px; padding: 8px 18px; }
+      #rotate-hint { display: block; position: fixed; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+        min-height: 42px; padding: 6px 16px; color: #fff1d5; background: #193e43; border: 1px solid #cdbb8e; border-radius: 8px; font: 700 13px system-ui, sans-serif; touch-action: manipulation; }
+      body.force-landscape #rotate-hint { left: 8px; bottom: 50%; transform: translate(-40%,50%) rotate(90deg); }
     }
-    @keyframes rot { 0%, 25% { transform: rotate(0deg); } 65%, 100% { transform: rotate(-90deg); } }
   </style>
 </head>
 <body>
-  <canvas id="game"></canvas>
-  <button id="rot-fab" type="button" onclick="window.__toggleLandscape&&window.__toggleLandscape(!document.body.classList.contains('force-landscape'))">⟳ ROTATE</button>
-  <div id="rotate-hint">
-    <svg viewBox="0 0 96 96" fill="none" stroke="#FACC15" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="30" y="10" width="36" height="76" rx="8"/><circle cx="48" cy="76" r="3" fill="#FACC15"/>
-    </svg>
-    <b>ROTATE FOR BEST PLAY</b>
-    <button type="button" onclick="window.__toggleLandscape&&window.__toggleLandscape(true)">⟳ SWITCH TO LANDSCAPE</button>
-    <button type="button" class="sub" onclick="document.body.classList.add('portrait-play');document.getElementById('rotate-hint').style.display='none'">CONTINUE PORTRAIT</button>
-  </div>
+  <canvas id="game" tabindex="0" aria-label="Overload Express"></canvas>
+  <button id="rotate-hint" type="button">Rotate view</button>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

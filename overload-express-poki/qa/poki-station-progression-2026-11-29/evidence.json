@@ -1,0 +1,598 @@
+{
+  "date": "2026-11-29",
+  "bundle_sha256": "b2fa5100dcfbd330b9f541ecf96bfddee686cf4da980426c5dfec042381ecc29",
+  "pitch_bytes": 334794,
+  "zip_sha256": "8a2d624bfed77a6e81579f962de83fe9768267c7da6c9696c29fe0e05a88a632",
+  "unit": {
+    "passed": 51,
+    "command": "npm test"
+  },
+  "reference_image": {
+    "sha256": "9b80aa0f036d017c5c4ef3e2e92ecf792934334ef50504d23a64c448f665c3d4",
+    "reference": "local touch replay",
+    "generator": "native Codex ImageGen",
+    "actual_model": "unreported",
+    "reference_sha256": "693f93b1f5ed371b27c6115ba6df41d301618bebb5b95ed926be9ca4b83c2bee"
+  },
+  "simulation": {
+    "routes": 18,
+    "seeds_per_route": 3,
+    "profiles_per_seed": 13,
+    "runs": 702,
+    "grade_by_profile": {
+      "first": {
+        "B": 54
+      },
+      "flat": {
+        "B": 54
+      },
+      "two": {
+        "A": 45,
+        "B": 9
+      },
+      "twofull": {
+        "A": 38,
+        "B": 16
+      },
+      "timed": {
+        "S": 54
+      },
+      "tower": {
+        "S": 33,
+        "A": 12,
+        "B": 9
+      },
+      "high": {
+        "SS": 18,
+        "S": 24,
+        "B": 9,
+        "A": 3
+      },
+      "front": {
+        "SS": 24,
+        "A": 9,
+        "S": 21
+      },
+      "center": {
+        "SS": 21,
+        "B": 6,
+        "S": 21,
+        "A": 6
+      },
+      "lean": {
+        "SS": 27,
+        "S": 24,
+        "B": 3
+      },
+      "scatter": {
+        "B": 54
+      },
+      "mixed": {
+        "B": 48,
+        "A": 6
+      },
+      "challenge": {
+        "SS": 51,
+        "S": 3
+      }
+    },
+    "command": "node tests/station_scores.mjs --verify"
+  },
+  "economy": {
+    "layer_points": [
+      1,
+      14,
+      24,
+      36,
+      48
+    ],
+    "later_layer_increment": 12,
+    "currency_formula": "max(0, runReward - previousBestReward); campaign runReward = score + min(score, S) + (score >= B ? ceil(S / 2) : 0)",
+    "old_layer_points": [
+      1,
+      15,
+      30,
+      45,
+      60
+    ],
+    "all_S_campaign_gold": 2970,
+    "train_purchases": 14,
+    "specialist_share": 0.25
+  },
+  "files": {
+    "receipt-zh.png": {
+      "sha256": "07fc6e9c121dae660adad5c12c00a64e86b7e7c260044e9edbdd304e99bffad2",
+      "size": [
+        844,
+        390
+      ],
+      "frames": 1
+    },
+    "receipt-en.png": {
+      "sha256": "b0e480263d460277facc2540ef24f22dd38f03b6cab68be43e9f84d413c5269d",
+      "size": [
+        640,
+        360
+      ],
+      "frames": 1
+    },
+    "replay-zh.png": {
+      "sha256": "f2fbf8b00eeebfd943e4c26374e81332cfe527883be5e567f174d25c07d8b089",
+      "size": [
+        844,
+        390
+      ],
+      "frames": 1
+    },
+    "score-guide.png": {
+      "sha256": "0ac2d154efb33dcdcce2738213e95c7fa26842e170c55167695de1f7e7a7648a",
+      "size": [
+        640,
+        360
+      ],
+      "frames": 1
+    },
+    "workshop-touch.png": {
+      "sha256": "23faab2367c2723170593fcc624b274c4a6c00b293c81bbcaa2dee001f447b97",
+      "size": [
+        844,
+        390
+      ],
+      "frames": 1
+    },
+    "lower-replay.png": {
+      "sha256": "74d2c182cbc3a81b284d1c4277c810a427bc574a77dfb42dbfa403f28c826f7a",
+      "size": [
+        640,
+        360
+      ],
+      "frames": 1
+    },
+    "arrival-animation.webp": {
+      "sha256": "0ed722872865d4c92fd3bfdbc69727297718d0556a1cedb21c93054e69a89b75",
+      "size": [
+        640,
+        360
+      ],
+      "frames": 28
+    }
+  },
+  "browser": {
+    "main": {
+      "checks": [
+        "640x360 platform pickup, same stock and budget, single rider aboard",
+        "844x390 platform pickup, same stock and budget, single rider aboard",
+        "failed arrival and one-tap formation retry",
+        "640x360 direct boarding, GO and first-station controls",
+        "836x470 direct boarding, GO and first-station controls",
+        "1031x580 direct boarding, GO and first-station controls",
+        "returning menu, nested map, pause and resume",
+        "boarding, keyboard departure, terminal brake, automatic first-clear card and direct next station",
+        "skywalk warning, jump and mid-run pause",
+        "garage deck capacity, all three tabs and Chinese switch",
+        "390x844 touch boarding, GO, pause and resume",
+        "low bridge touch hold, perfect duck and release",
+        "844x390 touch boarding, GO, pause and resume",
+        "local SDK event sequence across first input and pause"
+      ],
+      "server": {
+        "origin": "http://127.0.0.1:62765",
+        "pid": 600,
+        "exited": true
+      }
+    },
+    "progression": {
+      "checks": [
+        {
+          "case": "default",
+          "viewport": [
+            640,
+            360
+          ],
+          "rank": "S",
+          "score": 73,
+          "tally_ms": {
+            "Layer 1": 0,
+            "Layer 2": 117,
+            "Layer 3": 233,
+            "Layer 4": 350,
+            "Layer 5": 467,
+            "COINS HOME / AVAILABLE": 600,
+            "TOTAL SCORE": 833,
+            "GRADE": 1333
+          },
+          "fixed_unlock": "Unlocked · SPRING SPRINTER",
+          "wallet_change_on_exit": 0,
+          "scene_upgrade": {
+            "spent": 175,
+            "budget_before": 14,
+            "budget_after": 15
+          }
+        },
+        {
+          "case": "touch",
+          "viewport": [
+            844,
+            390
+          ],
+          "rank": "A",
+          "score": 35,
+          "tally_ms": {
+            "第 1 层": 0,
+            "第 2 层": 117,
+            "第 3 层": 233,
+            "第 4 层": 350,
+            "第 5 层": 467,
+            "带回金币 / 本关总数": 600,
+            "总分": 833,
+            "本站评级": 1333
+          },
+          "fixed_unlock": "首通解锁 · 弹簧瘦猴",
+          "wallet_change_on_exit": 0,
+          "improved": {
+            "previous_reward": 105,
+            "score": 73,
+            "paid": 73,
+            "reward": 178
+          },
+          "scene_upgrade": {
+            "spent": 175,
+            "budget_before": 14,
+            "budget_after": 15
+          }
+        },
+        {
+          "case": "reload",
+          "viewport": [
+            640,
+            360
+          ],
+          "rank": "A",
+          "score": 35,
+          "tally_ms": {
+            "Layer 1": 0,
+            "Layer 2": 117,
+            "Layer 3": 233,
+            "Layer 4": 350,
+            "Layer 5": 467,
+            "COINS HOME / AVAILABLE": 600,
+            "TOTAL SCORE": 833,
+            "GRADE": 1333
+          },
+          "fixed_unlock": "Unlocked · SPRING SPRINTER",
+          "wallet_change_on_exit": 0,
+          "lower_score_paid": 0
+        },
+        {
+          "case": "restack",
+          "viewport": [
+            640,
+            360
+          ],
+          "rank": "B",
+          "score": 8,
+          "tally_ms": {
+            "Layer 1": 0,
+            "Layer 2": 117,
+            "Layer 3": 233,
+            "Layer 4": 350,
+            "Layer 5": 467,
+            "COINS HOME / AVAILABLE": 600,
+            "TOTAL SCORE": 717,
+            "GRADE": 1217
+          },
+          "fixed_unlock": "Unlocked · SPRING SPRINTER",
+          "after": {
+            "score": 35,
+            "rank": "A",
+            "riders": 5
+          },
+          "improved": {
+            "previous_reward": 51,
+            "paid": 54,
+            "best_reward": 105
+          }
+        },
+        {
+          "case": "book",
+          "navigation_unlock_fixture": true
+        }
+      ],
+      "server_pid": 396
+    },
+    "mail": {
+      "cases": [
+        {
+          "case": "flat-idle",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "gate",
+            "pickup"
+          ],
+          "outcome": "MAIL TOO HIGH · STACK A SPRINTER",
+          "score": 8,
+          "formula": "Riders 5 + gold 3",
+          "rank": "B"
+        },
+        {
+          "case": "tower-idle",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "caught",
+            "gate",
+            "pickup"
+          ],
+          "outcome": "MAIL HIT THE BRIDGE · HOLD DUCK",
+          "score": 30,
+          "formula": "Riders 18 + gold 12",
+          "rank": "A"
+        },
+        {
+          "case": "tower-timed",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "brake",
+            "caught",
+            "clear",
+            "gate",
+            "pickup"
+          ],
+          "outcome": "MAIL DELIVERED  +3 PTS",
+          "score": 35,
+          "formula": "Riders 18 + gold 14 +3 mail",
+          "rank": "A"
+        },
+        {
+          "case": "tower-early",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "gate"
+          ],
+          "outcome": "MISSED MAIL · STAND TO CATCH",
+          "score": 27,
+          "formula": "Riders 18 + gold 9",
+          "rank": "A"
+        },
+        {
+          "case": "touch-zh",
+          "input": "touch",
+          "viewport": [
+            836,
+            470
+          ],
+          "riders": 5,
+          "seen": [
+            "caught",
+            "clear",
+            "gate",
+            "pickup"
+          ],
+          "outcome": "邮袋送达  +3分",
+          "score": 35,
+          "formula": "乘客 18 + 金币 14 +3 邮袋",
+          "rank": "A",
+          "touch_fixed_unlock_next": true
+        }
+      ],
+      "server_pid": 26220
+    },
+    "towers": {
+      "cases": [
+        {
+          "layers": 1,
+          "actions": "idle",
+          "touch": false,
+          "peak_held": 0,
+          "banked": 1,
+          "spilt": 0,
+          "saved": 5,
+          "cues": []
+        },
+        {
+          "layers": 3,
+          "actions": "timed",
+          "touch": false,
+          "peak_held": 3,
+          "banked": 6,
+          "spilt": 0,
+          "saved": 5,
+          "cues": [
+            "brake",
+            "duck",
+            "mail",
+            "passed"
+          ],
+          "advanced_without_opening_rewards": true
+        },
+        {
+          "layers": 5,
+          "actions": "timed",
+          "touch": false,
+          "peak_held": 12,
+          "banked": 15,
+          "spilt": 0,
+          "saved": 5,
+          "cues": [
+            "brake",
+            "duck",
+            "mail",
+            "passed"
+          ]
+        },
+        {
+          "layers": 5,
+          "actions": "idle",
+          "touch": false,
+          "peak_held": 12,
+          "banked": 3,
+          "spilt": 12,
+          "saved": 1,
+          "cues": [
+            "mail",
+            "spill_after_pickup"
+          ],
+          "spill_headline": "TRY AGAIN!"
+        },
+        {
+          "layers": 5,
+          "actions": "timed",
+          "touch": true,
+          "peak_held": 12,
+          "banked": 15,
+          "spilt": 0,
+          "saved": 5,
+          "cues": [
+            "brake",
+            "duck",
+            "mail",
+            "passed"
+          ]
+        },
+        {
+          "layers": 6,
+          "boarded": 6,
+          "stack_marker_y": [
+            151.8,
+            132.8,
+            115.6,
+            97.5,
+            80.3,
+            62.9
+          ]
+        },
+        {
+          "station": 4,
+          "requested": false,
+          "touch": false,
+          "arrived": true
+        },
+        {
+          "station": 4,
+          "requested": true,
+          "touch": false,
+          "arrived": true
+        },
+        {
+          "station": 4,
+          "requested": true,
+          "touch": true,
+          "arrived": true
+        }
+      ],
+      "server_pid": 37240
+    },
+    "bridges": {
+      "cases": {
+        "release": {
+          "input": "keyboard-en",
+          "stages": [
+            {
+              "station": 1,
+              "held_at_exit": "BANKED 3   HELD 12",
+              "after_release": "BANKED 15   HELD 0",
+              "gold": 15,
+              "lost": 0
+            },
+            {
+              "station": 2,
+              "held_at_exit": "BANKED 3   HELD 12",
+              "after_release": "BANKED 15   HELD 0",
+              "gold": 16,
+              "lost": 0
+            }
+          ],
+          "first_goal": "ADD CREW · 1/5 PTS"
+        },
+        "hold": {
+          "input": "keyboard-en",
+          "stages": [
+            {
+              "station": 1,
+              "held_at_exit": "BANKED 3   HELD 12",
+              "after_release": "BANKED 3   HELD 12",
+              "gold": 15,
+              "lost": 0
+            },
+            {
+              "station": 2,
+              "held_at_exit": "BANKED 3   HELD 12",
+              "after_release": "BANKED 3   HELD 12",
+              "gold": 6,
+              "lost": 12
+            }
+          ],
+          "first_goal": "ADD CREW · 1/5 PTS"
+        },
+        "retry": {
+          "input": "keyboard-en",
+          "stages": [
+            {
+              "station": 1,
+              "held_at_exit": "BANKED 3   HELD 12",
+              "after_release": "BANKED 15   HELD 0",
+              "gold": 15,
+              "lost": 0
+            }
+          ],
+          "first_goal": "ADD CREW · 1/5 PTS",
+          "riders_on_restart": 5,
+          "both_duck_keys_must_release": true
+        },
+        "touch": {
+          "input": "touch-zh",
+          "stages": [
+            {
+              "station": 1,
+              "held_at_exit": "已存 3  随身 12",
+              "after_release": "已存 15  随身 0",
+              "gold": 15,
+              "lost": 0
+            }
+          ],
+          "first_goal": "再上客 · 1/5 分",
+          "riders_on_restart": 5
+        },
+        "cancel": {
+          "input": "touch-zh",
+          "stages": [
+            {
+              "station": 1,
+              "held_at_exit": "已存 3  随身 12",
+              "after_release": "已存 3  随身 12",
+              "gold": 15,
+              "lost": 0
+            }
+          ],
+          "first_goal": "再上客 · 1/5 分",
+          "cancel_kept_at_risk": 12
+        }
+      },
+      "server_pid": 15136
+    },
+    "all_task_servers_exited": true,
+    "page_errors": 0,
+    "external_requests": 0,
+    "checks_total": 38
+  },
+  "limits": "Stock train, scripted inputs, desktop Chromium and simulated landscape touch. Costs assume train-first spending. No live audience retention measurement."
+}

@@ -1,10 +1,12 @@
 // 纯逻辑 2D PBD 物理引擎（抖音小游戏 V3 高留存版）：
+import { COIN_TYPES, assignRouteCoins, coinScoreLimit, sceneCoinBudget } from './coins.js';
 // - 零 DOM、零外部依赖、固定步长 1/120s、零 GC 热循环优化（90人同屏稳 60fps）
 // - 6 种真实差异体型：瘦猴 / 胖叔(托肩) / 挂壁娃(直挂车门免涵洞) / 竹竿(跨堆拉索+65%超低缩头) / 大妈(双菜篮兜底安全网) / VIP老板(1人顶3分但滑溜)
 // - 10 关逐类解锁 + 迎面强阵风区 + 中途红灯急停 + 3项车队升级 + 8个无尽肉鸽词条 + 开局防滑/气囊神装 + 发车快照重跑
 
 import { LEVELS, PASSENGER_META, SYNERGY_DEFS, DIVERSITY_TIERS, RUN_CONTRACTS, getAvailableContracts, TRAIN_TIERS, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, SHOP_AD_BANK_COINS, SKY_RING_REWARD, cardStarFareBonus, getStageBounty, buildDailyLevel, buildEndlessLevel } from './levels.js';
 import { advanceBridgeRun, tryBridgeRun } from './bridge_run.js';
+const _rn=Math.random;
 const _T0='thin',_T1='fat',_T2='tall',_T3='vip';
 const _S0='running',_S1='loading',_S3='arrived',_S4='acrobat',_S5='auntie';
 const _P0='#FACC15',_P1='#22C55E',_P2='#38BDF8',_P3='#A855F7',_P4='#F59E0B',_P5='#F97316';
@@ -12,6 +14,18 @@ const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, f
 
 export { LEVELS, PASSENGER_META, buildDailyLevel, buildEndlessLevel };
 export const DT = 1 / 120;
+export const PLATFORM_FLOOR = 22;
+
+export function legLength(spec) {
+  return spec.id === 'tall' ? 20 : spec.id === 'fat' ? 11 : Math.max(10, spec.r0 * 0.78);
+}
+
+export const LAYER_POINTS = Object.freeze([1, 5, 10, 15, 20]);
+export const MAIL_SCORE = 10;
+
+export function layerPoints(layer) {
+  return LAYER_POINTS[Math.min(layer, LAYER_POINTS.length) - 1];
+}
 
 export const TRAIN = {
   halfW: 265,
@@ -186,6 +200,19 @@ const EMPTY_EVENTS = Object.freeze([]);
 
 function onTrain(p) {
   return !p.fallen && !p.bridgeRun && !p.returning;
+}
+
+function nearestCrew(crew, x, y, radius) {
+  let best = null;
+  for (let i = crew.length - 1; i >= 0; i--) {
+    const p = crew[i];
+    if (!onTrain(p) || p.flying || p.grabbed) continue;
+    const dx = p.p1.x - p.p0.x, dy = p.p1.y - p.p0.y;
+    const t = Math.max(0, Math.min(1, ((x - p.p0.x) * dx + (y - p.p0.y) * dy) / (dx * dx + dy * dy || 1)));
+    const distance = Math.hypot(x - p.p0.x - dx * t, y - p.p0.y - dy * t);
+    if (distance < radius) { best = p; radius = distance; }
+  }
+  return best;
 }
 
 function removeGrip(grips, index) {
@@ -399,6 +426,7 @@ export class World {
     this.peakCombo = 0;
     this.closeCallCount = 0;
     this._passedTunnels = new Set();
+    this._struckTunnels = new Set();
     this.undoStack = [];
     this.reinforcedUsed = false;
     this.ticketReinforceUsed = false;
@@ -463,9 +491,6 @@ export class World {
     this.fareReceipt = null;
     this.midwayFareBanked = 0;
     this.activeWaystation = null;
-    this.waystationChoice = null;
-    this.waystationChoicePending = false;
-    this.waystationGripBoost = 0;
     this.contractId = 'standard';
     this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.hairlineFare = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
     this.duckCharge = 0;
@@ -482,7 +507,9 @@ export class World {
     this.hitchhikers = this._buildHitchhikers(this.level);
     this.hitchhikersPicked = 0;
     this.hitchhikerFare = 0;
+    this.hitchhikerScore = 0;
     this.grabbedPerson = null;
+    this.grabOrigin = null;
     this.clutchSaveCount = 0;
     this.clutchSaveFare = 0;
     this.feverTimer = 0;
@@ -496,9 +523,11 @@ export class World {
     this.passingTrains = this._buildPassingTrains(this.level);
     this.passingAlert = null;
     this.passingActive = null;
+    this.resetMail();
     this.skyRings = this._buildSkyRings(this.level);
     this.skyRingsCollected = 0;
     this.skyRingFare = 0;
+    this.bridgeBank = null;
     this.bounty = getStageBounty(this.level);
     this.bountyCompleted = false;
     this._bountyNotified = false;
@@ -527,68 +556,149 @@ export class World {
     return this.people.some((p) => !p.fallen && p.cliffhanger);
   }
 
-  pickCrewAt(x, y) {
+  pickCrewAt(x, y, platformX = x, platformY = y) {
     if (!this.isBoardingPhase()) return null;
-    let best = null; let bestD = 30;
-    for (let i = this.people.length - 1; i >= 0; i--) {
-      const p = this.people[i];
-      if (!onTrain(p) || p.flying) continue;
-      const d = _mn(_hy(p.p0.x - x, p.p0.y - y), _hy(p.p1.x - x, p.p1.y - y));
-      if (d < bestD) { bestD = d; best = p; }
-    }
-    return best;
+    return nearestCrew(this.stationLine, platformX, platformY, 35) || nearestCrew(this.people, x, y, 30);
   }
 
-  startGrabCrew(p) {
-    if (!p || !this.isBoardingPhase()) return false;
-    this.hasDraggedCrew = true;
-    this.grabbedPerson = p;
-    p.grabbed = true;
+  detachCrew(p, detached = null) {
     p.grips.length = 0;
     for (const o of this.people) {
       if (o === p) continue;
       for (let gi = o.grips.length - 1; gi >= 0; gi--) {
-        if (o.grips[gi].targetId === p.id) removeGrip(o.grips, gi);
+        if (o.grips[gi].targetId !== p.id) continue;
+        if (detached) detached.push([o, o.grips[gi]]);
+        removeGrip(o.grips, gi);
       }
     }
+  }
+
+  parkCrew(p, platformX) {
+    if (!p.waiting) {
+      const index = this.people.indexOf(p);
+      if (index < 0) return;
+      this.detachCrew(p);
+      this.people.splice(index, 1);
+      this._indexDirty = true;
+      this.stationLine.push(p);
+    }
+    p.waiting = true;
+    p.flying = false;
+    p.onSideWall = p.onUnderCarriage = p.returning = false;
+    p.cliffhanger = p.bridgeRun = p.shoulder = null;
+    p.snapTimer = p.strainMax = p.airTime = 0;
+    p.screamed = false;
+    p.mood = 'happy';
+    const limit = Math.max(225, TRAIN.halfW + 12);
+    const x = Math.max(-limit, Math.min(limit, platformX));
+    const y = PLATFORM_FLOOR - p.spec.r0 * 0.30 - legLength(p.spec) - 3;
+    p.p0.x = p.p0.ox = p.p1.x = p.p1.ox = x;
+    p.p0.y = p.p0.oy = y;
+    p.p1.y = p.p1.oy = y - p.spec.bone;
+    this.evaluateSynergies({ emit: false });
+  }
+
+  startGrabCrew(p) {
+    if (!p || this.grabbedPerson || !this.isBoardingPhase() || p.fallen || p.flying ||
+      !(p.waiting ? this.stationLine : this.people).includes(p)) return false;
+    this.hasDraggedCrew = true;
+    this.grabbedPerson = p;
+    this.grabOrigin = { p0: { ...p.p0 }, p1: { ...p.p1 }, mood: p.mood, grips: p.grips.slice(), detached: [] };
+    this.detachCrew(p, this.grabOrigin.detached);
+    p.grabbed = true;
+    p.dragZone = p.waiting ? 'platform' : 'train';
     p.mood = 'panic';
     this._ep({ type: 'crewGrab', x: p.p1.x, y: p.p1.y, typeId: p.typeId });
     return true;
   }
 
-  moveGrabCrew(x, y) {
+  cancelGrabCrew() {
+    const p = this.grabbedPerson, origin = this.grabOrigin;
+    if (!p || !origin) return;
+    Object.assign(p.p0, origin.p0);
+    Object.assign(p.p1, origin.p1);
+    p.grips = origin.grips.filter(g => !g.targetId || this.syncPeopleIndex().has(g.targetId));
+    for (const [rider, grip] of origin.detached) {
+      if (this.people.includes(rider) && !rider.fallen) rider.grips.push(grip);
+    }
+    p.mood = origin.mood;
+    p.grabbed = false;
+    this.grabbedPerson = this.grabOrigin = null;
+  }
+
+  crewDropZone(x, y, platformY) {
+    if (platformY >= 0 || y > TRAIN.floorY + 20 || (_ab(x) > TRAIN.halfW && platformY >= -45)) return 'platform';
+    return _ab(x) > TRAIN.halfW + 46 ? 'refund' : 'train';
+  }
+
+  moveGrabCrew(x, y, platformY = y) {
     const p = this.grabbedPerson;
     if (!p) return;
-    const cx = _mx(-TRAIN.halfW - 90, _mn(TRAIN.halfW + 90, x));
-    const cy = _mx(-420, _mn(-18, y));
     const sway = _sn((this.time || 0) * 24) * 5;
-    p.p1.x = p.p1.ox = cx; p.p1.y = p.p1.oy = cy;
-    p.p0.x = p.p0.ox = cx + sway; p.p0.y = p.p0.oy = cy + p.spec.bone;
+    p.p1.x = p.p1.ox = x; p.p1.y = p.p1.oy = y;
+    p.p0.x = p.p0.ox = x + sway; p.p0.y = p.p0.oy = y + p.spec.bone;
+    p.dragZone = this.crewDropZone(x, y, platformY);
     p.mood = 'panic';
   }
 
-  releaseGrabCrew(x, y) {
+  refundCrew(p) {
+    if (p.isHitchhiker) return 0;
+    const refund = p.boardingCost ?? SQUAD_CARDS[p.cardId]?.cost ?? this.unitCost(p.typeId);
+    this.budgetLeft += refund;
+    if (p.boardingStock !== false) {
+      const slot = this.runCards.find(s => p.cardId ? s.cardId === p.cardId : s.typeId === p.typeId);
+      if (!slot || slot.stock < slot.maxStock) {
+        if (slot) slot.stock++;
+        this.pool[p.typeId] = (this.pool[p.typeId] || 0) + 1;
+      }
+      this.poolDepletedNotified = false;
+    }
+    return refund;
+  }
+
+  releaseGrabCrew(x, y, platformX = x, platformY = y) {
     const p = this.grabbedPerson;
     if (!p) return null;
-    this.grabbedPerson = null;
+    this.grabbedPerson = this.grabOrigin = null;
     p.grabbed = false;
-    const offTrain = _ab(x) > TRAIN.halfW + 46 || y > TRAIN.floorY + 20;
-    if (offTrain) {
-      const idx = this.people.indexOf(p);
-      if (idx >= 0) this.people.splice(idx, 1);
+    const zone = this.crewDropZone(x, y, platformY);
+    if (zone === 'platform') {
+      this.parkCrew(p, platformX);
+      return { parked: true };
+    }
+    if (zone === 'refund') {
+      const list = p.waiting ? this.stationLine : this.people;
+      list.splice(list.indexOf(p), 1);
       this._indexDirty = true;
-      const refund = p.cardId && SQUAD_CARDS[p.cardId] ? (SQUAD_CARDS[p.cardId].cost ?? 1) : this.unitCost(p.typeId);
-      if (!p.isHitchhiker) {
-        this.budgetLeft = (this.budgetLeft || 0) + refund;
-        this.pool[p.typeId] = (this.pool[p.typeId] || 0) + 1;
-        const slot = (this.runCards || []).find((s) => (p.cardId ? s.cardId === p.cardId : s.typeId === p.typeId));
-        if (slot) slot.stock = _mn(slot.maxStock || 99, (slot.stock || 0) + 1);
+      const refund = this.refundCrew(p);
+      // Later undo snapshots were taken while this seat was still paid for.
+      const slot = this.runCards.findIndex(s => s.cardId === p.cardId);
+      const placed = this.undoStack.findIndex(b => b.ids.includes(p.id));
+      for (const batch of this.undoStack.slice(placed + 1)) {
+        if (!batch.preState) continue;
+        batch.preState.budgetLeft += refund;
+        if (!p.isHitchhiker && p.boardingStock !== false && slot >= 0 && batch.preState.slotStocks[slot] < this.runCards[slot].maxStock) {
+          batch.preState.slotStocks[slot]++;
+        }
+      }
+      if (placed >= 0) {
+        const batch = this.undoStack[placed];
+        batch.ids = batch.ids.filter(id => id !== p.id);
+        if (!batch.ids.length) this.undoStack.splice(placed, 1);
       }
       this.evaluateSynergies({ emit: false });
       this._ep({ type: 'crewDismiss', x, y, refund, typeId: p.typeId });
       return { dismissed: true, refund };
     }
-    const sn = this.snapToLegoSlot(x, y + p.spec.bone * 0.5, p.typeId);
+    if (p.waiting) {
+      this.stationLine.splice(this.stationLine.indexOf(p), 1);
+      p.waiting = false;
+      this.people.push(p);
+      this._indexDirty = true;
+    }
+    const sn = this.snapToLegoSlot(x, y + p.spec.bone * 0.5, p.typeId, p);
+    p.boardingLayer = null;
+    p.shoulder = sn?.support;
     const tx = sn ? sn.x : _mx(-TRAIN.halfW - 24, _mn(TRAIN.halfW + 24, x));
     const ty = sn ? sn.y : _mx(-420, _mn(TRAIN.roofY - 6, y + p.spec.bone * 0.5));
     p.flyToX = tx; p.flyToY = ty;
@@ -607,18 +717,21 @@ export class World {
 
   _buildHitchhikers(lv) {
     const idx = (lv && lv.index) || 1;
-    if (!lv?.isDaily && !lv?.isEndless && idx < 3) return [];
+    if (!lv?.isDaily && !lv?.isEndless && idx < 2) return [];
     const dist = lv.distance || 4800;
     const lowTuns = (lv.tunnels || []).filter((t) => !t.walkableDeck);
     const nearLow = (x) => lowTuns.some((t) => x >= t.x - 220 && x <= t.x + t.len + 220);
     const list = [];
     const sky = (lv.tunnels || []).find((t) => t.walkableDeck);
-    if (sky) list.push({ id: 1, x: _rd(sky.x + sky.len * 0.5), y: sky.clearY - 82, picked: false, popT: 0 });
+    if (sky && (lv?.isDaily || lv?.isEndless || idx >= 3)) {
+      list.push({ id: 1, x: _rd(sky.x + sky.len * 0.5), y: sky.clearY - 82, picked: false, popT: 0, roadside: false });
+    }
+    // Roadside platform-height hitchhiker(s): exclusive high-value scoop (+6 pts) for door-hanging Geckos!
     for (const frac of [0.36, 0.72]) {
       if (list.length >= 2) break;
       const hx = _rd(dist * frac);
       if (!nearLow(hx) && !list.some((h) => _ab(h.x - hx) < 700)) {
-        list.push({ id: list.length + 1, x: hx, y: TRAIN.roofY - 38, picked: false, popT: 0 });
+        list.push({ id: list.length + 1, x: hx, y: TRAIN.roofY + 26, picked: false, popT: 0, roadside: true });
       }
     }
     return list;
@@ -660,13 +773,17 @@ export class World {
       if (h.picked || this.phase !== _S0) continue;
       const hx = h.x - this.trainX;
       if (_ab(hx) > TRAIN.halfW + 160) continue;
-      const hasDoorGecko = _ab(hx) <= TRAIN.halfW + 34 && this.people.some((p) => onTrain(p) && p.onSideWall && p.typeId === _S4);
-      const nearCrew = this.people.some((p) => !p.fallen && !p.flying && (p.bridgeRun ? _hy(p.bridgeRun.x - h.x, p.bridgeRun.y - h.y) <= 72 : _hy(p.p1.x - hx, p.p1.y - h.y) <= 62));
-      if ((_ab(hx) <= TRAIN.halfW + 34 && (this.jumpAnimTimer || 0) > 0) || hasDoorGecko || nearCrew) {
+      const hasDoorGecko = _ab(hx) <= TRAIN.halfW + 72 && this.people.some((p) => onTrain(p) && p.onSideWall && p.typeId === _S4);
+      const nearCrew = !h.roadside && this.people.some((p) => !p.fallen && !p.flying && (p.bridgeRun ? _hy(p.bridgeRun.x - h.x, p.bridgeRun.y - h.y) <= 72 : _hy(p.p1.x - hx, p.p1.y - h.y) <= 62));
+      const canPick = h.roadside
+        ? hasDoorGecko
+        : ((_ab(hx) <= TRAIN.halfW + 34 && (this.jumpAnimTimer || 0) > 0) || hasDoorGecko || nearCrew);
+      if (canPick) {
         h.picked = true;
         h.popT = 0.5;
         this.hitchhikersPicked = (this.hitchhikersPicked || 0) + 1;
         this.hitchhikerFare = (this.hitchhikerFare || 0) + 8;
+        this.hitchhikerScore = (this.hitchhikerScore || 0) + 6;
         this.bumpCombo(1);
         // Board a real free Sprinter onto the train roof!
         const spec = TYPE_MAP.thin;
@@ -679,11 +796,12 @@ export class World {
           grips: [], onSideWall: false, onUnderCarriage: false, airTime: 0, basketCount: 0, fallen: false,
           bridgeRun: null, returning: false, returnContact: false, screamed: false, perfect: true, strainMax: 0,
           mood: 'cheer', tiltHint: 0, stackTier: 1, inVipZone: false, isHitchhiker: true, snapTimer: 0.45,
+          boardingLayer: 1,
         };
         this.attachInitialGrips(hp);
         this.people.push(hp);
         this._indexDirty = true;
-        this._ep({ type: 'hitchhiker', x: hx, y: h.y - 20, gain: 8 });
+        this._ep({ type: 'hitchhiker', x: hx, y: h.y - 20, gain: 8, scoreGain: 6, byGecko: hasDoorGecko });
       }
     }
   }
@@ -758,7 +876,7 @@ export class World {
       const maxD = ((this.level && this.level.distance) || 2400) - 220;
       for (let k = 0; k < 4; k++) {
         const rx = this.trainX + 260 + k * 150;
-        if (rx < maxD) this.skyRings.push({ x: rx, y: TRAIN.roofY - 92 - (k % 2) * 26, r: 22, value: 3, kind: 'gold', collected: false });
+        if (rx < maxD) this.skyRings.push({ id: this.skyRings.length + 1, x: rx, y: TRAIN.roofY - 92 - (k % 2) * 26, r: 22, value: 1, coinType: 'regular', kind: 'gold', collected: false });
       }
       this._ep({ type: 'feverStart', count: this.feverCount, combo: this.comboCount });
     }
@@ -787,51 +905,163 @@ export class World {
     return this.isInVipZone(p.p0.x, _mx(p.p0.y, p.p1.y));
   }
 
+  resetMail() {
+    this.mail = this.level.mailX ? {
+      state: 'waiting', carrier: null, gates: this.level.tunnels.filter(t => !t.walkableDeck && t.x > this.level.mailX),
+      passed: 0, duckedAtPickup: false,
+    } : null;
+  }
+
+  // The lowest roof row cannot reach the bag. A second rider must actually be underneath the reaching hand.
+  canReachMail(p) {
+    if (!onTrain(p) || p.flying || p.onSideWall || p.onUnderCarriage || p.p1.y > TRAIN.roofY - 35 || p.p0.y < TRAIN.roofY - 84) return false;
+    return this.people.some(base => base !== p && onTrain(base) && !base.flying && !base.onSideWall && !base.onUnderCarriage &&
+      _ab(base.p1.x - p.p0.x) < 43 && base.p1.y > p.p1.y + 9 && _ab(base.p1.y - p.p0.y) < 52);
+  }
+
+  stepMail() {
+    const m = this.mail;
+    if (!m || this.phase !== 'running') return;
+    if (m.state === 'waiting') {
+      const dx = this.level.mailX - this.trainX;
+      if (dx > TRAIN.halfW + 50) return;
+      for (const p of this.people) {
+        if (p.fallen || p.flying || _ab(p.p1.x - dx) > 30) continue;
+        const reaches = this.canReachMail(p);
+        if (this.crouching || this.crouchBlend > 0.25) {
+          if (reaches || p.grips.some(g => g.kind === 'shoulder')) m.duckedAtPickup = true;
+          continue;
+        }
+        if (!reaches) continue;
+        m.carrier = p.id;
+        m.state = 'aboard';
+        this._ep({ type: 'mailCatch', x: p.p1.x, y: p.p1.y });
+        break;
+      }
+      if (m.state === 'waiting' && dx < -TRAIN.halfW - 50) {
+        m.state = m.duckedAtPickup ? 'ducked' : 'missed';
+        this._ep({ type: 'mailMiss', x: 0, y: TRAIN.roofY - 65 });
+      }
+    } else if (m.state === 'aboard') {
+      const p = this.people.find(rider => rider.id === m.carrier);
+      const gate = m.gates[m.passed];
+      if (!p || p.fallen) m.state = 'lost';
+      else if (gate && this.trainX + p.p1.x >= gate.x) {
+        if (this.crouchBlend < 0.50) m.state = 'snagged';
+        else if (this.trainX + p.p1.x >= gate.x + gate.len + p.spec.r1) {
+          m.passed++;
+          this._ep({ type: 'mailClear', x: p.p1.x, y: p.p1.y });
+        }
+      }
+      if (m.state !== 'aboard') this._ep({ type: 'mailDrop', x: p?.p1.x || 0, y: p?.p1.y ?? TRAIN.roofY });
+    }
+  }
+
   _buildSkyRings(lv) {
     const dist = (lv && lv.distance) || 3400;
     const lowTuns = (lv?.tunnels || []).filter((t) => !t.walkableDeck);
     const nearLow = (x) => lowTuns.some((t) => x >= t.x - 190 && x <= t.x + t.len + 190);
+    const maxCoinPts = sceneCoinBudget(lv?.targets?.[3]);
+    // Reserve headroom for rare star (+3) & gem (+7) upgrades while keeping total placed coins <= 40% of SS target.
+    const rareReserve = maxCoinPts >= 25 ? 10 : (maxCoinPts >= 18 ? 3 : 0);
+    const maxCount = Math.max(15, maxCoinPts - rareReserve);
     const rings = [];
     let rid = 1;
     const addRing = (x, y, kind = 'sky', val = 1, minGap = 46) => {
+      if (rings.length >= maxCount) return;
       if (x < 520 || x > dist - 500) return;
       if (rings.some((r) => _ab(r.x - x) < minGap && _ab(r.y - y) < 42)) return;
       rings.push({ id: rid++, x: _rd(x), y: _rd(y), r: 26, value: val, kind, collected: false, popT: 0 });
     };
-    // 1) Walkable Skywalks: 4-coin runner trail across the yellow deck!
+    // 1) Primary coin staircase (1+2+3+4+5 = 15 coins) at heights real towers can touch.
+    const stops = lv.midStops || [], obstacles = lv.tunnels || [], ramps = lv.ramps || [];
+    const span = 264;
+    const addStairs = (from, to) => {
+      for (let x = Math.round(from); x + span <= to; x += 60) {
+        if (obstacles.some(t => x < t.x + t.len + 120 && x + span > t.x - 120) ||
+          stops.some(s => x < s.x + 120 && x + span > s.x - (s.len || 300)) ||
+          ramps.some(r => x < r.x + 280 && x + span > r.x - 80)) continue;
+        for (let tier = 1; tier <= 5; tier++) {
+          for (let n = 0; n < tier; n++) {
+            rings.push({ id: rid++, kind: 'stairs', tier, last: n === tier - 1,
+              x: x + (tier - 1) * 38 + n * 28, y: TRAIN.roofY - (28 + (tier - 1) * 32),
+              r: 10, value: 1, collected: false, popT: 0 });
+          }
+        }
+        return;
+      }
+    };
+    addStairs(lv.mailX ? lv.mailX + 115 : 650, dist * 0.49);
+    // 2) Bonus High-Altitude Diamond Ring on jumpable levels (within scene coin budget)
+    const hasJump = Boolean(lv?.showJump || (lv?.tunnels || []).some((t) => t.walkableDeck) || (lv?.ramps || []).length || lv?.isDaily || lv?.isEndless);
+    if (hasJump) {
+      const dx = _rd(dist * 0.48);
+      if (!nearLow(dx)) addRing(dx, TRAIN.roofY - 144, 'diamond', 1, 24); else { for (const f of [0.34, 0.64, 0.28, 0.72]) { const dx2 = _rd(dist * f); if (!nearLow(dx2)) { addRing(dx2, TRAIN.roofY - 144, 'diamond', 1, 24); break; } } }
+    }
+    // 3) Walkable Skywalks: runner trail across the yellow deck (within scene coin budget)
     for (const t of (lv?.tunnels || [])) {
       if (t.walkableDeck) {
-        for (const f of [0.20, 0.40, 0.60, 0.80]) {
+        for (const f of [0.22, 0.50, 0.78]) {
           addRing(t.x + t.len * f, t.clearY - 90, 'skywalk', 1, 44);
         }
       }
     }
-    // 2) Ramps: 4-coin parabolic jump arc following the launch trajectory!
+    // 4) Ramps: parabolic jump arc following the launch trajectory (within scene coin budget)
     for (const rp of (lv?.ramps || [])) {
-      const arc = [[65, -96], [125, -132], [185, -138], [245, -108]];
+      const arc = [[85, -108], [155, -138], [225, -112]];
       for (const [dx, dy] of arc) addRing(rp.x + dx, TRAIN.roofY + dy, 'ramp', 1, 44);
     }
-    // 3) Open Straightaways: rich 4-coin rhythmic ribbons (ding-ding-ding-ding!) even on S1 & S2!
-    const anchors = [0.20, 0.38, 0.56, 0.74];
-    let clusters = 0;
-    for (const frac of anchors) {
-      if (clusters >= 3) break;
-      const cx = dist * frac;
-      if (nearLow(cx) || nearLow(cx + 168) || rings.some((r) => _ab(r.x - cx) < 220)) continue;
-      const dyArc = [-66, -86, -86, -66];
-      for (let k = 0; k < 4; k++) {
-        addRing(cx + k * 56, TRAIN.roofY + dyArc[k], 'stack', 1, 44);
-      }
-      clusters++;
-    }
-    // 4) Bonus High-Altitude Diamond Ring (+5T) on jumpable levels!
-    const hasJump = Boolean(lv?.showJump || (lv?.tunnels || []).some((t) => t.walkableDeck) || (lv?.ramps || []).length || lv?.isDaily || lv?.isEndless);
-    if (hasJump) {
-      const dx = _rd(dist * 0.48);
-      if (!nearLow(dx)) addRing(dx, TRAIN.roofY - 144, 'diamond', 5, 24); else { for (const f of [0.34, 0.64, 0.28, 0.72]) { const dx2 = _rd(dist * f); if (!nearLow(dx2)) { addRing(dx2, TRAIN.roofY - 144, 'diamond', 5, 24); break; } } }
+    if (lv.id === 's1') {
+      addRing(1890, TRAIN.roofY - 66);
+      addRing(1990, TRAIN.roofY - 66);
     }
     rings.sort((a, b) => a.x - b.x);
+    assignRouteCoins(rings, lv.id, maxCoinPts);
     return rings;
+  }
+
+  carriedTowerCoins() {
+    let total = 0;
+    for (const ring of this.skyRings) if (ring.carrier) total += ring.value;
+    return total;
+  }
+
+  bankedRouteCoins() {
+    return this.skyRings.reduce((n, ring) => n + (ring.collected && !ring.carrier && !ring.lost ? 1 : 0), 0);
+  }
+
+  bankedTowerCoins(minTier = 1) {
+    let total = 0;
+    for (const ring of this.skyRings) {
+      if (ring.tier >= minTier && ring.collected && !ring.carrier && !ring.lost) total += ring.value;
+    }
+    return total;
+  }
+
+  releaseBridgeBank() {
+    if (!this.bridgeBank || this.phase !== 'running') return 0;
+    this.bridgeBank = null;
+    const count = this.settleTowerCoins();
+    if (count) this._ep({ type: 'bridgeBank', count });
+    return count;
+  }
+
+  settleTowerCoins(lostId = 0) {
+    let total = 0;
+    for (const ring of this.skyRings) {
+      if (!ring.carrier || (lostId && ring.carrier !== lostId)) continue;
+      const rider = this.syncPeopleIndex().get(ring.carrier);
+      ring.carrier = 0;
+      ring.lost = Boolean(lostId || !rider || rider.fallen || (this.phase === 'arrived' && !onTrain(rider)));
+
+      if (lostId || !ring.lost) total += ring.value;
+    }
+    if (!lostId) this.skyRingFare += total;
+    else if (total) {
+      const p = this.syncPeopleIndex().get(lostId);
+      this._ep({ type: 'coinSpill', count: total, x: p.p1.x, y: p.p1.y });
+    }
+    return total;
   }
 
   stepSkyRings(dt) {
@@ -846,7 +1076,7 @@ export class World {
       for (let j = 0; j < this.people.length; j++) {
         const p = this.people[j];
         if (p.fallen || p.flying) continue;
-        const rad = r.r + (p.spec.r1 || 10) + 18;
+        const rad = r.tier ? 17 : r.r + (p.spec.r1 || 10) + 18;
         const rad2 = rad * rad;
         let hit = false;
         if (p.bridgeRun) {
@@ -861,13 +1091,14 @@ export class World {
           r.collected = true;
           r.popT = 0.45;
           this.skyRingsCollected = (this.skyRingsCollected || 0) + 1;
-          this.bumpCombo(1);
-          const mult = this.getComboMult();
-          const gain = _rd((r.value || SKY_RING_REWARD) * mult);
-          this.skyRingFare = (this.skyRingFare || 0) + gain;
+          if (!r.tier) this.bumpCombo(1);
+          const gain = 1;
+          const firstHeld = r.tier >= 3 && !this.carriedTowerCoins();
+          if (r.tier >= 3) r.carrier = p.id;
+          else this.skyRingFare += gain;
           this._ep({
-            type: 'skyRing', x: rx, y: r.y, gain,
-            combo: this.comboCount, mult,
+            type: 'skyRing', x: rx, y: r.y, gain, tier: r.tier, last: r.last, firstHeld,
+            combo: this.comboCount, coinType: r.coinType,
             count: this.skyRingsCollected, total: rings.length,
           });
           this._checkLiveBounty();
@@ -942,6 +1173,7 @@ export class World {
     return 1;
   }
 
+  _st(p){return this.getPassengerStackTier(p);}
   getPassengerStackTier(p) {
     if (!p || p.onSideWall || p.onUnderCarriage) return 1;
     const live = this.getStackTierAtY(_mx(p.p0.y, p.p1.y));
@@ -950,30 +1182,35 @@ export class World {
       : live;
   }
 
-  chooseWaystation(choiceId) {
-    if (this.phase !== 'waystation' || !this.waystationChoicePending) return { ok: false };
-    const ms = this.activeWaystation || {};
-    this.waystationChoicePending = false;
-    this.waystationChoice = choiceId === 'secure' ? 'secure' : 'reinforce';
-    if (this.waystationChoice === 'secure') {
-      let liveFare = 0;
-      for (const p of this.people) if (onTrain(p)) liveFare += this.getPassengerFare(p);
-      const banked = liveFare > 0 ? _mx(3, _rd(liveFare * 0.50)) : 3;
-      this.midwayFareBanked = (this.midwayFareBanked || 0) + banked;
-      this.waystationGripBoost = _mx(this.waystationGripBoost || 0, 0.25);
-      this._ep({ type: 'waystationChoice', choice: 'secure', banked, gripBonus: 0.25 });
-      return { ok: true, choice: 'secure', banked };
-    }
+  supplyOffer() {
+    if (this.phase !== 'running') return null;
+    return this.midStopStates.find(s => s.boarding && s.state === 'idle' && !s.requested &&
+      s.x - this.trainX <= 1120 && s.x - this.trainX > 65);
+  }
+
+  requestSupplyStop() {
+    const stop = this.supplyOffer();
+    if (!stop) return false;
+    stop.requested = true;
+    return true;
+  }
+
+  bankWaystation() {
+    const fare = this.people.reduce((sum, p) => sum + (onTrain(p) ? this.getPassengerFare(p) : 0), 0);
+    const banked = fare ? _mx(2, _rd(fare * 0.25)) : 0;
+    this.midwayFareBanked += banked;
+    return banked + this.settleTowerCoins();
+  }
+
+  resupply(ms) {
     const budgetGain = _mx(5, (ms.resupplyBudget || 4) + 1);
-    this.bonusWeight = (this.bonusWeight || 0) + budgetGain;
-    this.budgetLeft = (this.budgetLeft || 0) + budgetGain;
-    for (const s of (this.runCards || [])) {
-      s.stock = (s.stock || 0) + 1;
-      s.maxStock = _mx(s.maxStock || 0, s.stock);
+    this.bonusWeight += budgetGain;
+    this.budgetLeft += budgetGain;
+    for (const s of this.runCards) {
+      s.stock++; s.maxStock++;
       this.pool[s.typeId] = (this.pool[s.typeId] || 0) + 1;
     }
-    this._ep({ type: 'waystationChoice', choice: 'reinforce', budgetGain });
-    return { ok: true, choice: 'reinforce', budgetGain };
+    return budgetGain;
   }
 
   get shopCoins() {
@@ -1218,7 +1455,16 @@ export class World {
   }
 
   /** 乐高磁吸：落点距推荐空槽 38px 内时吸附到槽心（严格队列/混合模式不吸附） */
-  snapToLegoSlot(cx, cy, typeId = this.squadFilter) {
+  snapToLegoSlot(cx, cy, typeId = this.squadFilter, moved = null) {
+    if (!this.level.strictQueue && TYPE_MAP[typeId]) {
+      let best = null, closest = 32;
+      for (const p of this.people) {
+        if (p === moved || !onTrain(p) || p.flying || p.grabbed || p.onSideWall || p.onUnderCarriage) continue;
+        const d = _hy(cx - p.p1.x, cy - (p.p1.y - 48));
+        if (d < closest) { closest = d; best = p; }
+      }
+      if (best) return { x: best.p1.x, y: best.p1.y - 26, support: best.id };
+    }
     if (!typeId || typeId === 'mix' || (this.level && this.level.strictQueue)) return null;
     const slots = this.getLegoSlots(typeId);
     let best = null;
@@ -1247,47 +1493,7 @@ export class World {
   }
 
   /** Hover preview: predict which synergies would activate if placing typeId at (x, y) */
-  previewSynergiesAt(typeId, x, y) {
-    if (!typeId || this.phase !== _S1) return [];
-    const ppl = this.people.filter((p) => onTrain(p) && !p.flying);
-    const out = [];
-    const onDoor = typeId === _S4 && y > TRAIN.roofY + 20 && _ab(_ab(x) - 124) < 70;
-    if (typeId === _T1) {
-      const buddies = ppl.filter((o) => !o.onSideWall && _hy(o.p0.x - x, o.p0.y - y) <= 82);
-      if (buddies.length >= 2) {
-        out.push({ ...SYNERGY_DEFS.human_wall, links: buddies.slice(0, 3).map((b) => [x, y, b.p0.x, b.p0.y]) });
-      }
-      const tailA = ppl.find((o) => o.typeId === _S5 && !o.onSideWall && o.p0.x <= -110);
-      if (x >= 80 && tailA) out.push({ ...SYNERGY_DEFS.iron_net, links: [[x, y, tailA.p0.x, tailA.p0.y]] });
-    } else if (typeId === _T0) {
-      if ((TRAIN.roofY - y) >= 22) {
-        const high = ppl.filter((o) => o.typeId === _T0 && !o.onSideWall && (TRAIN.roofY - o.p0.y) >= 24);
-        if (high.length >= 1) out.push({ ...SYNERGY_DEFS.parkour_squad, links: [[x, y, high[0].p0.x, high[0].p0.y]] });
-      }
-      const f = ppl.find((o) => o.typeId === _T1 && !o.onSideWall && _hy(o.p0.x - x, o.p0.y - y) <= 82);
-      if (f) {
-        const near = ppl.filter((o) => o !== f && !o.onSideWall && _hy(o.p0.x - f.p0.x, o.p0.y - f.p0.y) <= 82);
-        if (near.length >= 1) out.push({ ...SYNERGY_DEFS.human_wall, links: [[x, y, f.p0.x, f.p0.y]] });
-      }
-    } else if (typeId === _T2) {
-      const left = ppl.find((o) => !o.onSideWall && o.p0.x < x - 14 && _hy(o.p0.x - x, o.p0.y - y) <= 86);
-      const right = ppl.find((o) => !o.onSideWall && o.p0.x > x + 14 && _hy(o.p0.x - x, o.p0.y - y) <= 86);
-      if (left && right) out.push({ ...SYNERGY_DEFS.sky_bridge, links: [[x, y, left.p0.x, left.p0.y], [x, y, right.p0.x, right.p0.y]] });
-    } else if (typeId === _S5) {
-      const otherA = ppl.find((o) => o.typeId === _S5 && !o.onSideWall && ((x >= 110 && o.p0.x <= -110) || (x <= -110 && o.p0.x >= 110)));
-      const headF = ppl.find((o) => o.typeId === _T1 && !o.onSideWall && o.p0.x >= 80);
-      if (otherA) out.push({ ...SYNERGY_DEFS.iron_net, links: [[x, y, otherA.p0.x, otherA.p0.y]] });
-      else if (x <= -110 && headF) out.push({ ...SYNERGY_DEFS.iron_net, links: [[x, y, headF.p0.x, headF.p0.y]] });
-    } else if (typeId === _S4 && onDoor) {
-      const doors = ppl.filter((o) => o.typeId === _S4 && o.onSideWall);
-      const opp = doors.find((d) => (x < 0 ? d.p0.x > 0 : d.p0.x < 0));
-      if (opp) out.push({ ...SYNERGY_DEFS.door_chain, links: [[x, y, opp.p0.x, opp.p0.y]] });
-    } else if (typeId === _T3) {
-      const f = ppl.find((o) => o.typeId === _T1 && !o.onSideWall && _hy(o.p0.x - x, o.p0.y - y) <= 68);
-      if (f) out.push({ ...SYNERGY_DEFS.gold_shield, links: [[x, y, f.p0.x, f.p0.y]] });
-    }
-    return out;
-  }
+
 
   /** 阵型羁绊：评估当前车上存活乘客达成的组合，并（可选）发射首次点亮事件 */
   evaluateSynergies({ emit = true } = {}) {
@@ -1392,7 +1598,7 @@ export class World {
   triggerJump() {
     if (this.phase !== _S0) return false;
     if ((this.jumpCooldown || 0) > 0 && !this.hasCliffhanger()) {
-      if (this.jumpCooldown <= 0.24) this.jumpBufferTimer = 0.24; // 0.24s 输入缓冲，绝命拉手无视冷却
+      this.jumpBufferTimer = 0.28; // 0.28s 宽容输入缓冲，绝命拉手无视冷却
       return false;
     }
     const ta = this.tunnelAlert;
@@ -1413,7 +1619,7 @@ export class World {
     const synDoor = this.synergySet.has('door_chain');
     const synSky = this.synergySet.has('sky_bridge');
     const synParkour = this.synergySet.has('parkour_squad');
-    this.jumpCooldown = 0.62;
+    this.jumpCooldown = 0.50;
     this.jumpBoostTimer = perfect ? 0.85 : 0.68;
     this.jumpAnimTimer = 0.42;
     this.crouching = false;
@@ -1557,6 +1763,9 @@ export class World {
     this.finalCount = 0;
     this.finalScore = 0;
     this.level = nextLevel;
+    this.scoreReceipt = null;
+    this._passedTunnels.clear();
+    this._struckTunnels.clear();
     this.tempPerks.clear();
     if (perkId) {
       if (perkId === 'energyDrink' || perkId === 'calmWind') {
@@ -1584,6 +1793,7 @@ export class World {
     this._triggeredRamps = new Set();
     this.tunnelAlert = null;
     this.midStopAlert = null;
+    this.bridgeBank = null;
     this.midStopStates = (nextLevel.midStops || []).map((m) => ({
       ...m, state: 'idle', holdLeft: m.holdSec || 0.7,
     }));
@@ -1650,9 +1860,11 @@ export class World {
     this.hitchhikers = this._buildHitchhikers(nextLevel);
     this.hitchhikersPicked = 0;
     this.hitchhikerFare = 0;
+    this.hitchhikerScore = 0;
     this.passingTrains = this._buildPassingTrains(nextLevel);
     this.passingAlert = null;
     this.passingActive = null;
+    this.resetMail();
     this.skyRings = this._buildSkyRings(nextLevel);
     this.skyRingsCollected = 0;
     this.skyRingFare = 0;
@@ -1717,6 +1929,16 @@ export class World {
     this.departSnapshot = {
       tilt: this.tilt,
       pool: { ...this.pool },
+      budgetLeft: this.budgetLeft,
+      bonusWeight: this.bonusWeight,
+      synergyBudgetEarned: this.synergyBudgetEarned,
+      earnedSynergies: [...this._emittedSynergies],
+      runCards: this.runCards.map(card => ({ ...card })),
+      activeSlotIdx: this.activeSlotIdx,
+      contractId: this.contractId,
+      adBankUsed: this.adBankUsed,
+      reinforcedUsed: this.reinforcedUsed,
+      ticketReinforceUsed: this.ticketReinforceUsed,
       airbagCharges: this.gear.airbagCharges,
       people: this.people.filter((p) => !p.fallen).map((p) => ({
         id: p.id,
@@ -1725,6 +1947,7 @@ export class World {
         cardId: p.cardId || null,
         cardLv: p.cardLv || 1,
         hyperShop: Boolean(p.hyperShop),
+        boardingCost: p.boardingCost, boardingStock: p.boardingStock, isHitchhiker: p.isHitchhiker,
         onSideWall: p.onSideWall,
         onUnderCarriage: Boolean(p.onUnderCarriage),
         flags: [p.isBaseLocked, p.isDoorHook, p.isCrossBridge, p.isEdgeGuard, p.isVipLocked, p.isParkourReady].map(Boolean),
@@ -1826,21 +2049,36 @@ export class World {
     this.settleTime = 0; this.runTime = 0; this.crouchBlend = 0; this.stamina = 1.0; this.leanInput = 0;
     this.fallenTotal = 0; this.basketCatchCount = 0; this.tallRescueCount = 0; this.tunnelBonkTotal = 0;
     this.sawWindZone = false; this.wasInWind = false; this.tunnelAlert = null;
+    this.bridgeBank = null;
     this.jumpCooldown = 0; this.jumpBoostTimer = 0; this.jumpBufferTimer = 0;
     this.bridgeRunCount = 0; this.doorRescueCount = 0; this.rampSuperJumpCount = 0; this.perfectJumpCount = 0;
-    this.comboCount = 0; this.peakCombo = 0; this.closeCallCount = 0; this._passedTunnels = new Set();
+    this.comboCount = 0; this.peakCombo = 0; this.closeCallCount = 0; this._passedTunnels.clear(); this._struckTunnels.clear();
     this.duckCharge = 0; this.coilWindow = 0; this.coilJumpCount = 0; this.steamBraceTimer = 0; this.autoDoorUsed = false;
     this.balancedStart = false; this.bellyBounceCount = 0; this.wokFlipCount = 0; this.wokFlipFare = 0; this.kingShowerFare = 0;
-    this.hitchhikers = this._buildHitchhikers(this.level); this.hitchhikersPicked = 0; this.hitchhikerFare = 0;
+    this.hitchhikers = this._buildHitchhikers(this.level); this.hitchhikersPicked = 0; this.hitchhikerFare = 0; this.hitchhikerScore = 0;
     this.passingTrains = this._buildPassingTrains(this.level); this.passingAlert = null; this.passingActive = null;
+    this.resetMail();
     this.skyRings = this._buildSkyRings(this.level); this.skyRingsCollected = 0; this.skyRingFare = 0;
     this.bounty = getStageBounty(this.level); this.bountyCompleted = false; this._bountyNotified = false;
     this.finalCount = 0; this.finalScore = 0; this.mechanicBonusScore = 0; this.mechanicBreakdown = [];
+    this.scoreReceipt = null;
     this.fareReceipt = null; this.midwayFareBanked = 0; this.activeWaystation = null;
-    this.waystationChoice = null; this.waystationChoicePending = false; this.waystationGripBoost = 0;
     this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.hairlineFare = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
     this.stationLine = [];
     if (snap.pool) this.pool = { ...snap.pool };
+    if (snap.runCards) {
+      this.budgetLeft = snap.budgetLeft;
+      this.bonusWeight = snap.bonusWeight;
+      this.synergyBudgetEarned = snap.synergyBudgetEarned;
+      this._emittedSynergies = new Set(snap.earnedSynergies);
+      this.runCards = snap.runCards.map(card => ({ ...card }));
+      this.activeSlotIdx = snap.activeSlotIdx;
+      this._squadFilter = this.runCards[this.activeSlotIdx]?.typeId || this.getInitialSquad();
+      this.contractId = snap.contractId;
+      this.adBankUsed = snap.adBankUsed;
+      this.reinforcedUsed = snap.reinforcedUsed;
+      this.ticketReinforceUsed = snap.ticketReinforceUsed;
+    }
     this.gear.superGrip = false; this.gear.airbagCharges = snap.airbagCharges || 0;
     this.people = snap.people.map((sp) => ({
       id: sp.id, typeId: sp.typeId, cardMod: sp.cardMod || null, cardId: sp.cardId || null, cardLv: sp.cardLv || 1,
@@ -1851,6 +2089,8 @@ export class World {
         ? (ANCHOR_MAP[g.anchorId] ? { kind: 'anchor', anchor: ANCHOR_MAP[g.anchorId], myPart: g.myPart, restLen: g.restLen, strain: 0, breakT: 0 } : null)
         : { kind: g.kind, targetId: g.targetId, targetPart: g.targetPart, myPart: g.myPart, restLen: g.restLen, side: g.side || 0, chainIdx: g.chainIdx || 0, strain: 0, breakT: 0 })).filter(Boolean),
       onSideWall: sp.onSideWall, onUnderCarriage: Boolean(sp.onUnderCarriage),
+      hyperShop: Boolean(sp.hyperShop),
+      boardingCost: sp.boardingCost, boardingStock: sp.boardingStock, isHitchhiker: sp.isHitchhiker,
       airTime: 0, basketCount: 0, fallen: false, bridgeRun: null, returning: false, returnContact: false,
       screamed: false, perfect: true, strainMax: 0, mood: 'happy', tiltHint: 0,
       isBaseLocked: Boolean(sp.flags && sp.flags[0]), isDoorHook: Boolean(sp.flags && sp.flags[1]),
@@ -1923,20 +2163,18 @@ export class World {
   }
 
   undoLastBatch() {
-    if (!this.isBoardingPhase() || !this.undoStack.length) return 0;
+    if (!this.isBoardingPhase() || !this.undoStack.length || this.grabbedPerson) return 0;
     const batch = this.undoStack.pop();
     const idSet = new Set(batch.ids);
     let restored = 0;
-    const keep = [];
-    for (const p of this.people) {
-      if (idSet.has(p.id)) {
-        this.pool[p.typeId] = (this.pool[p.typeId] || 0) + 1;
-        restored++;
-      } else {
-        keep.push(p);
-      }
-    }
-    this.people = keep;
+    const keep = p => {
+      if (!idSet.has(p.id)) return true;
+      if (p.boardingStock !== false) this.pool[p.typeId] = (this.pool[p.typeId] || 0) + 1;
+      restored++;
+      return false;
+    };
+    this.people = this.people.filter(keep);
+    this.stationLine = this.stationLine.filter(keep);
     this._indexDirty = true;
     this.evaluateSynergies({ emit: false });
     if (restored > 0) {
@@ -1982,7 +2220,7 @@ export class World {
     if (!free && !rSlot && !this.canDeploy(tid)) return [];
     const sn = this.snapToLegoSlot(targetX, targetY, tid);
     const rc = rSlot || this.getRoleCard(tid);
-    return [{ typeId: tid, x: sn ? sn.x : targetX, y: sn ? sn.y : targetY, snapped: Boolean(sn), cardMod: rc?.mod || null }];
+    return [{ typeId: tid, x: sn ? sn.x : targetX, y: sn ? sn.y : targetY, snapped: Boolean(sn), support: sn?.support, cardMod: rc?.mod || null }];
   }
 
   launchAt(targetX, targetY, angleHint = 0, { free = false } = {}) {
@@ -2020,6 +2258,7 @@ export class World {
       let cardMod = null;
       let cardId = null;
       let cardLv = 1;
+      let spentStock = true;
       const hyperShop = false;
       const unlocked = (this.level && this.level.unlockedTypes) || ['thin'];
       const wantType = (this.squadFilter && this.squadFilter !== 'mix' && unlocked.includes(this.squadFilter))
@@ -2041,7 +2280,8 @@ export class World {
       } else {
         if (free) {
           typeId = wantType;
-          if (this.getStock(typeId) > 0) this.pool[typeId]--;
+          spentStock = this.getStock(typeId) > 0;
+          if (spentStock) this.pool[typeId]--;
         } else {
           typeId = this.takeNextType();
         }
@@ -2068,10 +2308,13 @@ export class World {
         cardId,
         cardLv,
         hyperShop,
+        boardingCost: free ? 0 : (rSlot?.cost ?? this.unitCost(typeId)),
+        boardingStock: spentStock,
         spec,
         flying: true,
         flyT: 0,
         flyDur: 0.12,
+        shoulder: slot.support,
         flyFromX: startX,
         flyFromY: startY,
         flyToX: _mx(-TRAIN.halfW - 44, _mn(TRAIN.halfW + 52, slot.x)),
@@ -2136,23 +2379,24 @@ export class World {
   }
 
   depart() {
-    if (!this.isBoardingPhase()) return false;
+    if (!this.isBoardingPhase() || this.grabbedPerson) return false;
     const isWaystation = this.phase === 'waystation';
     if (!isWaystation && this.onBoardCount() === 0) {
       this._ep({ type: 'needPeople' });
       return false;
     }
-    if (isWaystation && this.waystationChoicePending) {
-      this.chooseWaystation('reinforce');
-    }
+    for (const p of this.stationLine) this.refundCrew(p);
+    this.stationLine.length = 0;
     for (const p of this.people) {
       if (p.flying) this.finishFly(p);
       if (onTrain(p)) {
+        if (!isWaystation || p.boardingLayer == null) p.boardingLayer = this.passengerLayer(p);
         p.stackTier = _mx(p.stackTier || 1, this.getStackTierAtY(_mx(p.p0.y, p.p1.y)));
         p.inVipZone = this.isInVipZone(p.p0.x, _mx(p.p0.y, p.p1.y));
       }
     }
     this.departCount = this.onBoardCount();
+    if (!this.level.referenceScore) this.departureEstimate = this.lineupHighEstimate();
     const st = this.massStats(this._stepStats);
     this.peakHeight = _mx(this.peakHeight, st.maxHeight);
     if (!isWaystation) {
@@ -2163,7 +2407,6 @@ export class World {
     if (isWaystation) {
       if (this.activeWaystation) this.activeWaystation.state = 'done';
       this.activeWaystation = null;
-      this.waystationChoicePending = false;
       this.phase = 'running';
       this.undoStack.length = 0;
       this.lastLaunchTime = this.time || 0;
@@ -2222,6 +2465,11 @@ export class World {
     p.p1.oy = p.p1.y - 0.22;
 
     this.attachInitialGrips(p);
+    const support = this.syncPeopleIndex().get(p.shoulder);
+    if (support && onTrain(support)) {
+      p.grips = [{ kind: 'shoulder', targetId: support.id, myPart: 0, targetPart: 1, side: support.grips.find(g => g.kind === 'shoulder')?.side || (support.p0.x > 0 ? -1 : 1), restLen: 3, strain: 0, breakT: 0 }];
+    }
+    p.shoulder = null;
     this.evaluateLegoPlacement(p);
     this._ep({
       type: 'grab',
@@ -2511,12 +2759,169 @@ export class World {
     return s;
   }
 
+  /** Balatro-style deterministic Chips × Mult engine + Auto Build Hand + Live Skill Mult */
+  computeBalatroScore(extraChips = 0) {
+    const alive = [];
+    for (let i = 0; i < this.people.length; i++) {
+      const p = this.people[i];
+      if (onTrain(p)) alive.push(p);
+    }
+    alive.sort((a, b) => a.p0.x - b.p0.x);
+    let chips = _mx(0, extraChips || 0);
+    let mult = 1.0;
+    let pairCount = 0;
+    let maxRun = 1; let curRun = 1;
+    let hasL2 = false; let hasL3 = false;
+    let hasKing = false; let hasSumo = false; let doorCnt = 0;
+    const roleSet = new Set();
+    const steps = [];
+    for (let i = 0; i < alive.length; i++) {
+      const p = alive[i];
+      const st = this._st(p);
+      if (st === 2) hasL2 = true;
+      if (st >= 3) hasL3 = true;
+      if (p.typeId === _T3) hasKing = true;
+      if (p.typeId === _T1) hasSumo = true;
+      if (p.onSideWall) doorCnt++;
+      roleSet.add(p.typeId);
+
+      const lvC = (p.cardLv || 1) >= 5 ? 2 : ((p.cardLv || 1) >= 3 ? 1 : 0);
+      const pId = this.trainTierObj?.powerId || '';
+      const aeroC = (pId === 'aeroShield' && p.p0.x >= 0) ? 1 : 0;
+      const baseC = (p.spec.scoreWeight || 1) + (st >= 3 ? 2 : (st === 2 ? 1 : 0)) + lvC + aeroC;
+      let mAdd = (st >= 3 ? 0.35 : (st === 2 ? 0.15 : 0)) + (pId === 'steamBrace' && st >= 2 ? 0.20 : 0) + (pId === 'autoDoor' && p.onSideWall ? 0.25 : 0);
+      if (i > 0 && alive[i - 1].typeId === p.typeId && _ab(p.p0.x - alive[i - 1].p0.x) <= 72) {
+        curRun++;
+        if (curRun > maxRun) maxRun = curRun;
+        if (pairCount < 6) { mAdd += 0.10; pairCount++; }
+      } else {
+        curRun = 1;
+      }
+      if ((p.cardLv || 1) >= 5) mAdd += 0.25;
+      else if ((p.cardLv || 1) >= 4) mAdd += 0.15;
+      else if ((p.cardLv || 1) >= 3) mAdd += 0.10;
+
+      let mX = 1;
+      if (p.typeId === _T3 && alive.length >= 2) {
+        const hasGuard = alive.some((o) => o !== p && _hy(o.p0.x - p.p0.x, o.p0.y - p.p0.y) <= 95);
+        if (hasGuard) mX = pId === 'magField' ? 1.50 : 1.25;
+      }
+      chips += baseC;
+      mult = (mult + mAdd) * mX;
+      steps.push({
+        id: p.id, x: p.p0.x, y: p.p1.y, typeId: p.typeId,
+        chipAdd: baseC, multAdd: Number(mAdd.toFixed(2)), multX: mX, tier: st,
+        runChips: chips, runMult: Number(mult.toFixed(2)),
+      });
+    }
+
+    // Auto-detect Balatro Roof Build Hand (highest-tier pattern grants bonus mult!)
+    let hand = null;
+    if (hasKing && hasSumo && alive.length >= 4) {
+      mult *= 1.30;
+      hand = { id: 'royal', en: 'ROYAL COURT ×1.3', zh: '皇家卫队 ×1.3', col: '#FACC15' };
+    } else if (hasL3 && hasL2) {
+      mult *= 1.25;
+      hand = { id: 'pyramid', en: 'PYRAMID ×1.25', zh: '三层金字塔 ×1.25', col: '#F97316' };
+    } else if (roleSet.size >= 4) {
+      mult += 0.40;
+      hand = { id: 'allstar', en: 'ALL-STAR +0.4×', zh: '全明星 +0.4×', col: '#C084FC' };
+    } else if (maxRun >= 3) {
+      mult += 0.25;
+      hand = { id: 'trio', en: 'TRIO +0.25×', zh: '三连阵 +0.25×', col: '#38BDF8' };
+    } else if (doorCnt >= 2) {
+      mult += 0.25;
+      hand = { id: 'doors', en: 'DOOR SQUAD +0.25×', zh: '外挂小队 +0.25×', col: '#22C55E' };
+    }
+
+    // Live Skill Actions feed directly into Mult (+0.15x per feat, capped at +0.60x)
+    const skillFeats = (this.closeCallCount || 0) + (this.bridgeRunCount || 0) + (this.basketCatchCount || 0) + (this.perfectJumpCount || 0);
+    const airB = (this.trainTierObj?.powerId === 'nimble' && (this.bridgeRunCount > 0 || this.perfectJumpCount > 0)) ? 0.10 : 0;
+    const skillMult = _mn(0.70, skillFeats * 0.15 + airB);
+    mult += skillMult;
+
+    const cleanMult = Number(mult.toFixed(2));
+    return { chips, mult: cleanMult, total: _rd(chips * cleanMult), hand, skillMult, steps };
+  }
+
+  passengerLayer(rider) {
+    const byId = this.syncPeopleIndex();
+    let layer = 1;
+    while (rider && layer < this.people.length) {
+      const grip = rider.grips.find(g => g.kind === 'shoulder');
+      const support = grip && byId.get(grip.targetId);
+      if (!support || !onTrain(support) || support.grabbed) break;
+      layer++;
+      rider = support;
+    }
+    return layer;
+  }
+
+  stationScore() {
+    const layers = [0, 0, 0, 0, 0];
+    const byId = this.syncPeopleIndex();
+    const stackedBases = new Set();
+    let kingBonus = 0;
+    let sumoCount = 0;
+    const harshRoute = Boolean((this.level?.winds || []).length || this.level?.icyRoof);
+    for (const rider of this.people) {
+      if (!onTrain(rider) || rider.flying || rider.grabbed) continue;
+      const layer = rider.boardingLayer ?? (this.isBoardingPhase() ? this.passengerLayer(rider) : 1);
+      while (layers.length < layer) layers.push(0);
+      layers[layer - 1]++;
+      if (rider.typeId === _T3) {
+        // King adds +50% layer bonus on arrival (+5 extra on royalBonus routes).
+        kingBonus += Math.ceil(layerPoints(layer) * 0.5) + (this.level?.royalBonus ? 5 : 0);
+      } else if (rider.typeId === _T1 && !rider.onSideWall) {
+        sumoCount++;
+      }
+      const sh = rider.grips.find(g => g.kind === 'shoulder');
+      if (sh && byId.has(sh.targetId)) stackedBases.add(sh.targetId);
+    }
+    let sumoBonus = 0;
+    if (sumoCount > 0) {
+      for (const rider of this.people) {
+        if (!onTrain(rider) || rider.flying || rider.grabbed || rider.onSideWall || rider.typeId !== _T1) continue;
+        // Sumo earns +5 anchor/escort bonus (capped at +10) when supporting a tower OR shielding a windy/icy route.
+        if (stackedBases.has(rider.id) || (harshRoute && this.onBoardCount() >= 2)) sumoBonus = _mn(10, sumoBonus + 5);
+      }
+    }
+    const maxSkyBridges = (this.level?.tunnels || []).filter(t => t.walkableDeck).length || 1;
+    const skywalkBonus = _mn(maxSkyBridges, this.bridgeRunCount || 0) * 5;
+    const roleBonus = kingBonus + sumoBonus + skywalkBonus;
+    const crew = layers.reduce((sum, count, index) => sum + count * layerPoints(index + 1), 0);
+    let rawGold = 0, routeMax = 0, routeCoins = 0, bonusCoins = 0;
+    for (const ring of this.skyRings) {
+      const bonus = ring.kind === 'gold';
+      if (!bonus) routeMax++;
+      if (!ring.collected || ring.carrier || ring.lost) continue;
+      if (bonus) bonusCoins++; else routeCoins++;
+      rawGold += COIN_TYPES[ring.coinType || 'regular'].points;
+    }
+    const mail = this.mail?.state === 'delivered' ? MAIL_SCORE : 0;
+    const hitchhiker = this.hitchhikerScore || 0;
+    const skill = _mn(10, (this.closeCallCount || 0) * 2 + (this.hairlineCount || 0) * 3 + (this.perfectStop ? 3 : 0));
+    const combo = this.level.isEndless ? Math.min(15, Math.round((this.computeBalatroScore().mult - 1) * 3)) : 0;
+    const other = crew + roleBonus + mail + hitchhiker + skill + combo;
+    const gold = Math.min(rawGold, coinScoreLimit(other));
+    return {
+      layers, crew, roleBonus, kingBonus, sumoBonus, skywalkBonus,
+      gold, rawGold, routeMax, routeCoins, bonusCoins, mail, hitchhiker, skill, combo,
+      total: other + gold,
+    };
+  }
+
+  lineupHighEstimate() {
+    const score = this.stationScore();
+    const tier = score.layers.findLastIndex(count => count > 0) + 1;
+    const rawGold = this.skyRings.reduce((sum, r) => sum + (r.tier && r.tier <= tier ? COIN_TYPES[r.coinType].points : 0), 0);
+    const other = score.crew + score.roleBonus + (tier >= 2 && this.mail ? MAIL_SCORE : 0) + score.hitchhiker + score.skill + score.combo;
+    return other + Math.min(rawGold, coinScoreLimit(other));
+  }
+
   rankOf(score) {
     const t = this.level.targets;
-    if (score >= t[3]) {
-      if (this.phase === _S3 && this.ssTechniqueMet === false) return { name: 'S', idx: 3 };
-      return { name: 'SS', idx: 4 };
-    }
+    if (score >= t[3]) return { name: 'SS', idx: 4 };
     if (score >= t[2]) return { name: 'S', idx: 3 };
     if (score >= t[1]) return { name: 'A', idx: 2 };
     if (score >= t[0]) return { name: 'B', idx: 1 };
@@ -2628,6 +3033,13 @@ export class World {
     this.tilt += this.tiltV * dt;
 
     this.stepPhysics(dt, activeCrouch);
+    this.stepMail();
+    if (this.bridgeBank) {
+      this.bridgeBank.remaining -= dt / 1.2;
+      if (this.bridgeBank.remaining <= 0 || this.phase !== _S0 || !this.carriedTowerCoins() ||
+        this.terminalBrakeActive || this.activeWind || this.passingAlert || this.hasCliffhanger() ||
+        (this.tunnelAlert && this.tunnelAlert.dist < 420)) this.bridgeBank = null;
+    }
     const alive = this.onBoardCount();
     const score = this.onBoardScore();
     if (alive > this.peakOnBoard) this.peakOnBoard = alive;
@@ -2637,93 +3049,19 @@ export class World {
   /** 到站结算时统计本局「角色技巧与机制高光加分」及「主要折损原因」 */
   computeArrivalBreakdown() {
     this.evaluateSynergies({ emit: false });
-    const baseScore = this.onBoardScore();
-    const breakdown = [];
-    let bonus = 0;
-
-    let vipAlive = 0;
-    for (let i = 0; i < this.people.length; i++) {
-      const p = this.people[i];
-      if (onTrain(p) && p.typeId === _T3) vipAlive++;
-    }
-    if (vipAlive > 0) {
-      breakdown.push({ id: 'vip', icon: 'crown', label: `VIP ×${vipAlive}`, bonus: vipAlive * 2, isBaseIncluded: true, color: _P4 });
-    }
-    let skillBonus = 0;
-    if (this.bridgeRunCount > 0) {
-      const b = _mn(2, this.bridgeRunCount);
-      skillBonus += b;
-      breakdown.push({ id: 'bridge', icon: 'rocket', label: `PARKOUR ×${this.bridgeRunCount}`, bonus: b, color: _P2 });
-    }
-    if (this.basketCatchCount > 0) {
-      const b = _mn(2, this.basketCatchCount);
-      skillBonus += b;
-      breakdown.push({ id: 'basket', icon: 'check', label: `CHEF SAVE ×${this.basketCatchCount}`, bonus: b, color: _P1 });
-    }
-    if (this.doorRescueCount > 0) {
-      const b = _mn(2, this.doorRescueCount);
-      skillBonus += b;
-      breakdown.push({ id: 'door', icon: 'shield', label: `DOOR SAVE ×${this.doorRescueCount}`, bonus: b, color: '#14B8A6' });
-    }
-    if (this.tallRescueCount > 0) {
-      const b = _mn(2, this.tallRescueCount);
-      skillBonus += b;
-      breakdown.push({ id: 'tall', icon: 'star', label: `CABLE SAVE ×${this.tallRescueCount}`, bonus: b, color: _P3 });
-    }
-    if (this.closeCallCount > 0) {
-      const b = _mn(2, this.closeCallCount);
-      skillBonus += b;
-      breakdown.push({ id: 'closeCall', icon: 'check', label: `CLOSE CALL ×${this.closeCallCount}`, bonus: b, color: _P1 });
-    }
-    if (this.perfectJumpCount > 0) {
-      const b = _mn(2, this.perfectJumpCount);
-      skillBonus += b;
-      breakdown.push({ id: 'perfect', icon: 'rocket', label: `PERFECT JUMP ×${this.perfectJumpCount}`, bonus: b, color: _P0 });
-    }
-    // Cap total skill highlight score at +2 so SS is earned by stacking + formation, not freebie inflation
-    bonus += _mn(2, skillBonus);
-
-    // Synergies removed from player-facing HUD & rank score for pure stack-and-survive clarity
-    const hasStar4OnBoard = this.people.some((p) => onTrain(p) && (p.cardLv || 1) >= 4);
-    if (hasStar4OnBoard && this.activeSynergies.length > 0) bonus += 1;
-    if (this.level.royalBonus && vipAlive > 0) {
-      const rb = _mn(2, vipAlive);
-      bonus += rb;
-      breakdown.push({ id: 'royalSunset', icon: 'crown', label: `ROYAL KING ×${vipAlive}`, bonus: rb, color: _P4 });
-    }
-
-    // Overload Stack Bonus (L2 +0.5 pt, L3 +1 pt, capped at +4) — rewards daring high stacks!
-    let l2Cnt = 0; let l3Cnt = 0;
-    for (let i = 0; i < this.people.length; i++) {
-      const p = this.people[i];
-      if (!onTrain(p)) continue;
-      const st = this.getPassengerStackTier(p);
-      if (st >= 3) l3Cnt++;
-      else if (st === 2) l2Cnt++;
-    }
-    const overloadScore = _mn(4, _fl(l2Cnt * 0.5) + l3Cnt);
-    if (overloadScore > 0) {
-      bonus += overloadScore;
-      breakdown.push({ id: 'overload', icon: 'arrowUp', label: 'OVERLOAD L2/L3', bonus: overloadScore, color: _P5 });
-    }
+    if (this.phase === 'arrived') this.settleTowerCoins();
     const aliveNow = this.onBoardCount();
-    const flawless = this.departCount >= 4 && this.fallenTotal === 0 && aliveNow >= 4;
-    this.flawless = flawless;
-    if (flawless) {
-      bonus += 1;
-      breakdown.push({ id: 'flawless', icon: 'shield', label: 'FLAWLESS!', bonus: 1, color: _P1 });
+    this.flawless = this.departCount >= 4 && this.fallenTotal === 0 && aliveNow >= 4;
+    const mail = this.mail;
+    if (mail?.state === 'aboard' && this.phase === 'arrived') {
+      const arrived = this.people.some(p => p.id === mail.carrier && onTrain(p));
+      mail.state = arrived && mail.passed === mail.gates.length ? 'delivered' : 'lost';
     }
-    const ct = this.getContract();
-    if (ct.noDropScore > 0 && flawless) {
-      bonus += ct.noDropScore;
-      breakdown.push({ id: 'contract', icon: 'star', label: 'NO-DROP BET!', bonus: ct.noDropScore, color: _P3 });
-    }
-
-    this.ssTechniqueMet = Boolean(overloadScore >= 1 || skillBonus >= 1 || (flawless && this.peakHeight >= 46));
-    this.mechanicBonusScore = bonus;
-    this.mechanicBreakdown = breakdown;
+    this.scoreReceipt = this.stationScore();
+    this.mechanicBonusScore = this.scoreReceipt.total - aliveNow;
+    this.mechanicBreakdown = [];
     this.finalCount = aliveNow;
-    this.finalScore = baseScore + bonus;
+    this.finalScore = this.scoreReceipt.total;
     const bs = this.getBountyStatus();
     this.bountyCompleted = Boolean(bs && bs.done && this.rankOf(this.finalScore).idx >= 1);
     this.computeFareReceipt();
@@ -2766,7 +3104,7 @@ export class World {
         survivorCount++;
         const uf = this.getPassengerFare(p);
         passengerFare += uf;
-        const st = this.getPassengerStackTier(p);
+        const st = this._st(p);
         if (st >= 3) overloadFare += 3;
         else if (st === 2) overloadFare += 1;
         if (this.isPassengerInVipZone(p)) vipZoneFare += _mx(1, _rd(uf * 0.5));
@@ -2776,7 +3114,8 @@ export class World {
     overloadFare *= (ct.overloadMult || 1);
     const midwayBonus = this.midwayFareBanked || 0;
     const skyRingFare = (this.skyRingFare || 0) + (this.wokFlipFare || 0) + (this.kingShowerFare || 0) + (this.hitchhikerFare || 0) + ((this.clutchSaveFare || 0) + (this.hairlineFare || 0) + (this.feverBonusFare || 0));
-    if (survivorCount <= 0 && midwayBonus <= 0 && skyRingFare <= 0) return 0;
+    const heldCoins = this.carriedTowerCoins();
+    if (survivorCount <= 0 && midwayBonus <= 0 && skyRingFare + heldCoins <= 0) return 0;
     const synergyBonus = (this.activeSynergies?.length || 0) * 4;
     const peakMult = this.getComboMult(_mx(this.peakCombo || 0, this.comboCount || 0));
     const rescueRaw = _mn(20, (
@@ -2792,8 +3131,9 @@ export class World {
     const flawlessNow = this.phase === _S0 && this.departCount >= 4 && this.fallenTotal === 0 && survivorCount >= 4;
     const flawlessBonus = flawlessNow ? _mx(3, _rd(passengerFare * 0.20)) : 0;
     const contractBonus = (ct.noDropBonus > 0 && flawlessNow) ? ct.noDropBonus : 0;
-    const rawSubtotal = passengerFare + overloadFare + vipZoneFare + skyRingFare + synergyBonus + rescueBonus + flawlessBonus;
-    return (survivorCount > 0 ? _mx(4, _rd(rawSubtotal * worldMult * ct.fareMult)) : skyRingFare) + midwayBonus + contractBonus;
+    const banked = this.bankedRouteCoins();
+    const rawSubtotal = passengerFare + overloadFare + vipZoneFare + skyRingFare - banked + synergyBonus + rescueBonus + flawlessBonus;
+    return (survivorCount > 0 ? _mx(4, _rd(rawSubtotal * worldMult * ct.fareMult)) : skyRingFare - banked) + banked + heldCoins + midwayBonus + contractBonus;
   }
 
   computeFareReceipt() {
@@ -2811,7 +3151,7 @@ export class World {
       if (onTrain(p)) {
         survivorCount++;
         passengerFare += unitFare;
-        const st = this.getPassengerStackTier(p);
+        const st = this._st(p);
         if (st >= 3) overloadFare += 3;
         else if (st === 2) overloadFare += 1;
         if (this.isPassengerInVipZone(p)) vipZoneFare += _mx(1, _rd(unitFare * 0.5));
@@ -2851,8 +3191,9 @@ export class World {
     const bountyBonus = this.bountyCompleted ? ((this.bounty && this.bounty.reward) || 25) : 0;
     const worldMult = this._worldFareMult();
     const midwayBonus = this.midwayFareBanked || 0;
-    const rawSubtotal = passengerFare + overloadFare + vipZoneFare + skyRingFare + synergyBonus + rescueBonus + flawlessBonus;
-    const baseTotal = (survivorCount > 0 ? _mx(4, _rd(rawSubtotal * worldMult * ct.fareMult)) : 4 + skyRingFare) + midwayBonus + contractBonus + bountyBonus;
+    const routeGold = this.bankedRouteCoins();
+    const rawSubtotal = passengerFare + overloadFare + vipZoneFare + skyRingFare - routeGold + synergyBonus + rescueBonus + flawlessBonus;
+    const baseTotal = (survivorCount > 0 ? _mx(4, _rd(rawSubtotal * worldMult * ct.fareMult)) : 4 + skyRingFare - routeGold) + routeGold + midwayBonus + contractBonus + bountyBonus;
     this.fareReceipt = {
       items,
       survivorCount,
@@ -2861,6 +3202,9 @@ export class World {
       vipZoneFare,
       skyRingFare,
       skyRingsCollected: this.skyRingsCollected || 0,
+      towerCoinsLost: this.skyRings.filter(r => r.lost).length,
+      towerCoinsBanked: this.bankedTowerCoins(),
+      routeCoinsBanked: routeGold,
       peakCombo,
       comboMult,
       synergyBonus,
@@ -2893,6 +3237,13 @@ export class World {
       const ms = this.midStopStates[i];
       if (ms.state === 'done' || ms.state === 'boarding') continue;
       const distToStop = ms.x - this.trainX;
+      if (ms.boarding && !ms.requested) {
+        if (distToStop <= 0) {
+          ms.state = 'done';
+          this._ep({ type: 'waystationPass', banked: this.bankWaystation() });
+        }
+        continue;
+      }
       if (distToStop < stopWarnDist && distToStop > -120) {
         this._stopInfo.label = ms.label;
         this._stopInfo.dist = distToStop;
@@ -2909,24 +3260,14 @@ export class World {
           if (ms.boarding) {
             ms.state = 'boarding';
             this.activeWaystation = ms;
-            this.waystationChoice = null;
-            this.waystationChoicePending = true;
             this.speed = 0;
             this.accelX = 0;
             this.braking = false;
             this.phase = 'waystation';
             this.midStopAlert = null;
-            let liveFare = 0;
-            for (const p of this.people) if (onTrain(p)) liveFare += this.getPassengerFare(p);
-            const fareBonus = liveFare > 0 ? _mx(2, _rd(liveFare * 0.25)) : 0;
-            this.midwayFareBanked = (this.midwayFareBanked || 0) + fareBonus;
-            this._ep({
-              type: 'waystationArrive',
-              label: ms.label || 'WAYSTATION',
-              fareBonus,
-              budgetGain: _mx(5, (ms.resupplyBudget || 4) + 1),
-              survivors: this.onBoardCount(),
-            });
+            const banked = this.bankWaystation();
+            const budgetGain = this.resupply(ms);
+            this._ep({ type: 'waystationArrive', banked, budgetGain });
             return;
           }
           ms.state = 'holding';
@@ -3026,9 +3367,15 @@ export class World {
     for (let ti = 0; ti < tuns.length; ti++) {
       const tun = tuns[ti];
       if (tun.walkableDeck || this._passedTunnels.has(ti)) continue;
-      if (this.trainX > tun.x + tun.len + 40) {
+      const trailingEdge = tun.x + tun.len - this.trainX;
+      if (trailingEdge < TRAIN.halfW && !this.people.some(p => onTrain(p) && !p.onSideWall && !p.onUnderCarriage &&
+        _mn(p.p0.x - p.spec.r0, p.p1.x - p.spec.r1) < trailingEdge + 6)) {
         this._passedTunnels.add(ti);
-        if ((this.crouching || this.crouchBlend > 0.35) && this.onBoardCount() >= 2) {
+        if (!this._struckTunnels.has(ti) && (this.crouching || this.crouchBlend > 0.35) && this.onBoardCount() >= 2) {
+          if (this.carriedTowerCoins()) {
+            const banked = this.settleTowerCoins();
+            if (banked) this._ep({ type: 'bridgeBank', count: banked });
+          }
           this.closeCallCount++;
           this.stamina = _mn(1, this.stamina + 0.28);
           let topY = TRAIN.roofY;
@@ -3098,11 +3445,21 @@ export class World {
     const tunWarnDist = _mx(820, this.speed * 1.85);
     for (let i = 0; i < lv.tunnels.length; i++) {
       const tun = lv.tunnels[i];
+      if (this._passedTunnels.has(i)) continue;
       const dist = tun.x - this.trainX - TRAIN.halfW;
       if (dist > -tun.len - TRAIN.halfW * 2 - 40 && dist < tunWarnDist) {
         Object.assign(this._tunnelInfo, tun);
         this._tunnelInfo.walkableDeck = Boolean(tun.walkableDeck);
         this._tunnelInfo.dist = dist;
+        if (!tun.walkableDeck) {
+          let lead = -Infinity;
+          for (const p of this.people) {
+            if (onTrain(p) && !p.onSideWall && !p.onUnderCarriage) {
+              lead = Math.max(lead, p.p0.x + p.spec.r0, p.p1.x + p.spec.r1);
+            }
+          }
+          if (Number.isFinite(lead)) this._tunnelInfo.dist = tun.x - this.trainX - lead;
+        }
         alert = this._tunnelInfo;
         break;
       }
@@ -3162,6 +3519,7 @@ export class World {
 
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
+      if (p.grabbed) continue;
       if (p.flying) {
         p.flyT += dt;
         const u = _mn(1, p.flyT / p.flyDur);
@@ -3311,7 +3669,7 @@ export class World {
     const glueMult = glueLv === 0 ? 1.0 : (1.30 + (glueLv - 1) * 0.22);
     const globalGripMult = glueMult * (this.gear.superGrip ? 1.32 : 1.0);
     const powerGrip = ((this.steamBraceTimer || 0) > 0 ? 0.25 : 0) + (this.balancedStart ? 0.15 : 0);
-    const gripBoost = (1.0 + 0.78 * cb + (this.waystationGripBoost || 0) + powerGrip) * globalGripMult;
+    const gripBoost = (1.0 + 0.78 * cb + powerGrip) * globalGripMult;
     const basketScale = basketLv === 0 ? 1.0 : (1.40 + (basketLv - 1) * 0.25);
     const ironFat = this.hasPerk('ironFat');
     const steelTall = this.hasPerk('steelTall');
@@ -3383,6 +3741,10 @@ export class World {
             tx = targetPt.x + (g.side || 1) * 23;
             ty = targetPt.y - 6;
             targetBoost = 2.6; // 大妈菜篮锁扣超稳！
+          } else if (g.kind === 'shoulder') {
+            tx = targetPt.x + (g.side || 1) * 21 * this.crouchBlend;
+            ty = targetPt.y - 26 + 31 * this.crouchBlend;
+            targetBoost = 1.6;
           } else if (g.kind === 'doorChain') {
             tx = targetPt.x;
             ty = targetPt.y + 18 * (g.chainIdx || 1);
@@ -3520,6 +3882,10 @@ export class World {
                 p.strainMax = 2.0;
                 if (!p.screamed) {
                   p.screamed = true;
+                  if (!tun.walkableDeck && this.crouchBlend < 0.5) {
+                    this._struckTunnels.add(ti);
+                    this.settleTowerCoins(p.id);
+                  }
                   this._ep({ type: 'bonk', x: pt.x, y: pt.y, typeId: p.typeId });
                   this._bonkBurstTimer = 0.55;
                   this._bonkBurstCount++;
@@ -3641,7 +4007,7 @@ export class World {
 
   }
 
-  /** 挂壁娃车门倒挂金钩救援：挂在左右车门的挂壁娃会自动伸脚勾住从车顶滑向车侧的下坠队友（最多串2人，点起跳可甩回车顶！） */
+  /** 挂壁娃车门大范围飞钩救援：挂在左右车门的挂壁娃会自动伸臂/甩钩捞住从车顶滑落或抛飞的高层队友，保住其原层数高分（最多串3人，宽门4人；点起跳可甩回车顶！） */
   catchDoorChains() {
     if (this.phase !== _S0) return;
     const active = this._active;
@@ -3649,21 +4015,27 @@ export class World {
     for (let i = 0; i < n; i++) {
       const ac = active[i];
       if (ac.fallen || !ac.onSideWall || ac.typeId !== _S4) continue;
-      const doorCap = ac.cardMod === 'wideDoor' ? 3 : 2;
+      const doorCap = ac.cardMod === 'wideDoor' ? 4 : 3;
       if ((ac.doorChainCount || 0) >= doorCap) continue;
-      const reachX = (this.synergySet.has('door_chain') ? 68 : 54) * (ac.cardMod === 'wideDoor' ? 1.35 : 1.0);
-      const minDy = ac.cardMod === 'wideDoor' ? -36 : -28;
-      const maxDy = ac.cardMod === 'wideDoor' ? 58 : 46;
+      const reachX = (this.synergySet.has('door_chain') ? 185 : 155) * (ac.cardMod === 'wideDoor' ? 1.25 : 1.0);
+      const minDy = ac.cardMod === 'wideDoor' ? -185 : -160;
+      const maxDy = ac.cardMod === 'wideDoor' ? 110 : 95;
 
       for (let j = 0; j < n; j++) {
         if (i === j) continue;
         const p = active[j];
-        if (p.fallen || p.onSideWall || p.onUnderCarriage || p.typeId === _T1) continue;
+        if (p.fallen || p.onSideWall || p.onUnderCarriage) continue;
         if (p.grips.length > 0) continue; // 仅捞已经完全脱手下坠的队友
         const dx = p.p0.x - ac.p0.x;
         const dy = p.p0.y - (ac.p0.y + 16);
         if (_ab(dx) <= reachX && dy >= minDy && dy <= maxDy) {
           ac.doorChainCount = (ac.doorChainCount || 0) + 1;
+          const anchorX = ac.p0.x + (ac.p0.x < 0 ? -12 : 12);
+          const anchorY = ac.p0.y + 12 + ac.doorChainCount * 10;
+          p.p0.x = p.p0.ox = anchorX;
+          p.p0.y = p.p0.oy = anchorY;
+          p.p1.x = p.p1.ox = anchorX;
+          p.p1.y = p.p1.oy = anchorY - p.spec.bone * 0.85;
           p.grips.push({
             kind: 'doorChain',
             targetId: ac.id,
@@ -3674,12 +4046,10 @@ export class World {
             strain: 0,
             breakT: 0,
           });
-          p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
-          p.p1.ox = p.p1.x; p.p1.oy = p.p1.y;
           p.screamed = false;
           this.doorRescueCount = (this.doorRescueCount || 0) + 1;
           this.bumpCombo(1);
-          this._ep({ type: 'doorRescue', x: ac.p0.x, y: ac.p0.y, who: p.typeId, combo: this.comboCount, mult: this.getComboMult() });
+          this._ep({ type: 'doorRescue', x: ac.p0.x, y: ac.p0.y, who: p.typeId, savedLayer: p.boardingLayer || 1, combo: this.comboCount, mult: this.getComboMult() });
           p.airTime = 0;
           break;
         }
@@ -3756,6 +4126,10 @@ export class World {
       const p = active[i];
       if (p.grabbed) continue;
       if (p.cliffhanger) {
+        if (this.isBoardingPhase()) {
+          this.parkCrew(p, p.p0.x);
+          continue;
+        }
         p.cliffhanger.timeLeft -= dt;
         const ally = this._byId.get(p.cliffhanger.allyId);
         if (p.cliffhanger.timeLeft > 0 && ally && !ally.fallen && this.phase === _S0) {
@@ -3773,7 +4147,7 @@ export class World {
         this.fallenTotal++;
         const comboBroken = (this.phase === _S0 && (this.comboCount || 0) >= 2) ? this.comboCount : 0;
         if (this.phase === _S0) this.comboCount = 0;
-        this._ep({ type: 'fall', x: p.p0.x, y: p.p0.y, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, fare: this.getPassengerFare(p), comboBroken });
+        this._ep({ type: 'fall', coins: this.settleTowerCoins(p.id), x: p.p0.x, y: p.p0.y, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, fare: this.getPassengerFare(p), comboBroken });
         continue;
       }
       if (p.fallen) {
@@ -3806,6 +4180,10 @@ export class World {
       const underHolding = p.onUnderCarriage && p.grips.length > 0;
       const fell = (!underHolding && cy > -22) || (underHolding && cy > -4) || cx < -TRAIN.halfW - 140 || cx > TRAIN.halfW + 150;
       if (fell) {
+        if (this.isBoardingPhase()) {
+          this.parkCrew(p, cx * _cs(this.tilt) - cy * _sn(this.tilt));
+          continue;
+        }
         if (this.phase === _S0 && this.trainTierObj?.powerId === 'autoDoor' && !this.autoDoorUsed && !p.onSideWall) {
           this.autoDoorUsed = true;
           const rx = _mx(-TRAIN.halfW + 44, _mn(TRAIN.halfW - 44, cx * 0.4));
@@ -3844,7 +4222,7 @@ export class World {
         this._fallBurstTimer = 1.0;
         this._fallBurstCount++;
         if (this._fallBurstCount === 3) { this.strikeCount = (this.strikeCount || 0) + 1; this._ep({ type: 'strike', count: 3, x: cx, y: cy }); }
-        this._ep({ type: 'fall', x: cx, y: cy, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, fare: this.getPassengerFare(p), comboBroken });
+        this._ep({ type: 'fall', coins: this.settleTowerCoins(p.id), x: cx, y: cy, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, fare: this.getPassengerFare(p), comboBroken });
         const failKey = p.typeId === _T0
           ? (this.activeWind ? 'thin_wind' : 'thin_fall')
           : p.typeId === _T1

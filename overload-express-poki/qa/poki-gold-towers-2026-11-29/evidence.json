@@ -1,0 +1,2353 @@
+{
+  "project": "Overload Express · Poki",
+  "date": "2026-11-29",
+  "builds": {
+    "dist": {
+      "files": {
+        "game.bundle.js": {
+          "bytes": 347536,
+          "sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+        },
+        "index.html": {
+          "bytes": 1676,
+          "sha256": "5853ee3788cfaa693f46c9eec6aec7b56f0d3a2789cdfc889b010c2e9c96c4af"
+        }
+      },
+      "bytes": 349212
+    },
+    "dist-pitch": {
+      "files": {
+        "game.bundle.js": {
+          "bytes": 347536,
+          "sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+        },
+        "index.html": {
+          "bytes": 1614,
+          "sha256": "d22c6a97274eeff23eb9758bca8a5c9644e5671995cf9d97147cdccdf31db878"
+        }
+      },
+      "bytes": 349150
+    }
+  },
+  "source_sha256": {
+    "main.js": "f8c123f6a3f25275a6d4116c4aa09bf713834e9b05393cd798764ecc2dcb1cce",
+    "src/core/physics.js": "22c12a5d94a91285bcd3dd67716d8ffc26ca846843a54f470dfc37eba7800e4a",
+    "src/core/render.js": "2e9c9898d159112a71ccd9f22892d6dfd974221f14d9fa837c9b38784ab7b32d",
+    "src/platform/ui_poki.js": "9d9d8562ba858cd76d6ee935d1994e2916f853e68d0784379654c7b74294e9d7",
+    "tests/poki.test.mjs": "e25e15c900cd2cf7b0bcf0b7f1d627117c95e5f1b3c4c0be499c7a43db7a3b9f",
+    "tests/tower_pitch.py": "29b6f8f3042e76571d82b79be12097438b8b6d3b11f217418f1316474f1bedad"
+  },
+  "node": {
+    "command": "npm test",
+    "passed": 35,
+    "failed": 0,
+    "tests": [
+      "Express mail rewards a high catch and a complete duck while flat boarding still clears the first station",
+      "Holding to the far edge protects one parcel through all three steel bridges and both mine bridges",
+      "Standing up inside the girder or losing the designated rider forfeits the mail bonus",
+      "Campaign coin staircases fit clear track, with one through five coins and rising heights",
+      "Five equal crews earn 1, 3, 6, 10 or 15 staircase coins by height when the tower ducks in time",
+      "A bridge knocks only unbanked gold out of the hit riders. A retry rebuilds all pickups.",
+      "A checkpoint secures each rider’s pouch once and protects it from later collisions",
+      "The perfect-duck cue waits for the rearmost rider to exit the girder",
+      "All seven campaign supply platforms pass by default and board exactly once on request",
+      "Unified Budget Economy: Single Budget Resource, Sumo/King cost 3, no Seat Cap conflict & no station queue",
+      "Poki controls follow the painted screen, unlock progressively and fit the portrait dock",
+      "Garage train upgrades",
+      "Non-shield retry: Keep Layout +3 Coins & Seats restores formation with zero invincibility shield",
+      "Close-call ducking under black bridge increments closeCallCount and comboCount",
+      "Language-Independent Poki UI renders all modals",
+      "2-Axis Train Progression: Stretch Wood Cart first",
+      "PokiBridge offline fallback, 90s pacing & anti-back-to-back ad protection",
+      "Commercialization Funnel: Test Drive",
+      "Unified Booster Pack System drops 3 distinct Squad Cards & 2x AD doubles drops",
+      "3-World 18-Station Campaign, Low-Gravity Cyber Physics & Deterministic Daily Express",
+      "Anti-Mono-Spam System: Per-card stock cap, auto-switch, undo refund, card-level +stock & Diversity Bonus",
+      "QA Balance & Edge-Case Invariants: all 18 stations SS-reachable, snapshot restores stock, Daily Result routes to Map",
+      "Poki Submission Compliance & i18n: 0 CJK rendered in EN mode, live ZH toggle, clean Pitch bundle & < 350KB",
+      "PvZ 6-Slot Custom Loadout & Star Milestones: Co-equipped Base+Variant Slots, ★2 +1 Stock, ★3 +15% Power, Safe Undo",
+      "Variant Cards & ★3 Jump Bonus: Spring Sprinter, Iron Sumo & Ninja Gecko Deploy Directly via Loadout Slots",
+      "Rank Loot Draft",
+      "Direct Card Buy, Per-Role Survivor Fare Invoice, World Multipliers & 0-CJK EN Compliance",
+      "Global Economy Overhaul: 3-World Gating, Star4 Synergy Bonus, Controlled Loot/Pack Meter & Anti-Inflation",
+      "Optional Midway Reboarding, Through-Train Banking, Live Fare Telemetry & Fall-Loss Event",
+      "V2 Overhaul: Overload L2/L3 Stack Fare, Run Contracts",
+      "Early-Game Polish",
+      "V3 Pillars B & C: Sky Ticket Rings",
+      "V4 Player-Fun Overhaul: Duck-Charge Coil Jump, Physics Comedy Chains, Balance Start, Train Powers, Mutators & Run Titles",
+      "V19 Determinism & Skill-Gated SS: identical lineup/inputs produce identical score & flat zero-skill runs cannot cheese SS",
+      "V22 Balatro Chips x Mult Engine: pair chains, L2/L3 stacks & Royal King x1.25 aura scale deterministically"
+    ]
+  },
+  "browser": {
+    "method": "Chromium real canvas input. Fresh first run. Stage 4 uses the normal targeted stage entry for the supply-stop comparison; mobile means viewport and touch simulation.",
+    "focus": [
+      {
+        "layers": 1,
+        "actions": "idle",
+        "touch": false,
+        "peak_held": 0,
+        "banked": 1,
+        "spilt": 0,
+        "saved": 5,
+        "cues": []
+      },
+      {
+        "layers": 3,
+        "actions": "timed",
+        "touch": false,
+        "peak_held": 3,
+        "banked": 6,
+        "spilt": 0,
+        "saved": 5,
+        "cues": [
+          "brake",
+          "duck",
+          "mail",
+          "passed"
+        ]
+      },
+      {
+        "layers": 5,
+        "actions": "timed",
+        "touch": false,
+        "peak_held": 12,
+        "banked": 15,
+        "spilt": 0,
+        "saved": 5,
+        "cues": [
+          "brake",
+          "duck",
+          "mail",
+          "passed"
+        ]
+      },
+      {
+        "layers": 5,
+        "actions": "idle",
+        "touch": false,
+        "peak_held": 12,
+        "banked": 3,
+        "spilt": 12,
+        "saved": 4,
+        "cues": [
+          "mail",
+          "spill_after_pickup"
+        ],
+        "spill_headline": "ARRIVED · 12 GOLD SPILT"
+      },
+      {
+        "layers": 5,
+        "actions": "timed",
+        "touch": true,
+        "peak_held": 12,
+        "banked": 15,
+        "spilt": 0,
+        "saved": 5,
+        "cues": [
+          "brake",
+          "duck",
+          "mail",
+          "passed"
+        ]
+      },
+      {
+        "layers": 6,
+        "boarded": 6,
+        "stack_marker_y": [
+          151.7,
+          132.7,
+          116.0,
+          97.4,
+          82.3,
+          62.6
+        ]
+      },
+      {
+        "station": 4,
+        "requested": false,
+        "touch": false,
+        "arrived": true
+      },
+      {
+        "station": 4,
+        "requested": true,
+        "touch": false,
+        "arrived": true
+      },
+      {
+        "station": 4,
+        "requested": true,
+        "touch": true,
+        "arrived": true
+      }
+    ],
+    "retained_mail": [
+      {
+        "case": "flat-idle",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "gate",
+          "pickup"
+        ],
+        "outcome": "MAIL TOO HIGH · STACK A SPRINTER",
+        "score": 10,
+        "formula": "6 × 1.65",
+        "rank": "A"
+      },
+      {
+        "case": "tower-idle",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "caught",
+          "gate",
+          "pickup"
+        ],
+        "outcome": "MAIL HIT THE BRIDGE · HOLD DUCK",
+        "score": 12,
+        "formula": "7 × 1.7",
+        "rank": "S"
+      },
+      {
+        "case": "tower-timed",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "brake",
+          "caught",
+          "clear",
+          "gate",
+          "pickup"
+        ],
+        "outcome": "MAIL DELIVERED  +3 PTS",
+        "score": 15,
+        "formula": "7 × 1.7 +3",
+        "rank": "S"
+      },
+      {
+        "case": "tower-early",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "gate"
+        ],
+        "outcome": "MISSED MAIL · STAND TO CATCH",
+        "score": 15,
+        "formula": "8 × 1.85",
+        "rank": "S"
+      },
+      {
+        "case": "touch-zh",
+        "input": "touch",
+        "viewport": [
+          836,
+          470
+        ],
+        "riders": 5,
+        "seen": [
+          "caught",
+          "clear",
+          "gate",
+          "pickup"
+        ],
+        "outcome": "邮袋送达  +3分",
+        "score": 15,
+        "formula": "7 × 1.7 +3",
+        "rank": "S"
+      }
+    ],
+    "legacy_regression": [
+      "failed arrival and one-tap formation retry",
+      "640x360 direct boarding, GO and first-station controls",
+      "836x470 direct boarding, GO and first-station controls",
+      "1031x580 direct boarding, GO and first-station controls",
+      "returning menu, nested map, pause and resume",
+      "boarding, keyboard GO, terminal brake, earned loot, claim and next station",
+      "skywalk warning, jump and mid-run pause",
+      "garage deck capacity, all three tabs and Chinese switch",
+      "390x844 touch boarding, GO, pause and resume",
+      "low bridge touch hold, perfect duck and release",
+      "844x390 touch boarding, GO, pause and resume",
+      "local SDK event sequence across first input and pause"
+    ],
+    "failed": 0,
+    "uncaught_errors": 0,
+    "external_requests": 0,
+    "local_servers": [
+      {
+        "suite": "tower",
+        "pid": 30696,
+        "exited": true
+      },
+      {
+        "suite": "mail",
+        "pid": 27196,
+        "exited": true
+      },
+      {
+        "suite": "pitch",
+        "origin": "http://127.0.0.1:61068",
+        "pid": 16468,
+        "exited": true
+      },
+      {
+        "suite": "baseline station",
+        "pid": 28608,
+        "exited": true
+      }
+    ]
+  },
+  "physics": {
+    "method": "World simulation with fixed input and seed. Five Sprinters in each comparison; riders not in the test tower ride on either side. liveHeight is the position of the highest rider's head above the car roof at route x=880 in game units. Matrix is fixed-input evidence, independent from browser outcomes.",
+    "rows_per_flight": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "campaign_flights": 34,
+    "campaign_routes": [
+      {
+        "id": "s1",
+        "rows": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s2",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s3",
+        "rows": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s4",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 1,
+        "hazardsClear": true
+      },
+      {
+        "id": "s5",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s6",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 1,
+        "hazardsClear": true
+      },
+      {
+        "id": "s7",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s8",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 1,
+        "hazardsClear": true
+      },
+      {
+        "id": "s9",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s10",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 1,
+        "hazardsClear": true
+      },
+      {
+        "id": "s11",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s12",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 1,
+        "hazardsClear": true
+      },
+      {
+        "id": "s13",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s14",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s15",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 1,
+        "hazardsClear": true
+      },
+      {
+        "id": "s16",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s17",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 0,
+        "hazardsClear": true
+      },
+      {
+        "id": "s18",
+        "rows": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "stops": 1,
+        "hazardsClear": true
+      }
+    ],
+    "matrix": [
+      {
+        "id": "s1",
+        "layers": 1,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 28,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "A",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 1,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 28,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "S",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 2,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 63,
+        "liveHeight": 58,
+        "peakHeld": 0,
+        "paid": 3,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 5,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "S",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 2,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 63,
+        "liveHeight": 58,
+        "peakHeld": 0,
+        "paid": 3,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 9,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 3,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 97,
+        "liveHeight": 93,
+        "peakHeld": 3,
+        "paid": 3,
+        "lost": 3,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          0,
+          0
+        ],
+        "allRingFare": 5,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 3,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 97,
+        "liveHeight": 93,
+        "peakHeld": 3,
+        "paid": 6,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          0,
+          0
+        ],
+        "allRingFare": 8,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 4,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 132,
+        "liveHeight": 130,
+        "peakHeld": 7,
+        "paid": 3,
+        "lost": 7,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          0
+        ],
+        "allRingFare": 5,
+        "alive": 3,
+        "fallen": 2,
+        "rank": "B",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 4,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 132,
+        "liveHeight": 130,
+        "peakHeld": 7,
+        "paid": 10,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          0
+        ],
+        "allRingFare": 12,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 3,
+        "lost": 12,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 5,
+        "alive": 4,
+        "fallen": 1,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 15,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 21,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 1,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 28,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 1,
+        "alive": 6,
+        "fallen": 0,
+        "rank": "B",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 1,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 28,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 1,
+        "alive": 6,
+        "fallen": 0,
+        "rank": "B",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 2,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 63,
+        "liveHeight": 58,
+        "peakHeld": 0,
+        "paid": 3,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 1,
+        "rank": "C",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 2,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 63,
+        "liveHeight": 58,
+        "peakHeld": 0,
+        "paid": 3,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 1,
+        "rank": "C",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 3,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 97,
+        "liveHeight": 94,
+        "peakHeld": 3,
+        "paid": 6,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          0,
+          0
+        ],
+        "allRingFare": 6,
+        "alive": 6,
+        "fallen": 0,
+        "rank": "S",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 3,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 97,
+        "liveHeight": 94,
+        "peakHeld": 3,
+        "paid": 6,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          0,
+          0
+        ],
+        "allRingFare": 6,
+        "alive": 6,
+        "fallen": 0,
+        "rank": "S",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 4,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 132,
+        "liveHeight": 143,
+        "peakHeld": 9,
+        "paid": 12,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          2
+        ],
+        "allRingFare": 12,
+        "alive": 5,
+        "fallen": 1,
+        "rank": "S",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 4,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 132,
+        "liveHeight": 143,
+        "peakHeld": 9,
+        "paid": 12,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          2
+        ],
+        "allRingFare": 12,
+        "alive": 5,
+        "fallen": 1,
+        "rank": "S",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 12,
+        "lost": 3,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 22,
+        "alive": 5,
+        "fallen": 2,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s3",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 12,
+        "lost": 3,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 22,
+        "alive": 5,
+        "fallen": 2,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 1,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 28,
+        "liveHeight": 26,
+        "peakHeld": 0,
+        "paid": 2,
+        "lost": 0,
+        "rowsCaught": [
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 2,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "C",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 1,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 28,
+        "liveHeight": 26,
+        "peakHeld": 0,
+        "paid": 2,
+        "lost": 0,
+        "rowsCaught": [
+          2,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 2,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "B",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 2,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 62,
+        "liveHeight": 58,
+        "peakHeld": 0,
+        "paid": 6,
+        "lost": 0,
+        "rowsCaught": [
+          2,
+          4,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 8,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "C",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 2,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 62,
+        "liveHeight": 58,
+        "peakHeld": 0,
+        "paid": 6,
+        "lost": 0,
+        "rowsCaught": [
+          2,
+          4,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 17,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "B",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 3,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 93,
+        "liveHeight": 95,
+        "peakHeld": 3,
+        "paid": 6,
+        "lost": 3,
+        "rowsCaught": [
+          2,
+          4,
+          3,
+          0,
+          0
+        ],
+        "allRingFare": 8,
+        "alive": 4,
+        "fallen": 1,
+        "rank": "C",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 3,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 93,
+        "liveHeight": 95,
+        "peakHeld": 3,
+        "paid": 12,
+        "lost": 0,
+        "rowsCaught": [
+          2,
+          4,
+          6,
+          0,
+          0
+        ],
+        "allRingFare": 44,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "A",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 4,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 133,
+        "liveHeight": 128,
+        "peakHeld": 7,
+        "paid": 4,
+        "lost": 7,
+        "rowsCaught": [
+          2,
+          2,
+          3,
+          4,
+          0
+        ],
+        "allRingFare": 4,
+        "alive": 3,
+        "fallen": 2,
+        "rank": "B",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 4,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 133,
+        "liveHeight": 128,
+        "peakHeld": 7,
+        "paid": 20,
+        "lost": 0,
+        "rowsCaught": [
+          2,
+          4,
+          6,
+          8,
+          0
+        ],
+        "allRingFare": 52,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 166,
+        "liveHeight": 185,
+        "peakHeld": 12,
+        "paid": 6,
+        "lost": 12,
+        "rowsCaught": [
+          2,
+          4,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 8,
+        "alive": 3,
+        "fallen": 2,
+        "rank": "A",
+        "phase": "arrived"
+      },
+      {
+        "id": "s4",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 166,
+        "liveHeight": 185,
+        "peakHeld": 12,
+        "paid": 30,
+        "lost": 0,
+        "rowsCaught": [
+          2,
+          4,
+          6,
+          8,
+          10
+        ],
+        "allRingFare": 70,
+        "alive": 6,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      }
+    ],
+    "first_station_five_seed_check": [
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 17,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 15,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 21,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 17,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 3,
+        "lost": 12,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 5,
+        "alive": 4,
+        "fallen": 1,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "early",
+        "seed": 17,
+        "loadHeight": 187,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 103,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 15,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 21,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 103,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 3,
+        "lost": 12,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 5,
+        "alive": 4,
+        "fallen": 1,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "early",
+        "seed": 103,
+        "loadHeight": 187,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 210,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 15,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 21,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 210,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 3,
+        "lost": 12,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 5,
+        "alive": 4,
+        "fallen": 1,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "early",
+        "seed": 210,
+        "loadHeight": 187,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 541,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 15,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 21,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 541,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 3,
+        "lost": 12,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 5,
+        "alive": 4,
+        "fallen": 1,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "early",
+        "seed": 541,
+        "loadHeight": 187,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "timed",
+        "seed": 1097,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 15,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 21,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "idle",
+        "seed": 1097,
+        "loadHeight": 187,
+        "liveHeight": 173,
+        "peakHeld": 12,
+        "paid": 3,
+        "lost": 12,
+        "rowsCaught": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "allRingFare": 5,
+        "alive": 4,
+        "fallen": 1,
+        "rank": "SS",
+        "phase": "arrived"
+      },
+      {
+        "id": "s1",
+        "layers": 5,
+        "mode": "early",
+        "seed": 1097,
+        "loadHeight": 187,
+        "liveHeight": 23,
+        "peakHeld": 0,
+        "paid": 1,
+        "lost": 0,
+        "rowsCaught": [
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "allRingFare": 3,
+        "alive": 5,
+        "fallen": 0,
+        "rank": "SS",
+        "phase": "arrived"
+      }
+    ],
+    "six_sprinters": {
+      "n": 6,
+      "linkedAtDeparture": 5,
+      "heads": [
+        23,
+        57,
+        92,
+        128,
+        164,
+        200
+      ]
+    },
+    "baseline": {
+      "bundle_sha256": "db717bf2d42ef19ad38c778a7407344c80c2bde413a87eae9b3ba6e22d1986e5",
+      "browser": [
+        {
+          "station": 4,
+          "old_mandatory_choices": 2
+        }
+      ],
+      "comparison": [
+        {
+          "id": "s1",
+          "layers": 1,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 23,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "A",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 1,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 23,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "S",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 2,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 59,
+          "liveHeight": 53,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "A",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 2,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 59,
+          "liveHeight": 53,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "SS",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 3,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 87,
+          "liveHeight": 83,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 3,
+          "fallen": 2,
+          "rank": "C",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 3,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 87,
+          "liveHeight": 83,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 6,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "SS",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 4,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 119,
+          "liveHeight": 113,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 4,
+          "fallen": 1,
+          "rank": "S",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 4,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 119,
+          "liveHeight": 113,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 4,
+          "fallen": 1,
+          "rank": "S",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 5,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 149,
+          "liveHeight": 146,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 2,
+          "fallen": 3,
+          "rank": "A",
+          "phase": "arrived"
+        },
+        {
+          "id": "s1",
+          "layers": 5,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 149,
+          "liveHeight": 146,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 2,
+          "alive": 3,
+          "fallen": 2,
+          "rank": "S",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 1,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 23,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "B",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 1,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 23,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "B",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 2,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 23,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "B",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 2,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 23,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "B",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 3,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 62,
+          "liveHeight": 40,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 12,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "B",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 3,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 62,
+          "liveHeight": 40,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 12,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "B",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 4,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 91,
+          "liveHeight": 53,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 24,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "A",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 4,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 91,
+          "liveHeight": 53,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 24,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "A",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 5,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 137,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "S",
+          "phase": "arrived"
+        },
+        {
+          "id": "s3",
+          "layers": 5,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 137,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 6,
+          "fallen": 0,
+          "rank": "S",
+          "phase": "arrived"
+        },
+        {
+          "id": "s4",
+          "layers": 1,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 1,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 28,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 5,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 2,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 42,
+          "liveHeight": 28,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 2,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 42,
+          "liveHeight": 28,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 9,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 3,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 72,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 3,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 72,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 9,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 4,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 101,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 4,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 101,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 9,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 5,
+          "mode": "idle",
+          "seed": 1097,
+          "loadHeight": 157,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 4,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        },
+        {
+          "id": "s4",
+          "layers": 5,
+          "mode": "timed",
+          "seed": 1097,
+          "loadHeight": 157,
+          "liveHeight": 26,
+          "peakHeld": 0,
+          "rowsCaught": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "allRingFare": 14,
+          "alive": 5,
+          "fallen": 0,
+          "rank": "C",
+          "phase": "waystation"
+        }
+      ]
+    }
+  },
+  "report_browser": {
+    "checks": [
+      {
+        "report_viewport": [
+          1280,
+          800
+        ],
+        "gallery": 5,
+        "concept_png": [
+          1672,
+          941
+        ],
+        "comparisons": 10,
+        "all_local_links": true,
+        "overflows": false,
+        "game_entry": "ordinary placement, GO, 1/1"
+      },
+      {
+        "report_viewport": [
+          390,
+          844
+        ],
+        "gallery": 5,
+        "concept_png": [
+          1672,
+          941
+        ],
+        "comparisons": 10,
+        "all_local_links": true,
+        "overflows": false,
+        "game_entry": "ordinary placement, GO, 1/1"
+      }
+    ],
+    "external": [],
+    "errors": []
+  },
+  "screenshots": {
+    "five-high.png": {
+      "sha256": "6db79a8c81af2c1da1232a48bb304e3cc43a5f648287b5b41190cc9b614bcebc",
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "source_bundle_sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+    },
+    "coin-staircase.png": {
+      "sha256": "531bb4a0c827ac7275c36c7ad58fab0e36681bdc02e056b5e618f2010e3fbfc9",
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "source_bundle_sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+    },
+    "spilt-coins.png": {
+      "sha256": "46ac2b50b359c737a2c7312f76651be51b7d69d3533dd1c3282219c56f63f1af",
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "source_bundle_sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+    },
+    "touch-delivery.png": {
+      "sha256": "cf227b68f6d387ba4295899ca2173758bd840ac030ae573eb499340d0adad619",
+      "viewport": {
+        "width": 844,
+        "height": 390
+      },
+      "source_bundle_sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+    },
+    "six-high.png": {
+      "sha256": "febeb7fba7e4cd986e7e45c0c876c05a816522d8710c774a92d6aa49ba7c6a31",
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "source_bundle_sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+    },
+    "optional-stop.png": {
+      "sha256": "d8ac1320e8ab7629f0cab73e9ddb5375dbdb31b1646cfebf58c92cfe963ff830",
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "source_bundle_sha256": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc"
+    },
+    "before-mandatory-stop.png": {
+      "sha256": "debb3ba382e4e715ca4c6af6c5c3e02d3f7b2f7e61dcdfdb1a83544ac83e5f8f",
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "source_bundle_sha256": "db717bf2d42ef19ad38c778a7407344c80c2bde413a87eae9b3ba6e22d1986e5"
+    }
+  },
+  "concept_art": {
+    "path": "generated_images/2026-11-29-gold-staircase.png",
+    "size": [
+      1672,
+      941
+    ],
+    "sha256": "6fe6859cddc68ce1850ed35f39774fb5929caa4e578056c311ba4ec804964938",
+    "type": "style reference",
+    "operation": "reference-image generation",
+    "tool": "native Codex ImageGen",
+    "model": "managed by native Codex ImageGen; actual version unconfirmed",
+    "postprocessing": []
+  },
+  "scope": "Local builds and simulated inputs only. The screenshots are original browser captures at CSS pixel size. Player comprehension, replay rate and platform retention require player data.",
+  "sources": [
+    "https://poki.com/en/g/subway-surfers",
+    "https://poki.com/en/g/stacktris",
+    "https://poki.com/en/g/stickman-hook",
+    "https://developers.poki.com/guide/engagement"
+  ]
+}

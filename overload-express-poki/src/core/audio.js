@@ -4,7 +4,7 @@ const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, f
 // 不依赖 OscillatorNode / AudioParam.exponentialRampToValueAtTime / BiquadFilter / DynamicsCompressor / currentTime 调度，
 // 100% 兼容抖音安卓/iOS 真机 tt.getAudioContext()（含红米等低/中端机型 SDK 4.x）与桌面浏览器。
 
-const PI2 = _PI * 2;
+const PI2 = _PI * 2, _rn = Math.random;
 const _W0='sine',_W1='triangle',_W2='square',_W3='sawtooth';
 
 // 轻快大调五声早高峰爵士律动音阶（Hz）— 32 步动态双状态循环
@@ -361,7 +361,7 @@ export class AudioEngine {
 
   fall() {
     if (!this.allow('fall', 65)) return;
-    const slot = _fl(Math.random() * 4);
+    const slot = _fl(_rn() * 4);
     const start = 560 + slot * 70;
     this.playBuf(`fall_${slot}`, 0.36, (ch, sr) => {
       _mt(ch, sr, { type: _W0, f0: start, f1: 160, dur: 0.34, vol: 0.16, decayK: 4.5 });

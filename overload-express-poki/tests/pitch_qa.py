@@ -1,197 +1,366 @@
-"""Poki Pitch Build Real-Browser QA & Submission Screenshot Generator.
-Starts `node serve.mjs --pitch` on an ephemeral localhost port, verifies:
-  1. Zero pageerror / console.error across Desktop & Mobile viewports.
-  2. Zero external network requests (100% self-contained Pitch bundle).
-  3. Clean 1280x720 submission screenshots: title, stacking/synergy, running action.
-  4. Mobile Portrait rotate overlay displays & dismisses cleanly; Landscape hides it.
-"""
+"""Exercise the compiled Poki build using real canvas input on a loopback origin."""
+import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
-import sys
+from datetime import datetime
 from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'pitch-assets'
-OUT.mkdir(parents=True, exist_ok=True)
+
+# Read labels and their screen positions from the current frame of the real canvas.
+# Tests drive the same buttons and world coordinates as a player.
+FRAME_TEXT = """
+window.frameLabels = [];
+const proto = CanvasRenderingContext2D.prototype;
+const transform = proto.setTransform;
+proto.setTransform = function(...args) {
+  if (this.canvas.id === 'game') {
+    window.frameLabels = [];
+    window.renderedRotation = document.body.classList.contains('force-landscape');
+  }
+  return transform.apply(this, args);
+};
+const fill = proto.fillText;
+proto.fillText = function(text, x, y, ...rest) {
+  if (this.canvas.id === 'game' && this.globalAlpha > 0.88) {
+    const p = new DOMPoint(x, y).matrixTransform(this.getTransform());
+    const r = this.canvas.getBoundingClientRect();
+    const rotated = document.body.classList.contains('force-landscape');
+    const sx = rotated ? r.right - p.y * r.width / this.canvas.height : r.left + p.x * r.width / this.canvas.width;
+    const sy = rotated ? r.top + p.x * r.height / this.canvas.width : r.top + p.y * r.height / this.canvas.height;
+    window.frameLabels.push({text: String(text), x: sx, y: sy});
+  }
+  return fill.call(this, text, x, y, ...rest);
+};
+"""
 
 
-def main():
-    child = subprocess.Popen(
-        ['node', 'serve.mjs', '--pitch'],
-        cwd=ROOT,
-        env={**os.environ, 'PORT': '0'},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding='utf-8',
-    )
-    errors = []
-    external_requests = []
-    checks = {}
+def label(page, pattern, timeout=6000):
+    try:
+        return page.wait_for_function(
+            "p => window.frameLabels.findLast(a => new RegExp(p).test(a.text))",
+            arg=pattern, timeout=timeout,
+        ).json_value()
+    except Exception as exc:
+        seen = page.evaluate("frameLabels.map(a => a.text).slice(-65)")
+        raise AssertionError(f'Missing {pattern!r} in {seen}') from exc
 
+
+def press_label(page, pattern, touch=False):
+    at = label(page, pattern)
+    assert 0 <= at['x'] < page.viewport_size['width'] and 0 <= at['y'] < page.viewport_size['height'], at
+    (page.touchscreen.tap if touch else page.mouse.click)(at['x'], at['y'])
+
+
+def board_first(page, touch=False):
+    at = label(page, '^(TAP|CLICK) THE ROOF$')
+    s = min(page.viewport_size['width'] / 1280, page.viewport_size['height'] / 720)
+    point = (at['x'], at['y'] + max(12, 45 * s))
+    (page.touchscreen.tap if touch else page.mouse.click)(*point)
+    page.wait_for_function("() => !frameLabels.some(a => /^(TAP|CLICK) THE ROOF$/.test(a.text)) && frameLabels.some(a => a.text === 'BUDGET')")
+    return point
+
+
+def run(out):
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        raise ValueError(f'Output directory must be empty to preserve captures: {out}')
+    errors, external, checks, pictures = [], [], [], {}
+    platform_pickups = []
+    child = subprocess.Popen(['node', 'serve.mjs', '--pitch'], cwd=ROOT,
+                             env={**os.environ, 'PORT': '0'}, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, encoding='utf-8')
     try:
         line = child.stdout.readline()
-        m = re.search(r'http://127\.0\.0\.1:\d+', line)
-        assert m, f'Failed to start serve.mjs --pitch: {line!r}'
-        origin = m.group(0)
+        origin = re.search(r'http://127\.0\.0\.1:\d+', line).group()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
 
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            def make(width, height, touch=False):
+                ctx = browser.new_context(viewport={'width': width, 'height': height}, has_touch=touch,
+                                          is_mobile=touch, device_scale_factor=1)
+                ctx.add_init_script(FRAME_TEXT)
 
-            def attach_monitors(page):
-                page.on('pageerror', lambda err: errors.append(f'pageerror: {err}'))
-                page.on('console', lambda msg: errors.append(f'console.error: {msg.text}') if msg.type == 'error' else None)
-                def on_req(req):
-                    url = req.url
-                    if not url.startswith(origin + '/') and not url.startswith('data:') and not url.startswith('blob:'):
-                        external_requests.append(url)
-                page.on('request', on_req)
+                def local_only(route):
+                    if route.request.url.startswith(origin + '/'):
+                        route.continue_()
+                    else:
+                        external.append(route.request.url)
+                        route.abort()
+                ctx.route('**/*', local_only)
+                page = ctx.new_page()
+                page.on('pageerror', lambda err: errors.append(str(err)))
+                page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+                return ctx, page
 
-            # --- 1) Desktop 1280x720: Title, Stacking/Synergy, Running Action ---
-            ctx = browser.new_context(viewport={'width': 1280, 'height': 720}, device_scale_factor=1)
-            page = ctx.new_page()
-            attach_monitors(page)
+            def shot(page, name):
+                data = page.screenshot(path=out / (name + '.png'))
+                pictures[name] = {'viewport': page.viewport_size, 'sha256': hashlib.sha256(data).hexdigest()}
 
-            # Shot 1: Sunny Live-Train Title Screen
-            page.goto(f'{origin}/?reset=1', wait_until='networkidle')
-            page.wait_for_timeout(850)
-            page.screenshot(path=str(OUT / 'shot-1-title.png'))
-            checks['shot_1_title'] = True
+            # Use the same tail placement in both clients to produce a real physics fall.
+            for width, height, touch in [(640, 360, False), (844, 390, True)]:
+                ctx, page = make(width, height, touch)
+                page.goto(origin + ('/?lang=zh' if touch else '/?lang=en'))
+                label(page, '轻点车顶上客' if touch else '^CLICK THE ROOF$')
+                scale = min(width / 1280, height / 720)
 
-            # Shot 2: Full-Roster Card Stacking on Station 6 (Royal Sunset, Metro Train)
-            page.goto(f'{origin}/?level=6&tier=2&stretch=1', wait_until='networkidle')
-            page.wait_for_timeout(500)
-            # Pick [2] Sumo anchors -> [4] Stretchy -> [1] Sprinters -> [3] Gecko -> [6] King + [F] Lv Up!
-            seq_s6 = [
-                ('Digit2', 565, 356), ('Digit2', 645, 356),
-                ('Digit4', 605, 315),
-                ('Digit1', 550, 295), ('Digit1', 610, 295),
-                ('Digit3', 515, 420),
-                ('Digit6', 605, 265),
-            ]
-            for idx, (key, sx, sy) in enumerate(seq_s6):
+                def screen(x, y):
+                    return (width / 2 + (x - 640) * scale, height / 2 + (y - 360) * scale)
+
+                def resources():
+                    return page.evaluate("""() => {
+                      const a = frameLabels.map(v => v.text);
+                      const after = re => a[a.findIndex(v => re.test(v)) + 1];
+                      return [after(/^(BUDGET|预算)$/), a.find(v => /^×[0-9]+$/.test(v)), after(/^(SCORE|得分)$/)];
+                    }""")
+
+                tap = page.touchscreen.tap if touch else page.mouse.click
+                tap(*screen(388, 348))
+                if not touch:
+                    page.mouse.move(3, 3)
+                hint = label(page, 'DRAG TO ROOF|拖回车顶')
+                body = (hint['x'], hint['y'] + 30 * scale)
+                roof = screen(600, 356)
+                tap(*screen(264, 555))
+                tap(*body)
+                label(page, 'DRAG TO ROOF|拖回车顶')
+                on_floor = resources()
+                assert on_floor == ['9', '×13', '0'], on_floor
+                if not touch:
+                    page.wait_for_function("document.getElementById('game').style.cursor === 'grab'")
+                shot(page, 'qa-platform-floor-' + str(width))
+                if touch:
+                    finger = ctx.new_cdp_session(page)
+
+                    def touch_event(kind, at=None):
+                        pts = [{'x': at[0], 'y': at[1]}] if at else []
+                        finger.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': pts})
+
+                    touch_event('touchStart', body)
+                    touch_event('touchMove', roof)
+                    touch_event('touchCancel')
+                    again = label(page, '拖回车顶')
+                    assert abs(again['x'] - hint['x']) < 1 and abs(again['y'] - hint['y']) < 1
+                    assert resources() == ['9', '×13', '0']
+                    touch_event('touchStart', body)
+                    touch_event('touchMove', roof)
+                    touch_event('touchEnd')
+                    finger.detach()
+                else:
+                    page.mouse.move(*body)
+                    page.mouse.down()
+                    page.mouse.move(*roof, steps=8)
+                    page.mouse.up()
+                    page.mouse.move(3, 3)
+                label(page, 'STACK HERE|点这里叠人')
+                on_roof = resources()
+                assert on_roof == ['9', '×13', '1'], on_roof
+                shot(page, 'qa-platform-returned-' + str(width))
+                refund_hint = None
+                if not touch:
+                    tap(*screen(388, 348))
+                    refund_hint = label(page, 'REFUND 1 WAITING')['text']
+                    assert resources() == ['8', '×12', '1']
+                press_label(page, '▶ 发车|GO!', touch)
+                crew = label(page, '^1/1$')['text']
+                platform_pickups.append(dict(input='touch' if touch else 'mouse', viewport=[width, height],
+                                             on_floor=on_floor, on_roof=on_roof, departed=crew,
+                                             cancelled_drag_restored=True if touch else None, refund_hint=refund_hint))
+                checks.append(f'{width}x{height} platform pickup, same stock and budget, single rider aboard')
+                ctx.close()
+
+            # All three Poki embeds must allow a first meaningful action without a menu.
+            for width, height in [(640, 360), (836, 470), (1031, 580)]:
+                ctx, page = make(width, height)
+                page.goto(origin)
+                label(page, '^CLICK THE ROOF$')
+                assert not page.evaluate("frameLabels.some(a => /▶\\s*PLAY/.test(a.text))")
+                if width == 640:
+                    shot(page, 'qa-first-visit-640')
+                board_first(page)
+                press_label(page, 'GO!')
+                label(page, '^1/1$')
+                label(page, '^DUCK$')
+                assert not page.evaluate("frameLabels.some(a => a.text === 'JUMP')")
+                if width == 640:
+                    label(page, 'TRY AGAIN!', timeout=30000)
+                    label(page, 'RETRY')
+                    label(page, 'MORE POINTS')
+                    shot(page, 'qa-retry-640')
+                    press_label(page, 'RETRY')
+                    label(page, '^BUDGET$')
+                    checks.append('failed arrival and one-tap formation retry')
+                checks.append(f'{width}x{height} direct boarding, GO and first-station controls')
+                ctx.close()
+
+            ctx, page = make(1280, 720)
+            page.goto(origin)
+            board_first(page)
+            page.goto(origin)
+            label(page, '▶\\s*PLAY')
+            shot(page, 'shot-1-title')
+            press_label(page, '▶\\s*PLAY')
+            label(page, '^CLICK THE ROOF$')
+            # Opening a menu before boarding must never place a passenger behind it.
+            press_label(page, '^Ⅱ$')
+            label(page, '^PAUSED$')
+            page.mouse.click(240, 400)
+            label(page, '^PAUSED$')
+            press_label(page, 'ROUTE MAP')
+            label(page, 'DAILY EXPRESS')
+            assert not page.evaluate("frameLabels.some(a => a.text === 'GO!' || a.text === '▶ GO!')")
+            shot(page, 'qa-route-map')
+            page.keyboard.press('Escape')
+            label(page, '^PAUSED$')
+            press_label(page, 'RESUME')
+            label(page, '^CLICK THE ROOF$')
+            checks.append('returning menu, nested map, pause and resume')
+
+            # Spread the first station's Sprinters over the roof and hold duck during braking.
+            for key, x, y in [('2', 711, 350), ('2', 510, 350), ('4', 611, 350),
+                              ('1', 555, 339), ('1', 661, 339), ('1', 585, 304),
+                              ('3', 491, 395), ('1', 645, 300)]:
                 page.keyboard.press(key)
-                page.wait_for_timeout(110)
-                page.mouse.click(sx, sy)
+                page.mouse.click(x, y)
+                page.wait_for_timeout(175)
+            page.mouse.move(4, 4)
+            label(page, 'Ready to roll!')
+            page.keyboard.press('Space')
+            label(page, '^CREW$')
+            label(page, 'BRAKE!', timeout=25000)
+            page.keyboard.down('s')
+            label(page, 'NEXT STATION', timeout=22000)
+            page.keyboard.up('s')
+            label(page, '^GRADE$')
+            label(page, '^Unlocked · ')
+            assert not page.evaluate("frameLabels.some(a => /pick a card|mystery card/i.test(a.text))")
+            shot(page, 'qa-arrival-ticket')
+            press_label(page, 'NEXT STATION')
+            label(page, '^BUDGET$')
+            assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).ownedSquadCards.spring_sprinters.lv") == 1
+            checks.append('boarding, keyboard departure, terminal brake, automatic first-clear card and direct next station')
+
+            page.goto(origin + '/?level=4&tier=1')
+            label(page, '^BUDGET$')
+            for key, x, y in [('2', 540, 352), ('2', 695, 352), ('1', 600, 325), ('3', 483, 405)]:
+                page.keyboard.press(key)
+                page.mouse.click(x, y)
                 page.wait_for_timeout(170)
-            # Move cursor off play area & let transient toast fade for a spotless marketing screenshot
-            page.mouse.move(10, 10)
-            page.wait_for_timeout(2200)
-            page.screenshot(path=str(OUT / 'shot-2-stacking.png'))
-            checks['shot_2_stacking'] = True
+            page.mouse.move(5, 5)
+            page.wait_for_timeout(1200)
+            shot(page, 'shot-2-stacking')
 
-            # Extra QA shot: Simplified Chinese UI preview (?lang=zh) in isolated context (no localStorage bleed)
-            zh_ctx = browser.new_context(viewport={'width': 1280, 'height': 720}, device_scale_factor=2)
-            zh_page = zh_ctx.new_page()
-            attach_monitors(zh_page)
-            zh_page.goto(f'{origin}/?level=6&tier=2&stretch=1&lang=zh', wait_until='networkidle')
-            zh_page.wait_for_timeout(450)
-            for (key, sx, sy) in [('Digit2', 565, 356), ('Digit4', 610, 315), ('Digit1', 565, 300), ('Digit5', 495, 356)]:
-                zh_page.keyboard.press(key)
-                zh_page.wait_for_timeout(100)
-                zh_page.mouse.click(sx, sy)
-                zh_page.wait_for_timeout(160)
-            zh_page.mouse.move(10, 10)
-            zh_page.wait_for_timeout(1800)
-            zh_page.screenshot(path=str(OUT / 'qa-zh-preview.png'))
-            zh_ctx.close()
-            checks['qa_zh_preview'] = True
+            page.goto(origin + '/?level=3')
+            board_first(page)
+            press_label(page, 'GO!')
+            label(page, '^JUMP$')
+            label(page, 'JUMP NOW!', timeout=25000)
+            shot(page, 'shot-3-action')
+            page.keyboard.press('w')
+            press_label(page, '^Ⅱ$')
+            label(page, '^PAUSED$')
+            press_label(page, 'RESUME')
+            label(page, '^CREW$')
+            checks.append('skywalk warning, jump and mid-run pause')
 
-            # Shot 3: High-Speed Action approaching Yellow Skywalk Bridge on Station 3 (Skywalk City)
-            page.goto(f'{origin}/?level=3&tier=1&stretch=1', wait_until='networkidle')
-            page.wait_for_timeout(450)
-            page.keyboard.press('Digit1')
-            page.wait_for_timeout(100)
-            for (sx, sy) in [(550, 356), (605, 356), (665, 356), (550, 310), (605, 310), (578, 268), (645, 310)]:
-                page.mouse.click(sx, sy)
-                page.wait_for_timeout(150)
-            page.mouse.move(10, 10)
-            page.wait_for_timeout(220)
-            page.keyboard.press('Space')  # GO!
-            # Wait until yellow Skywalk Bridge enters right side of frame, then Jump!
-            page.wait_for_timeout(5650)
-            page.keyboard.press('KeyW')
-            page.wait_for_timeout(180)
-            page.screenshot(path=str(OUT / 'shot-3-action.png'))
-            checks['shot_3_action'] = True
-
-            # Extra QA comparison shot: Station 9 Lava Gorge + Tier 4 XL Hyper Maglev + 6-Card Loadout
-            page.goto(f'{origin}/?level=9&tier=4&stretch=2', wait_until='networkidle')
-            page.wait_for_timeout(450)
-            lava_seq = [
-                ('Digit2', 520, 356), ('Digit2', 640, 356), ('Digit4', 580, 315),
-                ('Digit5', 450, 356), ('Digit1', 530, 295), ('Digit1', 610, 295),
-                ('Digit3', 735, 420), ('Digit6', 580, 268),
-            ]
-            for (key, sx, sy) in lava_seq:
-                page.keyboard.press(key)
-                page.wait_for_timeout(100)
-                page.mouse.click(sx, sy)
-                page.wait_for_timeout(140)
-            page.mouse.move(10, 10)
-            page.wait_for_timeout(1800)
-            page.screenshot(path=str(OUT / 'qa-lava-maglev.png'))
-            checks['qa_lava_maglev'] = True
-
-            # Extra QA shot: Garage 8-Card Deck Builder tab
-            page.mouse.click(1150, 34)  # Open Garage
-            page.wait_for_timeout(250)
-            page.mouse.click(741, 144)  # CARDS / DECK Builder tab
-            page.wait_for_timeout(300)
-            page.screenshot(path=str(OUT / 'qa-deck-builder.png'))
-            checks['qa_deck_builder'] = True
-
-            # Extra QA shot: Clear Station 1 -> Real Rank Loot Draft (3-Pick-1)
-            page.goto(f'{origin}/?level=1&reset=1', wait_until='networkidle')
-            page.wait_for_timeout(400)
-            for (sx, sy) in [(540, 360), (590, 360), (640, 360), (540, 320), (590, 320), (640, 320)]:
-                page.mouse.click(sx, sy)
-                page.wait_for_timeout(140)
-            page.keyboard.press('Space')  # GO!
-            page.wait_for_timeout(15400)  # Arrive at terminal station + complete 5-stage progressive result reveal
-            page.screenshot(path=str(OUT / 'qa-loot-draft.png'))
-            checks['qa_loot_draft'] = True
+            page.goto(origin + '/?level=9&tier=4&stretch=2')
+            label(page, '^BUDGET$')
+            shot(page, 'qa-lava-maglev')
+            press_label(page, '^GARAGE$')
+            press_label(page, '^CARDS$')
+            label(page, '^LOADOUT:')
+            label(page, '^✓ ON$')
+            shot(page, 'qa-deck-builder')
+            press_label(page, '^SKINS$')
+            label(page, '^EQUIPPED$')
+            shot(page, 'qa-garage-skins')
+            press_label(page, '^TRAIN$')
+            label(page, '^HYPER MAGLEV$')
+            shot(page, 'qa-garage-train')
+            press_label(page, '^WOOD$')
+            label(page, '^WOOD CART$')
+            press_label(page, '^MAGLEV$')
+            label(page, '^HYPER MAGLEV$')
+            page.keyboard.press('Escape')
+            press_label(page, '^EN$')
+            label(page, '^预算$')
+            assert page.locator('html').get_attribute('lang') == 'zh-CN'
+            shot(page, 'qa-zh-preview')
+            checks.append('garage deck capacity, all three tabs and Chinese switch')
             ctx.close()
 
-            # --- 2) Mobile Portrait (390x844, touch) -> #rotate-hint visible & dismissible ---
-            p_ctx = browser.new_context(
-                viewport={'width': 390, 'height': 844},
-                device_scale_factor=2,
-                has_touch=True,
-                is_mobile=True,
-            )
-            p_page = p_ctx.new_page()
-            attach_monitors(p_page)
-            p_page.goto(f'{origin}/', wait_until='networkidle')
-            p_page.wait_for_timeout(450)
-            hint = p_page.locator('#rotate-hint')
-            assert hint.is_visible(), 'Mobile portrait must show #rotate-hint'
-            p_page.screenshot(path=str(OUT / 'qa-mobile-portrait.png'))
-            p_page.locator('#rotate-hint button').first.click()
-            p_page.wait_for_timeout(200)
-            assert not hint.is_visible(), 'Clicking CONTINUE ANYWAY must hide #rotate-hint'
-            checks['mobile_portrait_rotate_hint'] = True
-            p_ctx.close()
+            for width, height in [(390, 844), (844, 390)]:
+                ctx, page = make(width, height, True)
+                page.goto(origin)
+                label(page, '^TAP THE ROOF$')
+                rotate = page.locator('#rotate-hint')
+                assert rotate.is_visible() == (height > width)
+                shot(page, 'qa-mobile-portrait' if height > width else 'qa-mobile-landscape')
+                board_first(page, True)
+                if height > width:
+                    rotate.tap()
+                    page.wait_for_function("document.body.classList.contains('force-landscape') && window.renderedRotation")
+                press_label(page, 'GO!', True)
+                label(page, '^1/1$')
+                assert not page.evaluate("frameLabels.some(a => /HOLD S|SPACE/.test(a.text))")
+                press_label(page, '^Ⅱ$', True)
+                label(page, '^PAUSED$')
+                press_label(page, 'RESUME', True)
+                label(page, '^CREW$')
+                if height > width:
+                    rotate.tap()
+                    page.wait_for_function("!document.body.classList.contains('force-landscape') && !window.renderedRotation")
+                if width > height:
+                    page.goto(origin + '/?level=2')
+                    x, y = board_first(page, True)
+                    page.touchscreen.tap(x - 48, y)
+                    press_label(page, 'GO!', True)
+                    label(page, '^2/2$')
+                    label(page, 'DUCK NOW!', timeout=20000)
+                    at = label(page, '^DUCK$')
+                    finger = ctx.new_cdp_session(page)
+                    finger.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': at['x'], 'y': at['y']}]})
+                    try:
+                        label(page, '^DUCKING$')
+                        shot(page, 'qa-low-bridge-touch')
+                        label(page, 'PERFECT DUCK', timeout=3500)
+                    finally:
+                        finger.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                        finger.detach()
+                    label(page, '^DUCK$')
+                    checks.append('low bridge touch hold, perfect duck and release')
+                checks.append(f'{width}x{height} touch boarding, GO, pause and resume')
+                ctx.close()
 
-            # --- 3) Mobile Landscape (844x390, touch) -> #rotate-hint hidden ---
-            l_ctx = browser.new_context(
-                viewport={'width': 844, 'height': 390},
-                device_scale_factor=2,
-                has_touch=True,
-                is_mobile=True,
-            )
-            l_page = l_ctx.new_page()
-            attach_monitors(l_page)
-            l_page.goto(f'{origin}/?level=3&tier=1&stretch=1', wait_until='networkidle')
-            l_page.wait_for_timeout(500)
-            assert not l_page.locator('#rotate-hint').is_visible(), 'Mobile landscape must NOT show #rotate-hint'
-            l_page.screenshot(path=str(OUT / 'qa-mobile-landscape.png'))
-            checks['mobile_landscape_clean'] = True
-            l_ctx.close()
-
+            # Use the production HTML and its bundle with a local SDK test double.
+            # No SDK request leaves the browser; event order is observable on first input and focus.
+            ctx, page = make(640, 360)
+            formal = (ROOT / 'dist/index.html').read_text(encoding='utf-8')
+            bundled = (ROOT / 'dist/game.bundle.js').read_bytes()
+            assert bundled == (ROOT / 'dist-pitch/game.bundle.js').read_bytes()
+            fake = """<script>window.calls=[];window.PokiSDK={init:()=>Promise.resolve(),
+            gameLoadingFinished:()=>calls.push('ready'),gameplayStart:()=>calls.push('start'),
+            gameplayStop:()=>calls.push('stop')};</script>"""
+            shell, replaced = re.subn(r'<script src="https://game-cdn\.poki\.com/[^"]+"[^>]*></script>', fake, formal)
+            assert replaced == 1
+            page.route(origin + '/sdk-check', lambda route: route.fulfill(body=shell, content_type='text/html'))
+            page.goto(origin + '/sdk-check')
+            label(page, '^CLICK THE ROOF$')
+            page.evaluate("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
+            assert page.evaluate('calls') == ['ready']
+            board_first(page)
+            press_label(page, '^Ⅱ$')
+            label(page, '^PAUSED$')
+            press_label(page, 'RESUME')
+            label(page, '^BUDGET$')
+            assert page.evaluate('calls') == ['ready', 'start', 'stop', 'start']
+            checks.append('local SDK event sequence across first input and pause')
+            ctx.close()
             browser.close()
     finally:
         child.terminate()
@@ -199,17 +368,16 @@ def main():
             child.wait(timeout=4)
         except subprocess.TimeoutExpired:
             child.kill()
-
-    summary = {
-        'checks': checks,
-        'errors': errors,
-        'external_requests': external_requests,
-        'screenshots': sorted([f.name for f in OUT.glob('*.png')]),
-    }
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
-    if errors or external_requests:
-        sys.exit(1)
+            child.wait(timeout=4)
+    assert not errors and not external, (errors, external)
+    report = dict(checks=checks, platform_pickups=platform_pickups, screenshots=pictures, page_errors=errors, external_requests=external,
+                  server={'origin': origin, 'pid': child.pid, 'exited': child.poll() is not None},
+                  pitch_bytes=sum((ROOT / 'dist-pitch' / n).stat().st_size for n in ('index.html', 'game.bundle.js')))
+    (out / 'results.json').write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding='utf-8')
+    print(f'{len(checks)} browser checks passed; {len(pictures)} screenshots; server {child.pid} exited. {out}')
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out', type=Path, default=ROOT / 'qa' / datetime.now().strftime('poki-ui-%Y%m%d-%H%M%S-%f'))
+    run(parser.parse_args().out)

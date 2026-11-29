@@ -1,0 +1,561 @@
+{
+  "when": "2026-11-29T01:44:40+08:00",
+  "scope": "本地编译版，桌面 Chromium 与触控模拟。计数包含结果卡和卡外纪念照上实际绘制的文字、数值和按钮文案。",
+  "method": "首站分别用同样的五人塔及时缩头、五人塔全程站立、单人平铺。在正常入口用真实操作跑到结算。640×360 视窗内逐帧读取 Canvas 的 fillText。从可见的结算标题/站名到本帧末尾统计，等主按钮稳定后截图。等待时间为 rAF 首见结果标题至首见可用主按钮文案，另有命中区和点击验证。",
+  "comparison": {
+    "before": {
+      "bundle": "5be93a9c66c10c17e542445ebf634d49309eaae01ef59663aa44f943806e39bc",
+      "cases": [
+        {
+          "case": "win",
+          "canvas_text_runs": 42,
+          "labels": [
+            "★ PERFECT SS! ★",
+            "★ SKYLINE ARCHITECT",
+            "SS",
+            "BOARDED 5",
+            "✓ SAVED 5",
+            "★ ALL RIDERS SAFE!",
+            "MAIL DELIVERED  +3 PTS",
+            "53",
+            "16 × 3.15 +3",
+            "★ NEW BEST!",
+            "B",
+            "A",
+            "S",
+            "SS",
+            "👑 SKILL SS MASTER!",
+            "+145",
+            "★ EVOLVE TRAIN READY!",
+            "TOTAL +44T",
+            "GOLD 15 · SPILT 0",
+            "×5 (+10T)",
+            "◎+5T",
+            "▲+8T",
+            "★FULL CREW +3T",
+            "⚡+3T",
+            "★★ SS PRIVILEGE · 2 REVEALED + 1 MYSTERY — TAP 1 TO CLAIM! ★★",
+            "?",
+            "MYSTERY GAMBLE!",
+            "RARE",
+            "1",
+            "SPRING SPRINTER",
+            "Turbo jump height for skywalks",
+            "+1C · +25% JMP · +3T",
+            "★ UNLOCK CARD!",
+            "COMMON",
+            "1",
+            "SPRINTER",
+            "Agile roof jumper for skywalks",
+            "+1C · JUMP · +2T",
+            "+25T REFUND",
+            "↻ RETRY",
+            "REVEAL +1 PICK (AD)",
+            "NEXT STATION ▶"
+          ],
+          "button_delay_ms": 2883,
+          "route_cues": [
+            "brake",
+            "clear",
+            "gate"
+          ]
+        },
+        {
+          "case": "spill",
+          "canvas_text_runs": 41,
+          "labels": [
+            "ARRIVED · 12 GOLD SPILT",
+            "★ SKY PIRATE",
+            "SS",
+            "BOARDED 5",
+            "✓ SAVED 4",
+            "✕ DROPPED 1",
+            "MAIL HIT THE BRIDGE · HOLD DUCK",
+            "30",
+            "11 × 2.69",
+            "★ NEW BEST!",
+            "B",
+            "A",
+            "S",
+            "SS",
+            "👑 SKILL SS MASTER!",
+            "+121",
+            "★ EVOLVE TRAIN READY!",
+            "TOTAL +20T",
+            "LOST -2T",
+            "GOLD 3 · SPILT 12",
+            "×4 (+8T)",
+            "◎+2T",
+            "▲+7T",
+            "★★ SS PRIVILEGE · 2 REVEALED + 1 MYSTERY — TAP 1 TO CLAIM! ★★",
+            "EPIC",
+            "3",
+            "IRON SUMO",
+            "Zero ice slip & +30% grip",
+            "+1C · NO ICE · +5T",
+            "★ UNLOCK CARD!",
+            "?",
+            "MYSTERY GAMBLE!",
+            "COMMON",
+            "1",
+            "SPRINTER",
+            "Agile roof jumper for skywalks",
+            "+1C · JUMP · +2T",
+            "+25T REFUND",
+            "↻ RETRY",
+            "REVEAL +1 PICK (AD)",
+            "NEXT STATION ▶"
+          ],
+          "button_delay_ms": 2883,
+          "route_cues": []
+        },
+        {
+          "case": "retry",
+          "canvas_text_runs": 22,
+          "labels": [
+            "TRY AGAIN!",
+            "C",
+            "BOARDED 1",
+            "✓ SAVED 1",
+            "★ ALL RIDERS SAFE!",
+            "MAIL TOO HIGH · STACK A SPRINTER",
+            "1",
+            "1 × 1",
+            "★ NEW BEST!",
+            "B",
+            "A",
+            "S",
+            "SS",
+            "⚡ +4 → B CLEAR!",
+            "+5",
+            "TOTAL +5T",
+            "GOLD 1 · SPILT 0",
+            "×1 (+2T)",
+            "◎+2T",
+            "STACK 4 MORE POINTS TO REACH B",
+            "↻  RETRY",
+            "KEEP +3 BUDGET/+1 STK"
+          ],
+          "button_delay_ms": 2883,
+          "route_cues": []
+        }
+      ],
+      "errors": [],
+      "outside": []
+    },
+    "after": {
+      "bundle": "4fff0d85e84cae643de464f336cc2aae50f9ffb21cf3f237ffc0d18ee82f004e",
+      "cases": [
+        {
+          "case": "win",
+          "canvas_text_runs": 10,
+          "labels": [
+            "01 / SUNNY MEADOW",
+            "SAFE ARRIVAL",
+            "SS",
+            "15",
+            "5/5",
+            "GOLD BANKED",
+            "RIDERS HOME",
+            "NEXT STATION  ▶",
+            "Trip details",
+            "Pick a card"
+          ],
+          "button_delay_ms": 0,
+          "route_cues": [
+            "brake",
+            "clear",
+            "gate"
+          ]
+        },
+        {
+          "case": "spill",
+          "canvas_text_runs": 10,
+          "labels": [
+            "01 / SUNNY MEADOW",
+            "12 GOLD SPILT",
+            "SS",
+            "3",
+            "4/5",
+            "GOLD BANKED",
+            "RIDERS HOME",
+            "NEXT STATION  ▶",
+            "Trip details",
+            "Pick a card"
+          ],
+          "button_delay_ms": 0,
+          "route_cues": []
+        },
+        {
+          "case": "retry",
+          "canvas_text_runs": 6,
+          "labels": [
+            "01 / SUNNY MEADOW",
+            "TRY AGAIN!",
+            "4 MORE POINTS TO PASS",
+            "Stack a runner on a teammate before you go.",
+            "RETRY",
+            "Trip details"
+          ],
+          "button_delay_ms": 0,
+          "route_cues": []
+        }
+      ],
+      "errors": [],
+      "outside": []
+    }
+  },
+  "builds": {
+    "dist": {
+      "files": {
+        "game.bundle.js": {
+          "sha256": "4fff0d85e84cae643de464f336cc2aae50f9ffb21cf3f237ffc0d18ee82f004e",
+          "bytes": 337309
+        },
+        "index.html": {
+          "sha256": "5853ee3788cfaa693f46c9eec6aec7b56f0d3a2789cdfc889b010c2e9c96c4af",
+          "bytes": 1676
+        }
+      },
+      "bytes": 338985
+    },
+    "dist-pitch": {
+      "files": {
+        "game.bundle.js": {
+          "sha256": "4fff0d85e84cae643de464f336cc2aae50f9ffb21cf3f237ffc0d18ee82f004e",
+          "bytes": 337309
+        },
+        "index.html": {
+          "sha256": "d22c6a97274eeff23eb9758bca8a5c9644e5671995cf9d97147cdccdf31db878",
+          "bytes": 1614
+        }
+      },
+      "bytes": 338923
+    }
+  },
+  "regression": {
+    "node": {
+      "passed": 36,
+      "failed": 0
+    },
+    "browser": {
+      "baseline_cases": 3,
+      "current_comparison_cases": 3,
+      "general": [
+        "failed arrival and one-tap formation retry",
+        "640x360 direct boarding, GO and first-station controls",
+        "836x470 direct boarding, GO and first-station controls",
+        "1031x580 direct boarding, GO and first-station controls",
+        "returning menu, nested map, pause and resume",
+        "boarding, keyboard GO, terminal brake, earned loot, claim and next station",
+        "skywalk warning, jump and mid-run pause",
+        "garage deck capacity, all three tabs and Chinese switch",
+        "390x844 touch boarding, GO, pause and resume",
+        "low bridge touch hold, perfect duck and release",
+        "844x390 touch boarding, GO, pause and resume",
+        "local SDK event sequence across first input and pause"
+      ],
+      "mail": [
+        {
+          "case": "flat-idle",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "gate",
+            "pickup"
+          ],
+          "outcome": "MAIL TOO HIGH · STACK A SPRINTER",
+          "score": 10,
+          "formula": "6 × 1.65",
+          "rank": "A"
+        },
+        {
+          "case": "tower-idle",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "caught",
+            "gate",
+            "pickup"
+          ],
+          "outcome": "MAIL HIT THE BRIDGE · HOLD DUCK",
+          "score": 12,
+          "formula": "7 × 1.7",
+          "rank": "S"
+        },
+        {
+          "case": "tower-timed",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "brake",
+            "caught",
+            "clear",
+            "gate",
+            "pickup"
+          ],
+          "outcome": "MAIL DELIVERED  +3 PTS",
+          "score": 15,
+          "formula": "7 × 1.7 +3",
+          "rank": "S"
+        },
+        {
+          "case": "tower-early",
+          "input": "mouse/keyboard",
+          "viewport": [
+            640,
+            360
+          ],
+          "riders": 5,
+          "seen": [
+            "gate"
+          ],
+          "outcome": "MISSED MAIL · STAND TO CATCH",
+          "score": 15,
+          "formula": "8 × 1.85",
+          "rank": "S"
+        },
+        {
+          "case": "touch-zh",
+          "input": "touch",
+          "viewport": [
+            836,
+            470
+          ],
+          "riders": 5,
+          "seen": [
+            "caught",
+            "clear",
+            "gate",
+            "pickup"
+          ],
+          "outcome": "邮袋送达  +3分",
+          "score": 15,
+          "formula": "7 × 1.7 +3",
+          "rank": "S",
+          "touch_reward_next": true
+        }
+      ],
+      "stacking": [
+        {
+          "layers": 1,
+          "actions": "idle",
+          "touch": false,
+          "peak_held": 0,
+          "banked": 1,
+          "spilt": 0,
+          "saved": 5,
+          "cues": []
+        },
+        {
+          "layers": 3,
+          "actions": "timed",
+          "touch": false,
+          "peak_held": 3,
+          "banked": 6,
+          "spilt": 0,
+          "saved": 5,
+          "cues": [
+            "brake",
+            "duck",
+            "mail",
+            "passed"
+          ],
+          "advanced_without_opening_rewards": true
+        },
+        {
+          "layers": 5,
+          "actions": "timed",
+          "touch": false,
+          "peak_held": 12,
+          "banked": 15,
+          "spilt": 0,
+          "saved": 5,
+          "cues": [
+            "brake",
+            "duck",
+            "mail",
+            "passed"
+          ]
+        },
+        {
+          "layers": 5,
+          "actions": "idle",
+          "touch": false,
+          "peak_held": 12,
+          "banked": 3,
+          "spilt": 12,
+          "saved": 5,
+          "cues": [
+            "mail",
+            "spill_after_pickup"
+          ],
+          "spill_headline": "12 GOLD SPILT"
+        },
+        {
+          "layers": 5,
+          "actions": "timed",
+          "touch": true,
+          "peak_held": 12,
+          "banked": 15,
+          "spilt": 0,
+          "saved": 5,
+          "cues": [
+            "brake",
+            "duck",
+            "mail",
+            "passed"
+          ]
+        },
+        {
+          "layers": 6,
+          "boarded": 6,
+          "stack_marker_y": [
+            151.7,
+            132.6,
+            115.8,
+            97.6,
+            83.2,
+            63.0
+          ]
+        },
+        {
+          "station": 4,
+          "requested": false,
+          "touch": false,
+          "arrived": true
+        },
+        {
+          "station": 4,
+          "requested": true,
+          "touch": false,
+          "arrived": true
+        },
+        {
+          "station": 4,
+          "requested": true,
+          "touch": true,
+          "arrived": true
+        }
+      ],
+      "page_errors": 0,
+      "external_requests": 0
+    },
+    "local_servers": [
+      {
+        "suite": "pitch",
+        "origin": "http://127.0.0.1:52853",
+        "pid": 32592,
+        "exited": true
+      },
+      {
+        "suite": "mail",
+        "pid": 39964,
+        "exited": true
+      },
+      {
+        "suite": "tower",
+        "pid": 38088,
+        "exited": true
+      }
+    ]
+  },
+  "design": {
+    "path": "generated_images/2026-11-29-arrival-ticket.png",
+    "dimensions": [
+      1672,
+      941
+    ],
+    "sha256": "91b7cd567ca3bf832947072a00f1fb94ba36a898e74444c2943b975970b6da12",
+    "operation": "reference-image generation",
+    "tool": "native Codex ImageGen",
+    "model": "managed by native Codex ImageGen; actual model version unknown",
+    "postprocessing": []
+  },
+  "images": {
+    "old-win.png": {
+      "sha256": "169b373a35b59a173df87c8e565fc4887de272ca076048a3cc866b8f5fd6239c",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "compare-before"
+    },
+    "win.png": {
+      "sha256": "9a734f16ea0db6d9b46ffc78d05c55c3fc56d2246cdc55593ce5a24c9f530ec7",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "release-compare"
+    },
+    "old-spill.png": {
+      "sha256": "94de782be10bec40852871662626526980547bba944aa4a2cf028762d0d28c43",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "compare-before"
+    },
+    "spill.png": {
+      "sha256": "45d68439aa3c451ee78bae3d86bebad96522c77cb4a0ee1d673d98c01f174269",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "release-compare"
+    },
+    "old-retry.png": {
+      "sha256": "04e57438ce8c2a2966800dd5ab534132aa37de68ca7a93e9890f712da82176a6",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "compare-before"
+    },
+    "retry.png": {
+      "sha256": "b9b48e4b52996d873d2b4ec7617ff4d2fed89d72faf2bfeb1b60ec954ee99c6e",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "release-compare"
+    },
+    "rewards.png": {
+      "sha256": "92d404b580f4ec027f9182494b037ff39f144c75b955d2dd84c9ca33cff713b5",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "release-compare"
+    },
+    "details.png": {
+      "sha256": "dee633bbbb5c992f7c419fed92db1f38b43bcf8bccde731f61362a1d42ef3068",
+      "size": [
+        640,
+        360
+      ],
+      "suite": "release-compare"
+    },
+    "touch-zh.png": {
+      "sha256": "38fe072bcba033f277fef360a4260f1f2e57afef13f49ddd6bee22443f2f7b43",
+      "size": [
+        836,
+        470
+      ],
+      "suite": "release-mail"
+    }
+  }
+}

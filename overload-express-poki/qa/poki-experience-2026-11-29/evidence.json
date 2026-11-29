@@ -1,0 +1,590 @@
+{
+  "project": "overload-express-poki",
+  "date_local": "2026-11-29",
+  "builds": {
+    "dist": {
+      "bytes": 349340,
+      "files": {
+        "index.html": {
+          "bytes": 1676,
+          "sha256": "5853ee3788cfaa693f46c9eec6aec7b56f0d3a2789cdfc889b010c2e9c96c4af"
+        },
+        "game.bundle.js": {
+          "bytes": 347664,
+          "sha256": "db717bf2d42ef19ad38c778a7407344c80c2bde413a87eae9b3ba6e22d1986e5"
+        }
+      }
+    },
+    "dist-pitch": {
+      "bytes": 349278,
+      "files": {
+        "index.html": {
+          "bytes": 1614,
+          "sha256": "d22c6a97274eeff23eb9758bca8a5c9644e5671995cf9d97147cdccdf31db878"
+        },
+        "game.bundle.js": {
+          "bytes": 347664,
+          "sha256": "db717bf2d42ef19ad38c778a7407344c80c2bde413a87eae9b3ba6e22d1986e5"
+        }
+      }
+    }
+  },
+  "baseline": {
+    "pitch": {
+      "bytes": 343404,
+      "files": {
+        "index.html": {
+          "bytes": 1614,
+          "sha256": "d22c6a97274eeff23eb9758bca8a5c9644e5671995cf9d97147cdccdf31db878"
+        },
+        "game.bundle.js": {
+          "bytes": 341790,
+          "sha256": "88c1b85e73a0b46fe97935cfe3bfe13f2f467e7cc038c06b0cffc0eb7f67bf09"
+        }
+      }
+    },
+    "browser_runs": [
+      {
+        "placement": "flat",
+        "riders": 5,
+        "input_after_departure": "none",
+        "viewport": [
+          1280,
+          720
+        ],
+        "first_brake_warning_wall_seconds": 6.14,
+        "score": 10,
+        "rank": "S"
+      },
+      {
+        "placement": "tower",
+        "riders": 5,
+        "input_after_departure": "none",
+        "viewport": [
+          1280,
+          720
+        ],
+        "first_brake_warning_wall_seconds": 5.99,
+        "score": 18,
+        "rank": "SS"
+      }
+    ],
+    "flat_physics": {
+      "seed": 1097,
+      "step_seconds": 0.008333333333333333,
+      "riders_arrived": 5,
+      "score": 10,
+      "fare_rings": 6,
+      "events": {
+        "beat": 20,
+        "skyRing": 6,
+        "feverStart": 1,
+        "braking": 1,
+        "arrived": 1
+      },
+      "run_seconds": 8.6
+    },
+    "server": {
+      "pid": 16484,
+      "stopped": true
+    }
+  },
+  "rules": {
+    "command": "npm test",
+    "passed": 29,
+    "failed": 0
+  },
+  "browser": {
+    "script": "tests/mail_pitch.py",
+    "runs": [
+      {
+        "case": "flat-idle",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "gate",
+          "pickup"
+        ],
+        "outcome": "MAIL TOO HIGH · STACK A SPRINTER",
+        "score": 10,
+        "formula": "6 × 1.65",
+        "rank": "A"
+      },
+      {
+        "case": "tower-idle",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "caught",
+          "gate",
+          "pickup"
+        ],
+        "outcome": "MAIL HIT THE BRIDGE · HOLD DUCK",
+        "score": 12,
+        "formula": "7 × 1.7",
+        "rank": "S"
+      },
+      {
+        "case": "tower-timed",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "brake",
+          "caught",
+          "clear",
+          "gate",
+          "pickup"
+        ],
+        "outcome": "MAIL DELIVERED  +3 PTS",
+        "score": 18,
+        "formula": "8 × 1.85 +3",
+        "rank": "SS"
+      },
+      {
+        "case": "tower-early",
+        "input": "mouse/keyboard",
+        "viewport": [
+          640,
+          360
+        ],
+        "riders": 5,
+        "seen": [
+          "gate"
+        ],
+        "outcome": "MISSED MAIL · STAND TO CATCH",
+        "score": 15,
+        "formula": "8 × 1.85",
+        "rank": "S"
+      },
+      {
+        "case": "touch-zh",
+        "input": "touch",
+        "viewport": [
+          836,
+          470
+        ],
+        "riders": 5,
+        "seen": [
+          "caught",
+          "clear",
+          "gate",
+          "pickup"
+        ],
+        "outcome": "邮袋送达  +3分",
+        "score": 18,
+        "formula": "8 × 1.85 +3",
+        "rank": "SS"
+      }
+    ],
+    "errors": [],
+    "external_requests": [],
+    "server": {
+      "pid": 16364,
+      "stopped": true
+    }
+  },
+  "regression": {
+    "script": "tests/pitch_qa.py",
+    "checks": [
+      "failed arrival and one-tap formation retry",
+      "640x360 direct boarding, GO and first-station controls",
+      "836x470 direct boarding, GO and first-station controls",
+      "1031x580 direct boarding, GO and first-station controls",
+      "returning menu, nested map, pause and resume",
+      "boarding, keyboard GO, terminal brake, earned loot, claim and next station",
+      "skywalk warning, jump and mid-run pause",
+      "garage deck capacity, all three tabs and Chinese switch",
+      "390x844 touch boarding, GO, pause and resume",
+      "low bridge touch hold, perfect duck and release",
+      "844x390 touch boarding, GO, pause and resume",
+      "local SDK event sequence across first input and pause"
+    ],
+    "page_errors": [],
+    "external_requests": [],
+    "server": {
+      "origin": "http://127.0.0.1:57638",
+      "pid": 29636,
+      "exited": true
+    },
+    "screenshots_captured": 15
+  },
+  "physics": {
+    "seed": 1097,
+    "timing_unit": "simulation seconds since departure",
+    "placement": "Five paid Sprinters; flat places the fifth on the roof. Other cases snap the fifth on the second rider.",
+    "modes": {
+      "flat": "flat with no input",
+      "idle": "stack with no input",
+      "early": "stack with continuous duck",
+      "timed": "stack then duck during each low bridge, timed by the live route warning"
+    },
+    "runs": [
+      {
+        "id": "s1",
+        "mode": "flat",
+        "score": 10,
+        "rank": "A",
+        "crew": 5,
+        "state": "missed",
+        "passed": 0,
+        "gates": 1,
+        "cue": 3.525,
+        "events": [
+          [
+            "mailMiss",
+            3.35
+          ],
+          [
+            "arrived",
+            9.24
+          ]
+        ]
+      },
+      {
+        "id": "s1",
+        "mode": "idle",
+        "score": 12,
+        "rank": "S",
+        "crew": 5,
+        "state": "snagged",
+        "passed": 0,
+        "gates": 1,
+        "cue": 3.525,
+        "events": [
+          [
+            "mailCatch",
+            2.89
+          ],
+          [
+            "mailDrop",
+            5.51
+          ],
+          [
+            "arrived",
+            9.24
+          ]
+        ]
+      },
+      {
+        "id": "s1",
+        "mode": "timed",
+        "score": 18,
+        "rank": "SS",
+        "crew": 5,
+        "state": "delivered",
+        "passed": 1,
+        "gates": 1,
+        "cue": 3.525,
+        "events": [
+          [
+            "mailCatch",
+            2.89
+          ],
+          [
+            "mailClear",
+            6.08
+          ],
+          [
+            "arrived",
+            8.87
+          ]
+        ]
+      },
+      {
+        "id": "s1",
+        "mode": "early",
+        "score": 15,
+        "rank": "S",
+        "crew": 5,
+        "state": "ducked",
+        "passed": 0,
+        "gates": 1,
+        "cue": 3.525,
+        "events": [
+          [
+            "mailMiss",
+            3.35
+          ],
+          [
+            "arrived",
+            8.93
+          ]
+        ]
+      },
+      {
+        "id": "s2",
+        "mode": "flat",
+        "score": 10,
+        "rank": "B",
+        "crew": 5,
+        "state": "missed",
+        "passed": 0,
+        "gates": 3,
+        "cue": 2.55,
+        "events": [
+          [
+            "mailMiss",
+            2.92
+          ],
+          [
+            "arrived",
+            13.27
+          ]
+        ]
+      },
+      {
+        "id": "s2",
+        "mode": "idle",
+        "score": 12,
+        "rank": "A",
+        "crew": 5,
+        "state": "snagged",
+        "passed": 0,
+        "gates": 3,
+        "cue": 2.55,
+        "events": [
+          [
+            "mailCatch",
+            2.52
+          ],
+          [
+            "mailDrop",
+            4.36
+          ],
+          [
+            "arrived",
+            12.62
+          ]
+        ]
+      },
+      {
+        "id": "s2",
+        "mode": "timed",
+        "score": 22,
+        "rank": "SS",
+        "crew": 5,
+        "state": "delivered",
+        "passed": 3,
+        "gates": 3,
+        "cue": 2.55,
+        "events": [
+          [
+            "mailCatch",
+            2.52
+          ],
+          [
+            "mailClear",
+            5.03
+          ],
+          [
+            "mailClear",
+            7.5
+          ],
+          [
+            "mailClear",
+            10
+          ],
+          [
+            "arrived",
+            12.62
+          ]
+        ]
+      },
+      {
+        "id": "s2",
+        "mode": "early",
+        "score": 19,
+        "rank": "SS",
+        "crew": 5,
+        "state": "ducked",
+        "passed": 0,
+        "gates": 3,
+        "cue": 2.55,
+        "events": [
+          [
+            "mailMiss",
+            2.92
+          ],
+          [
+            "arrived",
+            12.62
+          ]
+        ]
+      },
+      {
+        "id": "s7",
+        "mode": "flat",
+        "score": 12,
+        "rank": "C",
+        "crew": 6,
+        "state": "missed",
+        "passed": 0,
+        "gates": 2,
+        "cue": 3.367,
+        "events": [
+          [
+            "mailMiss",
+            3.05
+          ],
+          [
+            "arrived",
+            13.37
+          ]
+        ]
+      },
+      {
+        "id": "s7",
+        "mode": "idle",
+        "score": 14,
+        "rank": "C",
+        "crew": 6,
+        "state": "snagged",
+        "passed": 0,
+        "gates": 2,
+        "cue": 3.367,
+        "events": [
+          [
+            "mailCatch",
+            2.69
+          ],
+          [
+            "mailDrop",
+            4.75
+          ],
+          [
+            "arrived",
+            12.83
+          ]
+        ]
+      },
+      {
+        "id": "s7",
+        "mode": "timed",
+        "score": 26,
+        "rank": "A",
+        "crew": 6,
+        "state": "delivered",
+        "passed": 2,
+        "gates": 2,
+        "cue": 3.367,
+        "events": [
+          [
+            "mailCatch",
+            2.69
+          ],
+          [
+            "mailClear",
+            5.33
+          ],
+          [
+            "mailClear",
+            8.91
+          ],
+          [
+            "arrived",
+            12.77
+          ]
+        ]
+      },
+      {
+        "id": "s7",
+        "mode": "early",
+        "score": 23,
+        "rank": "B",
+        "crew": 6,
+        "state": "ducked",
+        "passed": 0,
+        "gates": 2,
+        "cue": 3.367,
+        "events": [
+          [
+            "mailMiss",
+            3.05
+          ],
+          [
+            "arrived",
+            13.37
+          ]
+        ]
+      }
+    ]
+  },
+  "screenshots": {
+    "06-missed-bridge": {
+      "file": "06-missed-bridge.png",
+      "sha256": "0173b410ffa6c42cc17a8b6107930a9c665887d1681f6b3657617179f2c0fd9b",
+      "size": [
+        640,
+        360
+      ]
+    },
+    "01-stack": {
+      "file": "01-stack.png",
+      "sha256": "a356f394d731be3f88f8cb16b770da6cad6fc3d1718624efaeb21e06d46716a6",
+      "size": [
+        640,
+        360
+      ]
+    },
+    "02-catch": {
+      "file": "02-catch.png",
+      "sha256": "f493b29dbdbd12b2061180da7552bd9b33730e61ff94283dd9fb417e6ae2d22b",
+      "size": [
+        640,
+        360
+      ]
+    },
+    "03-bridge": {
+      "file": "03-bridge.png",
+      "sha256": "3b9c0704d32fcc6d7acac5ac77311a14d85ddeb5341ffec9ffa38195339b4113",
+      "size": [
+        640,
+        360
+      ]
+    },
+    "04-delivery": {
+      "file": "04-delivery.png",
+      "sha256": "695c3bc632d9c957d142954d6201b54a02debffb2c0e5715cd6dc21dfaacabe6",
+      "size": [
+        640,
+        360
+      ]
+    },
+    "05-touch-zh": {
+      "file": "05-touch-zh.png",
+      "sha256": "f3a84abd08a04bc2511b92864cf78029a02f7297a554104cead0750074cb8630",
+      "size": [
+        836,
+        470
+      ]
+    },
+    "before-flat": {
+      "file": "before-flat.png",
+      "sha256": "dba04489972d8363fb037b85af6b0b99e0a0faf97d9cd9c35bb6f8f37a722c34",
+      "size": [
+        1280,
+        720
+      ]
+    },
+    "before-tower": {
+      "file": "before-tower.png",
+      "sha256": "e7fc185d1f82472fb844c846a65c46851ba5b6e02377917c688cb1f2cc66c125",
+      "size": [
+        1280,
+        720
+      ]
+    }
+  }
+}

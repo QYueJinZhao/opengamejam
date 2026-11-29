@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>到站车票 · 结算前后对照</title>
+<style>
+:root{color-scheme:light;--ink:#192d34;--green:#174f52;--paper:#fff9ec;--line:#c7bda6;--amber:#ffbc49}
+*{box-sizing:border-box}body{margin:0;background:#f7f1e5;color:var(--ink);font:16px/1.65 "Microsoft YaHei UI",system-ui,sans-serif}main,header>div{max-width:1280px;margin:auto;padding:0 clamp(18px,4vw,54px)}header{background:var(--green);color:var(--paper);border-top:4px solid var(--amber)}header>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:11px}header b{font:850 17px/1.1 system-ui,sans-serif;letter-spacing:.06em}a{color:var(--green);text-underline-offset:3px}header a{padding:7px 16px;border-radius:5px;background:var(--amber);color:var(--ink);font-weight:bold;text-decoration:none}h1{margin:28px 0 5px;font-size:clamp(29px,3.4vw,46px);line-height:1.25}p{margin:0 0 18px}.choices,footer{display:flex;flex-wrap:wrap;gap:8px 13px;align-items:center}.choices{margin:18px 0 15px}button{background:var(--paper);color:var(--ink);border:1px solid #8d998e;border-radius:5px;padding:7px 16px;min-height:42px;font-family:inherit;font-size:1rem;font-weight:700;cursor:pointer}button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}:focus-visible{outline:3px solid #a34e24;outline-offset:2px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:0;background:var(--paper);border:1px solid var(--line);border-radius:8px;overflow:hidden}figure a,img{display:block}img{width:100%;height:auto;aspect-ratio:16/9}figcaption{font-weight:700;padding:6px 11px}#readout{margin:14px 0 26px;color:#4d5d5e}footer{padding:14px 0 22px;border-top:1px solid var(--line)}footer a{padding-block:4px}@media(max-width:730px){.pair{grid-template-columns:1fr}.current{order:-1}h1{margin-top:21px}.choices{gap:6px}button{padding-inline:11px}header b{font-size:14px}}
+</style>
+</head>
+<body><header><div><b>OVERLOAD EXPRESS</b><a href="../../dist-pitch/index.html">试玩本地版 →</a></div></header>
+<main><h1>到站车票</h1><p>同一关、同样的乘客和过桥操作，看看旧版和新版在到站时分别显示什么。</p>
+<div class="choices" role="group" aria-label="选择行程结果"><button data-case="win" aria-pressed="true">平安到站</button><button data-case="spill" aria-pressed="false">金币散落</button><button data-case="retry" aria-pressed="false">未达标</button></div>
+<div class="pair"><figure><a id="oldLink" href="old-win.png"><img id="oldShot" src="old-win.png" width="640" height="360" alt="旧版平安到站实拍"></a><figcaption>旧版</figcaption></figure><figure class="current"><a id="newLink" href="win.png"><img id="newShot" src="win.png" width="640" height="360" alt="新版平安到站实拍"></a><figcaption>新版</figcaption></figure></div>
+<p id="readout" aria-live="polite">安全过桥后先看带回的 15 枚金币和 5/5 人到站。可以直接去下一站，也可以先选一张奖励卡。</p>
+<footer><a href="rewards.png">奖励卡实拍</a><a href="details.png">行程明细实拍</a><a href="touch-zh.png">中文横屏实拍</a><a href="../../generated_images/2026-11-29-arrival-ticket.png">搪瓷铁路设计稿</a><a href="evidence.json">对照数据</a></footer></main>
+<script>
+const notes={win:'安全过桥后先看带回的 15 枚金币和 5/5 人到站。可以直接去下一站，也可以先选一张奖励卡。',spill:'这次人塔先够到五排金币，过桥时散落 12 枚。新版在标题上写清损失，下面给出实际保住的 3 枚。',retry:'只送一名跑者，离过关还差 4 分。新版给一句叠人建议，按重试就回到上次的发车阵型。'};
+for(const b of document.querySelectorAll('[data-case]')) b.addEventListener('click',()=>{
+  for(const option of document.querySelectorAll('[data-case]')) option.setAttribute('aria-pressed',String(b===option));
+  for(const [side,prefix,title] of [['old','old-','旧版'],['new','','新版']]){
+    const name=prefix+b.dataset.case+'.png';const img=document.getElementById(side+'Shot');
+    img.src=name;img.alt=title+b.textContent+'实拍';document.getElementById(side+'Link').href=name;
+  }
+  document.getElementById('readout').textContent=notes[b.dataset.case];
+});
+</script></body></html>

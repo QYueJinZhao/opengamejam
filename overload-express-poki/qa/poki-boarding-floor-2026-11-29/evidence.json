@@ -1,0 +1,118 @@
+{
+  "date": "2026-11-29",
+  "scope": "首站尾部滑落、站台拖回车顶、肩部叠放和留站退款。浏览器使用真实鼠标事件和模拟触控事件，测试服务仅监听本机。",
+  "build": {
+    "before": "9f01d8ae6ad3440a34db08fa9b6a15fcd665d31f607527fdc563cc0c5d9937e3",
+    "after": "c5a0b1e9efd29fd1ee8823388e7a33b88dbd3063134254c2bbf965901bfae751",
+    "pitch_html": "d22c6a97274eeff23eb9758bca8a5c9644e5671995cf9d97147cdccdf31db878",
+    "pitch_bytes": 346145
+  },
+  "old_first_station": {
+    "mouse_drag_before": {
+      "budget": "9",
+      "stock": "×13",
+      "score": "0"
+    },
+    "mouse_drag_after": {
+      "budget": "4",
+      "stock": "×8",
+      "score": "8"
+    },
+    "first_station": "车尾滑下后再次拖动，会连续购买新乘客"
+  },
+  "updated_ui": {
+    "columns": [
+      "预算",
+      "该卡库存",
+      "车上得分"
+    ],
+    "runs": [
+      {
+        "input": "mouse",
+        "viewport": [
+          640,
+          360
+        ],
+        "on_floor": [
+          "9",
+          "×13",
+          "0"
+        ],
+        "on_roof": [
+          "9",
+          "×13",
+          "1"
+        ],
+        "departed": "1/1",
+        "cancelled_drag_restored": null,
+        "refund_hint": "REFUND 1 WAITING"
+      },
+      {
+        "input": "touch",
+        "viewport": [
+          844,
+          390
+        ],
+        "on_floor": [
+          "9",
+          "×13",
+          "0"
+        ],
+        "on_roof": [
+          "9",
+          "×13",
+          "1"
+        ],
+        "departed": "1/1",
+        "cancelled_drag_restored": true,
+        "refund_hint": null
+      }
+    ]
+  },
+  "physics_sweep": {
+    "stations": [
+      "s1",
+      "s2",
+      "s4"
+    ],
+    "seed": 1097,
+    "old_falls": 92,
+    "placements": 392,
+    "reachedPlatform": 92,
+    "recovered": 92,
+    "lostBeforeDeparture": 0,
+    "roleCounts": {
+      "thin": 48,
+      "fat": 18,
+      "acrobat": 11,
+      "vip": 15
+    }
+  },
+  "regression": {
+    "rules_passed": 42,
+    "browser_passed": 33,
+    "browser_suites": {
+      "ui": 14,
+      "tower": 9,
+      "mail": 5,
+      "bridge": 5
+    },
+    "page_errors": 0,
+    "external_requests": 0
+  },
+  "local_servers": {
+    "baseline": 28792,
+    "ui": 36592,
+    "tower": 6468,
+    "mail": 900,
+    "bridge": 26800,
+    "all_exited": true
+  },
+  "screenshots": {
+    "old-desktop-floor.png": "39d4c65f039ae04ecf209bec9cd3e8f7e900eb66d886ade4c52fef9a7ae6af1c",
+    "qa-platform-floor-640.png": "48310da56a39cde0732eca8a9ed06851e0d0e8a16d21808211a76050ce5ebf2b",
+    "qa-platform-returned-640.png": "79887d47b80377053c723140c645de94bd0add383acca05fb0a033a84d3e1323",
+    "qa-platform-floor-844.png": "1d6c27c5703bcf3d3bfbb45bc35a833b51ca0ebba790286bf2f613468a44b05e",
+    "qa-platform-returned-844.png": "d9b87eaa11cd5fd015c17be367957b382f6c8f741a0693a6d0c334b428d2a790"
+  }
+}

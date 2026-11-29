@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>满载特快 · Poki 界面实拍</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:light}body{margin:0;background:#f6f0e2;color:#192b38;font-family:"Nunito","Microsoft YaHei",system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1440px;margin:auto;padding:30px clamp(16px,4vw,64px) 22px;border-bottom:2px solid #193e43}
+h1{font-size:clamp(21px,3vw,37px);letter-spacing:-.04em;margin:0}a{color:inherit}header a{background:#ffbb42;border:2px solid #192b38;border-radius:8px;padding:10px 18px;text-decoration:none;font-weight:800;white-space:nowrap;box-shadow:0 3px #192b38}
+main{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:clamp(22px,3vw,46px);max-width:1440px;margin:auto;padding:24px clamp(16px,4vw,64px) 40px}
+figure{min-width:0;margin:0;align-self:start;position:sticky;top:12px}.stage{display:flex;align-items:center;justify-content:center;min-height:210px;background:#182c38;border:3px solid #192b38;border-radius:12px;overflow:hidden}
+.stage img{width:auto;height:auto;max-width:100%;max-height:70vh;display:block}.stage img.landscape{width:100%}figcaption{display:flex;gap:16px;align-items:start;justify-content:space-between;padding:16px 0}
+h2{font-size:23px;margin:0 0 5px}p{margin:0;font-size:14px;line-height:1.7;color:#415652}figcaption a{font-size:14px;white-space:nowrap}nav{padding-left:20px;border-left:1px solid #c5bdac}nav section{margin:0 0 14px}
+h3{font-size:13px;color:#4c655c;margin:0 0 4px}nav a{display:block;padding:6px 12px;margin:2px 0;border-radius:5px;text-decoration:none;font-weight:600;font-size:15px}nav a:hover,nav a:focus-visible{background:#dedfce}nav a[aria-current]{background:#174f52;color:#fff1d5}
+a:focus-visible{outline:3px solid #bd781b;outline-offset:2px}@media(max-width:760px){header{padding-top:18px}main{grid-template-columns:1fr;gap:12px}figure{position:static}.stage img{max-height:65vh}nav{border-left:0;border-top:1px solid #c5bdac;padding:12px 0}nav a{display:inline-block;padding:9px 12px}nav section{margin-bottom:8px}}
+</style></head><body><header><h1>满载特快 · Poki 界面实拍</h1><a href="../../dist-pitch/index.html">打开可玩版</a></header>
+<main><figure><a class="stage" id="imageLink" href="shot-2-stacking.png" aria-label="打开原尺寸截图"><img id="screen" class="landscape" src="shot-2-stacking.png" alt="红岩峡谷叠人装载"></a><figcaption><div aria-live="polite"><h2 id="caption">叠人装载</h2><p id="detail"></p></div><a id="original" href="shot-2-stacking.png">原尺寸 PNG</a></figcaption></figure>
+<nav aria-label="页面截图">
+      <section><h3>开局与装载</h3><a href="#shot-1-title">回访主菜单</a><a href="#qa-first-visit-640">首次上车</a><a href="#shot-2-stacking" aria-current="page">叠人装载</a></section>
+      <section><h3>行车与到站</h3><a href="#qa-low-bridge-touch">低桥下蹲</a><a href="#shot-3-action">天桥起跳</a><a href="#qa-loot-draft">到站选卡</a><a href="#qa-retry-640">未达标重试</a></section>
+      <section><h3>站点与车库</h3><a href="#qa-route-map">站点地图</a><a href="#qa-garage-train">车库 · 列车</a><a href="#qa-deck-builder">车库 · 卡组</a><a href="#qa-garage-skins">车库 · 涂装</a></section>
+      <section><h3>设备与语言</h3><a href="#qa-mobile-portrait">竖屏上车</a><a href="#qa-mobile-landscape">横屏上车</a><a href="#qa-zh-preview">简体中文</a><a href="#qa-lava-maglev">高阶列车</a></section>
+</nav></main><script>
+const screens={"shot-1-title":{"title":"回访主菜单","detail":"继续游玩、选关和车库入口。"},"qa-first-visit-640":{"title":"首次上车","detail":"640 × 360 嵌入窗口。新玩家直接点击车顶放下第一名乘客。"},"shot-2-stacking":{"title":"叠人装载","detail":"红岩峡谷的四张乘客卡。选中的壁虎使用琥珀色卡框，圆币和库存分列。"},"qa-low-bridge-touch":{"title":"低桥下蹲","detail":"触屏持续按住右下角的下蹲键，按键显示当前状态。"},"shot-3-action":{"title":"天桥起跳","detail":"接近可登上的天桥时显示起跳时机和左侧起跳键。"},"qa-loot-draft":{"title":"到站选卡","detail":"一次实际 SS 到站。两张明牌、一张暗牌，领取后可进入下一站。"},"qa-retry-640":{"title":"未达标重试","detail":"640 × 360 嵌入窗口。点击重试回到出发时的阵型。"},"qa-route-map":{"title":"站点地图","detail":"每个世界六站，沿路线读站点、目标与解锁状态。"},"qa-garage-train":{"title":"车库 · 列车","detail":"查看车型、车厢长度和进化条件。"},"qa-deck-builder":{"title":"车库 · 卡组","detail":"查看已出战、可装配与可购买的乘客卡。"},"qa-garage-skins":{"title":"车库 · 涂装","detail":"预览车身配色，查看当前装备的涂装。"},"qa-mobile-portrait":{"title":"竖屏上车","detail":"390 × 844 触屏模拟。上客和发车可直接完成，旋转画面为可选按钮。"},"qa-mobile-landscape":{"title":"横屏上车","detail":"844 × 390 触屏模拟。车顶引导和操作按钮随输入方式切换。"},"qa-zh-preview":{"title":"简体中文","detail":"从游戏中切换语言后的火山站台。"},"qa-lava-maglev":{"title":"高阶列车","detail":"火山关与加长磁悬浮列车的装载界面。"}};
+function selectScreen(){
+  const id=Object.hasOwn(screens,location.hash.slice(1))?location.hash.slice(1):'shot-2-stacking';
+  const screen=screens[id], source=id+'.png';
+  const img=document.getElementById('screen');
+  img.src=source;img.alt=screen.title;img.className=id==='qa-mobile-portrait'?'':'landscape';
+  document.getElementById('caption').textContent=screen.title;
+  document.getElementById('detail').textContent=screen.detail;
+  document.getElementById('imageLink').href=source;document.getElementById('original').href=source;
+  document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+}
+window.addEventListener('hashchange',selectScreen);selectScreen();
+</script></body></html>

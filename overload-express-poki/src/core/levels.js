@@ -1,3 +1,4 @@
+const _L0='#0284C7',_L1='#B45309',_L2='#D97706',_L3='#92400E',_L4='#1E293B',_L5='#334155',_L6='#64748B',_L7='#CBD5E1',_L8='#F8FAFC',_L9='#FEF3C7',_L10='#E0F2FE',_L11='#DCFCE7',_L12='#F1F5F9',_L13='#DC2626',_L14='#7C3AED';
 const _C0='#FACC15',_C1='#38BDF8',_C2='#22C55E',_C3='#FEF08A',_C4='#F59E0B',_C5='#A855F7',_C6='#F97316';
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, exp: _ex } = Math;
 const _B0='viaduct',_B1='canyon',_B2='sunset',_B3='cyber',_B4='storm',_B5='snow',_B6='lava',_B7='thin',_B8='acrobat',_B9='auntie',_B10='tall',_B11='fat',_B12='vip';
@@ -8,11 +9,11 @@ const _H0='blackBridge',_H1='yellowBridge',_H2='brake',_H3='wind',_H4='ramp';
 export const RARITY_META = {
   common: {
     id: 'common', label: 'COMMON',
-    color: _C1, bg: '#E0F2FE', bg2: '#BAE6FD', border: '#0284C7', glow: 'rgba(56, 189, 248, 0.35)', weight: 50,
+    color: _C1, bg: _L10, bg2: '#BAE6FD', border: _L0, glow: 'rgba(56, 189, 248, 0.35)', weight: 50,
   },
   rare: {
     id: 'rare', label: 'RARE',
-    color: _C5, bg: '#F3E8FF', bg2: '#DDD6FE', border: '#7C3AED', glow: 'rgba(168, 85, 247, 0.40)', weight: 28,
+    color: _C5, bg: '#F3E8FF', bg2: '#DDD6FE', border: _L14, glow: 'rgba(168, 85, 247, 0.40)', weight: 28,
   },
   epic: {
     id: 'epic', label: 'EPIC',
@@ -20,17 +21,17 @@ export const RARITY_META = {
   },
   legendary: {
     id: 'legendary', label: 'LEGENDARY',
-    color: _C4, bg: '#FEF9C3', bg2: '#FDE047', border: '#B45309', glow: 'rgba(250, 204, 21, 0.65)', weight: 7,
+    color: _C4, bg: '#FEF9C3', bg2: '#FDE047', border: _L1, glow: 'rgba(250, 204, 21, 0.65)', weight: 7,
   },
 };
 
 export const PASSENGER_META = {
-  thin: { id: 'thin', name: 'Sprinter', rarity: 'common', cost: 1, weight: 1, score: 1, fare: 2, icon: 'arrowUp', key: '1', swatch: _C1, accent: '#0284C7', scarce: false },
+  thin: { id: 'thin', name: 'Sprinter', rarity: 'common', cost: 1, weight: 1, score: 1, fare: 2, icon: 'arrowUp', key: '1', swatch: _C1, accent: _L0, scarce: false },
   fat: { id: 'fat', name: 'Sumo', rarity: 'epic', cost: 3, weight: 3, score: 1, fare: 4, icon: 'shield', key: '2', swatch: _C6, accent: '#C2410C', scarce: true },
   acrobat: { id: 'acrobat', name: 'Gecko', rarity: 'common', cost: 1, weight: 1, score: 1, fare: 2, icon: 'hook', key: '3', swatch: _C2, accent: '#15803D', scarce: false },
   tall: { id: 'tall', name: 'Stretchy', rarity: 'rare', cost: 2, weight: 2, score: 1, fare: 3, icon: 'bridge', key: '4', swatch: _C5, accent: '#7E22CE', scarce: false },
   auntie: { id: 'auntie', name: 'Chef', rarity: 'rare', cost: 2, weight: 2, score: 1, fare: 3, icon: 'basket', key: '5', swatch: _C0, accent: '#CA8A04', scarce: true },
-  vip: { id: 'vip', name: 'King', rarity: 'legendary', cost: 3, weight: 3, score: 3, fare: 10, icon: 'crown', key: '6', swatch: _C4, accent: '#B45309', scarce: true },
+  vip: { id: 'vip', name: 'King', rarity: 'legendary', cost: 3, weight: 3, score: 3, fare: 10, icon: 'crown', key: '6', swatch: _C4, accent: _L1, scarce: true },
 };
 
 export const DECK_MIN = 1;
@@ -44,29 +45,28 @@ const mkCard = (id, name, short, rarity, worldMin, buyPrice, fare, starter, type
 });
 
 export const SQUAD_CARDS = Object.fromEntries([
-  mkCard('sprinter_trio', 'Sprinter', 'SPRINTER', 'common', 1, 0, 2, true, _B7, 1, 6, null, 'JUMP', 'Agile roof jumper for skywalks'),
-  mkCard('sumo_anchor', 'Sumo', 'SUMO', 'rare', 1, 0, 4, true, _B11, 3, 3, null, 'ANCHOR', 'Heavy wind & brake blocker'),
-  mkCard('gecko_pair', 'Gecko', 'GECKO', 'common', 1, 0, 2, true, _B8, 1, 4, null, 'DOOR', 'Clings doors & catches falls'),
+  mkCard('sprinter_trio', 'Sprinter', 'SPRINTER', 'common', 1, 0, 2, true, _B7, 1, 6, null, '+1C · JUMP', 'Agile roof jumper for skywalks'),
+  mkCard('sumo_anchor', 'Sumo', 'SUMO', 'rare', 1, 0, 4, true, _B11, 3, 3, null, '+1C · SHIELD', 'Heavy wind & brake blocker'),
+  mkCard('gecko_pair', 'Gecko', 'GECKO', 'common', 1, 0, 2, true, _B8, 1, 4, null, '+1C · DOOR', 'Clings doors & catches falls'),
   mkCard('stretchy_pair', 'Stretchy', 'STRETCHY', 'rare', 1, 0, 3, true, _B10, 2, 3, null, 'BRIDGE', 'Spans roof gaps & slingshots'),
   mkCard('chef_guard', 'Chef', 'CHEF', 'rare', 1, 0, 3, true, _B9, 2, 3, null, 'CATCH', 'Twin pans catch sliding crew'),
-  mkCard('king_vip', 'King', 'KING', 'legendary', 1, 0, 10, true, _B12, 3, 2, null, '3× PTS', '3× score · Guard w/ Sumo'),
-  mkCard('spring_sprinters', 'Spring Sprinter', 'SPRING', 'rare', 1, 90, 3, false, _B7, 1, 5, 'spring', '+25% JUMP', 'Turbo jump height for skywalks'),
-  mkCard('iron_sumo', 'Iron Sumo', 'IRON SUMO', 'epic', 2, 240, 5, false, _B11, 3, 2, 'iron', 'ICE IMMUNE', 'Zero ice slip & +30% grip'),
-  mkCard('ninja_geckos', 'Ninja Gecko', 'NINJA', 'epic', 2, 200, 3, false, _B8, 1, 4, 'wideDoor', '3-CATCH DOOR', 'Wide door net catches 3 crew'),
+  mkCard('king_vip', 'King', 'KING', 'legendary', 1, 0, 10, true, _B12, 3, 2, null, '+3C · ×1.25', '3× chips & ×1.25 guard aura'),
+  mkCard('spring_sprinters', 'Spring Sprinter', 'SPRING', 'rare', 1, 90, 3, false, _B7, 1, 5, 'spring', '+1C · +25% JMP', 'Turbo jump height for skywalks'),
+  mkCard('iron_sumo', 'Iron Sumo', 'IRON SUMO', 'epic', 1, 200, 5, false, _B11, 3, 2, 'iron', '+1C · NO ICE', 'Zero ice slip & +30% grip'),
+  mkCard('ninja_geckos', 'Ninja Gecko', 'NINJA', 'epic', 1, 180, 3, false, _B8, 1, 4, 'wideDoor', '+1C · 3-DOOR', 'Wide door net catches 3 crew'),
   mkCard('titan_stretchy', 'Titan Stretchy', 'TITAN', 'epic', 2, 220, 4, false, _B10, 2, 3, 'iron', '+30% GRIP', 'Reinforced anti-slip bridge'),
   mkCard('jumbo_chefs', 'Jumbo Chef', 'JUMBO', 'rare', 1, 130, 4, false, _B9, 2, 3, 'wideNet', '+30% PAN', 'Oversized 3-slot catch pans'),
-  mkCard('golden_kings', 'Emperor King', 'EMPEROR', 'legendary', 3, 420, 14, false, _B12, 4, 2, 'gold', 'ANTI-SLIP 3×', 'Anti-slip 3× score monarch'),
+  mkCard('golden_kings', 'Emperor King', 'EMPEROR', 'legendary', 1, 360, 14, false, _B12, 4, 2, 'gold', '+3C · ×1.25★', 'Anti-slip 3× chips monarch'),
 ].map((c) => [c.id, c]));
 
-export const CARD_UNLOCK_SHARDS = { common: 2, rare: 3, epic: 4, legendary: 5 };
+export const CARD_UNLOCK_SHARDS = { common: 1, rare: 1, epic: 1, legendary: 1 };
 
-export const SQUAD_CARD_LIST = Object.values(SQUAD_CARDS);
+export const CORE_ROLE_IDS = [_B7, _B11, _B8, _B12];
+export const SQUAD_CARD_LIST = Object.values(SQUAD_CARDS).filter((c) => CORE_ROLE_IDS.includes(c.typeId));
 export const STARTER_DECK_IDS = [
   'sprinter_trio',
   'sumo_anchor',
   'gecko_pair',
-  'stretchy_pair',
-  'chef_guard',
   'king_vip',
 ];
 
@@ -76,102 +76,19 @@ export function cardStarFareBonus(lv = 1) {
 
 export const CARD_STAR_COSTS = [
   null,
-  { nextLv: 2, copies: 2, tickets: 25, directTickets: 45, perkEn: '+1 STK · +8% · +1T', perkZh: '库存+1·力+8%·票+1' },
-  { nextLv: 3, copies: 4, tickets: 60, directTickets: 100, perkEn: '+18% PWR · CAPE', perkZh: '抓跳+18%·披风' },
-  { nextLv: 4, copies: 7, tickets: 130, directTickets: 200, perkEn: '+1 STK · +1 SYN · +2T', perkZh: '库存+1·羁绊+1·票+2' },
-  { nextLv: 5, copies: 12, tickets: 250, directTickets: 380, perkEn: '+30% · CROWN · +3T', perkZh: '抓跳+30%·皇冠·票+3' },
+  { nextLv: 2, copies: 2, tickets: 25, directTickets: 45, perkEn: '+1 STK · +1T', perkZh: '库存+1 · 票+1' },
+  { nextLv: 3, copies: 4, tickets: 60, directTickets: 100, perkEn: '+1 CHIP · +0.1× · CAPE', perkZh: '筹码+1·+0.1×·披风' },
+  { nextLv: 4, copies: 7, tickets: 130, directTickets: 200, perkEn: '+1 STK · +0.15× · STAR', perkZh: '库存+1·+0.15×·星光' },
+  { nextLv: 5, copies: 12, tickets: 250, directTickets: 380, perkEn: '+2 CHIP · +0.25× · CROWN', perkZh: '筹码+2·+0.25×·皇冠' },
 ];
 
-export function rollLootCards(rankIdx = 1, level = null, { unlockedTypes = null, maxWorld = null, rng = Math.random } = {}) {
-  const safeRank = _mx(1, _mn(4, _fl(Number(rankIdx) || 1)));
-  const picksAllowed = 1;
-  const flipsAllowed = safeRank >= 4 ? 2 : 1;
-  const types = unlockedTypes || (level && level.unlockedTypes) || [_B7, _B11, _B8, _B10, _B9, _B12];
-  const typeSet = new Set(types);
-  const allowedWorld = _mx(1, _mn(3, _fl(Number(maxWorld) || (level && level.world) || (level && level.index > 12 ? 3 : level && level.index > 6 ? 2 : 1))));
-  const worldPool = SQUAD_CARD_LIST.filter((c) => (c.worldMin || 1) <= allowedWorld);
+export const STATION_CARD_REWARDS = Object.freeze({
+  s1: 'spring_sprinters',
+  s4: 'iron_sumo',
+  s8: 'ninja_geckos',
+  s12: 'golden_kings',
+});
 
-  let eligible = worldPool.filter((c) => c.reqTypes.every((t) => typeSet.has(t)));
-  if (eligible.length < 3) {
-    // Pad strictly within worldPool so World 1 NEVER leaks World 2/3 Epic or Legendary cards!
-    const fallbackOrder = ['spring_sprinters', 'sprinter_trio', 'sumo_anchor', 'gecko_pair', 'jumbo_chefs', 'stretchy_pair', 'chef_guard', 'king_vip'];
-    const ids = new Set(eligible.map((c) => c.id));
-    for (const id of fallbackOrder) {
-      const card = SQUAD_CARDS[id];
-      if (!ids.has(id) && card && (card.worldMin || 1) <= allowedWorld) {
-        eligible.push(card);
-        ids.add(id);
-      }
-      if (eligible.length >= 4) break;
-    }
-    for (const card of worldPool) {
-      if (eligible.length >= 4) break;
-      if (!ids.has(card.id)) {
-        eligible.push(card);
-        ids.add(card.id);
-      }
-    }
-  }
-
-  const rarityTier = { common: 0, rare: 1, epic: 2, legendary: 3 };
-  const pickOne = (excludeSet, minTier = 0, preferVariant = false) => {
-    let cands = eligible.filter((c) => !excludeSet.has(c.id));
-    if (!cands.length) cands = worldPool.filter((c) => !excludeSet.has(c.id));
-    const tiered = cands.filter((c) => (rarityTier[c.rarity] || 0) >= minTier);
-    if (tiered.length) cands = tiered;
-    else {
-      const globalTiered = worldPool.filter((c) => !excludeSet.has(c.id) && (rarityTier[c.rarity] || 0) >= minTier);
-      if (globalTiered.length) cands = globalTiered;
-    }
-    if (preferVariant) {
-      const vars = cands.filter((c) => c.variant);
-      if (vars.length) cands = vars;
-    }
-
-    let totalW = 0;
-    const ws = cands.map((c) => {
-      const rm = RARITY_META[c.rarity] || RARITY_META.common;
-      const w = (rm.weight || 15) + (c.variant ? 18 : 0) + (safeRank >= 3 && rm.id !== 'common' ? 16 : 0);
-      totalW += w;
-      return w;
-    });
-    let r = rng() * totalW;
-    for (let i = 0; i < cands.length; i++) {
-      r -= ws[i];
-      if (r <= 0) return cands[i].id;
-    }
-    return cands[0] ? cands[0].id : 'sprinter_trio';
-  };
-
-  const chosen = new Set();
-  const slots = [];
-  if (safeRank >= 4) {
-    slots.push(pickOne(chosen, 2, true));
-    chosen.add(slots[0]);
-    slots.push(pickOne(chosen, 1, true));
-    chosen.add(slots[1]);
-    slots.push(pickOne(chosen, 0, true));
-  } else if (safeRank === 3) {
-    slots.push(pickOne(chosen, 2, true));
-    chosen.add(slots[0]);
-    slots.push(pickOne(chosen, 1, false));
-    chosen.add(slots[1]);
-    slots.push(pickOne(chosen, 0, true));
-  } else if (safeRank === 2) {
-    slots.push(pickOne(chosen, 1, true));
-    chosen.add(slots[0]);
-    slots.push(pickOne(chosen, 0, true));
-    chosen.add(slots[1]);
-    slots.push(pickOne(chosen, 0, false));
-  } else {
-    for (let i = 0; i < 3; i++) {
-      const id = pickOne(chosen, 0, i === 0);
-      chosen.add(id);
-      slots.push(id);
-    }
-  }
-  return { rankIdx: safeRank, picksAllowed, flipsAllowed, cards: slots };
-}
 
 export const SYNERGY_DEFS = {
   human_wall: {
@@ -304,7 +221,7 @@ export const WORLDS = [
 const ALL_TYPES = [_B7, _B11, _B8, _B10, _B9, _B12];
 const mkLv = (lv) => ({
   icyRoof: false, newType: null, showCrouch: true, showJump: true, showUndo: true, bursts: [1], showReinforce: true,
-  unlockedTypes: ALL_TYPES, winds: [], slopes: [],
+  unlockedTypes: CORE_ROLE_IDS, winds: [], slopes: [],
   name: String(lv.index).padStart(2, '0'),
   world: lv.world || (lv.index > 12 ? 3 : lv.index > 6 ? 2 : 1),
   ...lv,
@@ -337,18 +254,19 @@ export function getStageBounty(level) {
 
 export const LEVELS = [
   {
-    id: 's1', index: 1, title: 'SUNNY MEADOW', biome: 'sun', maxWeight: 10, hazards: [_H2],
+    id: 's1', index: 1, title: 'SUNNY MEADOW', biome: 'sun', maxWeight: 10, hazards: [_H0, _H2],
     distance: 2650, maxSpeed: 355, accel: 185, brakeDist: 480, bumpAmp: 18,
     pool: { thin: 14 }, unlockedTypes: [_B7], showJump: false, showReinforce: false,
+    mailX: 620, tunnels: [{ x: 1470, len: 190, clearY: -228 }],
     slopes: [{ x: 700, len: 520, grade: -0.11, label: '↘ COASTER' }, { x: 1480, len: 480, grade: 0.10, label: '↗ HILL' }],
-    terminalBrake: { dist: 440, decel: 300, noseDive: 0.11 }, targets: [5, 7, 10, 12],
+    terminalBrake: { dist: 440, decel: 300, noseDive: 0.11 }, targets: [5, 18, 33, 82], referenceScore: 91,
   },
   {
     id: 's2', index: 2, title: 'STEEL VIADUCT', biome: _B0, maxWeight: 14, hazards: [_H0, _H2],
-    distance: 4350, maxSpeed: 390, accel: 195, brakeDist: 520, bumpAmp: 28,
+    mailX: 530, distance: 4350, maxSpeed: 390, accel: 195, brakeDist: 520, bumpAmp: 28,
     pool: { thin: 6, fat: 3 }, unlockedTypes: [_B7, _B11], newType: _B11, showJump: false, showReinforce: false,
     tunnels: [{ x: 1180, len: 250, clearY: -244 }, { x: 2220, len: 250, clearY: -244 }, { x: 3260, len: 260, clearY: -244 }],
-    terminalBrake: { dist: 450, decel: 345, noseDive: 0.14 }, targets: [7, 11, 14, 18],
+    terminalBrake: { dist: 450, decel: 345, noseDive: 0.14 }, targets: [6, 15, 32, 76], referenceScore: 84,
   },
   {
     id: 's3', index: 3, title: 'SKYWALK CITY', biome: 'city', maxWeight: 15, hazards: [_H1, _H2],
@@ -357,44 +275,44 @@ export const LEVELS = [
     tunnels: [{ x: 2050, len: 310, clearY: -220, walkableDeck: true }, { x: 3420, len: 310, clearY: -220, walkableDeck: true }],
     slopes: [{ x: 850, len: 600, grade: -0.14, label: '↘ BOOST SLOPE' }],
     ramps: [{ x: 2820, amp: 20 }],
-    terminalBrake: { dist: 460, decel: 365, noseDive: 0.15 }, targets: [9, 13, 17, 22],
+    terminalBrake: { dist: 460, decel: 365, noseDive: 0.15 }, targets: [6, 12, 32, 90], referenceScore: 101,
   },
   {
     id: 's4', index: 4, title: 'RED CANYON', biome: _B1, canyonUpdraft: true, maxWeight: 17,
     hazards: ['gap', _H0, _H4, _H1], distance: 5600, maxSpeed: 420, accel: 215, brakeDist: 560, bumpAmp: 42,
-    pool: { thin: 6, fat: 2, acrobat: 4, tall: 3 }, unlockedTypes: [_B7, _B11, _B8, _B10], newType: _B10,
+    pool: { thin: 7, fat: 3, acrobat: 5, vip: 2 }, unlockedTypes: [_B7, _B11, _B8, _B12], newType: _B12,
     roofGap: { minX: -46, maxX: 46, label: 'ROOF GAP' },
     tunnels: [{ x: 1650, len: 280, clearY: -240 }, { x: 4450, len: 300, clearY: -220, walkableDeck: true }],
     midStops: [{ x: 2800, len: 360, boarding: true, resupplyBudget: 4 }],
     ramps: [{ x: 3650, amp: 24 }],
-    terminalBrake: { dist: 480, decel: 385, noseDive: 0.16 }, targets: [10, 15, 20, 25],
+    terminalBrake: { dist: 480, decel: 385, noseDive: 0.16 }, targets: [6, 16, 30, 88], referenceScore: 99,
   },
   {
     id: 's5', index: 5, title: 'SNOWY GALE', biome: _B5, icyRoof: true, maxWeight: 19, hazards: [_B5, _H0, _H3, _H2],
     distance: 5450, maxSpeed: 435, accel: 230, brakeDist: 550, bumpAmp: 44,
-    pool: { thin: 6, fat: 2, acrobat: 4, tall: 3, auntie: 3 }, unlockedTypes: [_B7, _B11, _B8, _B10, _B9], newType: _B9,
+    pool: { thin: 7, fat: 3, acrobat: 5, vip: 3 }, unlockedTypes: [_B7, _B11, _B8, _B12],
     tunnels: [{ x: 1750, len: 290, clearY: -234 }, { x: 4280, len: 280, clearY: -234 }],
     winds: [{ x: 2650, len: 1200, force: 195, label: '💨 HEADWIND · DUCK!' }],
     slopes: [{ x: 820, len: 640, grade: 0.16, label: '↗ UPHILL' }],
-    terminalBrake: { dist: 500, decel: 410, noseDive: 0.17 }, targets: [12, 17, 23, 28],
+    terminalBrake: { dist: 500, decel: 410, noseDive: 0.17 }, targets: [6, 15, 29, 88], referenceScore: 99,
   },
   {
     id: 's6', index: 6, title: 'ROYAL SUNSET', biome: _B2, royalBonus: true, maxWeight: 20,
     hazards: [_H4, _H0, _H3, _H1, _H2], distance: 6400, maxSpeed: 450, accel: 240, brakeDist: 580, bumpAmp: 48,
-    pool: { thin: 6, fat: 2, acrobat: 4, tall: 3, auntie: 2, vip: 3 }, newType: _B12,
+    pool: { thin: 8, fat: 3, acrobat: 5, vip: 3 }, unlockedTypes: [_B7, _B11, _B8, _B12],
     tunnels: [{ x: 1950, len: 300, clearY: -234 }, { x: 4750, len: 320, clearY: -218, walkableDeck: true }],
     winds: [{ x: 2850, len: 1100, force: 210, label: '💨 HEADWIND · DUCK!' }],
     midStops: [{ x: 3250, len: 360, boarding: true, resupplyBudget: 5 }],
     ramps: [{ x: 1180, amp: 24 }],
-    terminalBrake: { dist: 540, decel: 455, noseDive: 0.19 }, targets: [14, 21, 28, 36],
+    terminalBrake: { dist: 540, decel: 455, noseDive: 0.19 }, targets: [6, 15, 32, 105], referenceScore: 120,
   },
   {
     id: 's7', index: 7, title: 'MINE TUNNEL', hazardText: 'Double Low Bridges · Rhythm Duck!', biome: _B0, maxWeight: 21,
-    hazards: [_H0, _H2], distance: 5400, maxSpeed: 455, accel: 245, brakeDist: 560, bumpAmp: 46,
+    mailX: 725, hazards: [_H0, _H2], distance: 5400, maxSpeed: 455, accel: 245, brakeDist: 560, bumpAmp: 46,
     pool: { thin: 7, fat: 3, acrobat: 5, tall: 4, auntie: 3, vip: 3 },
     tunnels: [{ x: 1650, len: 290, clearY: -234 }, { x: 3350, len: 300, clearY: -226 }],
     slopes: [{ x: 850, len: 620, grade: 0.14, label: '↗ UPHILL' }],
-    terminalBrake: { dist: 520, decel: 460, noseDive: 0.19 }, targets: [18, 24, 31, 38],
+    terminalBrake: { dist: 520, decel: 460, noseDive: 0.19 }, targets: [6, 16, 32, 86], referenceScore: 96,
   },
   {
     id: 's8', index: 8, title: 'STORM VIADUCT', hazardText: 'Thunder Gale + Skywalk Jump!', biome: _B4, maxWeight: 22,
@@ -404,7 +322,7 @@ export const LEVELS = [
     winds: [{ x: 1550, len: 1450, force: 225, label: '💨 STORM GALE · DUCK!' }],
     midStops: [{ x: 3150, len: 350, boarding: true, resupplyBudget: 5 }],
     ramps: [{ x: 3450, amp: 24 }],
-    terminalBrake: { dist: 520, decel: 465, noseDive: 0.19 }, targets: [20, 26, 34, 42],
+    terminalBrake: { dist: 520, decel: 465, noseDive: 0.19 }, targets: [6, 16, 32, 90], referenceScore: 100,
   },
   {
     id: 's9', index: 9, title: 'LAVA GORGE', hazardText: 'Volcanic Updraft +15% · Roof Gap!', biome: _B6, canyonUpdraft: true, maxWeight: 23,
@@ -413,7 +331,7 @@ export const LEVELS = [
     roofGap: { minX: -48, maxX: 48, label: 'ROOF GAP' },
     tunnels: [{ x: 1900, len: 290, clearY: -230 }, { x: 4200, len: 330, clearY: -216, walkableDeck: true }],
     ramps: [{ x: 1180, amp: 26 }, { x: 3150, amp: 26 }],
-    terminalBrake: { dist: 540, decel: 470, noseDive: 0.20 }, targets: [22, 29, 37, 45],
+    terminalBrake: { dist: 540, decel: 470, noseDive: 0.20 }, targets: [6, 16, 32, 88], referenceScore: 97,
   },
   {
     id: 's10', index: 10, title: 'ALPINE PASS', hazardText: 'Icy Roof (-22%) · Red Light Stop!', biome: _B5, icyRoof: true, maxWeight: 24,
@@ -423,7 +341,7 @@ export const LEVELS = [
     winds: [{ x: 4100, len: 1200, force: 220, label: '💨 BLIZZARD · DUCK!' }],
     midStops: [{ x: 3000, len: 350, boarding: true, resupplyBudget: 5 }],
     slopes: [{ x: 820, len: 700, grade: 0.17, label: '↗ STEEP CLIMB' }],
-    terminalBrake: { dist: 540, decel: 475, noseDive: 0.20 }, targets: [23, 30, 38, 47],
+    terminalBrake: { dist: 540, decel: 475, noseDive: 0.20 }, targets: [6, 15, 28, 92], referenceScore: 104,
   },
   {
     id: 's11', index: 11, title: 'SWITCHBACK RIDGE', hazardText: '3 Alternating Bridges · Updraft!', biome: _B1, canyonUpdraft: true, maxWeight: 25,
@@ -431,7 +349,7 @@ export const LEVELS = [
     pool: { thin: 8, fat: 3, acrobat: 5, tall: 4, auntie: 3, vip: 4 },
     tunnels: [{ x: 1550, len: 280, clearY: -232 }, { x: 3250, len: 320, clearY: -216, walkableDeck: true }, { x: 4900, len: 280, clearY: -228 }],
     slopes: [{ x: 2200, len: 640, grade: -0.15, label: '↘ BOOST SLOPE' }],
-    terminalBrake: { dist: 540, decel: 485, noseDive: 0.20 }, targets: [23, 30, 38, 46],
+    terminalBrake: { dist: 540, decel: 485, noseDive: 0.20 }, targets: [6, 12, 32, 86], referenceScore: 97,
   },
   {
     id: 's12', index: 12, title: 'VOLCANO SUMMIT', hazardText: 'Lava Updraft + Gale + Twin Ramps!', biome: _B6, canyonUpdraft: true, maxWeight: 26,
@@ -441,7 +359,7 @@ export const LEVELS = [
     winds: [{ x: 2850, len: 1300, force: 240, label: '💨 ASH GALE · DUCK!' }],
     midStops: [{ x: 3550, len: 350, boarding: true, resupplyBudget: 6 }],
     ramps: [{ x: 1080, amp: 27 }, { x: 4300, amp: 26 }],
-    terminalBrake: { dist: 560, decel: 495, noseDive: 0.21 }, targets: [25, 33, 41, 50],
+    terminalBrake: { dist: 560, decel: 495, noseDive: 0.21 }, targets: [6, 16, 33, 96], referenceScore: 109,
   },
   {
     id: 's13', index: 13, title: 'NEON SKYWAY', hazardText: 'High-Speed Twin Skywalks!', biome: _B3, maxWeight: 26,
@@ -450,7 +368,7 @@ export const LEVELS = [
     tunnels: [{ x: 2000, len: 330, clearY: -216, walkableDeck: true }, { x: 4400, len: 350, clearY: -214, walkableDeck: true }],
     slopes: [{ x: 920, len: 680, grade: -0.16, label: '↘ HYPER BOOST' }],
     ramps: [{ x: 3250, amp: 26 }],
-    terminalBrake: { dist: 560, decel: 495, noseDive: 0.20 }, targets: [26, 34, 43, 52],
+    terminalBrake: { dist: 560, decel: 495, noseDive: 0.20 }, targets: [6, 16, 32, 84], referenceScore: 94,
   },
   {
     id: 's14', index: 14, title: 'LOW-G DOME', hazardText: 'LOW GRAVITY · Giant Floaty Jumps!', biome: _B3, lowGravity: true, maxWeight: 27,
@@ -458,7 +376,7 @@ export const LEVELS = [
     pool: { thin: 9, fat: 4, acrobat: 6, tall: 5, auntie: 4, vip: 4 },
     tunnels: [{ x: 1850, len: 300, clearY: -230 }, { x: 4150, len: 350, clearY: -214, walkableDeck: true }],
     ramps: [{ x: 2950, amp: 25, label: '▲ LOW-G RAMP' }, { x: 5300, amp: 26, label: '▲ LOW-G RAMP' }],
-    terminalBrake: { dist: 560, decel: 500, noseDive: 0.20 }, targets: [27, 36, 45, 54],
+    terminalBrake: { dist: 560, decel: 500, noseDive: 0.20 }, targets: [6, 15, 32, 76], referenceScore: 84,
   },
   {
     id: 's15', index: 15, title: 'MAGNETIC STORM', hazardText: 'Icy Deck + Gale Wind + Red Stop!', biome: _B4, icyRoof: true, maxWeight: 28,
@@ -468,7 +386,7 @@ export const LEVELS = [
     slopes: [{ x: 850, len: 620, grade: -0.14, label: '↘ STORM BOOST' }],
     winds: [{ x: 1550, len: 1450, force: 250, label: '💨 MAG-GALE · DUCK!' }],
     midStops: [{ x: 3650, len: 360, boarding: true, resupplyBudget: 6 }],
-    terminalBrake: { dist: 580, decel: 510, noseDive: 0.21 }, targets: [28, 37, 46, 55],
+    terminalBrake: { dist: 580, decel: 510, noseDive: 0.21 }, targets: [6, 12, 29, 90], referenceScore: 102,
   },
   {
     id: 's16', index: 16, title: 'OVERPASS MAZE', hazardText: 'Low-G + Triple Overpass Gauntlet!', biome: _B3, lowGravity: true, maxWeight: 29,
@@ -476,7 +394,7 @@ export const LEVELS = [
     pool: { thin: 9, fat: 4, acrobat: 6, tall: 5, auntie: 4, vip: 5 },
     tunnels: [{ x: 1650, len: 290, clearY: -226 }, { x: 3450, len: 350, clearY: -214, walkableDeck: true }, { x: 5300, len: 290, clearY: -224 }],
     ramps: [{ x: 2550, amp: 24, label: '▲ LOW-G RAMP' }],
-    terminalBrake: { dist: 580, decel: 515, noseDive: 0.21 }, targets: [30, 39, 49, 58],
+    terminalBrake: { dist: 580, decel: 515, noseDive: 0.21 }, targets: [6, 15, 32, 72], referenceScore: 80,
   },
   {
     id: 's17', index: 17, title: 'HYPER LOOP', hazardText: 'Supersonic + Roof Gap + Low-G!', biome: _B3, lowGravity: true, maxWeight: 30,
@@ -486,7 +404,7 @@ export const LEVELS = [
     tunnels: [{ x: 1950, len: 300, clearY: -224 }, { x: 5100, len: 360, clearY: -212, walkableDeck: true }],
     winds: [{ x: 3200, len: 1300, force: 255, label: '💨 JETSTREAM · DUCK!' }],
     ramps: [{ x: 1200, amp: 28, label: '▲ HYPER RAMP' }, { x: 4500, amp: 28, label: '▲ HYPER RAMP' }],
-    terminalBrake: { dist: 600, decel: 525, noseDive: 0.22 }, targets: [31, 41, 51, 61],
+    terminalBrake: { dist: 600, decel: 525, noseDive: 0.22 }, targets: [6, 18, 37, 100], referenceScore: 116,
   },
   {
     id: 's18', index: 18, title: 'STARLIGHT FINALE', hazardText: 'FINAL BOSS · Low-G + Royal King +1!', biome: _B2, lowGravity: true, royalBonus: true, maxWeight: 32,
@@ -497,9 +415,30 @@ export const LEVELS = [
     midStops: [{ x: 4500, len: 380, boarding: true, resupplyBudget: 6 }],
     slopes: [{ x: 1000, len: 700, grade: -0.15, label: '↘ BOOST SLOPE' }],
     ramps: [{ x: 6150, amp: 28, label: '▲ FINAL RAMP' }],
-    terminalBrake: { dist: 640, decel: 540, noseDive: 0.22 }, targets: [34, 44, 55, 66],
+    terminalBrake: { dist: 640, decel: 540, noseDive: 0.22 }, targets: [6, 16, 32, 108], referenceScore: 124,
   },
 ].map(mkLv);
+
+// Settling a station pays on the saved high-water mark of this reward.
+export function stationReward(level, score) {
+  const points = Math.max(0, Math.floor(score));
+  if (level.isDaily || level.isEndless) return points + (points >= level.targets[0] ? (level.isDaily ? 60 : 25) : 0);
+  const s = level.targets[2];
+  const arrival = points >= level.targets[0] ? Math.ceil(s / 2) : 0;
+  return arrival + points + Math.min(points, s);
+}
+
+// Each stage contributes its S-rank reward in garage gold. Once a segment is paid, the next price starts after it.
+const TRAIN_STOPS = [[0, 1, 2], [3, 4, 5], [7, 8, 10], [12, 13, 14], [16, 17, 18]];
+const SPECIALIST_STOPS = [1, 4, 8, 12, 16];
+function sRewardBetween(after, through) {
+  return LEVELS.slice(after, through).reduce((sum, level) => sum + stationReward(level, level.targets[2]), 0);
+}
+export function specialistUpgrade(step) {
+  const through = SPECIALIST_STOPS[step];
+  if (!through) return null;
+  return { through, cost: Math.ceil(sRewardBetween(SPECIALIST_STOPS[step - 1] || 0, through) / 4) };
+}
 
 // 5-Tier Train Evolution Ladder + Per-Class Car Stretch (Lv.0 Standard -> Lv.1 Long +36px -> Lv.2 XL +72px)
 export const TRAIN_TIERS = [
@@ -508,10 +447,9 @@ export const TRAIN_TIERS = [
     id: 'wood',
     name: 'WOOD CART',
     desc: 'Hand-carved oak timber cart',
-    powerId: 'nimble', powerEn: 'NIMBLE +8% JUMP', powerZh: '轻盈起跳+8%',
+    powerId: 'nimble', powerEn: '+8% JUMP · +0.1× AIR', powerZh: '轻盈起跳 · 空中+0.1×',
     deckSlots: 4,
     halfW: 160,
-    stretchCosts: [35, 70],
     noseW: 34,
     tailW: 26,
     weightBonus: 0,
@@ -521,20 +459,18 @@ export const TRAIN_TIERS = [
     accelMult: 0.96,
     bumpMult: 1.0,
     windMult: 1.0,
-    cost: 0,
-    bodyTop: '#D97706', bodyBot: '#92400E',
-    stripe: '#78350F', roof: '#B45309',
-    door: '#78350F', nose: '#B45309', accent: '#FEF3C7',
+    bodyTop: _L2, bodyBot: _L3,
+    stripe: '#78350F', roof: _L1,
+    door: '#78350F', nose: _L1, accent: _L9,
   },
   {
     tier: 1,
     id: 'steam',
     name: 'IRON STEAM',
     desc: 'Riveted cast-iron boiler locomotive',
-    powerId: 'steamBrace', powerEn: 'STEAM GRIP SURGE', powerZh: '稳姿鸣笛·抓力爆发',
+    powerId: 'steamBrace', powerEn: 'L2/L3 STACK +0.2× MULT', powerZh: '蒸汽增压 · 叠层+0.2×倍率',
     deckSlots: 5,
     halfW: 188,
-    stretchCosts: [65, 120],
     noseW: 62,
     tailW: 36,
     weightBonus: 2,
@@ -544,20 +480,18 @@ export const TRAIN_TIERS = [
     accelMult: 1.04,
     bumpMult: 0.92,
     windMult: 0.94,
-    cost: 120,
     bodyTop: '#15803D', bodyBot: '#14532D',
-    stripe: _C0, roof: '#334155',
-    door: '#166534', nose: '#1E293B', accent: _C3,
+    stripe: _C0, roof: _L5,
+    door: '#166534', nose: _L4, accent: _C3,
   },
   {
     tier: 2,
     id: 'metro',
     name: 'METRO EXPRESS',
     desc: 'Twin-door urban commuter subway',
-    powerId: 'autoDoor', powerEn: 'AUTO-CATCH 1 FALL', powerZh: '自动宽门·兜底1人',
+    powerId: 'autoDoor', powerEn: 'DOOR GECKO +0.25× MULT', powerZh: '地铁外挂 · 门钩+0.25×倍率',
     deckSlots: 6,
     halfW: 218,
-    stretchCosts: [95, 165],
     noseW: 52,
     tailW: 38,
     weightBonus: 4,
@@ -567,20 +501,18 @@ export const TRAIN_TIERS = [
     accelMult: 1.12,
     bumpMult: 0.87,
     windMult: 0.90,
-    cost: 220,
-    bodyTop: '#DC2626', bodyBot: '#991B1B',
-    stripe: _C0, roof: '#64748B',
-    door: '#CBD5E1', nose: '#B91C1C', accent: _C3,
+    bodyTop: _L13, bodyBot: '#991B1B',
+    stripe: _C0, roof: _L6,
+    door: _L7, nose: '#B91C1C', accent: _C3,
   },
   {
     tier: 3,
     id: 'bullet',
     name: 'BULLET TITAN',
     desc: 'Aerospace titanium Shinkansen',
-    powerId: 'aeroShield', powerEn: '-50% FRONT WIND', powerZh: '破风罩·前区减风50%',
+    powerId: 'aeroShield', powerEn: 'FRONT -50% WIND · +1C EACH', powerZh: '破风车头 · 前排每人+1筹码',
     deckSlots: 6,
     halfW: 244,
-    stretchCosts: [140, 230],
     noseW: 78,
     tailW: 44,
     weightBonus: 6,
@@ -590,20 +522,18 @@ export const TRAIN_TIERS = [
     accelMult: 1.17,
     bumpMult: 0.80,
     windMult: 0.84,
-    cost: 380,
-    bodyTop: '#F8FAFC', bodyBot: '#CBD5E1',
-    stripe: '#0284C7', roof: '#1E293B',
-    door: '#0369A1', nose: _C1, accent: '#E0F2FE',
+    bodyTop: _L8, bodyBot: _L7,
+    stripe: _L0, roof: _L4,
+    door: '#0369A1', nose: _C1, accent: _L10,
   },
   {
     tier: 4,
     id: 'maglev',
     name: 'HYPER MAGLEV',
     desc: 'Carbon-gold plasma hover cruiser',
-    powerId: 'magField', powerEn: 'L2/L3 ANTI-GRAV', powerZh: '磁浮稳态·高层防晃',
+    powerId: 'magField', powerEn: 'KING AURA ×1.5 MULT!', powerZh: '磁浮皇冠 · 国王光环×1.5!',
     deckSlots: 6,
     halfW: 268,
-    stretchCosts: [200, 320],
     noseW: 84,
     tailW: 48,
     weightBonus: 8,
@@ -613,12 +543,17 @@ export const TRAIN_TIERS = [
     accelMult: 1.24,
     bumpMult: 0.72,
     windMult: 0.76,
-    cost: 620,
     bodyTop: '#1E1B4B', bodyBot: '#0F172A',
     stripe: _C4, roof: '#312E81',
     door: '#4C1D95', nose: '#22D3EE', accent: _C0,
   },
-].map((t) => ({ stretchHalfW: 18, stretchWeight: 1, stretchSeats: 1, ...t }));
+].map(tier => {
+  const [through, first, second] = TRAIN_STOPS[tier.tier];
+  const previous = TRAIN_STOPS[tier.tier - 1]?.[2] || 0;
+  return { ...tier, stretchHalfW: 18, stretchWeight: 1, stretchSeats: 1, through,
+    cost: sRewardBetween(previous, through), stretchThrough: [first, second],
+    stretchCosts: [sRewardBetween(through, first), sRewardBetween(first, second)] };
+});
 
 // Train Upgrades: Visually upgrade the train + expand budget & handling!
 export const UPGRADES = [
@@ -627,7 +562,6 @@ export const UPGRADES = [
     name: 'BUDGET SPRINGS',
     icon: 'weight',
     maxLv: 5,
-    costs: [35, 75, 130, 210, 320],
     perLvText: '+1 Start Budget & -5% Bumps',
   },
   {
@@ -635,7 +569,6 @@ export const UPGRADES = [
     name: 'ROOF GRIP',
     icon: 'shield',
     maxLv: 5,
-    costs: [35, 80, 140, 220, 340],
     perLvText: '+4% Anti-Slip Grip',
   },
   {
@@ -643,10 +576,9 @@ export const UPGRADES = [
     name: 'DUCK STAMINA',
     icon: 'rocket',
     maxLv: 5,
-    costs: [35, 80, 140, 220, 340],
     perLvText: '+8% Duck Duration',
   },
-];
+].map(upgrade => ({ ...upgrade, costs: SPECIALIST_STOPS.map((_, i) => specialistUpgrade(i).cost) }));
 
 export const TRAIN_SKINS = [
   {
@@ -657,7 +589,7 @@ export const TRAIN_SKINS = [
     ticketCost: 0,
     bodyTop: '#EF4444', bodyBot: '#B91C1C',
     stripe: _C0, roof: '#475569',
-    door: '#991B1B', nose: '#DC2626', accent: _C3,
+    door: '#991B1B', nose: _L13, accent: _C3,
   },
   {
     id: 'mint',
@@ -666,7 +598,7 @@ export const TRAIN_SKINS = [
     unlockTotal: 50,
     ticketCost: 100,
     bodyTop: '#10B981', bodyBot: '#047857',
-    stripe: _C3, roof: '#334155',
+    stripe: _C3, roof: _L5,
     door: '#065F46', nose: '#059669', accent: '#ECFDF5',
   },
   {
@@ -675,9 +607,9 @@ export const TRAIN_SKINS = [
     desc: 'Aero sky-blue high-speed livery',
     unlockTotal: 140,
     ticketCost: 180,
-    bodyTop: _C1, bodyBot: '#0284C7',
-    stripe: '#FFFFFF', roof: '#1E293B',
-    door: '#0369A1', nose: '#0EA5E9', accent: '#E0F2FE',
+    bodyTop: _C1, bodyBot: _L0,
+    stripe: '#FFFFFF', roof: _L4,
+    door: '#0369A1', nose: '#0EA5E9', accent: _L10,
   },
   {
     id: 'gold',
@@ -685,9 +617,9 @@ export const TRAIN_SKINS = [
     desc: 'Imperial gilded executive express',
     unlockTotal: 280,
     ticketCost: 300,
-    bodyTop: _C4, bodyBot: '#B45309',
+    bodyTop: _C4, bodyBot: _L1,
     stripe: '#FEF9C3', roof: '#78350F',
-    door: '#92400E', nose: '#D97706', accent: '#FFFFFF',
+    door: _L3, nose: _L2, accent: '#FFFFFF',
   },
   {
     id: 'cyber',
@@ -761,7 +693,7 @@ export function buildEndlessLevel(wave = 1) {
     brakeDist: 560,
     bumpAmp: _mn(62, 34 + (w - 1) * 4),
     pool: { thin: 9, fat: 4, acrobat: 5, tall: 4, auntie: 3, vip: 4 },
-    unlockedTypes: [_B7, _B11, _B8, _B10, _B9, _B12],
+    unlockedTypes: CORE_ROLE_IDS,
     newType: null,
     showCrouch: true,
     showJump: true,
@@ -774,7 +706,7 @@ export function buildEndlessLevel(wave = 1) {
     slopes,
     ramps,
     terminalBrake: { dist: 500, decel: _mn(500, 360 + w * 20), noseDive: _mn(0.22, 0.14 + w * 0.01), label: '!' },
-    targets: [8 + w * 3, 13 + w * 4, 18 + w * 5, 24 + w * 6],
+    targets: [6 + Math.min(4, w), 18 + Math.min(5, w), 36 + Math.min(8, w), (isBoss ? 76 : 93) + Math.min(12, w)],
   };
 }
 
@@ -857,6 +789,6 @@ export function buildDailyLevel(dateKey = todayDateKey()) {
     slopes: [{ x: _rd(700 + rng() * 300), len: 580, grade: rng() < 0.5 ? -0.14 : 0.14, label: '↘ DAILY SLOPE' }],
     ramps: [{ x: _rd(1050 + rng() * 1400), amp: 24, label: '▲ BOOST RAMP' }],
     terminalBrake: { dist: 520, decel: 440, noseDive: 0.18, label: '⚠ BRAKE' },
-    targets: [14, 20, 27, 34],
+    targets: [9, 16, 31, 75],
   };
 }

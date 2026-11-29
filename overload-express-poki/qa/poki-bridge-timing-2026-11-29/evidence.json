@@ -1,0 +1,272 @@
+{
+  "date": "2026-11-29",
+  "project": "overload-express-poki",
+  "scope": "同一站点、五人后排叠塔的 Chromium 真实画布输入。触屏通过浏览器模拟。未进行 Poki 平台玩家测试。",
+  "method": "两套构建均从新的浏览器存档上车，通过第一站后直接进入第二站。每次按首桥提示缩头，后续低桥故意失手。桌面 640×360，中文横屏触控 844×390。没有改写游戏状态。",
+  "build": {
+    "baseline_sha256": "4fff0d85e84cae643de464f336cc2aae50f9ffb21cf3f237ffc0d18ee82f004e",
+    "final_bundle_sha256": "9f01d8ae6ad3440a34db08fa9b6a15fcd665d31f607527fdc563cc0c5d9937e3",
+    "pitch_html_sha256": "d22c6a97274eeff23eb9758bca8a5c9644e5671995cf9d97147cdccdf31db878",
+    "pitch_bytes": 342058
+  },
+  "baseline": {
+    "release": {
+      "input": "keyboard-en",
+      "stages": [
+        {
+          "station": 1,
+          "held_at_exit": "BANKED 3   HELD 12",
+          "after_release": "BANKED 3   HELD 12",
+          "gold": 15,
+          "lost": 0
+        },
+        {
+          "station": 2,
+          "held_at_exit": "BANKED 3   HELD 5",
+          "after_release": "BANKED 3   HELD 5",
+          "gold": 6,
+          "lost": 5
+        }
+      ]
+    },
+    "hold": {
+      "input": "keyboard-en",
+      "stages": [
+        {
+          "station": 1,
+          "held_at_exit": "BANKED 3   HELD 12",
+          "after_release": "BANKED 3   HELD 12",
+          "gold": 15,
+          "lost": 0
+        },
+        {
+          "station": 2,
+          "held_at_exit": "BANKED 3   HELD 5",
+          "after_release": "BANKED 3   HELD 5",
+          "gold": 6,
+          "lost": 5
+        }
+      ]
+    },
+    "retry": {
+      "input": "keyboard-en",
+      "stages": [],
+      "riders_on_restart": 0
+    }
+  },
+  "current": {
+    "release": {
+      "input": "keyboard-en",
+      "stages": [
+        {
+          "station": 1,
+          "held_at_exit": "BANKED 3   HELD 12",
+          "after_release": "BANKED 15   HELD 0",
+          "gold": 15,
+          "lost": 0
+        },
+        {
+          "station": 2,
+          "held_at_exit": "BANKED 3   HELD 12",
+          "after_release": "BANKED 15   HELD 0",
+          "gold": 18,
+          "lost": 0
+        }
+      ],
+      "first_goal": "ADD CREW · 1/5 PTS"
+    },
+    "hold": {
+      "input": "keyboard-en",
+      "stages": [
+        {
+          "station": 1,
+          "held_at_exit": "BANKED 3   HELD 12",
+          "after_release": "BANKED 3   HELD 12",
+          "gold": 15,
+          "lost": 0
+        },
+        {
+          "station": 2,
+          "held_at_exit": "BANKED 3   HELD 12",
+          "after_release": "BANKED 3   HELD 12",
+          "gold": 6,
+          "lost": 12
+        }
+      ],
+      "first_goal": "ADD CREW · 1/5 PTS"
+    },
+    "retry": {
+      "input": "keyboard-en",
+      "stages": [
+        {
+          "station": 1,
+          "held_at_exit": "BANKED 3   HELD 12",
+          "after_release": "BANKED 15   HELD 0",
+          "gold": 15,
+          "lost": 0
+        }
+      ],
+      "first_goal": "ADD CREW · 1/5 PTS",
+      "riders_on_restart": 5,
+      "both_duck_keys_must_release": true
+    },
+    "touch": {
+      "input": "touch-zh",
+      "stages": [
+        {
+          "station": 1,
+          "held_at_exit": "已存 3  随身 12",
+          "after_release": "已存 15  随身 0",
+          "gold": 15,
+          "lost": 0
+        }
+      ],
+      "first_goal": "再上客 · 1/5 分",
+      "riders_on_restart": 5
+    },
+    "cancel": {
+      "input": "touch-zh",
+      "stages": [
+        {
+          "station": 1,
+          "held_at_exit": "已存 3  随身 12",
+          "after_release": "已存 3  随身 12",
+          "gold": 15,
+          "lost": 0
+        }
+      ],
+      "first_goal": "再上客 · 1/5 分",
+      "cancel_kept_at_risk": 12
+    }
+  },
+  "regression": {
+    "rules_passed": 38,
+    "pitch_checks": [
+      "failed arrival and one-tap formation retry",
+      "640x360 direct boarding, GO and first-station controls",
+      "836x470 direct boarding, GO and first-station controls",
+      "1031x580 direct boarding, GO and first-station controls",
+      "returning menu, nested map, pause and resume",
+      "boarding, keyboard GO, terminal brake, earned loot, claim and next station",
+      "skywalk warning, jump and mid-run pause",
+      "garage deck capacity, all three tabs and Chinese switch",
+      "390x844 touch boarding, GO, pause and resume",
+      "low bridge touch hold, perfect duck and release",
+      "844x390 touch boarding, GO, pause and resume",
+      "local SDK event sequence across first input and pause"
+    ],
+    "tower_cases": 9,
+    "mail_cases": 5,
+    "new_input_cases": 5,
+    "page_errors": [],
+    "external_requests": []
+  },
+  "servers": [
+    {
+      "suite": "baseline",
+      "pid": 28456,
+      "exited": true
+    },
+    {
+      "suite": "play",
+      "pid": 34888,
+      "exited": true
+    },
+    {
+      "suite": "pitch",
+      "pid": 38780,
+      "exited": true
+    },
+    {
+      "suite": "tower",
+      "pid": 2308,
+      "exited": true
+    },
+    {
+      "suite": "mail",
+      "pid": 36300,
+      "exited": true
+    }
+  ],
+  "screenshots": {
+    "old-boarding.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "625ce0b0622c75b6b8f26afe39bd88316e357c12ee81764a66851fe71bbdcf39",
+      "bytes": 59369
+    },
+    "old-exit.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "b828cc4731520fcbcfc836c0404ba46c690914ba197ecfbef88cfb9b70e1aa7a",
+      "bytes": 77955
+    },
+    "old-settled.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "c31605291f5e892d013ca21041eb150ecaa2c002f3e74358c2f8f9b508a88d5a",
+      "bytes": 78428
+    },
+    "new-boarding.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "fb3b6239b897aacf3ebc169f0b119af6f1809a4b5bba04e06d8c8a8a6a307986",
+      "bytes": 60087
+    },
+    "new-exit.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "82dc94e49eff5b8d6a2c7eea5ae1cfc1cb1343ecc286bd688236735c1553a581",
+      "bytes": 76856
+    },
+    "new-settled.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "b04d6dd123d86c9b012735e58f12bdb8a9ecb8ec88571318ac2b291f85741259",
+      "bytes": 77342
+    },
+    "touch-exit.png": {
+      "pixels": [
+        844,
+        390
+      ],
+      "sha256": "719452eac93b6920a79049264f965abdcd5d474d4483db40875d81b9886916e4",
+      "bytes": 89812
+    },
+    "hold-result.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "c026d45a7c7e6a0e1f6e9a6ffea2f202710c4662c0e2eff833813d3a7001bf6b",
+      "bytes": 27810
+    },
+    "release-result.png": {
+      "pixels": [
+        640,
+        360
+      ],
+      "sha256": "3b53a7e3ffde35352108ab7e7d7efa049f5a1a55025eb406eae68470e00835ec",
+      "bytes": 27192
+    }
+  },
+  "primary_sources": [
+    "https://developers.poki.com/guide/easy-access",
+    "https://developers.poki.com/guide/engagement",
+    "https://poki.com/en/g/stickman-hook",
+    "https://poki.com/en/g/parkour-race",
+    "https://developers.poki.com/guide/how-testing-works"
+  ]
+}

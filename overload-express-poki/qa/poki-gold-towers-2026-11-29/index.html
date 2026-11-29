@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>车顶金币阶梯 · Overload Express 玩法设计与实测</title><style>
+:root{color-scheme:light;--ink:#1b3437;--green:#205a52;--paper:#fbf6e9;--muted:#4f6262;--brass:#ffbd49;--red:#963c2e;--line:#d4cbb7}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.65 "Microsoft YaHei UI",system-ui,sans-serif}header{background:var(--ink);color:#fff5dc;border-top:5px solid var(--brass)}.wrap{max-width:1160px;margin:auto;padding-inline:clamp(16px,4vw,52px)}header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:12px}header b{font:900 16px/1.2 "Barlow",Arial,sans-serif;letter-spacing:.07em}a{color:var(--green);text-underline-offset:3px}header a{background:var(--brass);color:var(--ink);font-weight:800;text-decoration:none;border-radius:4px;padding:7px 16px}a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(31px,4vw,52px);line-height:1.18;letter-spacing:-.045em;text-wrap:balance;margin:8px 0 16px}h2{font-size:clamp(22px,2.7vw,31px);letter-spacing:-.03em;line-height:1.3;margin-bottom:14px}h3{font-size:18px;line-height:1.45;margin-bottom:6px}p+p{margin-top:.6em}.hero{display:grid;grid-template-columns:minmax(250px,.76fr) minmax(345px,1.24fr);gap:32px;align-items:center;padding-block:36px}.kicker{font-size:.85rem;font-weight:800;letter-spacing:.08em;color:var(--red)}.lead{font-size:clamp(17px,1.7vw,21px)}.sub{font-size:.92rem;color:var(--muted)}.hero .sub{margin-top:16px}.frame{background:#fffaf0;border:1px solid #b4b19e;border-radius:8px;overflow:hidden;box-shadow:4px 4px 0 #e6dcc4}.frame img{display:block;width:100%;height:auto;aspect-ratio:16/9}.gallery,.choices{display:flex;flex-wrap:wrap;gap:5px}.gallery{padding:11px 12px 0}button{min-height:34px;padding:4px 10px;border:1px solid #a6aa98;background:#fffaf0;color:var(--ink);font-family:inherit;font-size:.9rem;font-weight:700;line-height:1.3;cursor:pointer;border-radius:5px}button[aria-pressed="true"]{color:white;background:var(--green);border-color:var(--green)}figcaption{padding:8px 13px 12px;color:var(--muted);font-size:.91rem;min-height:47px}
+section{border-top:2px solid var(--ink);padding-block:25px}.compare{display:grid;grid-template-columns:minmax(240px,1fr) minmax(320px,1.1fr);gap:28px;align-items:start}.input{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}.input span{width:58px;font-weight:750}.choices button{min-width:42px}.stats{background:#e4ede3;border:1px solid #a4b6a8;padding:14px 16px;border-radius:7px;display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.stats small,.stats strong{display:block}.stats strong{font:850 34px/1.3 "Barlow",Arial,sans-serif;font-variant-numeric:tabular-nums}.stats>div+div{border-left:1px solid #adbaae;padding-left:13px}.stats .loss{color:var(--red)}#outcome{margin-top:8px;color:var(--muted)}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}.three article{border-top:3px solid #d19a45;padding-top:10px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px}.links{display:flex;flex-wrap:wrap;gap:7px 19px;margin-top:12px}.foot{border-top:1px solid var(--line);padding:13px 0 26px;color:var(--muted);font-size:.89rem}
+@media(max-width:770px){.hero,.compare,.two,.three{grid-template-columns:1fr}.hero,.compare,.two,.three{gap:16px}.hero{padding-block:24px}.frame{max-width:640px}.gallery button,.choices button{min-height:42px}.stats{max-width:520px}section{padding-block:20px}}
+</style></head><body><header><div class="wrap"><b>OVERLOAD EXPRESS</b><a href="../../dist-pitch/index.html">试玩本地版 →</a></div></header>
+<main class="wrap"><div class="hero"><div><p class="kicker">Poki 版 · 玩法设计与实测</p><h1><span style="white-space:nowrap">再叠一层，</span><span style="white-space:nowrap">能多赚几枚？</span></h1><p class="lead">五名跑者都可以平铺。也可以把四个人依次送上队友的肩，沿着五排金币一路收上去。看到黑桥时，手里那十二枚还没有进钱包。</p><p class="sub">点车顶和塔尖标记搭人，过桥按住 S、↓ 或触屏的「缩头」。从第 4 站起，沿线补给站默认放行，想停下来补员，可以点「停靠补员」或按 E。</p></div>
+<figure class="frame"><a id="full" href="coin-staircase.png"><img id="photo" src="coin-staircase.png" width="640" height="360" alt="首站实拍，五名跑者叠在车顶，前方五排金币逐级升高"></a><div class="gallery" role="group" aria-label="实玩画面">
+<button type="button" data-img="coin-staircase" data-msg="首站实拍。先接到红邮袋，随后驶入阶梯，塔顶与最富的第五排同高。" aria-pressed="true">金币阶梯</button>
+<button type="button" data-img="six-high" data-msg="六名跑者通过屏幕上的塔尖标记逐个上肩。第五排已经覆盖最高金币收益，玩家依然可以继续叠。" aria-pressed="false">六人叠高</button>
+<button type="button" data-img="spilt-coins" data-msg="五层塔全程站立，先碰到十五枚阶梯金币，撞桥后榜单记为保住三枚、散落十二枚。" aria-pressed="false">撞桥结算</button>
+<button type="button" data-img="optional-stop" data-msg="驶近第四站的中途补给点时，地面出现一个可点的停靠按钮。继续开，列车会直接过站。" aria-pressed="false">主动停靠</button>
+<button type="button" data-img="before-mandatory-stop" data-msg="改动前的第四站。列车强制停下，读完两张战术卡并选一张之后才能重新发车。" aria-pressed="false">旧版中途站</button>
+</div><figcaption id="caption" aria-live="polite">首站实拍。先接到红邮袋，随后驶入阶梯，塔顶与最富的第五排同高。</figcaption></figure></div>
+<details><summary style="cursor:pointer;color:var(--green);font-weight:750">查看新版搪瓷铁路页面设计稿</summary>
+<figure class="frame" style="margin-top:12px"><a href="../../generated_images/2026-11-29-gold-staircase.png"><img src="../../generated_images/2026-11-29-gold-staircase.png" width="1672" height="941" loading="lazy" alt="新版横屏风格稿。五名乘客立在肩上，前方五排分别有一至五枚金币，低梁在金币之后，停靠按钮在画面下方。"></a><figcaption>风格稿把金币、低桥和补给站放在同一帧，方便核对视觉顺序。上方图库是浏览器实玩原图。画稿由原生 Codex ImageGen 参考本项目的铁路风格稿和实拍生成，实际模型版本无法确认。</figcaption></figure></details>
+<section><h2>用同样五个人，试两种过桥方法</h2><div class="compare"><div>
+<p>从第一层的一枚，到第五层的五枚。第一、二排捡到即入账。第三排起，谁碰到金币就由谁携带。安全到站或经过中途站，才把随身金币存下。</p>
+<div class="input"><span>塔高</span><div class="choices" role="group" aria-label="塔高"><button type="button" data-height="1" aria-pressed="false">1 层</button><button type="button" data-height="2" aria-pressed="false">2 层</button><button type="button" data-height="3" aria-pressed="false">3 层</button><button type="button" data-height="4" aria-pressed="false">4 层</button><button type="button" data-height="5" aria-pressed="true">5 层</button></div></div>
+<div class="input"><span>过桥</span><div class="choices" role="group" aria-label="操作"><button type="button" data-mode="timed" aria-pressed="true">按时缩头</button><button type="button" data-mode="idle" aria-pressed="false">全程站立</button></div></div></div>
+<div aria-live="polite"><div class="stats"><div><small>存下金币</small><strong id="gold">15</strong></div><div><small>散落金币</small><strong id="spilt" class="loss">0</strong></div><div><small>到站人数</small><strong id="alive">5/5</strong></div></div><p id="outcome">本趟最多随身携带 12 枚高处金币。</p><p class="sub">数据来自首站固定种子 1097 的逐步物理复跑，五个名额中没有叠上去的人放在车顶两侧。表里只数阶梯金币。普通票环、乘客车费和邮袋分数另计。</p></div></div></section>
+<section><h2>从 Poki 热门游戏借鉴了什么</h2><div class="three">
+<article><h3>让奖励标出路线</h3><p>《Subway Surfers》把收币和躲车放在同一次跑动里。Poki 的游戏页记载超过 1,700 万玩家点赞。本作把一至五枚金币按实际碰得到的高度排开，在列车驶近时就能看出为什么值得叠高。<a href="https://poki.com/en/g/subway-surfers">Poki 游戏页</a></p></article>
+<article><h3>让高度带来可见的代价</h3><p>《Stacktris》越堆越高，得分增加，平衡也更难控制，页面记录了超过 12 万次评分。本作让金币跟着拿到它的人走。未缩头撞桥或乘客跌落，掉的是他随身的金币，队友已经存下的收益还在。<a href="https://poki.com/en/g/stacktris">Poki 游戏页</a></p></article>
+<article><h3>把判断交给正在操作的人</h3><p>《Stickman Hook》的关键在抓住和松开的时机，Poki 游戏页记载近 650 万玩家点赞。本作把途中判断放在一个按钮和眼前的铁轨上，默认继续跑，只有主动申请才停车。<a href="https://poki.com/en/g/stickman-hook">Poki 游戏页</a></p></article>
+</div><p class="sub" style="margin-top:12px">以上是根据公开玩法作出的设计取舍。Poki 的参与度指南也建议目标清楚、难度逐步增加，并通过玩家试玩观察真正的流失点。<a href="https://developers.poki.com/guide/engagement">Poki · Engagement</a></p></section>
+<section><h2>旧版缺口与本次取舍</h2><div class="two">
+<article><h3>从只有高度，改成够得到的收益</h3><p>旧首站只有两枚同高的常规票环。同样五人及时缩头，一至五层的旧票环收益分别为 2、2、6、2、2。原有连击能抬高票价，单靠叠高却看不出下一层值多少。旧版第三站把五人叠在一起发车，行至路线坐标 880 时，最高乘客距车顶仅 26 个游戏单位。新版同处为 173。</p><p>现在 18 个正线关卡共有 34 组阶梯，每组 15 枚，位于避开桥洞和跳台的直道。跑者在这些关卡都能以肩膀为支点，缩头时整串向车身内侧折低。最高奖励排定在五层，六人叠放也已从正常入口验证。塔尖标记显示下一排奖励，车费加分提示移到侧面，连续叠人时仍能看清落点。</p></article>
+<article><h3>让愿意停的人停</h3><p>旧中途站要求先选「增援」或「叠塔倍率翻倍」，才能再次操作车顶。第 4、6、8、10、12、15、18 站设有中途补给点，通过和停靠都会把此前随身的金币存一次。直接过站可以继续前进。主动停靠会补 5 至 7 点预算，每个已装备卡槽补一名乘客，可以重新搭塔，再按发车。</p><p>收益直接进入现有票款经济。低塔有稳定收入，高塔可以争取十二枚额外随身金币。碰撞前学会收塔，是玩家可以反复练习的技术。</p></article></div></section>
+<section><h2>在浏览器里实际发生了什么</h2><p>640 × 360 首站用正常按钮和键鼠完成。五人平铺带回 1 枚，三层及时缩头带回 6 枚。五层不躲带回 3 枚、掉 12 枚，及时缩头带回 15 枚。如果乘客拿了高评级却洒了金币，结算标题会直接写明少带回几枚。844 × 390 横屏触控模拟也完成五层投递。第四站分别跑通默认通过、按 E 停靠补员和触屏停靠补员。</p>
+<p class="sub">这些记录验证了真实操作能改变收益。新玩家会不会为了第五排金币多开一局，以及默认放行对留存的影响，要靠玩家试玩数据衡量。</p>
+<div class="links"><a href="touch-delivery.png">触控结算原图</a><a href="evidence.json">构建、对照数据与截图指纹</a><a href="../../tests/tower_pitch.py">浏览器对照脚本</a></div></section>
+<div class="foot">Overload Express · 2026 年 11 月 29 日 · 本地 Pitch 构建</div></main>
+<script>
+const runs=[{"layers":1,"mode":"idle","paid":1,"lost":0,"alive":5,"peakHeld":0},{"layers":1,"mode":"timed","paid":1,"lost":0,"alive":5,"peakHeld":0},{"layers":2,"mode":"idle","paid":3,"lost":0,"alive":5,"peakHeld":0},{"layers":2,"mode":"timed","paid":3,"lost":0,"alive":5,"peakHeld":0},{"layers":3,"mode":"idle","paid":3,"lost":3,"alive":5,"peakHeld":3},{"layers":3,"mode":"timed","paid":6,"lost":0,"alive":5,"peakHeld":3},{"layers":4,"mode":"idle","paid":3,"lost":7,"alive":3,"peakHeld":7},{"layers":4,"mode":"timed","paid":10,"lost":0,"alive":5,"peakHeld":7},{"layers":5,"mode":"idle","paid":3,"lost":12,"alive":4,"peakHeld":12},{"layers":5,"mode":"timed","paid":15,"lost":0,"alive":5,"peakHeld":12}];
+let height=5,mode='timed';
+function refresh(){
+ const r=runs.find(row=>row.layers===height&&row.mode===mode);
+ document.getElementById('gold').textContent=r.paid;
+ document.getElementById('spilt').textContent=r.lost;
+ document.getElementById('alive').textContent=r.alive+'/5';
+ document.getElementById('outcome').textContent='本趟最多随身携带 '+r.peakHeld+' 枚高处金币。';
+ for(const b of document.querySelectorAll('[data-height]'))b.setAttribute('aria-pressed',String(Number(b.dataset.height)===height));
+ for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+}
+for(const b of document.querySelectorAll('[data-height]'))b.addEventListener('click',()=>{height=Number(b.dataset.height);refresh()});
+for(const b of document.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>{mode=b.dataset.mode;refresh()});
+for(const b of document.querySelectorAll('[data-img]'))b.addEventListener('click',()=>{
+ for(const o of document.querySelectorAll('[data-img]'))o.setAttribute('aria-pressed',String(o===b));
+ const img=document.getElementById('photo');img.src=b.dataset.img+'.png';img.alt=b.textContent+'实拍';
+ document.getElementById('full').href=img.src;document.getElementById('caption').textContent=b.dataset.msg;
+});
+</script></body></html>

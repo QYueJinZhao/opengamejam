@@ -1,0 +1,131 @@
+{
+  "checks": [
+    "failed arrival and one-tap formation retry",
+    "640x360 direct boarding, GO and first-station controls",
+    "836x470 direct boarding, GO and first-station controls",
+    "1031x580 direct boarding, GO and first-station controls",
+    "returning menu, nested map, pause and resume",
+    "boarding, keyboard GO, terminal brake, earned loot, claim and next station",
+    "skywalk warning, jump and mid-run pause",
+    "garage deck capacity, all three tabs and Chinese switch",
+    "390x844 touch boarding, GO, pause and resume",
+    "low bridge touch hold, perfect duck and release",
+    "844x390 touch boarding, GO, pause and resume",
+    "local SDK event sequence across first input and pause"
+  ],
+  "screenshots": {
+    "qa-first-visit-640": {
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "sha256": "cef0f17c498056cdbd02d233c9abefd59b1e34d2b18a441b6512112ac7161b28"
+    },
+    "qa-retry-640": {
+      "viewport": {
+        "width": 640,
+        "height": 360
+      },
+      "sha256": "d1c4323896a1d7de934dfa321f34293cb9ffc2d95444ab6bc5d65827fbf65f94"
+    },
+    "shot-1-title": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "9f6439c98cb2936f4a1a98cbbb1a6a480915d96daf2412f3fff03a8a59e41515"
+    },
+    "qa-route-map": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "b3a4fae132cae243a9ca7f1cd8f1b4c20d09fa92e9e240ca62ab31f2962bf7f4"
+    },
+    "qa-loot-draft": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "1552b0c1b32d70c14cb24c8500062391801ad9310ad23974ecb1a31bafa506b1"
+    },
+    "shot-2-stacking": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "c31d3b05cd6791fa6542d72f7430c24f52b3347fd07c1675a823b7496e23862b"
+    },
+    "shot-3-action": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "def06748cfff4760709786045485c72b7177dbd3eb82e8b5e7aee5136e13d750"
+    },
+    "qa-lava-maglev": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "ca5858520d609b180aa1dd0f43466370ee39588981473fbb9b5e58a11f4ecf59"
+    },
+    "qa-deck-builder": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "22ada78fed4fc3bd590e709049bbfe427988bc26cb5511fe950ac7507ad229d5"
+    },
+    "qa-garage-skins": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "873f8aaf53d45be03a32b890b7f0237164b8031bf57b40be770d966794299d1f"
+    },
+    "qa-garage-train": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "dc3bc8fb1b590641cc6733089513af049364e3336907ec4250c34cb8f4aaadc9"
+    },
+    "qa-zh-preview": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "sha256": "5dbee0f4e823308b7e4b614ed25a5cff54d4532e097465a0e33dd7c47761c850"
+    },
+    "qa-mobile-portrait": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "sha256": "0e36cda9b2633a24b9b28658ba374f0ba7ceb6d6b66c07032d2217eadf0c1676"
+    },
+    "qa-mobile-landscape": {
+      "viewport": {
+        "width": 844,
+        "height": 390
+      },
+      "sha256": "9a980c31148c0cddb3c8087f703859bb2ef808e52f0bcfaef901652068dc687a"
+    },
+    "qa-low-bridge-touch": {
+      "viewport": {
+        "width": 844,
+        "height": 390
+      },
+      "sha256": "ebc293b65ec34c3ae9c8de0900379c75ed20c069f5bd83670315aa679a0c8c12"
+    }
+  },
+  "page_errors": [],
+  "external_requests": [],
+  "server": {
+    "origin": "http://127.0.0.1:50113",
+    "pid": 24048,
+    "exited": true
+  },
+  "pitch_bytes": 343404
+}

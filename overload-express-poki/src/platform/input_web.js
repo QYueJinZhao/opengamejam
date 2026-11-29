@@ -8,6 +8,7 @@ export class WebPlatform {
     this.winH = 720;
     this.isTouchDevice = false;
     this.forceLandscape = false;
+    this.metricsVersion = 0;
     this.hover = { x: 0, y: 0, active: false };
     this.keys = new Set();
 
@@ -31,31 +32,9 @@ export class WebPlatform {
   }
 
   setForceLandscape(on) {
-    const doc = document.documentElement;
-    if (on) {
-      if (doc.requestFullscreen) {
-        doc.requestFullscreen().then(() => {
-          if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-        }).catch(() => {});
-      } else if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
-      }
-      // If device stays portrait (iOS Safari / WeChat / Rotation Lock ON), activate CSS 90deg landscape!
-      const applyFallback = () => {
-        const isPort = window.innerHeight > window.innerWidth;
-        this.forceLandscape = isPort;
-        document.body.classList.toggle('force-landscape', isPort);
-        this.refreshMetrics();
-      };
-      applyFallback();
-      setTimeout(applyFallback, 260);
-    } else {
-      this.forceLandscape = false;
-      document.body.classList.remove('force-landscape');
-      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-      if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch {} }
-      this.refreshMetrics();
-    }
+    this.forceLandscape = on && window.innerHeight > window.innerWidth;
+    document.body.classList.toggle('force-landscape', this.forceLandscape);
+    this.refreshMetrics();
   }
 
   refreshMetrics() {
@@ -74,8 +53,12 @@ export class WebPlatform {
       this.winW = Math.max(320, Math.round(rect.width || vw));
       this.winH = Math.max(240, Math.round(rect.height || vh));
     }
-    this.canvas.width = Math.round(this.winW * this.dpr);
-    this.canvas.height = Math.round(this.winH * this.dpr);
+    const width = Math.round(this.winW * this.dpr), height = Math.round(this.winH * this.dpr);
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+      this.metricsVersion++;
+    }
   }
 
   _bindEvents() {
@@ -86,7 +69,7 @@ export class WebPlatform {
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', () => this.refreshMetrics());
     }
-    window.__toggleLandscape = (on) => this.setForceLandscape(Boolean(on));
+    document.getElementById('rotate-hint').addEventListener('click', () => this.setForceLandscape(!this.forceLandscape));
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     const activeMouseButtons = new Set();
@@ -102,6 +85,7 @@ export class WebPlatform {
     // Mouse
     this.canvas.addEventListener('mousedown', (e) => {
       e.preventDefault();
+      this.canvas.focus({ preventScroll: true });
       this.isTouchDevice = false;
       activeMouseButtons.add(e.button);
       const pt = toLocal(e.clientX, e.clientY);
@@ -135,12 +119,13 @@ export class WebPlatform {
     }, { passive: false });
 
     // Touch
-    const normTouch = (list) => Array.from(list).map((t) => {
+    const normTouch = (list, cancelled = false) => Array.from(list).map((t) => {
       const pt = toLocal(t.clientX, t.clientY);
-      return { id: `t_${t.identifier}`, x: pt.x, y: pt.y, button: 0, isTouch: true };
+      return { id: `t_${t.identifier}`, x: pt.x, y: pt.y, button: 0, isTouch: true, cancelled };
     });
     this.canvas.addEventListener('touchstart', (e) => {
       e.preventDefault();
+      this.canvas.focus({ preventScroll: true });
       this.isTouchDevice = true;
       this.hover.active = false;
       this._ptrDown.forEach((f) => f(normTouch(e.changedTouches)));
@@ -150,8 +135,8 @@ export class WebPlatform {
       this._ptrMove.forEach((f) => f(normTouch(e.changedTouches)));
     }, { passive: false });
     const endTouch = (e) => {
-      e.preventDefault();
-      this._ptrUp.forEach((f) => f(normTouch(e.changedTouches)));
+      if (e.cancelable) e.preventDefault();
+      this._ptrUp.forEach((f) => f(normTouch(e.changedTouches, e.type === 'touchcancel')));
     };
     this.canvas.addEventListener('touchend', endTouch, { passive: false });
     this.canvas.addEventListener('touchcancel', endTouch, { passive: false });
@@ -159,6 +144,7 @@ export class WebPlatform {
     // Keyboard (prevent Poki page scroll on Space/Arrows!)
     const BLOCKED = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
     window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
       if (BLOCKED.has(e.code)) e.preventDefault();
       this.isTouchDevice = false;
       if (!e.repeat) {
@@ -167,8 +153,7 @@ export class WebPlatform {
       }
     });
     window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
-      this._keyUp.forEach((f) => f(e.code));
+      if (this.keys.delete(e.code)) this._keyUp.forEach((f) => f(e.code));
     });
 
     // Focus / Visibility (Poki requirement: auto-mute & pause on blur/tab switch)
