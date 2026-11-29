@@ -1,0 +1,1142 @@
+{
+  "commit": "088c8ecfb0196e46c8cfa1de80ffdb53897f5826",
+  "viewport": [
+    640,
+    360
+  ],
+  "bundle": "1a8bb8e1dee96aede0587f9cdecbf5556f391cbef4ab32033b40e8d981bf7c76",
+  "stations": [
+    {
+      "station": 2,
+      "score": 146,
+      "grade": "S",
+      "method": "visible guide",
+      "early_jump": true,
+      "budget": 12,
+      "placements": [
+        "SPRINTER · L1/6",
+        "SPRINTER · L2/6",
+        "SPRINTER · L3/6",
+        "SPRINTER · L4/6",
+        "SPRINTER · L5/6",
+        "SPRINTER · L6/6",
+        "SPRINTER · L1/6",
+        "SPRINTER · L2/6",
+        "SPRINTER · L3/6",
+        "SPRINTER · L4/6",
+        "SPRINTER · L5/6",
+        "SPRINTER · L6/6"
+      ],
+      "on_route_ms_to_grade": 15960,
+      "preview": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "02",
+        "SUNSHINE SKYWALK",
+        "Original",
+        "▼ LOW BRIDGE",
+        "CLICK THE ROOF",
+        "BOARDING TICKETS",
+        "12",
+        "/ 12",
+        "S 108  ·  SS 176  ·  19 COINS ⓘ",
+        "SKYWALK",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▸",
+        "Formation",
+        "1 tix",
+        "1",
+        "SKYWALK",
+        "SPRINTER",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "boarded": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "02",
+        "SUNSHINE SKYWALK",
+        "Original",
+        "▼ 8 OVER · DUCK",
+        "BOARDING TICKETS",
+        "0",
+        "/ 12",
+        "−1",
+        "ROW 3+ · HITS SPILL GOLD",
+        "S 108  ·  SS 176  ·  19 COINS ⓘ",
+        "SKYWALK",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▾",
+        "Hide marks",
+        "Front stack jumps onto the yellow bridge.",
+        "1 tix",
+        "1",
+        "SKYWALK",
+        "SPRINTER",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "result": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "▲ JUMP ON TOP!",
+        "02 / SUNSHINE SKYWALK",
+        "BOARDING LAYER",
+        "RIDERS HOME × UNIT",
+        "POINTS",
+        "Layer 1",
+        "2 × 1",
+        "+2",
+        "Layer 2",
+        "2 × 5",
+        "+10",
+        "Layer 3",
+        "2 × 10",
+        "+20",
+        "Layer 4",
+        "2 × 15",
+        "+30",
+        "Layer 5",
+        "1 × 20",
+        "+20",
+        "Layer 6",
+        "1 × 20",
+        "+20",
+        "COINS COLLECTED",
+        "19 / 19  +1 bonus",
+        "+30",
+        "Mail +10 + Driving",
+        "+14",
+        "TOTAL SCORE",
+        "146",
+        "GRADE",
+        "30 PTS TO SS",
+        "S",
+        "GOLD +97",
+        "Campaign wallet 97",
+        "NEXT STATION  ▶",
+        "Unlocked · SUMO",
+        "Trip details",
+        "Tweak crew",
+        "Collection"
+      ],
+      "detailed": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "▲ JUMP ON TOP!",
+        "TRIP DETAILS",
+        "‹ Back",
+        "SCORE",
+        "146",
+        "Riders 102 + gold 30 +10 mail +4 skill",
+        "S",
+        "STAIR GOLD 15 · SPILT 0",
+        "COINS 19/19",
+        "SAVED 10",
+        "MAIL DELIVERED  +10 PTS",
+        "SPRING ACROBAT",
+        "GOLD EARNED",
+        "+97",
+        "SS 176  ·  Reference 195",
+        "B 6     A 50     S 108     SS 176",
+        "Trip reward 97",
+        "Record gain +97  ·  Balance 97",
+        "Retry",
+        "Save photo"
+      ],
+      "cues": [
+        [
+          0,
+          [
+            "MAIL +10"
+          ]
+        ],
+        [
+          504,
+          [
+            "MAIL +10",
+            "STAND TALL FOR MAIL"
+          ]
+        ],
+        [
+          1974,
+          [
+            "MAIL ABOARD!"
+          ]
+        ],
+        [
+          2856,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          3570,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          4158,
+          [
+            "MAIL SAFE!",
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          6006,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          6594,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          8610,
+          [
+            "▲ JUMP NOW!"
+          ]
+        ],
+        [
+          10962,
+          [
+            "▼ HOLD [S] — BRAKE!"
+          ]
+        ]
+      ],
+      "actions": [
+        [
+          2856,
+          "hold duck"
+        ],
+        [
+          4536,
+          "release duck"
+        ],
+        [
+          6006,
+          "hold duck"
+        ],
+        [
+          7560,
+          "release duck"
+        ],
+        [
+          7896,
+          "jump on early instruction"
+        ],
+        [
+          10962,
+          "hold duck"
+        ],
+        [
+          13272,
+          "release duck"
+        ]
+      ],
+      "images": {
+        "preview": "screens/s02-early-preview.png",
+        "boarded": "screens/s02-early-boarded.png",
+        "one_second": "screens/s02-early-one-second.png",
+        "cue_1": {
+          "path": "screens/s02-early-cue-1.png",
+          "cue": "▼ DUCK NOW!",
+          "ms": 2856
+        },
+        "cue_2": {
+          "path": "screens/s02-early-cue-2.png",
+          "cue": "▲ JUMP NOW!",
+          "ms": 8610
+        },
+        "arrival": "screens/s02-early-arrival.png",
+        "details": "screens/s02-early-details.png"
+      },
+      "gold": 97,
+      "wallet": 97
+    },
+    {
+      "station": 2,
+      "score": 195,
+      "grade": "SS",
+      "method": "visible guide",
+      "early_jump": false,
+      "budget": 12,
+      "placements": [
+        "SPRINTER · L1/6",
+        "SPRINTER · L2/6",
+        "SPRINTER · L3/6",
+        "SPRINTER · L4/6",
+        "SPRINTER · L5/6",
+        "SPRINTER · L6/6",
+        "SPRINTER · L1/6",
+        "SPRINTER · L2/6",
+        "SPRINTER · L3/6",
+        "SPRINTER · L4/6",
+        "SPRINTER · L5/6",
+        "SPRINTER · L6/6"
+      ],
+      "on_route_ms_to_grade": 16086,
+      "preview": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "02",
+        "SUNSHINE SKYWALK",
+        "Original",
+        "▼ LOW BRIDGE",
+        "CLICK THE ROOF",
+        "BOARDING TICKETS",
+        "12",
+        "/ 12",
+        "S 108  ·  SS 176  ·  19 COINS ⓘ",
+        "SKYWALK",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▸",
+        "Formation",
+        "1 tix",
+        "1",
+        "SKYWALK",
+        "SPRINTER",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "boarded": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "02",
+        "SUNSHINE SKYWALK",
+        "Original",
+        "▼ 8 OVER · DUCK",
+        "BOARDING TICKETS",
+        "0",
+        "/ 12",
+        "−1",
+        "ROW 3+ · HITS SPILL GOLD",
+        "S 108  ·  SS 176  ·  19 COINS ⓘ",
+        "SKYWALK",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▾",
+        "Hide marks",
+        "Front stack jumps onto the yellow bridge.",
+        "1 tix",
+        "1",
+        "SKYWALK",
+        "SPRINTER",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "result": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "▲ JUMP ON TOP!",
+        "02 / SUNSHINE SKYWALK",
+        "BOARDING LAYER",
+        "RIDERS HOME × UNIT",
+        "POINTS",
+        "Layer 1",
+        "2 × 1",
+        "+2",
+        "Layer 2",
+        "2 × 5",
+        "+10",
+        "Layer 3",
+        "2 × 10",
+        "+20",
+        "Layer 4",
+        "2 × 15",
+        "+30",
+        "Layer 5",
+        "2 × 20",
+        "+40",
+        "Layer 6",
+        "2 × 20",
+        "+40",
+        "COINS COLLECTED",
+        "19 / 19  +1 bonus",
+        "+30",
+        "Role perks + Mail +10 + Driving",
+        "+23",
+        "TOTAL SCORE",
+        "195",
+        "GRADE",
+        "SS TARGET 176",
+        "SS",
+        "GOLD +118",
+        "Campaign wallet 118",
+        "NEXT STATION  ▶",
+        "Unlocked · SUMO",
+        "Trip details",
+        "Tweak crew",
+        "Collection"
+      ],
+      "detailed": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "▲ JUMP ON TOP!",
+        "TRIP DETAILS",
+        "‹ Back",
+        "SCORE",
+        "195",
+        "Riders 142 +6 role + gold 30 +10 mail +7 skill",
+        "SS",
+        "STAIR GOLD 15 · SPILT 0",
+        "COINS 19/19",
+        "SAVED 12",
+        "MAIL DELIVERED  +10 PTS",
+        "SPRING ACROBAT",
+        "GOLD EARNED",
+        "+118",
+        "SS 176  ·  Reference 195",
+        "B 6     A 50     S 108     SS 176",
+        "Trip reward 118",
+        "Record gain +118  ·  Balance 118",
+        "Retry",
+        "Save photo"
+      ],
+      "cues": [
+        [
+          0,
+          [
+            "MAIL +10"
+          ]
+        ],
+        [
+          504,
+          [
+            "MAIL +10",
+            "STAND TALL FOR MAIL"
+          ]
+        ],
+        [
+          1974,
+          [
+            "MAIL ABOARD!"
+          ]
+        ],
+        [
+          2982,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          3570,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          4158,
+          [
+            "MAIL SAFE!",
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          4536,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          6006,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          6594,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          8568,
+          [
+            "▲ JUMP NOW!"
+          ]
+        ],
+        [
+          10080,
+          [
+            "SKYWALK +6"
+          ]
+        ],
+        [
+          11004,
+          [
+            "▼ HOLD [S] — BRAKE!"
+          ]
+        ]
+      ],
+      "actions": [
+        [
+          2982,
+          "hold duck"
+        ],
+        [
+          4578,
+          "release duck"
+        ],
+        [
+          6006,
+          "hold duck"
+        ],
+        [
+          7560,
+          "release duck"
+        ],
+        [
+          8568,
+          "jump"
+        ],
+        [
+          11004,
+          "hold duck"
+        ],
+        [
+          13314,
+          "release duck"
+        ]
+      ],
+      "images": {
+        "preview": "screens/s02-now-preview.png",
+        "boarded": "screens/s02-now-boarded.png",
+        "one_second": "screens/s02-now-one-second.png",
+        "cue_1": {
+          "path": "screens/s02-now-cue-1.png",
+          "cue": "▼ DUCK NOW!",
+          "ms": 2982
+        },
+        "cue_2": {
+          "path": "screens/s02-now-cue-2.png",
+          "cue": "▲ JUMP NOW!",
+          "ms": 8568
+        },
+        "arrival": "screens/s02-now-arrival.png",
+        "details": "screens/s02-now-details.png"
+      },
+      "gold": 118,
+      "wallet": 118
+    },
+    {
+      "station": 6,
+      "score": 14,
+      "grade": "C",
+      "method": "unguided roof",
+      "early_jump": false,
+      "budget": 18,
+      "placements": [
+        "roof",
+        "roof",
+        "roof",
+        "roof"
+      ],
+      "on_route_ms_to_grade": 17766,
+      "preview": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "06",
+        "RUSH HOUR TERMINUS",
+        "Original",
+        "▼ LOW BRIDGE",
+        "BOARDING TICKETS",
+        "18",
+        "/ 18",
+        "S 150  ·  SS 250  ·  63 COINS ⓘ",
+        "HILLS",
+        "PICKUPS",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▸",
+        "Formation",
+        "1 tix",
+        "1",
+        "SPRINTER",
+        "3 tix",
+        "2",
+        "ANCHOR",
+        "SUMO",
+        "1 tix",
+        "3",
+        "PICKUP",
+        "GECKO",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "boarded": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "06",
+        "RUSH HOUR TERMINUS",
+        "Original",
+        "▼ LOW BRIDGE",
+        "STACK HERE",
+        "BOARDING TICKETS",
+        "14",
+        "/ 18",
+        "−1",
+        "S 150  ·  SS 250  ·  63 COINS ⓘ",
+        "HILLS",
+        "PICKUPS",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▸",
+        "Formation",
+        "1 tix",
+        "1",
+        "SPRINTER",
+        "3 tix",
+        "2",
+        "ANCHOR",
+        "SUMO",
+        "1 tix",
+        "3",
+        "PICKUP",
+        "GECKO",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "result": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "Stack a rider on another rider’s shoulders.",
+        "BOARDING LAYER",
+        "RIDERS HOME × UNIT",
+        "POINTS",
+        "Layer 1",
+        "4 × 1",
+        "+4",
+        "COINS COLLECTED",
+        "1 / 63",
+        "+1",
+        "Driving",
+        "+9",
+        "TOTAL SCORE",
+        "14",
+        "GRADE",
+        "1 MORE POINTS TO PASS",
+        "C",
+        "GOLD +0",
+        "Campaign wallet 0",
+        "RETRY WITH CREW",
+        "Trip details",
+        "Collection"
+      ],
+      "detailed": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "TRIP DETAILS",
+        "‹ Back",
+        "SCORE",
+        "14",
+        "Riders 4 + gold 1 +9 skill",
+        "C",
+        "STAIR GOLD 1 · SPILT 0",
+        "COINS 1/63",
+        "SAVED 4",
+        "1 pts to rank B",
+        "GOLD EARNED",
+        "+0",
+        "SS 250  ·  Reference 266",
+        "B 15     A 51     S 150     SS 250",
+        "Trip reward 0",
+        "Record gain +0  ·  Balance 0",
+        "Save photo"
+      ],
+      "cues": [
+        [
+          4032,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          4578,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          8484,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          8988,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          12810,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          13356,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          14616,
+          [
+            "▼ HOLD [S] — BRAKE!"
+          ]
+        ]
+      ],
+      "actions": [
+        [
+          4032,
+          "hold duck"
+        ],
+        [
+          5586,
+          "release duck"
+        ],
+        [
+          8484,
+          "hold duck"
+        ],
+        [
+          9954,
+          "release duck"
+        ],
+        [
+          12810,
+          "hold duck"
+        ],
+        [
+          14322,
+          "release duck"
+        ],
+        [
+          14616,
+          "hold duck"
+        ],
+        [
+          16800,
+          "release duck"
+        ]
+      ],
+      "images": {
+        "preview": "screens/s06-gate-preview.png",
+        "boarded": "screens/s06-gate-boarded.png",
+        "one_second": "screens/s06-gate-one-second.png",
+        "cue_2": {
+          "path": "screens/s06-gate-cue-2.png",
+          "cue": "▼ DUCK NOW!",
+          "ms": 4032
+        },
+        "arrival": "screens/s06-gate-arrival.png",
+        "details": "screens/s06-gate-details.png"
+      },
+      "gold": 0,
+      "wallet": 0
+    },
+    {
+      "station": 6,
+      "score": 116,
+      "grade": "A",
+      "method": "visible guide",
+      "early_jump": false,
+      "budget": 18,
+      "placements": [
+        "GECKO · REAR DOOR",
+        "SUMO · L1/6",
+        "SPRINTER · L2/6",
+        "SPRINTER · L3/6",
+        "SPRINTER · L4/6"
+      ],
+      "on_route_ms_to_grade": 19068,
+      "preview": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "06",
+        "RUSH HOUR TERMINUS",
+        "Original",
+        "▼ LOW BRIDGE",
+        "BOARDING TICKETS",
+        "18",
+        "/ 18",
+        "S 150  ·  SS 250  ·  63 COINS ⓘ",
+        "HILLS",
+        "PICKUPS",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▸",
+        "Formation",
+        "1 tix",
+        "1",
+        "SPRINTER",
+        "3 tix",
+        "2",
+        "ANCHOR",
+        "SUMO",
+        "1 tix",
+        "3",
+        "PICKUP",
+        "GECKO",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "boarded": [
+        "TICKETS",
+        "LINE 9½",
+        "PLAT 9½",
+        "06",
+        "RUSH HOUR TERMINUS",
+        "Original",
+        "SPRINTER · L5/6",
+        "LAYER 5",
+        "▼ 3 OVER · DUCK",
+        "BOARDING TICKETS",
+        "11",
+        "/ 18",
+        "−1",
+        "ROW 3+ · HITS SPILL GOLD",
+        "S 150  ·  SS 250  ·  63 COINS ⓘ",
+        "HILLS",
+        "PICKUPS",
+        "Ⅱ",
+        "GARAGE",
+        "MAP",
+        "EN",
+        "▾",
+        "Hide marks",
+        "Sumo up front, lower rear stack, Gecko on the door.",
+        "1 tix",
+        "1",
+        "SPRINTER",
+        "3 tix",
+        "2",
+        "ANCHOR",
+        "SUMO",
+        "1 tix",
+        "3",
+        "PICKUP",
+        "GECKO",
+        "UNDO",
+        "▶ GO!",
+        "SPACE"
+      ],
+      "result": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "▼ HOLD DUCK!",
+        "CHAPTER COMPLETE · 6/6",
+        "BOARDING LAYER",
+        "RIDERS HOME × UNIT",
+        "POINTS",
+        "Layer 1",
+        "4 × 1",
+        "+4",
+        "Layer 2",
+        "1 × 5",
+        "+5",
+        "Layer 3",
+        "1 × 10",
+        "+10",
+        "Layer 4",
+        "1 × 15",
+        "+15",
+        "COINS COLLECTED",
+        "40 / 63  +2 bonus",
+        "+49",
+        "Role perks + Scoop + Driving",
+        "+33",
+        "TOTAL SCORE",
+        "116",
+        "GRADE",
+        "Coins stayed out of reach. Stack higher and release duck after bridges.",
+        "A",
+        "GOLD +63",
+        "Campaign wallet 63",
+        "FIND S MEDALS  ▶",
+        "Chapter gate · 2/3 S medals",
+        "Trip details",
+        "Try Endless",
+        "View paint"
+      ],
+      "detailed": [
+        "⚠ BRAKE · DUCK!",
+        "FINISH!",
+        "Original",
+        "▼ HOLD DUCK!",
+        "TRIP DETAILS",
+        "‹ Back",
+        "SCORE",
+        "116",
+        "Riders 34 +8 role + gold 49 +16 scoop +9 skill",
+        "A",
+        "STAIR GOLD 39 · SPILT 0",
+        "COINS 40/63",
+        "SAVED 7",
+        "34 pts to rank S",
+        "ROADSIDE PICKUP",
+        "GOLD EARNED",
+        "+63",
+        "SS 250  ·  Reference 266",
+        "B 15     A 51     S 150     SS 250",
+        "Trip reward 63",
+        "Record gain +63  ·  Balance 63",
+        "Retry",
+        "Save photo"
+      ],
+      "cues": [
+        [
+          2646,
+          [
+            "SCOOP +8 PTS"
+          ]
+        ],
+        [
+          3990,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          4536,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          8442,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          8946,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          12684,
+          [
+            "SCOOP +8 PTS",
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          12768,
+          [
+            "SCOOP +8 PTS"
+          ]
+        ],
+        [
+          12810,
+          [
+            "SCOOP +8 PTS",
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          13062,
+          [
+            "▼ DUCK NOW!"
+          ]
+        ],
+        [
+          13314,
+          [
+            "▼ STAY LOW!"
+          ]
+        ],
+        [
+          14658,
+          [
+            "▼ HOLD [S] — BRAKE!"
+          ]
+        ]
+      ],
+      "actions": [
+        [
+          3990,
+          "hold duck"
+        ],
+        [
+          5292,
+          "release duck"
+        ],
+        [
+          8442,
+          "hold duck"
+        ],
+        [
+          9702,
+          "release duck"
+        ],
+        [
+          12684,
+          "hold duck"
+        ],
+        [
+          12768,
+          "release duck"
+        ],
+        [
+          12810,
+          "hold duck"
+        ],
+        [
+          14070,
+          "release duck"
+        ],
+        [
+          14658,
+          "hold duck"
+        ],
+        [
+          16842,
+          "release duck"
+        ]
+      ],
+      "images": {
+        "preview": "screens/s06-partial-preview.png",
+        "boarded": "screens/s06-partial-boarded.png",
+        "one_second": "screens/s06-partial-one-second.png",
+        "cue_1": {
+          "path": "screens/s06-partial-cue-1.png",
+          "cue": "SCOOP +8 PTS",
+          "ms": 2646
+        },
+        "cue_2": {
+          "path": "screens/s06-partial-cue-2.png",
+          "cue": "▼ DUCK NOW!",
+          "ms": 3990
+        },
+        "arrival": "screens/s06-partial-arrival.png",
+        "details": "screens/s06-partial-details.png"
+      },
+      "gold": 63,
+      "wallet": 63
+    }
+  ],
+  "retries": [],
+  "captures": {
+    "s02-early-preview": "907b5ef04bf14634bbe069646ecd0e8295694f5a6452faffd3d542d68238750d",
+    "s02-early-boarded": "f355af20c94d0e33acc9ebc9932514c1d390c34695704137b95497f958d57df4",
+    "s02-early-one-second": "4d2a9f1474cb8f000541d9408192be0f4fbc5eca802173152ad3799e393f411f",
+    "s02-early-cue-1": "8025960a1da901af97be4540db8de3d3071930bb239b3396b32cbee1073ee643",
+    "s02-early-cue-2": "9c660bcb146f147c27fc0b37dbb0cc0ad5a6c1afa3613a800d7f0b75d4db0f8c",
+    "s02-early-arrival": "d93731deda6377bcf7f216a6028b0ec8144a3f743109b4a76c68c9a485130607",
+    "s02-early-details": "50acd299f8d8543ac77633598115c23e5657a0a70cd48f7ce985ede1395c9ec2",
+    "s02-now-preview": "a6a5aec074180dfe8a017a53b4b66d8e70a90cf8a04bf464c8d53c29532d1513",
+    "s02-now-boarded": "658fae8124e5beb23b8f3d7dc473caa29ae745224b50cd8548e60f12dc95f363",
+    "s02-now-one-second": "5b1dd11d40c1b201002858e3be83021f829a164a7dfa074f6ab8af7b03a70285",
+    "s02-now-cue-1": "1a5641e62ca547174e274e98fb6a3c5b3697b974fd6abb79aa6493db0163296a",
+    "s02-now-cue-2": "7f7e510af49a73877bd603550f40d85b93954ebeae1e8ac476d456700b59f2d8",
+    "s02-now-arrival": "1e9c895af699a2b9a6bb3f4ad39e2623f82db5cc1cf06cbe7321d80f407affa1",
+    "s02-now-details": "653f4cb8448db3051a69a2dc304304efad896a9cc67b3500f5b16907fd0628b1",
+    "s06-gate-preview": "ac04b121b9ef4af99fdf1c7b563e5a1f1258dde4c425d6401ffc2e090181bc99",
+    "s06-gate-boarded": "5e4bc58d6fb37b881140678631c957783538d99a7650ff61748a5c2526703b41",
+    "s06-gate-one-second": "e1e37d005fe176c31d98803374122a0a12d847fdccdaffb1ba1dcfa8d9b576c3",
+    "s06-gate-cue-2": "00a4e825366ff4d8411a635b79e37a30d2045cd2c889097067b0d2eeaf81722d",
+    "s06-gate-arrival": "2bc56e77da51d0c0b77f6f0bd9f2e02c5f050d4550c93b6064521d27292cbe30",
+    "s06-gate-details": "5d60fc581f9396560df23baa6d19fd07599c06d4d98e0c31e3b6b1317fa5a29c",
+    "s06-partial-preview": "9ad7ea9aeb2a8153d1e0d9e276481b701d90cb7f467708b0971b41143d9cfea9",
+    "s06-partial-boarded": "aa93a46207d7acb02c6bc6435759dcd31f278a05bc13a78db06c0532b3f1ed14",
+    "s06-partial-one-second": "8c28a374012b799b37eeaa396c85b749527bf5c9ffd230774360911e6cecfcf0",
+    "s06-partial-cue-1": "9b535d24186135426eb6497589057db9c84ab45e15b200fbd15f4d34a3503ef6",
+    "s06-partial-cue-2": "e03b1b6e724399c90f0bdeeca1fa5b53bb5be29d3dafdf2ec3a78ff5069f5dd2",
+    "s06-partial-arrival": "fc31966bc9d7a6c217e6b8d40e71b2c69818467f581b2b202efe16d3577c65d4",
+    "s06-partial-details": "6deb96338e3034d0ffadd2b473ca39befbee5a5b65fa898bc12c44ac0addda2c",
+    "s07-gap-preview": "8bcda11fa86abc4046118fc97ea74c69111b54cd0da724e2563ca571b9380962"
+  },
+  "errors": [],
+  "external": [],
+  "origin": "http://127.0.0.1:58579",
+  "pid": 29500,
+  "gap_preview": {
+    "labels": [
+      "TICKETS",
+      "LINE 9½",
+      "PLAT 9½",
+      "07",
+      "LAVA ROOF GAP",
+      "Original",
+      "GAP · SPAN WITH STRETCHY",
+      "▼ LOW BRIDGE",
+      "BOARDING TICKETS",
+      "19",
+      "/ 19",
+      "S 163  ·  SS 255  ·  65 COINS ⓘ",
+      "HILLS",
+      "GAP",
+      "Ⅱ",
+      "GARAGE",
+      "MAP",
+      "EN",
+      "▸",
+      "Formation",
+      "1 tix",
+      "1",
+      "SPRINTER",
+      "3 tix",
+      "2",
+      "ANCHOR",
+      "SUMO",
+      "1 tix",
+      "3",
+      "GECKO",
+      "2 tix",
+      "4",
+      "SPAN",
+      "STRETCHY",
+      "UNDO",
+      "▶ GO!",
+      "SPACE"
+    ],
+    "image": "screens/s07-gap-preview.png"
+  },
+  "server_stopped": true
+}

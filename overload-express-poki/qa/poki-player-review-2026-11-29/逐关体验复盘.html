@@ -1,0 +1,229 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>满载特快 · 18 关玩家体验复盘</title>
+<style>
+:root{background:#f1efe5;color:#192c31;font-family:"Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:1160px;margin:auto;padding:36px 22px 64px}
+h1{font-size:clamp(30px,5vw,49px);letter-spacing:-.04em;margin:0 0 12px}
+h2{margin:0 0 12px;font-size:24px}p{line-height:1.75;margin:10px 0}a{color:#17525a}
+.meta{color:#415458;font-size:14px}.lead{font-size:19px;max-width:50em}
+nav{display:grid;grid-template-columns:repeat(9,1fr);gap:7px;margin:25px 0}
+nav a{background:#e0e9e2;border:1px solid #aabcb3;border-radius:8px;text-decoration:none;font-weight:600;text-align:center;padding:8px 2px}
+nav a.hot{background:#ffe1a2;border-color:#d5a75b}
+.priorities{background:#183e43;color:#fff7e0;padding:22px 24px;border-radius:14px;margin:0 0 22px}
+.priorities li{margin:10px 0;line-height:1.55}
+article{background:#fffdf7;border:1px solid #c5c8ba;border-top:4px solid #7e9b8b;border-radius:14px;margin:18px 0;padding:20px;scroll-margin:14px}
+article.hot{border-top-color:#d99530}header.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 11px}
+header.row h2{margin:0}.score{background:#e2efe6;border-radius:7px;padding:5px 9px;white-space:nowrap;font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:22px}
+figure{margin:0}img{display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid #567077;border-radius:8px;background:#dfe5dc}
+figcaption{font-size:13px;color:#4b6062;padding:5px 0 0}dl{margin:0}dt{font-weight:bold;color:#304c4c}
+dd{margin:3px 0 12px;line-height:1.65}details{margin-top:12px}summary{cursor:pointer;color:#17525a;font-weight:600;padding:7px 0}
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:10px 0}
+kbd,code{font-size:.9em}footer{border-top:1px solid #b8c3b6;padding-top:14px;margin-top:25px}
+@media(max-width:730px){main{padding:24px 15px}nav{grid-template-columns:repeat(6,1fr)}.two,.gallery{grid-template-columns:1fr}article{padding:15px}}
+</style>
+</head><body><main>
+<h1>满载特快 · 18 关玩家体验复盘</h1>
+<p class="lead">最有趣的时刻是一个角色改变了整车摆法，然后我亲手把那座塔送回站。最影响重玩的时刻是我看见分数掉了，却看不出是站位、按键时机还是哪座桥的问题。</p>
+<p class="meta">提交 <code>088c8ec</code> · 640×360 键鼠 · 空存档连玩 18 关。首关自由上客，后续使用游戏内站位提示。本次 14 个 SS、3 个 S、1 个 B。另做 S2 起跳及 S6 门禁复测。依据浏览器画面和输入记录评价。</p>
+<nav aria-label="关卡索引">
+<a class="hot" href="#s1" title="晴空草地">S1</a>
+<a class="hot" href="#s2" title="阳光天桥">S2</a>
+<a href="#s3" title="过山车高架">S3</a>
+<a href="#s4" title="暴雪冰坡">S4</a>
+<a href="#s5" title="铁道集市">S5</a>
+<a class="hot" href="#s6" title="早高峰总站">S6</a>
+<a href="#s7" title="熔岩断口">S7</a>
+<a href="#s8" title="深山矿洞">S8</a>
+<a href="#s9" title="冰川飞跃">S9</a>
+<a href="#s10" title="皇室峡谷">S10</a>
+<a class="hot" href="#s11" title="盘山三连桥">S11</a>
+<a href="#s12" title="火山绝顶">S12</a>
+<a href="#s13" title="霓虹高速">S13</a>
+<a href="#s14" title="皇室穹顶">S14</a>
+<a href="#s15" title="磁暴冰眼">S15</a>
+<a href="#s16" title="立体迷宫">S16</a>
+<a class="hot" href="#s17" title="超音断口">S17</a>
+<a class="hot" href="#s18" title="星光终局">S18</a>
+</nav><section class="priorities"><h2>建议先改这三处</h2><ol><li>让 S1 教会叠第二层，修正 S2 的起跳预告。第一轮就能看懂叠高兑现的奖励。</li><li>在 S11 和 S17 说明哪座桥丢了人，给保留阵型的重试动作。冲 SS 的每次重开要能改一个明确变量。</li><li>让 S6 的地图能找到最近的 S 勋章，修复 S6 的解锁文字溢出和 S18 的结算自动翻页。</li></ol></section>
+<article id="s1" class="hot"><header class="row">
+<h2>S1 · 晴空草地</h2><span class="score">12 分 · B · 高优先级</span></header>
+<div class="two">
+<figure><a href="screens/s01-preview.png"><img src="screens/s01-preview.png" alt="首次上客画面" width="640" height="360" loading="lazy"></a><figcaption>首次上客画面</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>开场大字和光标只指车顶，肩位和邮袋目标都排在次要信息。我平放 4 人就拿 12 分 B，结算主按钮继续下一关。</dd><dt>建议怎么改</dt><dd>放下第一人后，把下一次点放提示移到肩上。随后让第二、三层依次够到一枚高币和邮袋。结算保留下一站，并在 B 旁标出最近可练的一步。</dd><dt>改完怎么判断</dt><dd>首见时能从画面复述怎么叠第二层、叠高能拿到什么。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s01-boarded.png"><img src="screens/s01-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s01-arrival.png"><img src="screens/s01-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s2" class="hot"><header class="row">
+<h2>S2 · 阳光天桥</h2><span class="score">166 分 · S · 高优先级</span></header>
+<div class="two">
+<figure><a href="screens/s02-cue-2.png"><img src="screens/s02-cue-2.png" alt="8.6 秒 · ▲ JUMP NOW!" width="640" height="360" loading="lazy"></a><figcaption>8.6 秒 · ▲ JUMP NOW!</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>黄桥靠近前已经写着按 W 跳。两次同阵型对照，按预告跳是 146 分 S，等「现在跳」是 195 分 SS。奖励浮字也贴着操作提示。</dd><dt>建议怎么改</dt><dd>预告写「黄桥在前 · 准备跳」，有效窗口出现「现在跳」和桥沿亮线。动作窗口内只让跳跃与危险提示占中屏，奖励浮字退到角色旁。</dd><dt>改完怎么判断</dt><dd>以画面上的指示做两趟，预告和可跳时点能区分，首座黄桥能看到上桥成功反馈。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s02-preview.png"><img src="screens/s02-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s02-boarded.png"><img src="screens/s02-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s02-arrival.png"><img src="screens/s02-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+<figure><a href="probes/screens/s02-early-arrival.png"><img src="probes/screens/s02-early-arrival.png" alt="准备阶段按 W · 146 分 S" width="640" height="360" loading="lazy"></a><figcaption>准备阶段按 W · 146 分 S</figcaption></figure>
+<figure><a href="probes/screens/s02-now-arrival.png"><img src="probes/screens/s02-now-arrival.png" alt="等到现在跳 · 195 分 SS" width="640" height="360" loading="lazy"></a><figcaption>等到现在跳 · 195 分 SS</figcaption></figure>
+</div></details></article>
+<article id="s3"><header class="row">
+<h2>S3 · 过山车高架</h2><span class="score">210 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s03-boarded.png"><img src="screens/s03-boarded.png" alt="按站位提示摆完" width="640" height="360" loading="lazy"></a><figcaption>按站位提示摆完</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>按胖叔打底稳拿 210。地图却给该站贴了 SKYWALK，这趟实际没有起跳，主要判断是怎么托塔、末段怎么制动。</dd><dt>建议怎么改</dt><dd>地图改标陡坡。第一个上坡前让受胖叔托住的肩位短亮一次，下坡出口提示「稳座支撑中 · 到站 +8」预览。把小坡课堂放在大下坡之前。</dd><dt>改完怎么判断</dt><dd>能观察到哪座塔受胖叔支撑，以及胖叔该放哪里。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s03-preview.png"><img src="screens/s03-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s03-arrival.png"><img src="screens/s03-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s4"><header class="row">
+<h2>S4 · 暴雪冰坡</h2><span class="score">250 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s04-cue-1.png"><img src="screens/s04-cue-1.png" alt="1.1 秒 · STAND TALL FOR MAIL" width="640" height="360" loading="lazy"></a><figcaption>1.1 秒 · STAND TALL FOR MAIL</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>胖叔打底的体验与前关很像。首次进场很容易读成雪景换色；直到看牌才知道车顶会滑。</dd><dt>建议怎么改</dt><dd>给第一次进入冰段一个可读的车顶霜面和向车尾的滑痕，胖叔踩住时显示止滑。只演示一次，让大坡检验这件事。</dd><dt>改完怎么判断</dt><dd>上坡前能分辨冰段，过坡后能说出胖叔对队友站位的作用。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s04-preview.png"><img src="screens/s04-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s04-boarded.png"><img src="screens/s04-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s04-arrival.png"><img src="screens/s04-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s5"><header class="row">
+<h2>S5 · 铁道集市</h2><span class="score">287 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s05-cue-1.png"><img src="screens/s05-cue-1.png" alt="2.8 秒 · SCOOP +8 PTS" width="640" height="360" loading="lazy"></a><figcaption>2.8 秒 · SCOOP +8 PTS</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>接到第一位路边客后，HUD 出现 CREW 18/17。捞到人有清楚的 +8，但分母看起来像承载上限，且乘客往往到门边才容易看见。</dd><dt>建议怎么改</dt><dd>提前画出站台等客的人和接客侧，挂壁成功时让门钩连到新乘客。HUD 亮一次「路边上车 +1」，把出发送客和新增接客的数分清。</dd><dt>改完怎么判断</dt><dd>第一次捞客可从站台到挂门一路追踪，接客后人数变化能解释。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s05-preview.png"><img src="screens/s05-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s05-boarded.png"><img src="screens/s05-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s05-arrival.png"><img src="screens/s05-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s6" class="hot"><header class="row">
+<h2>S6 · 早高峰总站</h2><span class="score">265 分 · SS · 高优先级</span></header>
+<div class="two">
+<figure><a href="screens/s06-arrival.png"><img src="screens/s06-arrival.png" alt="到站结算" width="640" height="360" loading="lazy"></a><figcaption>到站结算</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>三座黑桥主要重复同一按住动作。章末的涂装、无尽、解锁角色同排，末尾跑出票边。实测带 2 枚 S 进门禁地图，旧站只给过关目标和 SS 参考，无法看哪关最接近 S。</dd><dt>建议怎么改</dt><dd>保留三座黑桥，分别考短缩头、松手拿币、前高后低的阵型。章末优先显示新章条件或新角色。补勋章时地图按「距 S 还差几分」推荐两站。</dd><dt>改完怎么判断</dt><dd>只有 2 枚 S 时，从结算进地图能直接找到最有希望补第 3 枚 S 的站，并看清解锁信息。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s06-preview.png"><img src="screens/s06-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s06-boarded.png"><img src="screens/s06-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="progression/screens/s06-gate-map.png"><img src="progression/screens/s06-gate-map.png" alt="从缺一枚 S 的结算进入地图" width="640" height="360" loading="lazy"></a><figcaption>从缺一枚 S 的结算进入地图</figcaption></figure>
+<figure><a href="progression/screens/s06-locked-chapter.png"><img src="progression/screens/s06-locked-chapter.png" alt="二区入口显示 2/3" width="640" height="360" loading="lazy"></a><figcaption>二区入口显示 2/3</figcaption></figure>
+</div></details></article>
+<article id="s7"><header class="row">
+<h2>S7 · 熔岩断口</h2><span class="score">294 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s07-boarded.png"><img src="screens/s07-boarded.png" alt="按站位提示摆完" width="640" height="360" loading="lazy"></a><figcaption>按站位提示摆完</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>竹竿横跨时很好认，初始的「用竹竿跨过去」字样却压在细车顶上。第一次要选角色、瞄准断口并理解搭好后能叠高，靠近才看清。</dd><dt>建议怎么改</dt><dd>首次只把断口两端和竹竿的落点带亮。两端扣住后画一条能站人的线，在中央提示可以放乘客，下一关取消强引导。</dd><dt>改完怎么判断</dt><dd>第一次摆竹竿能确认两端有没有扣好，搭成后能自主往中间放人。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s07-preview.png"><img src="screens/s07-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s07-arrival.png"><img src="screens/s07-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+<figure><a href="probes/screens/s07-gap-preview.png"><img src="probes/screens/s07-gap-preview.png" alt="第一次上客时断口指示" width="640" height="360" loading="lazy"></a><figcaption>第一次上客时断口指示</figcaption></figure>
+</div></details></article>
+<article id="s8"><header class="row">
+<h2>S8 · 深山矿洞</h2><span class="score">291 分 · SS · 低优先级</span></header>
+<div class="two">
+<figure><a href="screens/s08-cue-1.png"><img src="screens/s08-cue-1.png" alt="3.8 秒 · ▼ DUCK NOW!" width="640" height="360" loading="lazy"></a><figcaption>3.8 秒 · ▼ DUCK NOW!</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>进关后看到的是橙天、云、城市楼和普通低桥，矿洞的空间感很淡。与上一段相比，能记住的是又缩了两次。</dd><dt>建议怎么改</dt><dd>用洞口和收窄的照明做进入矿洞的瞬间，保留黑桥色和乘客可读性。让进洞时可见邮袋方向、深处的低桥继续使用缩头判断。</dd><dt>改完怎么判断</dt><dd>静音看进关与第一座黑桥的画面，能够识别在矿洞，并知道哪一段需要压低塔。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s08-preview.png"><img src="screens/s08-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s08-boarded.png"><img src="screens/s08-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s08-arrival.png"><img src="screens/s08-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s9"><header class="row">
+<h2>S9 · 冰川飞跃</h2><span class="score">303 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s09-cue-1.png"><img src="screens/s09-cue-1.png" alt="9.3 秒 · ▲ JUMP NOW! · RAMP" width="640" height="360" loading="lazy"></a><figcaption>9.3 秒 · ▲ JUMP NOW! · RAMP</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>下坡接飞坡时主要从「现在跳 · 跳台」得知动作。看轨道与宝石，还难看出哪一道坡沿是有效起跳点。</dd><dt>建议怎么改</dt><dd>把冰坡末沿做成确实可见的跳台，宝石币排成弧线。竹竿有可弹射的乘客时显示一个短预备动作。</dd><dt>改完怎么判断</dt><dd>关键槽位和按跳时机可以从跳台、乘客动作和币的高度看出来。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s09-preview.png"><img src="screens/s09-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s09-boarded.png"><img src="screens/s09-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s09-arrival.png"><img src="screens/s09-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s10"><header class="row">
+<h2>S10 · 皇室峡谷</h2><span class="score">288 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s10-boarded.png"><img src="screens/s10-boarded.png" alt="按站位提示摆完" width="640" height="360" loading="lazy"></a><figcaption>按站位提示摆完</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>车顶有两个 ×1.5 国王，但上客时看不出高层国王比低层或瘦猴值多少，照着双王落点最直接。</dd><dt>建议怎么改</dt><dd>把倍率和被乘那一项放一起。国王悬停在可落位时写「到站第 6 层 20 → 30」，皇室关附加奖励另有简短标识。</dd><dt>改完怎么判断</dt><dd>是否花 3 张券放国王、放第几层，可以根据预计分和稳定性做决定。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s10-preview.png"><img src="screens/s10-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s10-arrival.png"><img src="screens/s10-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s11" class="hot"><header class="row">
+<h2>S11 · 盘山三连桥</h2><span class="score">304 分 · S · 高优先级</span></header>
+<div class="two">
+<figure><a href="screens/s11-cue-2.png"><img src="screens/s11-cue-2.png" alt="3.6 秒 · ▲ JUMP NOW!" width="640" height="360" loading="lazy"></a><figcaption>3.6 秒 · ▲ JUMP NOW!</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>第一座黄桥同一段先撞、随后又上桥成功。两座黄桥都出现过 +6，结算 304 分 S，只写还差 46 分。下一趟很难知道该提前、延后还是改塔。</dd><dt>建议怎么改</dt><dd>把两座黄桥编号，提前区分「跳起」和「跑完」。结算指出影响最大的一段和失误类型，例如「第一座黄桥擦到桥沿」，连到保留阵型重试。</dd><dt>改完怎么判断</dt><dd>同一关上桥但撞掉人的情况，结算仍能告诉玩家发生在哪座桥、下一次改哪个动作。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s11-preview.png"><img src="screens/s11-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s11-boarded.png"><img src="screens/s11-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s11-arrival.png"><img src="screens/s11-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s12"><header class="row">
+<h2>S12 · 火山绝顶</h2><span class="score">340 分 · SS · 低优先级</span></header>
+<div class="two">
+<figure><a href="screens/s12-cue-1.png"><img src="screens/s12-cue-1.png" alt="7.0 秒 · ▲ JUMP NOW! · RAMP" width="640" height="360" loading="lazy"></a><figcaption>7.0 秒 · ▲ JUMP NOW! · RAMP</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>两个跳台和红色下坡很鲜明，但国王打法接续 S10，终关额外要解决的事较模糊。起跳一刻奖励特效还覆盖塔身。</dd><dt>建议怎么改</dt><dd>把第二个跳台做成护送中塔国王的关键段。在进入前点亮中塔王冠和胖叔领车提示，结束给一次「国王安全落下」。</dd><dt>改完怎么判断</dt><dd>玩家能说出二区终关考的是护住中塔国王，以及哪次起跳最关键。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s12-preview.png"><img src="screens/s12-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s12-boarded.png"><img src="screens/s12-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s12-arrival.png"><img src="screens/s12-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s13"><header class="row">
+<h2>S13 · 霓虹高速</h2><span class="score">363 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s13-cue-1.png"><img src="screens/s13-cue-1.png" alt="6.3 秒 · ⚡ EXPRESS PASSING · HOLD [S]!" width="640" height="360" loading="lazy"></a><figcaption>6.3 秒 · ⚡ EXPRESS PASSING · HOLD [S]!</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>会车的红色横条很清楚，报警帧里还看不见对向车或来向，判断主要靠写在顶部的按键。</dd><dt>建议怎么改</dt><dd>先让对向轨道远端亮出双灯或影子，方向跟来车一致。会车中把奖励飘字淡出，只保留缩头；结束再给第二座黄桥的起跳信息。</dd><dt>改完怎么判断</dt><dd>关掉声音时仍能靠对向车的视觉先兆准备缩头，过车后知道可松手。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s13-preview.png"><img src="screens/s13-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s13-boarded.png"><img src="screens/s13-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s13-arrival.png"><img src="screens/s13-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s14"><header class="row">
+<h2>S14 · 皇室穹顶</h2><span class="score">408 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s14-preview.png"><img src="screens/s14-preview.png" alt="首次上客画面" width="640" height="360" loading="lazy"></a><figcaption>首次上客画面</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>开场牌只列接客与皇室，低重力只靠背景的泡泡暗示。进场看不出应该比前关更加留意滞空和落点。</dd><dt>建议怎么改</dt><dd>上客增加「低重力」路线标志，首个跳台用短弧线演示滞空。后半段真用略低的桥给一次提前落地的判断。</dd><dt>改完怎么判断</dt><dd>出车前能说出这关的跳跃变化，第一跳与后续避障形成一次可学的节奏。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s14-boarded.png"><img src="screens/s14-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s14-arrival.png"><img src="screens/s14-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s15"><header class="row">
+<h2>S15 · 磁暴冰眼</h2><span class="score">366 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s15-cue-1.png"><img src="screens/s15-cue-1.png" alt="8.5 秒 · ⚡ EXPRESS PASSING · HOLD [S]!" width="640" height="360" loading="lazy"></a><figcaption>8.5 秒 · ⚡ EXPRESS PASSING · HOLD [S]!</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>冰坡、双胖叔、会车都有用，行驶时看到的依旧是雪景中的通用红条，容易理解为 S4 加一次缩头。</dd><dt>建议怎么改</dt><dd>把打滑坡与对向列车的轨道在构图上分开。冰段给胖叔固定塔的反馈，会车前独立标出安全时机。</dd><dt>改完怎么判断</dt><dd>能把双胖叔稳冰面和手动缩头躲列车分别归因。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s15-preview.png"><img src="screens/s15-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s15-boarded.png"><img src="screens/s15-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s15-arrival.png"><img src="screens/s15-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s16"><header class="row">
+<h2>S16 · 立体迷宫</h2><span class="score">476 分 · SS · 中优先级</span></header>
+<div class="two">
+<figure><a href="screens/s16-cue-1.png"><img src="screens/s16-cue-1.png" alt="3.7 秒 · ▲ JUMP NOW!" width="640" height="360" loading="lazy"></a><figcaption>3.7 秒 · ▲ JUMP NOW!</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>动作回到黄桥、黑桥、黄桥，和 S11 的序列接近。高塔吃到了两个上桥奖励，同时发生撞桥仍能拿高分；章节的选择感不强。</dd><dt>建议怎么改</dt><dd>保留一座需要精准上桥的桥，把另一座改成清楚可见的低塔保载与高塔摘币两种线路。两种线路都用现有上客和起跳。</dd><dt>改完怎么判断</dt><dd>进关时可以说出选择了哪条路线、牺牲了什么；选择在到站单上有反馈。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s16-preview.png"><img src="screens/s16-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s16-boarded.png"><img src="screens/s16-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s16-arrival.png"><img src="screens/s16-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s17" class="hot"><header class="row">
+<h2>S17 · 超音断口</h2><span class="score">261 分 · S · 高优先级</span></header>
+<div class="two">
+<figure><a href="screens/s17-cue-2.png"><img src="screens/s17-cue-2.png" alt="9.4 秒 · ▲ JUMP NOW! · RAMP" width="640" height="360" loading="lazy"></a><figcaption>9.4 秒 · ▲ JUMP NOW! · RAMP</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>首次跳台提示和黄桥提示约隔 1.1 秒。黄桥段弹出 +6 后又撞桥，到站 261 分，离 SS 69 分。车顶晃动大时，救人、爬桥与借坡跳都叫按跳。</dd><dt>建议怎么改</dt><dd>区分三种起跳目的，用图标提前显示接下来的两个事件。第一跳台和黄桥之间留能落稳的一小段，结算把这次丢分定位到黄桥段。</dd><dt>改完怎么判断</dt><dd>跑同一阵型两次能复盘是否选择了正确的跳法、是否在到桥前稳住塔。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s17-preview.png"><img src="screens/s17-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s17-boarded.png"><img src="screens/s17-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="screens/s17-arrival.png"><img src="screens/s17-arrival.png" alt="到站票据" width="640" height="360" loading="lazy"></a><figcaption>到站票据</figcaption></figure>
+</div></details></article>
+<article id="s18" class="hot"><header class="row">
+<h2>S18 · 星光终局</h2><span class="score">420 分 · SS · 高优先级</span></header>
+<div class="two">
+<figure><a href="screens/s18-arrival.png"><img src="screens/s18-arrival.png" alt="到站结算" width="640" height="360" loading="lazy"></a><figcaption>到站结算</figcaption></figure>
+<dl><dt>玩的时候遇到的问题</dt><dd>三座低桥的操作和前面相似。结算自动停在第 2/2 页，只显示第 7 层的 20 分，实际总分 420；打开主线战绩进入的还是站点地图。</dd><dt>建议怎么改</dt><dd>终点给双王到站和磁浮涂装一次短亮相。一页排完常见的七个层数行，极端层数由玩家主动翻页，页码远离标题。战绩页先给 18/18 和全线评级，随后进入地图。</dd><dt>改完怎么判断</dt><dd>最终画面有独立到站反馈，420 分能从可见层数和分项读回，主线完成状态一眼看见。</dd></dl></div>
+<details><summary>查看前后画面</summary><div class="gallery">
+<figure><a href="screens/s18-preview.png"><img src="screens/s18-preview.png" alt="上客开始" width="640" height="360" loading="lazy"></a><figcaption>上客开始</figcaption></figure>
+<figure><a href="screens/s18-boarded.png"><img src="screens/s18-boarded.png" alt="发车前" width="640" height="360" loading="lazy"></a><figcaption>发车前</figcaption></figure>
+<figure><a href="progression/screens/s18-campaign-record.png"><img src="progression/screens/s18-campaign-record.png" alt="终局查看战绩后的地图" width="640" height="360" loading="lazy"></a><figcaption>终局查看战绩后的地图</figcaption></figure>
+</div></details></article>
+<footer><p class="meta">原始截图可点击查看。复测所用的门禁和终点情景均在独立本地存档中。分值和输入时序来自样本，目标是找出能指认、能改的体验问题。 <a href="player-journey.json">主线输入记录</a> · <a href="probes/player-journey.json">对照记录</a> · <a href="progression/player-journey.json">门禁与终局记录</a></p></footer></main></body></html>
