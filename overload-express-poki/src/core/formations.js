@@ -49,7 +49,7 @@ export const FORMATION_GUIDES = {
   s3: routeFormation(['Stack on Sumo to hold through the hills.', '胖叔打底，带人塔过坡'], [], [[-60, 7, null, 'fat'], [100, 5]]),
   s4: routeFormation(['Sumo anchors the slippery uphill stack.', '胖叔托起主塔，稳过冰坡'], [], [[-65, 7, null, 'fat'], [83, 6]]),
   s5: routeFormation(['Rear Gecko picks up three late commuters.', '挂壁守后门捞三位迟到乘客'], [gecko()], [[113, 7], [-109, 6], [7, 3]]),
-  s6: routeFormation(['Sumo leads. Gecko takes fares. Duck under three bridges.', '胖叔压舱，挂壁捞客，三座桥都缩头'], [sumo(171), gecko()], [[74, 7], [-103, 7]]),
+  s6: routeFormation(['Sumo up front, lower rear stack, Gecko on the door.', '胖叔托前塔，后塔放低，挂壁守门捞客'], [gecko()], [[118, 6, null, 'fat'], [-112, 4], [-3, 5]]),
   s7: routeFormation(['Stretchy spans the gap. Stack in the middle.', '竹竿先跨断口，再在中间叠高'], [], [[0, 7, null, stretch], [-124, 6], [116, 5]]),
   s8: routeFormation(['Span the gap. Gecko catches the rear of the crew.', '竹竿跨断口，挂壁在后门保塔'], [gecko()], [[0, 7, null, stretch], [106, 6], [-119, 5]]),
   s9: routeFormation(['Stretchy opens the center. Sumo holds the icy climb.', '竹竿开中央位，胖叔守冰坡'], [sumo(-179)], [[0, 7, null, stretch], [135, 7], [-142, 3]]),

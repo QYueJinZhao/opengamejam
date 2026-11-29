@@ -26,13 +26,15 @@ def run(out):
         evidence['bundle'] = hashlib.sha256((ROOT / 'dist-pitch/game.bundle.js').read_bytes()).hexdigest()
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
-            for station, target, history_tab, locked_tab, title in [
-                (3, 7, 'RUSH HOUR', 'SHORTCUT', 'LAVA ROOF GAP'),
-                (7, 13, 'SHORTCUT', 'ORBITAL', 'NEON EXPRESS'),
+            for station, target, history_tab, locked_tab, title, leave_tickets in [
+                (3, 7, 'RUSH HOUR', 'SHORTCUT', 'LAVA ROOF GAP', 4),
+                (7, 13, 'SHORTCUT', 'ORBITAL', 'NEON EXPRESS', 7),
             ]:
                 context = browser.new_context(viewport={'width': 640, 'height': 360})
                 ranks = {f's{i}': ('S' if i < station else 'B') for i in range(1, target)}
+                replay_id = f's{station}'
                 state = {'scoreVersion': 7, 'rankByLevel': ranks, 'unlockedIdx': target - 2,
+                         'bestByLevel': {replay_id: 17}, 'bestRewardByLevel': {replay_id: 15},
                          'tickets': 840, 'endlessGold': 117, 'bestEndlessWave': 3}
                 context.add_init_script(FRAME_TEXT + FORMATION_TARGET)
                 context.add_init_script(f"localStorage.setItem('{SAVE_KEY}', {json.dumps(json.dumps(state))});")
@@ -73,14 +75,20 @@ def run(out):
                 assert read_save()['unlockedIdx'] == target - 2
                 press('^' + history_tab + '$')
                 press('^#' + str(station) + '$')
-                result = play_route(page, station, False, evidence['captures'], out, expect_ss=False)
+                result = play_route(page, station, False, evidence['captures'], out, expect_ss=False, leave_tickets=leave_tickets)
                 page.clock.run_for(1950)
-                assert result['grade'] in ('S', 'SS'), result
-                assert read_save()['unlockedIdx'] == target - 1
-                assert read_save()['endlessGold'] == 117
+                saved = read_save()
+                assert result['grade'] == 'S', result
+                assert saved['unlockedIdx'] == target - 1
+                assert saved['bestByLevel'][replay_id] == result['score']
+                assert saved['endlessGold'] == state['endlessGold']
+                earned = saved['tickets'] - state['tickets']
+                assert earned == saved['bestRewardByLevel'][replay_id] - state['bestRewardByLevel'][replay_id]
+                assert earned > 0
                 press('^NEW CHAPTER')
                 assert any(title in row['text'] for row in labels()), labels()
-                evidence['gates'].append({'priorStation': station, 'opened': target, 'score': result['score'], 'grade': result['grade']})
+                evidence['gates'].append({'priorStation': station, 'opened': target, 'score': result['score'],
+                                          'grade': result['grade'], 'earned': earned})
                 print(f'Chapter {target} opened by {station} {result["grade"]}', flush=True)
                 context.close()
             browser.close()

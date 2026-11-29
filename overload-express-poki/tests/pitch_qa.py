@@ -195,7 +195,11 @@ def run(out):
                     label(page, '^BOARDING TICKETS$')
                     label(page, '^See where each rider fits$')
                     assert page.evaluate("frameLabels.some(a => a.text === '9') && !frameLabels.some(a => a.text === 'Hide marks')")
-                    checks.append('failed arrival and one-tap formation retry')
+                    press_label(page, r'^S \d+\s+·\s+SS \d+.*COINS')
+                    label(page, '^HOW TO SCORE$')
+                    page.keyboard.press('Escape')
+                    label(page, '^BOARDING TICKETS$')
+                    checks.append('failed arrival, one-tap formation retry, and score strip opens and closes')
                 checks.append(f'{width}x{height} direct boarding, GO and first-station controls')
                 ctx.close()
 

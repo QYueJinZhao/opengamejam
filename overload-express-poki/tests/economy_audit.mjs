@@ -22,6 +22,7 @@ function campaign(name, choose) {
   let gross = 0, spent = 0;
   const ledger = [], purchases = [];
   for (const level of LEVELS) {
+    assert.ok(store.isLevelUnlocked(level.index - 1), level.id + ' available before first arrival');
     const score = choose(level);
     const receipt = pay(store, level, score);
     replayChecks(store, level, score, receipt);
@@ -49,10 +50,27 @@ function campaign(name, choose) {
   return { name, gross, spent, wallet: store.wallet(), medals: store.medalCount(), mastery: store.masteryCount(), purchases, ledger };
 }
 
+const rewardLadders = LEVELS.map(level => {
+  const [b, a, s, ss] = level.targets;
+  const rewards = level.targets.map(score => stationReward(level, score));
+  assert.deepEqual(rewards, [Math.floor(level.sGold * 0.18), Math.floor(level.sGold * 0.55),
+    level.sGold, level.sGold + level.masteryGold]);
+  assert.ok(b < a && a < s && s < ss, level.id + ' grade lines are ordered');
+  assert.equal(stationReward(level, b - 1), 0);
+  assert.equal(stationReward(level, NaN), 0);
+  assert.equal(stationReward(level, Infinity), 0);
+  assert.equal(stationReward(level, ss + 1000), rewards[3]);
+  for (let score = b; score <= ss; score++) {
+    assert.ok(stationReward(level, score) >= stationReward(level, score - 1), level.id + ' monotonic rewards');
+  }
+  return { station: level.index, targets: level.targets, rewards };
+});
+
 const report = {
   requiredCampaignGold,
+  rewardLadders,
   byGrade: ['B', 'A', 'S', 'SS'].map((grade, i) => ({ grade,
-    gold: LEVELS.reduce((sum, level) => sum + stationReward(level, level.targets[i]), 0) })),
+    gold: rewardLadders.reduce((sum, station) => sum + station.rewards[i], 0) })),
   campaign: [
     campaign('All S', level => level.targets[2]),
     campaign('All SS', level => level.targets[3]),
@@ -61,6 +79,50 @@ const report = {
 };
 assert.ok(report.campaign[0].spent < requiredCampaignGold);
 assert.equal(report.campaign[1].spent, requiredCampaignGold);
+
+const mixed = new ProgressStore();
+const mixedAttempts = [], mixedGates = [];
+let firstAffordable;
+for (const level of LEVELS) {
+  if (!mixed.isLevelUnlocked(level.index - 1)) {
+    const gate = mixed.chapterGate();
+    assert.equal(gate?.station, level.index);
+    const earlier = LEVELS.slice(0, level.index - 1).filter(stage => !mixed.data.milestonesClaimed[stage.id + '_S']);
+    const retries = earlier.slice(0, gate.missing);
+    for (const retry of retries) {
+      const trial = scoreRuns.find(row => row.station === retry.index && row.timing === 0).middle.find(run => run.grade === 'S');
+      assert.ok(trial, retry.id + ' measured S must be available');
+      const oldScore = mixed.data.bestByLevel[retry.id];
+      const oldReward = mixed.data.bestRewardByLevel[retry.id];
+      assert.equal(pay(mixed, retry, oldScore).earnedTickets, 0, retry.id + ' repeated clear');
+      const receipt = pay(mixed, retry, trial.score, trial.arrived);
+      assert.equal(receipt.earnedTickets, stationReward(retry, trial.score) - oldReward);
+      assert.ok(receipt.earnedTickets > 0);
+      mixedAttempts.push({ station: retry.index, kind: 'medal retry', score: trial.score, grade: trial.grade,
+        previousReward: oldReward, earned: receipt.earnedTickets, balance: mixed.wallet() });
+      if (!firstAffordable && mixed.cosmeticState('express_cap').canBuy) {
+        firstAffordable = { reached: level.index - 1, replayed: retry.index, balance: mixed.wallet() };
+      }
+    }
+    assert.ok(mixed.isLevelUnlocked(level.index - 1));
+    assert.equal(mixed.medalCount(level.index), gate.required);
+    mixedGates.push({ station: level.index, earnedBefore: gate.medals, need: gate.required, retries: retries.map(stage => stage.index) });
+  }
+  const row = scoreRuns.find(run => run.station === level.index && run.timing === 0);
+  const trial = [3, 8, 10].includes(level.index) ? row.middle.find(run => run.grade === 'S') : level.index % 2 ? row.casual : row.twoLayer;
+  const receipt = pay(mixed, level, trial.score, trial.arrived);
+  mixedAttempts.push({ station: level.index, kind: 'first clear', score: trial.score, grade: trial.grade,
+    earned: receipt.earnedTickets, balance: mixed.wallet() });
+  if (!firstAffordable && mixed.cosmeticState('express_cap').canBuy) {
+    firstAffordable = { reached: level.index, balance: mixed.wallet() };
+  }
+}
+assert.deepEqual(mixedGates.map(gate => gate.station), [7, 13]);
+assert.equal(mixed.data.unlockedIdx, 17);
+assert.equal(mixed.wallet(), mixedAttempts.reduce((sum, row) => sum + row.earned, 0));
+assert.equal(mixed.wallet(true), 0);
+assert.ok(firstAffordable);
+report.mixed = { wallet: mixed.wallet(), medals: mixed.medalCount(), firstAffordable, gates: mixedGates, attempts: mixedAttempts };
 
 const save = new ProgressStore();
 const gateAttempts = [];

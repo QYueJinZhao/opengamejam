@@ -1644,6 +1644,28 @@ test('A version-five record carries collected roadside fares into the single sta
   assert.equal(store.load().bestRewardByLevel.s6,155);
 });
 
+test('Campaign rebalancing preserves paid records and pays only a higher score', () => {
+  const level = LEVELS[2];
+  let raw = { scoreVersion: 7, tickets: 65, unlockedIdx: 3, bestByLevel: { s3: 119 },
+    bestRewardByLevel: { s3: 65 }, rankByLevel: { s3: 'A' } };
+  const store = new ProgressStore({ get: () => raw, set: (_, value) => { raw = structuredClone(value); } });
+  const settle = score => store.recordRunResult(level, score, '', 5);
+
+  assert.ok(stationReward(level, 119) > 65, 'the revised curve would otherwise create a replay payout');
+  assert.equal(settle(119).earnedTickets, 0);
+  assert.equal(settle(118).earnedTickets, 0);
+  assert.equal(store.wallet(), 65);
+  assert.equal(store.data.bestRewardByLevel.s3, 65);
+  assert.equal(store.data.bestByLevel.s3, 119);
+  assert.equal(store.data.rankByLevel.s3, 'S');
+
+  assert.equal(settle(120).earnedTickets, stationReward(level, 120) - 65);
+  assert.equal(settle(120).earnedTickets, 0);
+  assert.equal(store.load().bestRewardByLevel.s3, stationReward(level, 120));
+  assert.equal(store.load().tickets, stationReward(level, 120));
+  assert.equal(store.wallet(true), 0);
+});
+
 test('Station six opens Endless and the receipt shows every boarding layer before grade', () => {
   const store=new ProgressStore();
   for(const level of LEVELS.slice(0,5)) clearStation(store,level.id);

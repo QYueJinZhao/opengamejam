@@ -1,4 +1,4 @@
-"""Follow the on-screen formation targets and drive the four featured routes."""
+"""Follow the on-screen formation targets and drive the featured routes."""
 import argparse
 import hashlib
 import json
@@ -12,7 +12,7 @@ from pitch_qa import FRAME_TEXT, ROOT
 
 CREW = ['sprinter_trio', 'sumo_anchor', 'gecko_pair', 'stretchy_pair', 'king_vip']
 ROLES = ['SPRINTER', 'SUMO', 'GECKO', 'STRETCHY', 'KING']
-STATIONS = (12, 13, 14, 18)
+STATIONS = (6, 12, 13, 14, 17, 18)
 FORMATION_TARGET = r"""
 const canvasPath = CanvasRenderingContext2D.prototype;
 const originalArc = canvasPath.arc;
@@ -40,7 +40,7 @@ canvasPath.fill = function(...args) {
 """
 
 
-def play_route(page, station, touch, captures, out, expect_ss=True, interval=42, placement_ms=265):
+def play_route(page, station, touch, captures, out, expect_ss=True, interval=42, placement_ms=265, leave_tickets=0):
     def tick(ms):
         page.clock.run_for(ms)
 
@@ -69,7 +69,7 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
         labels = frame()
         counts = [label['text'] for label in labels]
         left = int(counts[counts.index('BOARDING TICKETS') + 1])
-        if left == 0:
+        if left <= leave_tickets:
             break
         tag = next((label for label in counts if placement.fullmatch(label)), None)
         point = page.evaluate('window.formationTarget')

@@ -106,29 +106,29 @@ const mkLv = (lv) => ({
 
 export const CHAPTER_GATES = [{ station: 7, required: 3 }, { station: 13, required: 7 }];
 export const SKY_RING_REWARD = 3;
-// Route trials set the pass and two-layer bands. The S line rewards a strong
-// run, while SS leaves room for both placement and driving errors on each route.
+// The four lines follow full-budget route trials: flat, two layers,
+// a shorter route-specific formation, and the advised mastery formation.
 export const LEVELS = [
   {
     id: 's1', index: 1, title: 'SUNNY MEADOW', biome: 'sun', maxWeight: 10,
     distance: 2650, maxSpeed: 355, accel: 185, brakeDist: 480, bumpAmp: 18, showJump: false,
     mailX: 660, coinStairsX: 790, tunnels: [{ x: 1550, len: 205, clearY: -228 }],
     slopes: [{ x: 1090, len: 400, grade: 0.10 }, { x: 1790, len: 420, grade: -0.10 }],
-    terminalBrake: { dist: 440, decel: 300, noseDive: 0.11 }, targets: [5, 44, 98, 131], referenceScore: 155,
+    terminalBrake: { dist: 440, decel: 300, noseDive: 0.11 }, targets: [5, 40, 75, 144], referenceScore: 155,
     coinPointBudget: 32, sGold: 68, masteryGold: 44,
   },
   {
     id: 's2', index: 2, title: 'SUNSHINE SKYWALK', biome: _B0, maxWeight: 12,
     mailX: 530, coinStairsX: 1550, distance: 4350, maxSpeed: 390, accel: 195, brakeDist: 520, bumpAmp: 26,
     tunnels: [{ x: 1090, len: 245, clearY: -245 }, { x: 2250, len: 230, clearY: -241 }, { x: 3280, len: 360, clearY: -238, walkableDeck: true, jumpAt: 145 }],
-    terminalBrake: { dist: 450, decel: 345, noseDive: 0.14 }, targets: [6, 53, 113, 150], referenceScore: 191,
+    terminalBrake: { dist: 450, decel: 345, noseDive: 0.14 }, targets: [6, 50, 108, 176], referenceScore: 195,
     coinPointBudget: 30, sGold: 72, masteryGold: 46,
   },
   {
     id: 's3', index: 3, title: 'COASTER VIADUCT', biome: 'city', maxWeight: 14,
     distance: 4450, maxSpeed: 410, accel: 215, brakeDist: 520, bumpAmp: 31,
     coinStairsX: 790, slopes: [{ x: 1310, len: 1050, grade: 0.23 }, { x: 2460, len: 1150, grade: -0.25 }],
-    terminalBrake: { dist: 520, decel: 445, noseDive: 0.18 }, targets: [8, 42, 133, 188], referenceScore: 210,
+    terminalBrake: { dist: 520, decel: 445, noseDive: 0.18 }, targets: [8, 42, 103, 188], referenceScore: 210,
     coinRuns: [1140, 3640], coinPointBudget: 61, sGold: 73, masteryGold: 48,
   },
   {
@@ -136,7 +136,7 @@ export const LEVELS = [
     distance: 5320, maxSpeed: 420, accel: 215, brakeDist: 560, bumpAmp: 36,
     mailX: 655, coinStairsX: 820, slopes: [{ x: 1500, len: 1140, grade: 0.23 }, { x: 3320, len: 1060, grade: -0.21 }],
     tunnels: [{ x: 2800, len: 290, clearY: -238 }],
-    terminalBrake: { dist: 520, decel: 385, noseDive: 0.15 }, targets: [12, 50, 142, 194], referenceScore: 229,
+    terminalBrake: { dist: 520, decel: 385, noseDive: 0.15 }, targets: [12, 50, 112, 216], referenceScore: 247,
     coinRuns: [1170, 4430], coinPointBudget: 67, sGold: 74, masteryGold: 50,
   },
   {
@@ -144,7 +144,7 @@ export const LEVELS = [
     distance: 5840, maxSpeed: 435, accel: 230, brakeDist: 550, bumpAmp: 33,
     roadsideStops: [910, 2600, 4890], coinStairsX: 2130,
     tunnels: [{ x: 1570, len: 295, clearY: -245 }, { x: 3380, len: 315, clearY: -223, walkableDeck: true, jumpAt: 170 }, { x: 4430, len: 272, clearY: -240 }],
-    terminalBrake: { dist: 500, decel: 410, noseDive: 0.15 }, targets: [12, 35, 148, 214], referenceScore: 240,
+    terminalBrake: { dist: 500, decel: 410, noseDive: 0.15 }, targets: [12, 35, 138, 240], referenceScore: 294,
     coinRuns: [1120, 2770, 3880], coinPointBudget: 72, sGold: 75, masteryGold: 52,
   },
   {
@@ -153,7 +153,7 @@ export const LEVELS = [
     roadsideStops: [890, 5320], coinStairsX: 1270,
     tunnels: [{ x: 1760, len: 280, clearY: -244 }, { x: 3500, len: 265, clearY: -240 }, { x: 5610, len: 270, clearY: -247 }],
     slopes: [{ x: 2190, len: 1040, grade: 0.21 }, { x: 3890, len: 1010, grade: -0.23 }],
-    terminalBrake: { dist: 520, decel: 455, noseDive: 0.15 }, targets: [15, 51, 161, 221], referenceScore: 256,
+    terminalBrake: { dist: 520, decel: 455, noseDive: 0.15 }, targets: [15, 51, 150, 250], referenceScore: 266,
     coinRuns: [885, 5020, 5270], coinPointBudget: 77, sGold: 76, masteryGold: 54,
   },
   {
@@ -162,7 +162,7 @@ export const LEVELS = [
     mailX: 720, coinStairsX: 2220, roofGap: { minX: -59, maxX: 63, label: 'ROOF GAP' },
     tunnels: [{ x: 1530, len: 280, clearY: -240 }],
     slopes: [{ x: 2800, len: 890, grade: -0.18 }], ramps: [{ x: 3860, amp: 20, highCoins: true }],
-    terminalBrake: { dist: 520, decel: 400, noseDive: 0.14 }, targets: [14, 65, 174, 253], referenceScore: 277,
+    terminalBrake: { dist: 520, decel: 400, noseDive: 0.14 }, targets: [14, 65, 163, 255], referenceScore: 277,
     coinRuns: [940, 4270, 4740], coinPointBudget: 79, sGold: 77, masteryGold: 56,
   },
   {
@@ -172,7 +172,7 @@ export const LEVELS = [
     roofGap: { minX: -50, maxX: 54, label: 'ROOF GAP' },
     tunnels: [{ x: 1750, len: 300, clearY: -248 }, { x: 3790, len: 302, clearY: -243 }],
     slopes: [{ x: 2260, len: 1100, grade: 0.24 }],
-    terminalBrake: { dist: 520, decel: 425, noseDive: 0.15 }, targets: [11, 69, 178, 253], referenceScore: 284,
+    terminalBrake: { dist: 520, decel: 425, noseDive: 0.15 }, targets: [11, 69, 170, 253], referenceScore: 308,
     coinRuns: [760, 3400, 4630], coinPointBudget: 78, sGold: 78, masteryGold: 58,
   },
   {
@@ -181,7 +181,7 @@ export const LEVELS = [
     mailX: 740, coinStairsX: 2150, roofGap: { minX: -108, maxX: 108, label: 'ROOF GAP' },
     slopes: [{ x: 1010, len: 1000, grade: 0.22 }, { x: 2900, len: 1000, grade: -0.21 }],
     ramps: [{ x: 4020, amp: 20, highCoins: true }], tunnels: [{ x: 4720, len: 280, clearY: -242 }],
-    terminalBrake: { dist: 540, decel: 435, noseDive: 0.15 }, targets: [14, 48, 164, 244], referenceScore: 261,
+    terminalBrake: { dist: 540, decel: 435, noseDive: 0.15 }, targets: [14, 48, 180, 250], referenceScore: 261,
     coinRuns: [800, 2570, 5160], coinPointBudget: 79, sGold: 79, masteryGold: 60,
   },
   {
@@ -189,7 +189,7 @@ export const LEVELS = [
     distance: 6300, maxSpeed: 472, accel: 255, brakeDist: 580, bumpAmp: 39,
     coinStairsX: 1470, slopes: [{ x: 2130, len: 1480, grade: -0.245 }],
     ramps: [{ x: 3810, amp: 20 }, { x: 4860, amp: 18, highCoins: true }],
-    terminalBrake: { dist: 540, decel: 445, noseDive: 0.17 }, targets: [18, 72, 180, 280], referenceScore: 288,
+    terminalBrake: { dist: 540, decel: 445, noseDive: 0.17 }, targets: [18, 72, 172, 280], referenceScore: 288,
     coinRuns: [1120, 4270, 5210], coinPointBudget: 86, sGold: 80, masteryGold: 60,
   },
   {
@@ -198,7 +198,7 @@ export const LEVELS = [
     roadsideStops: [1130, 5470], mailX: 740, coinStairsX: 2200,
     roofGap: { minX: -48, maxX: 64, label: 'ROOF GAP' },
     tunnels: [{ x: 1660, len: 320, clearY: -221, walkableDeck: true, jumpAt: 170 }, { x: 3200, len: 340, clearY: -243 }, { x: 4740, len: 310, clearY: -221, walkableDeck: true, jumpAt: 170 }],
-    terminalBrake: { dist: 540, decel: 415, noseDive: 0.14 }, targets: [18, 94, 234, 309], referenceScore: 369,
+    terminalBrake: { dist: 540, decel: 415, noseDive: 0.14 }, targets: [18, 94, 228, 350], referenceScore: 401,
     coinRuns: [1050, 2700, 4100, 5370], coinPointBudget: 100, sGold: 81, masteryGold: 62,
   },
   {
@@ -207,7 +207,7 @@ export const LEVELS = [
     tunnels: [{ x: 5270, len: 260, clearY: -266 }],
     slopes: [{ x: 1680, len: 1580, grade: -0.27 }],
     ramps: [{ x: 3440, amp: 18 }, { x: 4440, amp: 17, highCoins: true }],
-    terminalBrake: { dist: 580, decel: 450, noseDive: 0.15 }, targets: [20, 78, 212, 315], referenceScore: 336,
+    terminalBrake: { dist: 580, decel: 450, noseDive: 0.15 }, targets: [20, 78, 190, 315], referenceScore: 340,
     coinRuns: [740, 1460, 3930, 5790], coinPointBudget: 96, sGold: 82, masteryGold: 62,
   },
   {
@@ -220,7 +220,7 @@ export const LEVELS = [
       { x: 5560, len: 250, clearY: -257 },
     ],
     slopes: [{ x: 940, len: 960, grade: -0.23 }],
-    terminalBrake: { dist: 550, decel: 435, noseDive: 0.14 }, targets: [16, 60, 226, 344], referenceScore: 366,
+    terminalBrake: { dist: 550, decel: 435, noseDive: 0.14 }, targets: [16, 67, 226, 344], referenceScore: 363,
     coinRuns: [670, 3070, 4000, 5130], coinPointBudget: 90, sGold: 83, masteryGold: 63,
   },
   {
@@ -229,7 +229,7 @@ export const LEVELS = [
     coinStairsX: 890, roadsideStops: [900, 5420],
     tunnels: [{ x: 1740, len: 285, clearY: -239 }, { x: 4790, len: 275, clearY: -239 }],
     ramps: [{ x: 3470, amp: 14, highCoins: true }],
-    terminalBrake: { dist: 550, decel: 420, noseDive: 0.14 }, targets: [20, 82, 248, 388], referenceScore: 408,
+    terminalBrake: { dist: 550, decel: 420, noseDive: 0.14 }, targets: [20, 82, 236, 388], referenceScore: 408,
     coinRuns: [1310, 2420, 2860, 4140, 5840], coinPointBudget: 106, sGold: 84, masteryGold: 64,
   },
   {
@@ -238,7 +238,7 @@ export const LEVELS = [
     passingExpress: { x: 4250, force: 305, duration: 0.80 }, coinStairsX: 2550,
     tunnels: [{ x: 5240, len: 297, clearY: -250 }],
     slopes: [{ x: 1070, len: 1250, grade: 0.25 }, { x: 2950, len: 1160, grade: -0.25 }],
-    terminalBrake: { dist: 560, decel: 470, noseDive: 0.17 }, targets: [22, 77, 228, 318], referenceScore: 360,
+    terminalBrake: { dist: 560, decel: 470, noseDive: 0.17 }, targets: [22, 77, 220, 318], referenceScore: 364,
     coinRuns: [820, 4650, 5790, 6110], coinPointBudget: 83, sGold: 85, masteryGold: 65,
   },
   {
@@ -246,17 +246,17 @@ export const LEVELS = [
     distance: 7350, maxSpeed: 512, accel: 282, brakeDist: 600, bumpAmp: 35,
     roadsideStops: [980, 5550], coinStairsX: 2580, mailX: 900,
     tunnels: [{ x: 1850, len: 300, depth: 33, clearY: -300, walkableDeck: true, jumpAt: 190 }, { x: 3600, len: 350, clearY: -265 }, { x: 5140, len: 300, depth: 33, clearY: -300, walkableDeck: true, jumpAt: 190 }],
-    terminalBrake: { dist: 540, decel: 400, noseDive: 0.13 }, targets: [22, 87, 267, 369], referenceScore: 430,
+    terminalBrake: { dist: 540, decel: 400, noseDive: 0.13 }, targets: [22, 94, 272, 388], referenceScore: 476,
     coinRuns: [1240, 3100, 4300, 4620, 5750], coinPointBudget: 116, sGold: 86, masteryGold: 66,
   },
   {
     id: 's17', index: 17, title: 'SUPERSONIC GAP', biome: _B3, maxWeight: 30,
-    distance: 7500, maxSpeed: 520, accel: 288, brakeDist: 620, bumpAmp: 45,
+    distance: 7500, maxSpeed: 520, accel: 288, brakeDist: 620, bumpAmp: 38,
     roofGap: { minX: -70, maxX: 66, label: 'ROOF GAP' }, coinStairsX: 2580,
     tunnels: [{ x: 1830, len: 310, clearY: -270 }, { x: 5360, len: 330, clearY: -222, walkableDeck: true, jumpAt: 171 }],
     slopes: [{ x: 930, len: 770, grade: 0.19 }, { x: 3080, len: 1190, grade: -0.255 }],
     ramps: [{ x: 4600, amp: 19 }, { x: 6230, amp: 21, highCoins: true }],
-    terminalBrake: { dist: 570, decel: 470, noseDive: 0.16 }, targets: [22, 84, 232, 317], referenceScore: 373,
+    terminalBrake: { dist: 570, decel: 470, noseDive: 0.16 }, targets: [22, 74, 253, 330], referenceScore: 400,
     coinRuns: [640, 2280, 4940, 6570], coinPointBudget: 98, sGold: 93, masteryGold: 68,
   },
   {
@@ -265,7 +265,7 @@ export const LEVELS = [
     coinStairsX: 2500, roadsideStops: [1110, 5970],
     tunnels: [{ x: 1880, len: 300, clearY: -274 }, { x: 5000, len: 295, clearY: -274 }, { x: 6580, len: 285, clearY: -274 }],
     slopes: [{ x: 940, len: 820, grade: 0.19 }, { x: 3020, len: 940, grade: -0.24 }, { x: 4110, len: 770, grade: 0.21 }, { x: 5450, len: 950, grade: -0.22 }],
-    terminalBrake: { dist: 600, decel: 500, noseDive: 0.16 }, targets: [24, 101, 261, 394], referenceScore: 416,
+    terminalBrake: { dist: 600, decel: 500, noseDive: 0.16 }, targets: [24, 101, 276, 394], referenceScore: 420,
     coinRuns: [660, 2840, 3950, 7060], coinPointBudget: 125, sGold: 104, masteryGold: 72,
   },
 ].map(mkLv);
@@ -273,12 +273,17 @@ export const LEVELS = [
 // Settling a station pays on the saved high-water mark of this reward.
 export function stationReward(level, score) {
   const points = Math.max(0, Math.floor(score));
-  if (points < level.targets[0]) return 0;
+  if (!Number.isFinite(points) || points < level.targets[0]) return 0;
   if (level.isDaily || level.isEndless) return points + (level.isDaily ? 60 : 25);
-  const [, , s, ss] = level.targets;
-  const rewardScore = s;
-  if (points <= rewardScore) return Math.floor(level.sGold * points / rewardScore);
-  return level.sGold + Math.floor(level.masteryGold * Math.min(points - rewardScore, ss - rewardScore) / (ss - rewardScore));
+  const targets = level.targets;
+  const sGold = level.sGold;
+  const rewards = [Math.floor(sGold * 0.18), Math.floor(sGold * 0.55), sGold, sGold + level.masteryGold];
+  const next = targets.findIndex(target => points < target);
+  if (next === -1) return rewards.at(-1);
+  const current = next - 1;
+  const rewardDelta = rewards[next] - rewards[current];
+  const scoreDelta = targets[next] - targets[current];
+  return rewards[current] + Math.floor((points - targets[current]) * rewardDelta / scoreDelta);
 }
 
 // Paint is renderer data. Chapters and Endless each grant their own colors.

@@ -536,9 +536,8 @@ export class PokiUI {
     rrect(ctx, curX - 8.5, trY - 5.5, 17, 11, 5); _f0(ctx); _s0(ctx);
 
     if (world.isBoardingPhase()) {
-      const reference = lv.referenceScore ? L('  ·  REF ', '  ·  高分参考 ') + lv.referenceScore : '';
       _bx(ctx, midX - 22, 66, midW + 44, 30, 7, INK);
-      const info = 'SS ' + lv.targets[3] + reference + '  ·  ' + routeCoinCount(world) + L(' COINS ⓘ', ' 枚币 ⓘ');
+      const info = 'S ' + lv.targets[2] + '  ·  SS ' + lv.targets[3] + '  ·  ' + routeCoinCount(world) + L(' COINS ⓘ', ' 枚币 ⓘ');
       _tx(ctx, info, VW / 2, 87, PAPER, F(17), _AC);
       this.addBox('score_guide', midX - 22, (compact ? 73 : 0) + 64, midW + 44, 34);
       this.drawRouteMechanics(ctx, mechanics, 101);

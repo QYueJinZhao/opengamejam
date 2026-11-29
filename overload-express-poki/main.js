@@ -539,6 +539,16 @@ platform.onPointerDown((pts) => {
     }
 
     const hit = ui.hitTest(vx, vy);
+    const boarding = !modal && uiMode === 'play' && world.isBoardingPhase() && ui.isInPlayArea(vx, vy);
+    const local = boarding && grabPtrId === null && sprayPtrId === null && (!hit || hit.id === 'score_guide')
+      ? stage.virtualToTrain(vx, vy, world) : null;
+    const target = local && world.formationGuideOpen && stage.recommendedPoint;
+    // The score strip can share screen space with the top of a guided stack.
+    if (target && target.role === world.squadFilter && _hy(target.x - local.x, target.y - local.y) < 15) {
+      playerAction();
+      world.launchAt(target.x, target.y);
+      continue;
+    }
     if (modal === 'result') ui.resultFocus = -1;
     if (hit) {
       if (hit.hold) heldButtons.set(pt.id, hit.id);
@@ -547,15 +557,9 @@ platform.onPointerDown((pts) => {
     }
     if (modal) continue;
 
-    if (uiMode === 'play' && world.isBoardingPhase() && ui.isInPlayArea(vx, vy)) {
-      if (grabPtrId !== null || sprayPtrId !== null) continue;
+    if (boarding) {
+      if (!local) continue;
       playerAction();
-      const local = stage.virtualToTrain(vx, vy, world);
-      const target = world.formationGuideOpen && stage.recommendedPoint;
-      if (target && target.role === world.squadFilter && _hy(target.x - local.x, target.y - local.y) < 15) {
-        world.launchAt(target.x, target.y);
-        continue;
-      }
       const scene = stage.virtualToScene(vx, vy);
       const groundY = scene.y - GROUND_Y;
       const picked = world.pickCrewAt(local.x, local.y, scene.x - ORIGIN_X, groundY);

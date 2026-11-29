@@ -9,7 +9,7 @@ import { STATION_TRIALS, FOCUS_STATIONS } from './station_formations.mjs';
 const cards = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
 const roof = TRAIN.roofY - 12;
 const fillPositions = [-110, 95, -55, 130, 54, 0, -138, 180, -194, 218, -222];
-const timings = [-16, 0, 18];
+const timingCases = [[-16, 30], [0, 32], [18, 35]];
 
 function buildFormation(world, shape) {
   const placementTicks = shape.placementTicks ?? 32;
@@ -111,12 +111,20 @@ function positionChecks(level, shape) {
   });
 }
 
+function shorterRun(level, shape, height, timing, placementTicks, guided) {
+  const first = shape.first.map(([x, rows, ...roles]) => [x, Math.min(rows, height), ...roles]);
+  const run = runFormation(level, { ...shape, first, fillHeight: height === 5 ? 4 : 3, placementTicks }, timing, true, guided);
+  return { height, score: run.score, grade: run.grade, spent: run.spent, rolePoints: run.rolePoints, arrived: run.arrived };
+}
+
 export function stationChecks(level, plans = STATION_TRIALS[level.index - 1]) {
   const guided = Boolean(FORMATION_GUIDES[level.id].recipe);
-  return timings.map(timing => ({
+  return timingCases.map(([timing, placementTicks]) => ({
     station: level.index, timing, budget: level.maxWeight, thresholds: level.targets, reference: level.referenceScore,
     casual: runFormation(level, flat, timing),
     twoLayer: runFormation(level, twoLayer, timing),
+    plainThree: shorterRun(level, { first: [[-113, 3], [108, 3]] }, 3, timing, placementTicks, false),
+    middle: [3, 4, 5].map(height => shorterRun(level, plans.fit, height, timing, placementTicks, guided)),
     generic: runFormation(level, blindTower, timing),
     mismatch: runFormation(level, plans.mismatch, timing),
     fit: runFormation(level, plans.fit, timing, true, guided),
@@ -133,7 +141,7 @@ export function stationChecks(level, plans = STATION_TRIALS[level.index - 1]) {
 function verify(rows) {
   for (const row of rows) {
     const level = LEVELS[row.station - 1];
-      const key = level.id + ' at ' + row.timing;
+    const key = level.id + ' at ' + row.timing;
     assert.ok(FORMATION_GUIDES[level.id].marks.every(([role]) => row.fit.deck.includes(role)), key + ' guide and tested crew');
     for (const style of ['casual','twoLayer','generic','mismatch','fit']) {
       assert.equal(row[style].spent, row.budget, key + ' full available budget for ' + style);
@@ -141,8 +149,19 @@ function verify(rows) {
     assert.ok(['B', 'A'].includes(row.casual.grade), key + ' flat full-budget placement');
     assert.ok(['B', 'A'].includes(row.twoLayer.grade), key + ' two layers should not earn S');
     assert.equal(row.fit.grade, 'SS', key + ' viable advised formation');
+    for (const trial of [row.plainThree, ...row.middle]) {
+      assert.equal(trial.spent, row.budget, key + ' full budget for intermediate trials');
+    }
+    if (row.station === 6) {
+      assert.equal(row.fit.road, 16, key + ' Gecko boards both roadside passengers');
+      assert.equal(row.fit.wind, 8, key + ' Sumo anchors the front tower');
+      assert.ok(row.fit.score - row.mismatch.score >= row.fit.road && row.mismatch.grade !== 'SS', key + ' Gecko fares make the difference at the mastery line');
+    }
     assert.ok(row.fit.score - row.casual.score >= 50 && row.fit.score >= 1.4 * row.casual.score, key + ' separates from casual');
     assert.ok(row.fit.score > row.twoLayer.score, key + ' separates from two layers');
+    if (row.station === 17) {
+      assert.ok(row.fit.score - row.idleFit.score >= 40, key + ' full-speed driving still matters');
+    }
     if (FOCUS_STATIONS.includes(level.index)) {
       assert.ok(row.fit.score - row.idleFit.score >= 30, key + ' correct driving matters');
       assert.ok(row.fit.score - Math.max(row.mismatch.score, row.generic.score) >= 20, key + ' route-fit advantage');
@@ -156,6 +175,11 @@ function verify(rows) {
     if ([7,8,9,11,17].includes(row.station)) {
       assert.ok(row.fit.booked.thin.some(p => p.supportedBy === 'tall'), key + ' tower actually uses the cable');
     }
+  }
+  for (const level of LEVELS) {
+    const trials = rows.filter(row => row.station === level.index);
+    assert.ok([0, 1, 2].some(index => trials.filter(row => row.middle[index].grade === 'S').length >= 2),
+      level.id + ' a specific shorter formation can reliably earn S without reaching SS');
   }
   assert.ok(rows.filter(row => row.casual.grade === 'B').length >= 51, 'Flat runs usually land in B');
   assert.ok(rows.filter(row => row.twoLayer.grade === 'A').length >= 51, 'Two-layer runs usually land in A');

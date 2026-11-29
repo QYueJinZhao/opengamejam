@@ -344,7 +344,8 @@ export class ProgressStore {
     const runReward = stationReward(level, score);
     const prevBest = this.data.bestByLevel[level.id] || 0;
     const isNewBest = score > prevBest;
-    const earnedTickets = Math.max(0, runReward - previousReward);
+    const earnsDifference = !campaign || isNewBest;
+    const earnedTickets = earnsDifference ? Math.max(0, runReward - previousReward) : 0;
     this.data.bestRewardByLevel[level.id] = previousReward + earnedTickets;
     const walletBefore = this.wallet(level.isEndless);
     if (level.isEndless) this.data.endlessGold += earnedTickets;
