@@ -158,13 +158,13 @@ def run(out):
                     label(page, '^首通解锁 · 弹簧瘦猴$')
                     label(page, '^本站评级$')
                     press_label(page, '^下一站', True)
-                    label(page, '^预算$')
+                    label(page, '^乘车券$')
                     assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).ownedSquadCards.spring_sprinters.lv") == 1
                     record['touch_fixed_unlock_next'] = True
                 if name == 'tower-idle':
                     shot('06-missed-bridge')
                     press_label(page, '^Retry$|^RETRY$')
-                    label(page, '^BUDGET$')
+                    label(page, '^BOARDING TICKETS$')
                     assert not page.evaluate("frameLabels.some(a => a.text.includes('MAIL HIT THE BRIDGE'))")
                 ctx.close()
 

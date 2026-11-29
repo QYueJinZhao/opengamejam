@@ -50,7 +50,6 @@ export class ImpactDirector {
       return arr[idx % arr.length];
     }
     if (typeId === 'fat') return L('BIG BONK!', '重磅撞头!');
-    if (typeId === 'auntie') return L('WATCH THE HAT!', '小心厨师帽!');
     return L('BONK!', '撞头啦!');
   }
 

@@ -48,7 +48,7 @@ def run(root, out, baseline):
                 page.on('pageerror', lambda e: records['errors'].append(str(e)))
                 page.on('console', lambda m: records['errors'].append(m.text) if m.type == 'error' else None)
                 page.goto(origin if level == 1 else origin + '/?level=' + str(level))
-                label(page, '^BUDGET$')
+                label(page, '^BOARDING TICKETS$')
                 return ctx, page
 
             def place(page, x, y, touch=False):
@@ -132,7 +132,7 @@ def run(root, out, baseline):
                 if layers == 3 and timely:
                     press_label(page, '^‹ Back$')
                     press_label(page, '^NEXT STATION')
-                    label(page, '^BUDGET$')
+                    label(page, '^BOARDING TICKETS$')
                     row['advanced_without_opening_rewards'] = True
                 ctx.close()
                 return row
@@ -173,7 +173,7 @@ def run(root, out, baseline):
                         else:
                             page.keyboard.press('e')
                         label(page, 'BOARD OR GO', timeout=16000)
-                        label(page, '^BUDGET$')
+                        label(page, '^BOARDING TICKETS$')
                         assert not page.evaluate("frameLabels.some(v=> v.text.includes('PICK 1 STRATEGY'))")
                         place(page, 680, 365, touch)
                         press_label(page, 'GO!', touch)

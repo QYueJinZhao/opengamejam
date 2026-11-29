@@ -5,15 +5,16 @@
 // - 导出 drawPortrait() 供底部立体角色卡绘制真实迷你头像
 // - 短视频爆点导演：撞洞 1.18x 动态镜头特写 + 夸张厚描边大字吐槽横幅
 
-import { TRAIN, layerPoints, TRAIN_ANCHORS, TYPE_MAP, DOOR_BAR_XS, PLATFORM_FLOOR, legLength } from './physics.js';
+import { TRAIN, TRAIN_ANCHORS, TYPE_MAP, DOOR_BAR_XS, PLATFORM_FLOOR, legLength, jumpAssist } from './physics.js';
 import { COIN_TYPES } from './coins.js';
 import { BRIDGE_DEPTH } from './bridge_run.js';
 import { TRAIN_SKINS } from './levels.js';
-import { L, trTag, trStationTitle, trTierName, trSynName } from './i18n.js';
+import { PLACEMENT_NAMES } from './formations.js';
+import { L, trRole, trTag, trStationTitle, trSkinName } from './i18n.js';
 import { armReach, cheerOffset, GripPoses, shoulderSpan } from './grip_pose.js';
 const _X0='rgba(255, 255, 255, 0.88)',_X1='rgba(250, 204, 21, 0.45)',_X2='rgba(254, 240, 138, 0.22)',_X3='rgba(30, 41, 59, 0.45)',_X4='rgba(255,255,255,0.22)';
 const _T0='thin',_T1='fat',_T2='tall',_T3='vip';
-const _S0='running',_S1='loading',_S2='waystation',_S4='acrobat',_S5='auntie';
+const _S0='running',_S1='loading',_S2='waystation',_S4='acrobat';
 const _AC='center',_AL='left',_AR='right',_RD='round';
 const _C0='#0F172A',_C1='#FFFFFF',_C2='#FACC15',_C3='#38BDF8',_C4='#22C55E',_C5='#FEF08A',_C6='#F59E0B',_C7='#EF4444',_C8='#1E293B',_C9='#E2E8F0',_C10='#CBD5E1',_C11='#64748B',_C12='#475569',_C13='#334155',_C14='#94A3B8',_C15='#0EA5E9',_C16='#F97316',_C17='#E0F2FE';
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
@@ -241,19 +242,6 @@ function drawCharacterHead(ctx, spec, hr, mood, time = 0, id = 0, isPortrait = f
     _qc(ctx,-hr * 1.48, -hr * 0.04 + fl2 * 0.5, -hr * 2.22, hr * 0.28 + fl2);
     _s0(ctx);
     _st(ctx,'#E04F45',2.9);
-  } else if (spec.id === _S5) {
-    _fs(ctx,'#4E342E'); _ss(ctx,CHAR_INK); _lw(ctx,2.2);
-    const curls = [
-      [0, -1.00, 0.54], [-0.72, -0.62, 0.45], [0.72, -0.62, 0.45],
-      [-0.96, -0.04, 0.40], [0.96, -0.04, 0.40], [-0.76, 0.44, 0.33], [0.76, 0.44, 0.33],
-    ];
-    for (const [cx, cy, cr] of curls) {
-      _ci(ctx, cx * hr, cy * hr, cr * hr, ctx.fillStyle); _s0(ctx);
-    }
-    // 珊瑚粉碎花蝴蝶结发带
-    _el(ctx, -hr * 0.30, -hr * 1.12, hr * 0.34, hr * 0.22, -0.28, '#E86F7D'); _s0(ctx);
-    _bp(ctx); _el(ctx,hr * 0.30, -hr * 1.12, hr * 0.34, hr * 0.22, 0.28, 0, PI2); _f0(ctx); _s0(ctx);
-    _ci(ctx, 0, -hr * 1.12, hr * 0.16, '#FFF5EB'); _s0(ctx);
   }
 
   // 2) 耳朵 + 差异化圆润绘本脸型（统一暖肤色 + 粗炭蓝描边）
@@ -317,16 +305,6 @@ function drawCharacterHead(ctx, spec, hr, mood, time = 0, id = 0, isPortrait = f
       _ci(ctx, gx, -hr * 0.58, hr * 0.34, _C3, CHAR_INK, 2.1);
       _ci(ctx, gx - hr * 0.1, -hr * 0.66, hr * 0.10, _C1);
     }
-  } else if (spec.id === _S5) {
-    // Chef: tall puffy white Chef Toque hat!
-    _fs(ctx,_C1); _ss(ctx,CHAR_INK); _lw(ctx,2.1);
-    _bp(ctx);
-    _ar(ctx,-hr * 0.45, -hr * 1.08, hr * 0.42, 0, PI2);
-    _ar(ctx,0, -hr * 1.28, hr * 0.48, 0, PI2);
-    _ar(ctx,hr * 0.45, -hr * 1.08, hr * 0.42, 0, PI2);
-    _f0(ctx); _s0(ctx);
-    _rb(ctx, -hr * 0.88, -hr * 0.88, hr * 1.76, hr * 0.42, 4, _C1); _s0(ctx);
-    _rf(ctx, -hr * 0.84, -hr * 0.62, hr * 1.68, hr * 0.14, _C7);
   } else if (spec.id === _T3) {
     // King: shiny 3-point gold crown with ruby gem!
     _fs(ctx,_C2); _ss(ctx,CHAR_INK); _lw(ctx,2.2);
@@ -392,14 +370,6 @@ function drawCharacterHead(ctx, spec, hr, mood, time = 0, id = 0, isPortrait = f
     _mt(ctx,hr * 0.54, -hr * 0.18); _lt(ctx,hr * 0.20, -hr * 0.02); _lt(ctx,hr * 0.54, hr * 0.12);
     _s0(ctx);
     _rb(ctx, -hr * 0.32, hr * 0.30, hr * 0.64, hr * 0.24, 3, '#FFFDF7', CHAR_INK, 1.7);
-  } else if (spec.id === _S5) {
-    // 大妈：慈祥弯弯笑眯眼 + 暖心大微笑
-    _ss(ctx,CHAR_INK); _lw(ctx,2.2);
-    _bp(ctx);
-    _ar(ctx,-hr * 0.34, -hr * 0.04, hr * 0.20, _PI * 1.1, _PI * 1.9); _s0(ctx);
-    _bp(ctx);
-    _ar(ctx,hr * 0.34, -hr * 0.04, hr * 0.20, _PI * 1.1, _PI * 1.9); _s0(ctx);
-    _bp(ctx); _ar(ctx,0, hr * 0.26, hr * 0.30, 0.12 * _PI, 0.88 * _PI); _s0(ctx);
   } else {
     // 统一绘本大眼（白眼白 + 深瞳孔 + 高光 + 个性眉毛）
     for (const sx of [-1, 1]) {
@@ -447,25 +417,6 @@ function drawCharacterHead(ctx, spec, hr, mood, time = 0, id = 0, isPortrait = f
   _r(ctx);
 }
 
-/** Chef's Twin Silver Catch-Pan / Safety Net */
-function drawVeggieBasket(ctx, bx, by, scale = 1.0) {
-  _sv(ctx);
-  _tr(ctx,bx, by);
-  _sc(ctx,scale, scale);
-  // Pan handle
-  _ss(ctx,_C0); _lw(ctx,4.2); _lc(ctx,_RD);
-  _ln(ctx, 0, 6, 0, 14);
-  // Shiny deep silver catch pan
-  _fs(ctx,_C9); _ss(ctx,_C0); _lw(ctx,2.4);
-  _m2(ctx,-14, -5,14, -5);
-  _qc(ctx,13, 9, 0, 9);
-  _qc(ctx,-13, 9, -14, -5);
-  _cp(ctx); _f0(ctx); _s0(ctx);
-  // Yellow bouncy safety rim
-  _rb(ctx, -15, -8, 30, 5, 2.5, _C2, _C0, 1.8);
-  _r(ctx);
-}
-
 /** 导出给 ui_canvas.js 使用：在角色卡片上画活灵活现的迷你卡通角色半身像！ */
 export function drawCollectibleCoin(ctx, type, x, y, radius) {
   if (type === 'regular') {
@@ -496,13 +447,10 @@ export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0) {
   if (!spec) { _r(ctx); return; }
 
   // 大妈背后探出的两个带大葱小菜篮
-  if (spec.basketCatch) {
-    drawVeggieBasket(ctx, -14, 9, 0.56);
-    drawVeggieBasket(ctx, 14, 9, 0.56);
-  }
+
 
   // 身体肩部 + 专属服装细节（与舞台 6 位统一暖复古绘本角色 100% 同步！）
-  const bodyW = spec.id === _T1 ? 14.5 : spec.id === _S5 ? 12.2 : spec.id === _T2 ? 8.8 : 10.6;
+  const bodyW = spec.id === _T1 ? 14.5 : spec.id === _T2 ? 8.8 : 10.6;
   _fs(ctx,spec.shirt);
   _ss(ctx,CHAR_INK); _lw(ctx,2.2);
   _bp(ctx);
@@ -540,16 +488,10 @@ export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0) {
     // 挂壁娃：松石绿运动卫衣 + 奶白肩条 + 胸前斜拉链
     _ln(ctx, -4.5, 5, 3.5, 13.5, '#FFF7E8', 1.8);
     _rf(ctx, -7, 11.5, 14, 2.5, '#E04F45');
-  } else if (spec.id === _S5) {
-    // 大妈：暖杏开衫 + 珊瑚粉碎花围裙
-    _fs(ctx,'#FFF5EB'); _ss(ctx,CHAR_INK); _lw(ctx,1.3);
-    _fr(ctx,-6.5, 6.5, 13, 7.5); _sr(ctx,-6.5, 6.5, 13, 7.5);
-    _fs(ctx,'#E86F7D');
-    _bp(ctx); _ar(ctx,-2.8, 10.5, 1.5, 0, PI2); _ar(ctx,3, 11, 1.5, 0, PI2); _f0(ctx);
   }
 
   // 头部（全员同比例绘本正面头，100% 同步！）
-  const hr = spec.id === _T1 ? 10.2 : spec.id === _S5 ? 9.4 : 9.2;
+  const hr = spec.id === _T1 ? 10.2 : 9.2;
   const hy = spec.id === _T2 ? -4 : -1.5;
   _sv(ctx);
   _tr(ctx,0, hy);
@@ -573,6 +515,14 @@ function drawPalm(ctx, spec, x, y, glue) {
 export class StageRenderer {
   constructor() {
     this.gripPoses = new GripPoses();
+    this.towerZoom = 1;
+    this.camera = { scale: 1, x: 0, y: 0 };
+    this.railFocusY = 0;
+    this.railFocusLevel = null;
+    this.motionLook = 0;
+    this.riderSkins = {};
+    this.viewTop = 0;
+    this.reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     this.smoke = [];
     this.sparks = [];
     this.confetti = [];
@@ -588,125 +538,7 @@ export class StageRenderer {
     this.camDur = 0.7;
     this.banner = null;
     this.photoFlash = 0;
-    this._matPatterns = null;
-  }
-
-  /** Pre-bake 4 tactile procedural material textures ONCE (zero external PNGs, zero per-frame cost!) */
-  getTrainPatterns(ctx) {
-    if (this._matPatterns) return this._matPatterns;
-    const out = { wood: null, iron: null, brushed: null, carbon: null };
-    if (typeof document === 'undefined' || typeof ctx.createPattern !== 'function') {
-      this._matPatterns = out;
-      return out;
-    }
-    const makeCanvas = (w, h) => {
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      return [c, c.getContext('2d')];
-    };
-
-    // 1) RICH HAND-CARVED OAK WOOD PLANK TEXTURE (256x132)
-    {
-      const [c, g] = makeCanvas(256, 132);
-      const planks = [
-        { base: '#CE8740', hi: '#E2A35E', lo: '#9E5C1E' },
-        { base: '#BA722C', hi: '#D48E48', lo: '#8B4D15' },
-        { base: '#D48F46', hi: '#E8AC68', lo: '#A36122' },
-        { base: '#B26A26', hi: '#CA843E', lo: '#804512' },
-        { base: '#C77E36', hi: '#DD9A54', lo: '#935419' },
-        { base: '#A65F1F', hi: '#BE7834', lo: '#743D0E' },
-      ];
-      const ph = 132 / planks.length;
-      for (let i = 0; i < planks.length; i++) {
-        const y0 = i * ph;
-        const p = planks[i];
-        const grad = g.createLinearGradient(0, y0, 0, y0 + ph);
-        _ac(grad,0, p.hi);
-        _ac(grad,0.18, p.base);
-        _ac(grad,0.84, p.base);
-        _ac(grad,1, p.lo);
-        g.fillStyle = grad;
-        g.fillRect(0, y0, 256, ph);
-
-        // Dense organic flowing wood-grain fibers!
-        for (let f = 0; f < 9; f++) {
-          const fy = y0 + 2.5 + (f / 9) * (ph - 4);
-          const amp = 1.6 + ((i * 7 + f * 3) % 3) * 0.9;
-          const phase = (i * 1.7 + f * 0.9);
-          g.strokeStyle = f % 2 === 0 ? 'rgba(72, 32, 6, 0.30)' : 'rgba(255, 220, 165, 0.16)';
-          g.lineWidth = f % 3 === 0 ? 1.5 : 1.0;
-          g.beginPath();
-          g.moveTo(0, fy);
-          for (let x = 16; x <= 256; x += 16) {
-            g.lineTo(x, fy + _sn(x * 0.045 + phase) * amp);
-          }
-          g.stroke();
-        }
-
-        // Wood knots (concentric dark rings)
-        const kx = (42 + i * 73) % 210 + 22;
-        const ky = y0 + ph * 0.52;
-        g.strokeStyle = 'rgba(69, 26, 3, 0.42)';
-        g.lineWidth = 1.4;
-        g.beginPath(); g.ellipse(kx, ky, 9, 3.4, 0.06, 0, PI2); g.stroke();
-        g.fillStyle = 'rgba(69, 26, 3, 0.34)';
-        g.beginPath(); g.ellipse(kx, ky, 4.2, 1.6, 0.06, 0, PI2); g.fill();
-
-        // Staggered vertical plank butt-joint
-        const jx = (i % 2 === 0 ? 92 : 178) + (i * 11) % 24;
-        g.strokeStyle = 'rgba(58, 22, 4, 0.65)'; g.lineWidth = 2;
-        g.beginPath(); g.moveTo(jx, y0); g.lineTo(jx, y0 + ph); g.stroke();
-        g.strokeStyle = 'rgba(255, 224, 178, 0.25)'; g.lineWidth = 1;
-        g.beginPath(); g.moveTo(jx + 2, y0); g.lineTo(jx + 2, y0 + ph); g.stroke();
-
-        // Deep 3D carved horizontal plank groove + top edge catch-light!
-        g.fillStyle = '#4A2107';
-        g.fillRect(0, y0, 256, 2.2);
-        g.fillStyle = 'rgba(255, 224, 175, 0.32)';
-        g.fillRect(0, y0 + 2.2, 256, 1.2);
-      }
-      out.wood = ctx.createPattern(c, 'repeat');
-    }
-
-    // 2) SATIN ENAMELED IRON LOCOMOTIVE FINISH (clean brushed metal, zero tile grid!)
-    {
-      const [c, g] = makeCanvas(128, 64);
-      g.fillStyle = '#166534';
-      g.fillRect(0, 0, 128, 64);
-      for (let y = 0; y < 64; y += 3) {
-        g.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.06)';
-        g.fillRect(0, y, 128, 1);
-      }
-      out.iron = ctx.createPattern(c, 'repeat');
-    }
-
-    // 3) AEROSPACE BRUSHED TITANIUM MICRO-GRAIN (128x64)
-    {
-      const [c, g] = makeCanvas(128, 64);
-      g.fillStyle = '#F1F5F9';
-      g.fillRect(0, 0, 128, 64);
-      for (let y = 0; y < 64; y += 2) {
-        g.fillStyle = y % 4 === 0 ? 'rgba(148, 163, 184, 0.12)' : 'rgba(255, 255, 255, 0.36)';
-        g.fillRect(0, y, 128, 1);
-      }
-      out.brushed = ctx.createPattern(c, 'repeat');
-    }
-
-    // 4) SLEEK SATIN OBSIDIAN TITANIUM COMPOSITE (64x64 subtle diagonal metallic grain, zero checkerboard!)
-    {
-      const [c, g] = makeCanvas(64, 64);
-      g.fillStyle = '#111827';
-      g.fillRect(0, 0, 64, 64);
-      g.strokeStyle = 'rgba(255, 255, 255, 0.035)';
-      g.lineWidth = 1;
-      for (let x = -64; x < 128; x += 6) {
-        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 64, 64); g.stroke();
-      }
-      out.carbon = ctx.createPattern(c, 'repeat');
-    }
-
-    this._matPatterns = out;
-    return out;
+    this.previewPaints = new Map();
   }
 
   resetImpact() {
@@ -867,6 +699,37 @@ export class StageRenderer {
       this.camZoom = 1.0;
     }
 
+    const tallTower = world.people.some(p => !p.fallen && !p.flying && !p.grabbed &&
+      !p.onSideWall && !p.bridgeRun && p.p1.y < TRAIN.roofY - 115 &&
+      (p.boardingLayer >= 4 || world.passengerLayer(p) >= 4));
+    const height = world.trackY(world.trainX);
+    if (this.railFocusLevel !== world.level || world.isBoardingPhase()) {
+      this.railFocusLevel = world.level;
+      this.railFocusY = height;
+    } else {
+      this.railFocusY += (height - this.railFocusY) * (1 - Math.exp(-9 * dt));
+    }
+    const velocity = world.speed / (world.level.maxSpeed || 400);
+    const chase = world.phase === 'running' && !this.reduceMotion ? _mx(0, _mn(1, (velocity - 1) / 0.22)) : 0;
+    this.motionLook += (chase - this.motionLook) * (1 - Math.exp(-5 * dt));
+    let goal = Math.min(tallTower ? 0.90 : 1, 1 - this.motionLook * 0.075);
+    if (world.formationGuideOpen && world.isBoardingPhase()) {
+      let nextDrop = 0;
+      for (const rider of world.people) {
+        if (!rider.fallen && !rider.flying && !rider.grabbed) nextDrop = Math.min(nextDrop, rider.p1.y - 48);
+      }
+      if (nextDrop < -350) goal = Math.min(goal, Math.max(0.78, (GROUND_Y - Math.max(120, this.viewTop + 92)) / -nextDrop));
+    }
+    this.towerZoom = this.reduceMotion ? goal : goal + (this.towerZoom - goal) * Math.exp(-8 * dt);
+    const impact = this.camZoom > 1.001 ? this.camZoom : 1;
+    const shakeX = this.shake > 0.2 ? (_rn() - 0.5) * this.shake : 0;
+    const shakeY = this.shake > 0.2 ? (_rn() - 0.5) * this.shake : 0;
+    this.camera = {
+      scale: this.towerZoom * impact,
+      x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.motionLook * 34,
+      y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY),
+    };
+
     if (this.banner) {
       this.banner.life -= dt;
       if (this.banner.life <= 0) this.banner = null;
@@ -918,46 +781,63 @@ export class StageRenderer {
     }
   }
 
+  trackGround(world, x) {
+    return GROUND_Y + world.trackY(x) - this.railFocusY;
+  }
+
   trainBaseY(world) {
-    const load = typeof world.usedWeight === 'function' ? _mn(1.2, world.usedWeight() / _mx(1, world.maxWeight())) : 0;
-    return GROUND_Y + world.bumpY + load * 7.5;
+    return this.trackGround(world, world.trainX) + world.bumpY;
+  }
+
+  virtualToScene(vx, vy) {
+    const { x, y, scale } = this.camera;
+    return { x: (vx - x) / scale, y: (vy - y) / scale };
+  }
+
+  sceneToVirtual(sx, sy) {
+    const { x, y, scale } = this.camera;
+    return { x: sx * scale + x, y: sy * scale + y };
   }
 
   virtualToTrain(vx, vy, world) {
-    const dx = vx - ORIGIN_X;
-    const dy = vy - this.trainBaseY(world);
+    const scene = this.virtualToScene(vx, vy);
+    const dx = scene.x - ORIGIN_X;
+    const dy = scene.y - this.trainBaseY(world);
     const c = _cs(-world.tilt);
     const s = _sn(-world.tilt);
     return { x: dx * c - dy * s, y: dx * s + dy * c };
   }
 
   draw(ctx, world, previewPt, opts = {}) {
+    this.recommendedPoint = null;
+    this.riderSkins = opts.riderSkins || {};
     const showPlayHud = Boolean(opts.showPlayHud);
     const skin = opts.skin || TRAIN_SKINS[0];
-    const leftV = opts.leftV ?? 0;
-    const rightV = opts.rightV ?? VW;
+    const { x, y, scale } = this.camera;
+    const viewLeft = opts.leftV ?? 0;
+    const viewRight = opts.rightV ?? VW;
+    this.viewTop = opts.topV ?? 0;
+    const leftV = (viewLeft - x) / scale;
+    const rightV = (viewRight - x) / scale;
+    const topV = (this.viewTop - y) / scale;
+    const bottomV = ((opts.bottomV ?? VH) - y) / scale;
     const doorHintTimer = opts.doorHintTimer || 0;
     const theme = getSkyTheme(world.level);
 
     _sv(ctx);
-    if (this.camZoom > 1.001) {
-      _tr(ctx,this.camFocusX, this.camFocusY);
-      _sc(ctx,this.camZoom, this.camZoom);
-      _tr(ctx,-this.camFocusX, -this.camFocusY);
-    }
-    if (this.shake > 0.2) {
-      _tr(ctx,(_rn() - 0.5) * this.shake, (_rn() - 0.5) * this.shake);
-    }
-
-    this.drawSkyAndParallax(ctx, world, theme, leftV, rightV, opts.topV);
-    this.drawTracksAndStation(ctx, world, theme, leftV, rightV, showPlayHud, opts.bottomV);
+    _tr(ctx,x, y);
+    _sc(ctx,scale, scale);
+    this.drawSkyAndParallax(ctx, world, theme, leftV, rightV, topV);
+    this.drawRailPoles(ctx, world, leftV, rightV, theme);
+    this.drawTracksAndStation(ctx, world, theme, leftV, rightV, showPlayHud, bottomV);
     this.drawPassingExpress(ctx, world, leftV, rightV);
     this.drawMidStopSignals(ctx, world, leftV, rightV);
     if (world.mail && world.phase === 'running') {
       const x = ORIGIN_X + world.level.mailX - world.trainX;
-      const y = GROUND_Y + TRAIN.roofY - 151;
+      const mailGround = this.trackGround(world, world.level.mailX);
+      const y = mailGround + TRAIN.roofY - 151;
       if (x > leftV - 70 && x < rightV + 50) {
-        _ln(ctx, x + 44, GROUND_Y - 14, x + 44, y, '#527070', 8);
+        _ln(ctx, x + 44, mailGround - 14, x + 44, y, '#527070', 8);
         _ln(ctx, x + 44, y + 27, x + 18, y, '#527070', 4);
         _ln(ctx, x + 49, y, x - 5, y, '#354f51', 7);
       }
@@ -970,6 +850,8 @@ export class StageRenderer {
     this.drawTrainBody(ctx, world, skin, doorHintTimer);
     this.drawAnchors(ctx, world, showPlayHud);
     this.drawPeople(ctx, world);
+    const formation = showPlayHud && world.phase === _S1 && opts.formationGuide;
+    if (formation && !world.grabbedPerson) this.drawFormationMarks(ctx, world, formation);
     // Cliffhanger Human-Chain Rescue Arm + Pulsing TAP JUMP Cue!
     if (world.phase === _S0) {
       const byId = world.syncPeopleIndex();
@@ -993,7 +875,7 @@ export class StageRenderer {
         const refund = gp.dragZone === 'refund';
         _rb(ctx, gp.p1.x - 49, gp.p1.y - 45, 98, 26, 8, refund ? '#923d34' : '#195959', _C0, 2);
         _fs(ctx,_C1); _fn(ctx,'800 16px ' + FONT); _ta(ctx,_AC);
-        _ft(ctx,refund ? L('REFUND', '退回预算') : L('PLATFORM', '站台暂放'), gp.p1.x, gp.p1.y - 26);
+        _ft(ctx,refund ? L('RETURN TICKET', '退回乘车券') : L('PLATFORM', '站台暂放'), gp.p1.x, gp.p1.y - 26);
       } else {
         _el(ctx, gp.p0.x, _mn(TRAIN.roofY, gp.p0.y + 4), 16, 5, 0, 'rgba(250,204,21,0.32)', _C2, 2);
       }
@@ -1015,9 +897,8 @@ export class StageRenderer {
         _r(ctx);
       }
     }
-    if (showPlayHud && (world.phase === _S1 || world.phase === _S2) && previewPt) {
+    const hasActionPreview = showPlayHud && world.isBoardingPhase() && previewPt &&
       this.drawPlacementPreview(ctx, world, previewPt);
-    }
     // Loading Duck-Line Indicator (labeled red clearance line + pulsing DUCK warning on over-height crew!)
     if (showPlayHud && (world.phase === _S1 || world.phase === _S2)) {
       const lowBlack = (world.level.tunnels || []).filter((t) => !t.walkableDeck);
@@ -1067,10 +948,10 @@ export class StageRenderer {
         _fi(ctx,'rgba(250, 204, 21, 0.12)');
         _r(ctx);
       }
-      // 2) Sumo Wind-Block & Brake-Shield Force Arcs
-      if (world.activeWind || world.terminalBrakeActive) {
+      // Sumo braces the crew on the hill, at the brake, and during a train pass.
+      if (world.activeSlope || world.passingActive || world.terminalBrakeActive) {
         for (const p of world.people) {
-          if (p.fallen || p.flying || p.onSideWall || p.typeId !== _T1) continue;
+          if (p.fallen || p.flying || p.onSideWall || p.typeId !== _T1 || !p.anchoring) continue;
           const sx = p.p0.x + 22;
           const sy = (p.p0.y + p.p1.y) * 0.5;
           const pulse = 0.65 + 0.35 * _sn(t * 14);
@@ -1089,7 +970,7 @@ export class StageRenderer {
           _s0(ctx);
           _rb(ctx, p.p0.x - 24, p.p1.y - 34, 48, 15, 6, _C0);
           _fs(ctx,'#FDBA74'); _fn(ctx,`900 9px ${MONO}`); _ta(ctx,_AC);
-          _ft(ctx,L('SHIELD', '护盾'), p.p0.x, p.p1.y - 23.5);
+          _ft(ctx,L('ANCHOR', '压舱'), p.p0.x, p.p1.y - 23.5);
           _r(ctx);
         }
       }
@@ -1153,7 +1034,7 @@ export class StageRenderer {
     // 前 3 关智能空等引导（左右分流专列禁点车顶，不弹出车顶引导）：
     // - 0 人上车时立刻显示；
     // - 放了人但还没达 B 级过关线，只要玩家停手发呆 >= 3.2 秒，立刻在车顶弹出「上车标记 + 动态点击小手」，不打扰顺手连点、卡壳立刻救场！
-    const showRoofGuide = showPlayHud && world.phase === _S1 && !world.stationLine.length && !world.level.strictQueue && hasWaiting && (
+    const showRoofGuide = showPlayHud && !formation && world.phase === _S1 && !world.stationLine.length && !world.level.strictQueue && hasWaiting && (
       (world.onBoardCount() === 0 && (isEarlyLevel || idleSec >= 1.2)) ||
       (isEarlyLevel && world.squadFilter !== 'thin' && onBoardScore < targetB && idleSec >= 3.2)
     );
@@ -1166,7 +1047,11 @@ export class StageRenderer {
       const tapPress = tapCycle < 0.28 ? _sn((tapCycle / 0.28) * _PI) : 0;
       _sv(ctx);
 
-      const gHalf = _mx(96, _mn(206, (TRAIN.halfW || 220) - 14));
+      const role = world.squadFilter;
+      const contactX = role === 'fat' ? 108 : role === 'acrobat' ? -124 : 0;
+      const contactY = role === 'acrobat' ? -96 : TRAIN.roofY - 9;
+      const gHalf = role === 'thin' ? _mx(96, _mn(206, TRAIN.halfW - 14)) : 44;
+      _tr(ctx, contactX, contactY - (TRAIN.roofY - 9));
       _rb(ctx, -gHalf, TRAIN.roofY - 40, gHalf * 2, 37, 8, 'rgba(255,187,66,0.15)');
       _ss(ctx, '#fcc66a'); _lw(ctx, 3); _ld(ctx, [9, 6]);
       _rr(ctx, -gHalf, TRAIN.roofY - 40, gHalf * 2, 37, 8); _s0(ctx); _ld(ctx, []);
@@ -1175,7 +1060,12 @@ export class StageRenderer {
       _ss(ctx, '#ffd57a'); _lw(ctx, 3);
       _bp(ctx); _el(ctx, 0, TRAIN.roofY - 9, 12 + ripple * 24, 5 + ripple * 10, 0, 0, PI2); _s0(ctx);
       _r(ctx);
-      const guide = cnt ? L('STACK MORE', '继续叠放') : (opts.isTouch ? L('TAP THE ROOF', '轻点车顶上客') : L('CLICK THE ROOF', '点击车顶上客'));
+      const roleHint = {
+        fat: L('SHIELD THE FRONT', '放车头，替队友挡风'), acrobat: L('HOOK THE DOOR', '挂车门，顺路捞客'),
+        tall: world.level.roofGap ? L('BRIDGE THE GAP', '横跨中央断口') : L('BUILD A SPRINGBOARD', '在竹竿肩上起跳'),
+        vip: L('STACK THE KING', '先叠塔，再托国王'),
+      }[role];
+      const guide = roleHint || (cnt ? L('STACK MORE', '继续叠放') : (opts.isTouch ? L('TAP THE ROOF', '轻点车顶上客') : L('CLICK THE ROOF', '点击车顶上客')));
       _fn(ctx, '900 21px ' + FONT);
       const tagW = ctx.measureText(guide).width + 32;
       const tagY = TRAIN.roofY - 85 + bounce * 0.3;
@@ -1206,7 +1096,7 @@ export class StageRenderer {
 
       _r(ctx);
     }
-    if (showPlayHud) this.drawTowerCrew(ctx, world);
+    if (showPlayHud && !hasActionPreview && !formation?.recipe) this.drawTowerCrew(ctx, world);
     _r(ctx);
 
     if (world.isBoardingPhase() && world.stationLine.length) {
@@ -1231,8 +1121,9 @@ export class StageRenderer {
 
     this.drawSkyRings(ctx, world, leftV, rightV);
     this.drawTunnelsForeground(ctx, world, leftV, rightV);
+    this.drawForegroundVerge(ctx, world, leftV, rightV);
     this.drawHitchhikers(ctx, world, leftV, rightV);
-    if (world.activeWind) this.drawWindStreaks(ctx, world, leftV, rightV);
+    if (this.motionLook > 0.04) this.drawSpeedLines(ctx, world, leftV, rightV);
     // Canyon Updraft rising warm air ribbons!
     if (world.level && world.level.canyonUpdraft) {
       _sv(ctx);
@@ -1359,7 +1250,7 @@ export class StageRenderer {
     }
     this.drawSparksAndConfetti(ctx);
     if (showPlayHud) {
-      this.drawPops(ctx);
+      this.drawPops(ctx, Boolean(formation?.recipe && this.recommendedPoint));
     }
     if (this.photoFlash > 0) {
       _rf(ctx,leftV - 40,-20,rightV - leftV + 80,VH + 40,`rgba(255, 255, 255, ${_mn(0.82, (this.photoFlash / 0.48) * 0.85).toFixed(2)})`);
@@ -1377,7 +1268,19 @@ export class StageRenderer {
     _ac(sky,0.82, theme.sky[2]);
     _ac(sky,1, theme.sky[3]);
     const skyTop = Math.min(-140, topV - 20);
-    _rf(ctx, x0, skyTop, w, GROUND_Y - skyTop, sky);
+    _rf(ctx, x0, skyTop, w, GROUND_Y + 210 - skyTop, sky);
+    const trip = world.trainX / world.level.distance;
+    const finishing = _mx(0, (trip - 0.76) / 0.24);
+    const open = _mx(0, 1 - _ab(trip - 0.45) / 0.45);
+    if (finishing > 0) _rf(ctx, x0, skyTop, w, GROUND_Y + 210 - skyTop, 'rgba(244,165,81,' + finishing * 0.16 + ')');
+    if (open > 0) _rf(ctx, x0, skyTop, w, GROUND_Y + 210 - skyTop, 'rgba(125,199,221,' + open * 0.10 + ')');
+    const passage = world.level.tunnels.find(tunnel => !tunnel.walkableDeck &&
+      world.trainX > tunnel.x - 200 && world.trainX < tunnel.x + tunnel.len + 200);
+    if (passage) {
+      const visibility = _mn(1, (world.trainX - passage.x + 200) / 200,
+        (passage.x + passage.len + 200 - world.trainX) / 200);
+      _rf(ctx, x0, skyTop, w, GROUND_Y + 210 - skyTop, 'rgba(31,36,58,' + visibility * 0.11 + ')');
+    }
 
     // 夜晚星光点点（移除白天突兀的大圆太阳贴片，让天空更通透干净）
     if (theme.isNight) {
@@ -1403,7 +1306,7 @@ export class StageRenderer {
     // 远景地标剪影：按关卡主题动态变化（摩天轮游乐园 / 跨海斜拉大桥 / 山谷大风车群 / 标准都市天际线），让每一站沿途风景绝不一成不变！
     const lvIdx = world.level.isEndless ? (((world.level.wave || 1) - 1) % 10) + 1 : (world.level.index || 1);
     const citySpan = 480;
-    const cityOff = -(world.trainX * 0.10) % citySpan;
+    const cityOff = -(world.trainX * 0.25) % citySpan;
     const startCity = _fl((x0 - cityOff) / citySpan) * citySpan + cityOff;
     _fs(ctx,theme.cityColor);
     const bldgs = [[20, 96, 48], [76, 134, 42], [126, 82, 54], [210, 148, 46], [266, 104, 58], [344, 124, 44], [398, 92, 50]];
@@ -1485,7 +1388,7 @@ export class StageRenderer {
     _cp(ctx); _f0(ctx);
 
     // 第 5/7/8/10 关及有风关卡：近景丘陵上矗立迎风旋转的白色风力大风车群！
-    if ((world.level.winds && world.level.winds.length > 0) || lvIdx === 4 || lvIdx === 8) {
+    if (lvIdx === 4 || lvIdx === 8) {
       for (let x = startNear; x < rightV + 420; x += nearSpan) {
         const tx = x + 135;
         const ty = GROUND_Y - 118;
@@ -1494,7 +1397,7 @@ export class StageRenderer {
         _lw(ctx,4);
         _ln(ctx, tx, GROUND_Y - 32, tx, ty);
         _lw(ctx,2.6);
-        const rot = world.time * (world.activeWind ? 4.2 : 1.6) + x * 0.01;
+        const rot = world.time * 1.6 + x * 0.01;
         for (let b = 0; b < 3; b++) {
           const ang = rot + (b * PI2) / 3;
           _bp(ctx);
@@ -1542,60 +1445,49 @@ export class StageRenderer {
     const x0 = leftV - 160;
     const w = (rightV - leftV) + 320;
 
-    // 暖色插画站台地面直铺底边（不再用黑条压死底部！）
-    _rf(ctx, x0, GROUND_Y - 2, w, 26, theme.ballast);
-
+    const yAt = x => this.trackGround(world, world.trainX + x - ORIGIN_X);
+    const points = [];
+    for (let x = x0; x <= x0 + w + 14; x += 14) points.push([x, yAt(x)]);
+    const trace = offset => {
+      _bp(ctx);
+      _mt(ctx, points[0][0], points[0][1] + offset);
+      for (let i = 1; i < points.length; i++) _lt(ctx, points[i][0], points[i][1] + offset);
+    };
+    const fillGround = (offset, color) => {
+      trace(offset);
+      _lt(ctx, points[points.length - 1][0], bottomV + 160); _lt(ctx, x0, bottomV + 160);
+      _cp(ctx); _fi(ctx, color);
+    };
+    const isSunset = theme === SKY_THEMES.sunset;
+    const embField = theme.isNight ? '#1E263B' : isSunset ? '#7D697A' : '#8AB084';
+    const embCurb = theme.isNight ? '#2A334A' : '#C9BEA9';
+    fillGround(-2, theme.ballast);
+    fillGround(20, embCurb);
+    fillGround(44, embField);
     const tieOff = -(world.trainX % 44);
-    const startTie = _fl((x0 - tieOff) / 44) * 44 + tieOff;
-    _fs(ctx,'rgba(100, 82, 68, 0.42)');
-    for (let x = startTie; x < rightV + 160; x += 44) {
-      _rr(ctx, x, GROUND_Y + 4, 20, 5, 1.5);
-      _f0(ctx);
+    _fs(ctx, 'rgba(87,68,56,0.58)');
+    for (let x = _fl((x0 - tieOff) / 44) * 44 + tieOff; x < rightV + 160; x += 44) {
+      _rr(ctx, x, yAt(x) + 3, 25, 6, 2); _f0(ctx);
     }
-    // 亮银金属双轨 + 高光
-    _rf(ctx, x0, GROUND_Y - 3, w, 6, _C14);
-    _rf(ctx, x0, GROUND_Y - 3, w, 2, _H7);
+    trace(0); _ss(ctx, _C14); _lw(ctx, 6); _s0(ctx);
+    trace(-2); _ss(ctx, _H7); _lw(ctx, 2); _s0(ctx);
 
     const stX = ORIGIN_X - world.trainX;
     const finX = ORIGIN_X + world.level.distance - world.trainX;
-
-    // 1) 站间野外路基与沿途草坪地面（发车离开站台后转为真实铁路沿线野外护坡，不再全程铺车站盲道地砖！）
-    const isSunset = theme === SKY_THEMES.sunset;
-    const embCurb = theme.isNight ? '#2A334A' : (isSunset ? '#B59B86' : '#C9BEA9');
-    const embField = theme.isNight ? '#1E263B' : (isSunset ? '#7D697A' : '#8AB084');
-    const embLine = theme.isNight ? 'rgba(148, 163, 184, 0.14)' : 'rgba(71, 85, 105, 0.16)';
-    const tuftCol = theme.isNight ? 'rgba(148, 163, 184, 0.16)' : (isSunset ? _X2 : 'rgba(255, 255, 255, 0.24)');
-
-    _rf(ctx, x0, GROUND_Y + 22, w, 24, embCurb);
-    const groundH = Math.max(VH, bottomV) - GROUND_Y + 120;
-    _rf(ctx, x0, GROUND_Y + 46, w, groundH, embField);
-
-    // 路肩石缝与野外滚动草丛/里程纹理，强化行车速度感
-    _fs(ctx,embLine);
-    const embOff = -(world.trainX % 96);
-    const startEmb = _fl((x0 - embOff) / 96) * 96 + embOff;
-    for (let sx = startEmb; sx < rightV + 160; sx += 96) {
-      _fr(ctx,sx, GROUND_Y + 25, 3, 18);
-    }
-    _fs(ctx,tuftCol);
-    const tuftOff = -(world.trainX % 180);
-    const startTuft = _fl((x0 - tuftOff) / 180) * 180 + tuftOff;
-    for (let gx = startTuft; gx < rightV + 160; gx += 180) {
-      _rr(ctx, gx + 18, GROUND_Y + 72, 26, 6, 3); _f0(ctx);
-      _rr(ctx, gx + 96, GROUND_Y + 122, 34, 6, 3); _f0(ctx);
-    }
+    const groundH = Math.max(VH, bottomV) - GROUND_Y + 190;
 
     // 2) 仅在起点站台与终点站台区间绘制高站台石面、黄线盲道凸点与地砖透视线
     const dotOff = -(world.trainX % 14);
     const startDot = _fl((x0 - dotOff) / 14) * 14 + dotOff;
     const tileOff = -(world.trainX % 120);
     const startTile = _fl((x0 - tileOff) / 120) * 120 + tileOff;
-    const drawPlatformSpan = (pLeft, pRight, clipLeftEdge, clipRightEdge) => {
+    const drawPlatformSpan = (pLeft, pRight, clipLeftEdge, clipRightEdge, stationX) => {
       const cLeft = _mx(x0, pLeft);
       const cRight = _mn(x0 + w, pRight);
       if (cRight <= cLeft) return;
       _sv(ctx);
       _bp(ctx);
+      _tr(ctx, 0, this.trackGround(world, stationX) - GROUND_Y);
       ctx.rect(cLeft, GROUND_Y + 22, cRight - cLeft, groundH);
       _cl(ctx);
 
@@ -1628,17 +1520,17 @@ export class StageRenderer {
 
     const depRight = stX + 860;
     if (depRight > leftV - 40) {
-      drawPlatformSpan(_mn(x0, stX - 960), depRight, false, true);
+      drawPlatformSpan(_mn(x0, stX - 960), depRight, false, true, 0);
     }
     const arrLeft = finX - 540;
     if (arrLeft < rightV + 40) {
-      drawPlatformSpan(arrLeft, _mx(rightV + 160, finX + 960), true, false);
+      drawPlatformSpan(arrLeft, _mx(rightV + 160, finX + 960), true, false, world.level.distance);
     }
 
     // 精致插画感热闹火车站（站房进站口 + 立体雨棚钢架 + 挂钟 + 电子发车屏 + 广播喇叭 + 候车长椅 + 站台地贴！）
     if (stX > leftV - 920 && stX < rightV + 680) {
       _sv(ctx);
-      _tr(ctx,stX, GROUND_Y);
+      _tr(ctx,stX, this.trackGround(world, 0));
 
       // A) 站台左侧背景：温暖砖白站房与「进站口 · 检票」门廊（呼应左侧涌入的候车人群！）
       const hallWall = theme.isNight ? '#24304B' : '#F3ECE0';
@@ -1790,25 +1682,13 @@ export class StageRenderer {
       if (ex < leftV - 140 || sx > rightV + 200) continue;
       const isUp = (sl.grade || 0) > 0;
       _sv(ctx);
-      // 铁轨旁发光斜坡导向带
-      _rf(ctx, sx, GROUND_Y - 10, sl.len, 10, isUp ? 'rgba(249, 115, 22, 0.25)' : 'rgba(56, 189, 248, 0.25)');
-      _fs(ctx,isUp ? _H9 : _C3);
-      for (let ax = sx + 28; ax < ex - 24; ax += 90) {
-        _bp(ctx);
-        if (isUp) {
-          _mt(ctx,ax - 28, GROUND_Y - 22.5); _lt(ctx,ax - 32.5, GROUND_Y - 14.5); _lt(ctx,ax - 23.5, GROUND_Y - 14.5);
-        } else {
-          _mt(ctx,ax - 28, GROUND_Y - 14.5); _lt(ctx,ax - 32.5, GROUND_Y - 22.5); _lt(ctx,ax - 23.5, GROUND_Y - 22.5);
-        }
-        _cp(ctx);
-        _f0(ctx);
-        _fn(ctx,`900 13px ${FONT}`);
-        _ta(ctx,_AC);
-        _ft(ctx,isUp ? L('UPHILL', '上坡') : L('BOOST', '加速'), ax + 4, GROUND_Y - 14);
+      const trail = isUp ? '#f1a066' : '#69cae1';
+      for (let x = sx + 42; x < ex - 24; x += 35) {
+        if (x > leftV - 32 && x < rightV + 32) _ln(ctx, x, yAt(x) - 5, x + 18, yAt(x + 18) - 5, trail, 3);
       }
       // 坡头警示立牌
       if (sx > leftV - 80 && sx < rightV + 80) {
-        _tr(ctx,sx, GROUND_Y);
+        _tr(ctx,sx, yAt(sx));
         _rf(ctx, -3, -108, 6, 108, _C13);
         _rb(ctx, -44, -134, 88, 28, 8, isUp ? _C16 : '#0284C7', _C8, 2.2);
         _fs(ctx,_C1); _fn(ctx,`900 12px ${FONT}`); _ta(ctx,_AC);
@@ -1822,18 +1702,7 @@ export class StageRenderer {
       const rx = ORIGIN_X + rp.x - world.trainX;
       if (rx < leftV - 140 || rx > rightV + 200) continue;
       _sv(ctx);
-      _tr(ctx,rx, GROUND_Y);
-      // 铁轨上的黄色楔形跳板
-      _fs(ctx,_C2);
-      _ss(ctx,_C8); _lw(ctx,2.6);
-      _m2(ctx,-28, 0,42, -20);
-      _lt(ctx,52, 0);
-      _cp(ctx);
-      _f0(ctx); _s0(ctx);
-      // 跳板下方的红黄弹簧支座
-      _ss(ctx,_C7); _lw(ctx,3);
-      _m2(ctx,16, 0,22, -7); _lt(ctx,14, -11); _lt(ctx,26, -15);
-      _s0(ctx);
+      _tr(ctx,rx, yAt(rx));
       // 飞坡立牌
       _rf(ctx, -3, -105, 6, 86, _C13);
       _fs(ctx,_C2);
@@ -1847,35 +1716,17 @@ export class StageRenderer {
       _r(ctx);
     }
 
-    // 场景机制视觉 C：强逆风区入口立牌与地面风带（提前预警按住 DUCK / 放胖叔挡风！）
-    for (const wd of (world.level.winds || [])) {
-      const wx = ORIGIN_X + wd.x - world.trainX;
-      const wEnd = wx + wd.len;
-      if (wEnd < leftV - 140 || wx > rightV + 220) continue;
-      _sv(ctx);
-      _rf(ctx, wx, GROUND_Y - 12, wd.len, 12, 'rgba(56, 189, 248, 0.16)');
-      if (wx > leftV - 100 && wx < rightV + 120) {
-        _tr(ctx,wx, GROUND_Y);
-        _rf(ctx, -3, -116, 6, 116, _C13);
-        const wTxt = wd.label || '💨 HEADWIND · DUCK!';
-        _fn(ctx,`900 11.5px ${FONT}`);
-        const ww = _mx(122, _mt2(ctx,wTxt).width + 20);
-        _rb(ctx, -ww / 2, -142, ww, 28, 8, _C15, _C0, 2.2);
-        _fs(ctx,_C1); _ta(ctx,_AC);
-        _ft(ctx,wTxt, 0, -124);
-      }
-      _r(ctx);
-    }
-
     // 场景机制视觉 D：终点急刹地面红黄警戒区
     const tb = world.level.terminalBrake;
-    const brakeSpan = tb ? _mn(tb.dist || 460, 480) : _mn(world.level.brakeDist || 360, 360);
+    const brakeSpan = tb?.dist || world.level.brakeDist || 460;
     const bStartX = finX - brakeSpan;
     if (finX > leftV - 100 && bStartX < rightV + 180) {
       _sv(ctx);
-      _rf(ctx, bStartX, GROUND_Y - 10, brakeSpan, 10, 'rgba(239, 68, 68, 0.22)');
+      for (let x = _mx(leftV - 25, bStartX); x < _mn(rightV + 25, finX); x += 16) {
+        _rf(ctx, x, yAt(x) - 8, Math.min(16, finX - x), 8, 'rgba(235, 78, 62, 0.29)');
+      }
       if (bStartX > leftV - 120 && bStartX < rightV + 140) {
-        _tr(ctx,bStartX, GROUND_Y);
+        _tr(ctx,bStartX, yAt(bStartX));
         _rf(ctx, -3, -104, 6, 104, _C13);
         _rb(ctx, -64, -130, 128, 26, 8, _C7, _C0, 2.2);
         _fs(ctx,_C5); _fn(ctx,`900 11px ${FONT}`); _ta(ctx,_AC);
@@ -1887,7 +1738,7 @@ export class StageRenderer {
     // 终点拱门 + 胜利庆祝高空烟花
     if (finX > leftV - 200 && finX < rightV + 320) {
       _sv(ctx);
-      _tr(ctx,finX, GROUND_Y);
+      _tr(ctx,finX, this.trackGround(world, world.level.distance));
       _rf(ctx, -8, -310, 16, 310, '#059669');
       _rb(ctx, -86, -334, 172, 44, 12, '#10B981', _C8, 3);
       _fs(ctx,_C1);
@@ -1925,9 +1776,9 @@ export class StageRenderer {
       if (sx < leftV - 340 || sx > rightV + 340) continue;
       _sv(ctx);
       _tr(ctx,sx, GROUND_Y);
-      const isGreen = ms.state === 'done' || (ms.boarding && !ms.requested);
+      const isGreen = ms.autoBank || ms.state === 'done' || (ms.boarding && !ms.requested);
 
-      if (ms.boarding) {
+      if (ms.boarding || ms.autoBank) {
         // Midway Waystation Platform Canopy & Sign behind train!
         _rf(ctx, -190, -296, 10, 296, _C12);
         _fr(ctx,140, -296, 10, 296);
@@ -1937,7 +1788,7 @@ export class StageRenderer {
         for (let ax = -212; ax < 170; ax += 52) _fr(ctx,ax, -309, 24, 12);
         _rb(ctx, -108, -286, 180, 30, 9, '#0284C7', _C5, 2.2);
         _fs(ctx,_C1); _fn(ctx,`900 13px ${FONT}`); _ta(ctx,_AC);
-        _ft(ctx,L('★ WAYSTATION ★', '★ 中途补给站 ★'), -18, -266);
+        _ft(ctx,ms.autoBank ? L('CARGO CHECKPOINT', '货物存放点') : L('★ WAYSTATION ★', '★ 中途补给站 ★'), -18, -266);
       }
 
       // 铁道道口红白条纹起落栏杆（红灯时放下拦路，放行后自动抬起！）
@@ -1977,710 +1828,144 @@ export class StageRenderer {
     }
   }
 
-  drawWindStreaks(ctx, world, leftV, rightV) {
-    _sv(ctx);
-    _ss(ctx,'rgba(255, 255, 255, 0.56)');
-    _lw(ctx,2.8);
-    _lc(ctx,_RD);
-    const span = rightV - leftV + 220;
-    for (let i = 0; i < 16; i++) {
-      const seed = (i * 197.3 + world.time * 920) % span;
-      const x = rightV + 80 - seed;
-      const y = 95 + (i * 27) % 320;
-      const len = 72 + (i % 4) * 28;
-      _ln(ctx, x, y, x - len, y + 6);
+  drawRailPoles(ctx, world, left, right, theme) {
+    const spacing = 350, shift = -(world.trainX * 0.90) % spacing;
+    const from = Math.floor((left - shift) / spacing) * spacing + shift;
+    const post = theme.isNight ? '#46536a' : '#617170';
+    let previous;
+    for (let x = from - spacing; x < right + spacing; x += spacing) {
+      const y = this.trackGround(world, world.trainX + x - ORIGIN_X) - 15;
+      const tip = y - 284;
+      _ln(ctx, x, tip, x, y, post, 7);
+      _ln(ctx, x - 33, tip + 12, x + 51, tip + 12, post, 6);
+      _ci(ctx, x + 41, tip + 17, 4, '#f0c27a');
+      if (previous) _ln(ctx, previous.x, previous.y, x, tip + 19, post, 2);
+      previous = { x, y: tip + 19 };
     }
-    // 强阵风区飞舞落叶与翻滚塑料袋（短视频一眼看出狂风来袭！）
-    const leafCols = [_C4, _C16, _C2, '#84CC16'];
-    for (let i = 0; i < 10; i++) {
-      const seed = (i * 163.7 + world.time * 740) % span;
-      const lx = rightV + 70 - seed;
-      const ly = 120 + (i * 41) % 310 + _sn(world.time * 8 + i) * 18;
-      _sv(ctx);
-      _tr(ctx,lx, ly);
-      _rt(ctx,world.time * 7 + i * 1.4);
-      if (i % 4 === 0) {
-        // 半透明翻滚早市红白塑料袋
-        _fs(ctx,'rgba(255, 255, 255, 0.55)');
-        _ss(ctx,'rgba(239, 68, 68, 0.65)'); _lw(ctx,1.6);
-        _bp(ctx); _el(ctx,0, 0, 12, 8, 0, 0, PI2); _f0(ctx); _s0(ctx);
-      } else {
-        // 旋转绿/橘树叶
-        _fs(ctx,leafCols[i % leafCols.length]);
-        _ss(ctx,_C8); _lw(ctx,1.4);
-        _bp(ctx); _el(ctx,0, 0, 8, 4.2, 0, 0, PI2); _f0(ctx); _s0(ctx);
-      }
-      _r(ctx);
+  }
+
+  drawForegroundVerge(ctx, world, left, right) {
+    const gap = 180, offset = -(world.trainX * 1.30) % gap;
+    const start = Math.floor((left - offset) / gap) * gap + offset;
+    ctx.save();
+    ctx.globalAlpha = 0.23;
+    const blur = 42 + this.motionLook * 65;
+    for (let x = start; x < right + gap; x += gap) {
+      const y = this.trackGround(world, world.trainX + x - ORIGIN_X) + 88;
+      _el(ctx, x, y, blur, 10, -0.07, '#243b3b');
+      _el(ctx, x + 80, y + 41, blur * 0.7, 6, 0, '#edc591');
+    }
+    ctx.restore();
+  }
+
+  drawSpeedLines(ctx, world, left, right) {
+    _sv(ctx);
+    _ga(ctx, 0.35 * this.motionLook);
+    _ss(ctx, '#fff1da'); _lw(ctx, 2.4);
+    const span = right - left + 240;
+    for (let i = 0; i < 13; i++) {
+      const x = right + 100 - (world.trainX * 1.30 + i * 197.3) % span;
+      const y = 100 + (i * 41) % 410;
+      _ln(ctx, x, y, x - 60 - (i % 4) * 24, y + 3);
     }
     _r(ctx);
   }
 
-  trainPreview(tier, stretch, skin) {
-    const key = tier.id + ':' + stretch;
-    if (this.previewClass !== key) {
-      this.previewClass = key;
-      this.previewPaints = new Map();
-    }
+  trainPreview(skin) {
     if (this.previewPaints.has(skin.id)) return this.previewPaints.get(skin.id);
-    const halfW = tier.halfW + stretch * (tier.stretchHalfW || 18);
-    const shape = { ...TRAIN, halfW, tailW: tier.tailW, noseW: tier.noseW };
-    const doorX = Math.round(halfW * 0.47);
     const canvas = document.createElement('canvas');
-    canvas.width = 2 * halfW + shape.tailW + shape.noseW + 52;
+    canvas.width = TRAIN.halfW * 2 + TRAIN.tailW + TRAIN.noseW + 52;
     canvas.height = 246;
     const ctx = canvas.getContext('2d');
-    ctx.translate(halfW + shape.tailW + 26, 224);
-    const displayTrain = { trainTierObj: { ...tier, stretchLv: stretch }, trainX: 0, beatPhase: 0, gear: {} };
-    this.drawTrainBody(ctx, displayTrain, skin, 0, shape, [-doorX, doorX]);
+    ctx.translate(TRAIN.halfW + TRAIN.tailW + 21, 224);
+    this.drawTrainBody(ctx, { trainX: 0, gear: {} }, skin, 0);
     this.previewPaints.set(skin.id, canvas);
     return canvas;
   }
 
-  drawTrainBody(ctx, world, skinArg, doorHintTimer, shape = TRAIN, doors = DOOR_BAR_XS) {
-    const { halfW, roofY, floorY, noseW, noseY, tailW, tailY } = shape;
-    const h = floorY - roofY;
-    const tierObj = world.trainTierObj || { tier: 0, id: 'wood', name: 'WOOD CART', stretchLv: 0 };
-    const tier = tierObj.tier || 0;
-    const stretchLv = tierObj.stretchLv || (world.upgrades && world.upgrades.trainStretch) || 0;
-    const skin = (skinArg && skinArg.id !== 'classic') ? skinArg : { ...skinArg, ...tierObj };
-    const pats = this.getTrainPatterns(ctx);
-    const tNow = world.time || 0;
-
-    // Ground shadow (Maglev emits pulsing cyan levitation aura on the rails!)
-    if (tier >= 4) {
-      const hoverGlow = 0.28 + 0.14 * _sn(tNow * 10);
-      _el(ctx, 10, -2, halfW + 66, 15, 0, `rgba(34, 211, 238, ${hoverGlow.toFixed(2)})`);
-      _el(ctx, 10, -2, halfW + 30, 7, 0, 'rgba(224, 242, 254, 0.35)');
-    } else {
-      _el(ctx, 4, -2, halfW + 46, 11, 0, 'rgba(15, 23, 42, 0.32)');
-    }
-
-    const gripLv = (world.upgrades && world.upgrades.gripLv) || 0;
-    const springLv = (world.upgrades && world.upgrades.springLv) || 0;
-    const staminaLv = (world.upgrades && world.upgrades.staminaLv) || 0;
-    const totalUpLv = gripLv + springLv + staminaLv;
-
-    // 1) UNDERBODY, WHEELS / BOGIES / HOVER THRUSTERS (Distinct per Train Class!)
-    const wheelAngle = world.trainX / 22;
-    const wheelXs = tier === 0
-      ? (stretchLv >= 2 ? [-halfW + 44, 0, halfW - 44] : [-halfW + 42, halfW - 42])
-      : tier === 1
-        ? [-halfW + 46, -halfW * 0.14, halfW * 0.40, halfW + 18]
-        : tier === 2
-          ? [-halfW + 52, -halfW + 104, halfW - 104, halfW - 52]
-          : [-halfW + 54, -halfW * 0.38, halfW * 0.38, halfW - 48];
-
-    // Metro Express: dark articulated bogie frames around the twin wheel pairs
-    if (tier === 2) {
+  drawTrainBody(ctx, world, skin = TRAIN_SKINS[0], doorHintTimer = 0) {
+    const { halfW, roofY, floorY, noseW, noseY, tailW, tailY } = TRAIN;
+    const height = floorY - roofY;
+    const ink = '#26303a';
+    _el(ctx, 4, -2, halfW + 46, 11, 0, 'rgba(15, 23, 42, 0.32)');
+    for (const x of [-halfW + 42, halfW - 42]) {
       _sv(ctx);
-      _rb(ctx, -halfW + 30, -26, 96, 16, 6, _C8, _C0, 2.4);
-      _rr(ctx, halfW - 126, -26, 96, 16, 6); _f0(ctx); _s0(ctx);
+      _tr(ctx, x, -16);
+      _ci(ctx, 0, 0, 16, skin.bodyBot, ink, 3.6);
+      _rt(ctx, world.trainX / 22);
+      _m2(ctx, -11, 0, 11, 0); _mt(ctx, 0, -11); _lt(ctx, 0, 11);
+      _st(ctx, skin.stripe, 2.4);
+      _ci(ctx, 0, 0, 4.2, ink);
       _r(ctx);
     }
 
-    for (let wi = 0; wi < wheelXs.length; wi++) {
-      const wx = wheelXs[wi];
-      if (springLv > 0 && tier < 4) {
-        _sv(ctx);
-        _tr(ctx,wx, -34);
-        const coilCol = springLv >= 4 ? _C2 : _H9;
-        _ss(ctx,_C8); _lw(ctx,5.2); _lc(ctx,_RD);
-        _m2(ctx,-6, -10,6, -6); _lt(ctx,-6, -2); _lt(ctx,6, 2); _lt(ctx,-6, 6);
-        _s0(ctx);
-        _st(ctx,coilCol,2.4 + _mn(1.4, springLv * 0.22));
-        _r(ctx);
+    _rb(ctx, -halfW - tailW, tailY, tailW + 6, floorY - tailY, 5, skin.bodyBot, ink, 3);
+    _rb(ctx, halfW - 4, noseY + 4, noseW + 4, floorY - noseY - 4, 8, skin.bodyTop, ink, 3);
+    _rf(ctx, halfW + 4, noseY + 12, noseW - 9, 4, skin.stripe);
+    _ci(ctx, halfW + noseW - 6, noseY + 26, 9, '#ffdc86', ink, 2.4);
+    _rb(ctx, halfW + noseW - 4, floorY - 14, 12, 14, 3, skin.bodyBot, ink, 2.2);
+    _rb(ctx, halfW - 40, roofY - 20, 14, 22, 3, '#414850', ink, 2.4);
+
+    const paint = _lg(ctx, 0, roofY, 0, floorY);
+    _ac(paint, 0, skin.bodyTop);
+    _ac(paint, 1, skin.bodyBot);
+    _rb(ctx, -halfW, roofY, halfW * 2, height, 12, paint, ink, 4);
+    for (let y = roofY + 25; y <= floorY - 10; y += 21) {
+      _ln(ctx, -halfW + 4, y, halfW - 4, y, 'rgba(20,24,27,.27)', 2.4);
+      _ln(ctx, -halfW + 5, y + 2, halfW - 5, y + 2, 'rgba(255,255,255,.13)', 1);
+    }
+    _rf(ctx, -halfW + 3, floorY - 42, halfW * 2 - 6, 5, skin.stripe);
+    for (let x = -halfW + 22; x < halfW - 14; x += 34) {
+      _ci(ctx, x, roofY + 17, 2.8, skin.stripe, ink, 1.4);
+    }
+
+    const roofPaint = world.level?.icyRoof ? '#bae6fd' : skin.roof;
+    _rb(ctx, -halfW + 6, roofY - 5, halfW * 2 - 12, 8, 3, roofPaint, ink, 2.2);
+    if (world.gear?.superGrip) {
+      for (let x = -halfW + 14; x < halfW - 14; x += 22) {
+        _ln(ctx, x, roofY + 1, x + 5, roofY - 3, skin.stripe, 2);
       }
-      _sv(ctx);
-      if (tier >= 4) {
-        // Tier 4 HYPER MAGLEV: Sleek obsidian-titanium hover-thrusters (dark ink frame, glowing cyan levitation cone)
-        const pulse = 0.72 + 0.28 * _sn(tNow * 14 + wx * 0.04);
-        _tr(ctx,wx, -21);
-        _fs(ctx,`rgba(34, 211, 238, ${(pulse * 0.50).toFixed(2)})`);
-        _m2(ctx,-18, 2,18, 2); _lt(ctx,26, 19); _lt(ctx,-26, 19);
-        _cp(ctx); _f0(ctx);
-        _rb(ctx, -22, -9, 44, 14, 6, _C8, _C0, 2.6);
-        _rf(ctx, -16, -6, 32, 2.2, _C6);
-        _el(ctx, 0, 6, 16, 4.5, 0, `rgba(34, 211, 238, ${pulse.toFixed(2)})`);
-        _el(ctx, 0, 5.5, 9, 2.5, 0, _C17);
-      } else if (tier === 0) {
-        // Tier 0 WOOD CART: Carved wooden spoke wheels!
-        _tr(ctx,wx, -16);
-        _ci(ctx,0,0,16,'#92400E');
-        _st(ctx,'#3B1806',3.6);
-        _rt(ctx,wheelAngle);
-        _ss(ctx,'#FDE68A'); _lw(ctx,2.4);
-        _m2(ctx,-11, 0,11, 0); _mt(ctx,0, -11); _lt(ctx,0, 11);
-        _s0(ctx);
-        _ci(ctx,0,0,4.2,'#5C2D0C');
-      } else if (tier === 1) {
-        // Tier 1 IRON STEAM: Big crimson spoked locomotive drive wheels + smaller pilot wheel up front!
-        const isPilot = wi === wheelXs.length - 1;
-        const wr = isPilot ? 14 : 21;
-        _tr(ctx,wx, -wr);
-        _ci(ctx,0,0,wr,'#991B1B');
-        _st(ctx,_C9,4);
-        _bp(ctx); _ar(ctx,0, 0, wr + 1.5, 0, PI2);
-        _st(ctx,_C0,2.4);
-        _rt(ctx,wheelAngle);
-        // Steel counterweight crescent + 6 spokes
-        _fs(ctx,_C13);
-        _bp(ctx); _ar(ctx,0, 0, wr - 4, 0.25, 1.35); _lt(ctx,0, 0); _cp(ctx); _f0(ctx);
-        _ss(ctx,_C5); _lw(ctx,2.2);
-        for (let k = 0; k < 3; k++) {
-          const a = (k * _PI) / 3;
-          _bp(ctx);
-          _mt(ctx,-_cs(a) * (wr - 4), -_sn(a) * (wr - 4));
-          _lt(ctx,_cs(a) * (wr - 4), _sn(a) * (wr - 4));
-          _s0(ctx);
-        }
-        _ci(ctx,0,0,5,_C2);
-        _st(ctx, _C0, 1.6);
-      } else {
-        // Tier 2 Metro & Tier 3 Bullet: Precision steel transit wheels
-        _tr(ctx,wx, -16);
-        _ci(ctx,0,0,16,_C13);
-        _st(ctx,_C10,3.5);
-        _bp(ctx); _ar(ctx,0, 0, 17.5, 0, PI2);
-        _st(ctx,_C0,2.2);
-        _rt(ctx,wheelAngle);
-        _ss(ctx,_C14); _lw(ctx,2.4);
-        _m2(ctx,-10, 0,10, 0); _mt(ctx,0, -10); _lt(ctx,0, 10);
-        _s0(ctx);
-        _ci(ctx,0,0,4,skin.stripe);
-      }
-      _r(ctx);
     }
-
-    // Tier 1 IRON STEAM: Reciprocating steel side-rod + steam piston cylinder!
-    if (tier === 1) {
-      const rx = _cs(wheelAngle) * 9;
-      const ry = _sn(wheelAngle) * 9;
+    const winW = 48, winH = 38, winY = roofY + 40, gap = 14;
+    const windows = Math.floor((halfW * 2 - 44) / (winW + gap));
+    const start = -(windows * (winW + gap) - gap) / 2;
+    for (let i = 0; i < windows; i++) {
+      const x = start + i * (winW + gap);
+      const mid = x + winW / 2;
+      if (DOOR_BAR_XS.some(door => _ab(mid - door) < winW / 2 + 18)) continue;
       _sv(ctx);
-      // Main drive side-rod linking all 3 large drive wheels
-      _ss(ctx,_C0); _lw(ctx,8.5); _lc(ctx,_RD);
-      _m2(ctx,wheelXs[0] + rx, -21 + ry,wheelXs[2] + rx, -21 + ry);
-      _s0(ctx);
-      _st(ctx,_C9,4);
-      // Angled piston rod entering front steam cylinder
-      const cylX = halfW + 10;
-      _ln(ctx, wheelXs[2] + rx, -21 + ry, cylX, -28, _C0, 6.5);
-      _st(ctx,_C10,3);
-      // Front iron steam piston cylinder
-      _rb(ctx, cylX - 6, -37, 24, 18, 4, _C13, _C0, 2.6);
-      _rf(ctx, cylX + 12, -35, 4, 14, _C2);
-      _r(ctx);
-    }
-
-    // 2) TAIL & NOSE / UNIFIED STREAMLINED SHELLS
-    if (tier === 0) {
-      _rb(ctx, -halfW - tailW, tailY, tailW + 6, floorY - tailY, 5, pats.wood || '#92400E');
-      _rb(ctx, -halfW - tailW, tailY, tailW + 6, floorY - tailY, 5, 'rgba(69, 26, 3, 0.24)', '#3B1806', 3);
-    } else if (tier === 1) {
-      _sv(ctx);
-      _fs(ctx,_C8); _ss(ctx,_C0); _lw(ctx,2.4);
-      _bp(ctx);
-      _ar(ctx,-halfW - tailW * 0.55, tailY + 2, 14, _PI, 0);
-      _ar(ctx,-halfW - tailW * 0.25, tailY - 3, 12, _PI, 0);
-      _f0(ctx); _s0(ctx);
-      _ci(ctx, -halfW - tailW * 0.52, tailY - 4, 4, _C12);
-      _rb(ctx, -halfW - tailW, tailY, tailW + 6, floorY - tailY, 5, _C13, _C0, 3);
-      _rf(ctx, -halfW - tailW + 3, tailY + 6, tailW - 2, 5, _C2);
-      _r(ctx);
-    } else if (tier === 2) {
-      _sv(ctx);
-      _rb(ctx, -halfW - 18, roofY + 12, 22, h - 18, 5, _C8);
-      _ss(ctx,_C12); _lw(ctx,2);
-      for (let ry = roofY + 20; ry < floorY - 12; ry += 12) {
-        _ln(ctx, -halfW - 16, ry, -halfW - 2, ry);
-      }
-      _ss(ctx,_C0); _lw(ctx,2.6);
-      _rr(ctx, -halfW - 18, roofY + 12, 22, h - 18, 5); _s0(ctx);
-      _rb(ctx, -halfW - 15, floorY - 26, 6, 14, 3, _C7);
-      _r(ctx);
-    } else if (tier === 4) {
-      // Plasma afterburner plumes emerging cleanly behind seamless Maglev tail cone
-      _sv(ctx);
-      const flameLen = (world.speed > 20 ? 42 : 16) + _sn(tNow * 32) * 7;
-      for (const ny of [floorY - 44, floorY - 20]) {
-        _fs(ctx,'rgba(34, 211, 238, 0.72)');
-        _m2(ctx,-halfW - tailW + 8, ny - 9,-halfW - tailW - flameLen, ny);
-        _lt(ctx,-halfW - tailW + 8, ny + 9);
-        _cp(ctx); _f0(ctx);
-        _fs(ctx,_C17);
-        _m2(ctx,-halfW - tailW + 8, ny - 4.5,-halfW - tailW - flameLen * 0.5, ny);
-        _lt(ctx,-halfW - tailW + 8, ny + 4.5);
-        _cp(ctx); _f0(ctx);
-      }
-      _r(ctx);
-    }
-
-    // 3) NOSE SECTION (Tier 0 & Tier 1 keep distinct cab/boiler silhouettes; Tier 2/3/4 use unified shells!)
-    if (tier === 0) {
-      _rb(ctx, halfW - 4, noseY + 4, noseW + 4, floorY - noseY - 4, 8, pats.wood || '#B45309');
-      _rb(ctx, halfW, noseY + 8, noseW - 4, 10, 4, 'rgba(255, 224, 175, 0.16)');
-      _ss(ctx,'#3B1806'); _lw(ctx,3.2);
-      _rr(ctx, halfW - 4, noseY + 4, noseW + 4, floorY - noseY - 4, 8); _s0(ctx);
-      _ci(ctx, halfW + noseW - 6, noseY + 26, 9, _C5, '#3B1806', 2.4);
-      _rb(ctx, halfW + noseW - 4, floorY - 14, 12, 14, 3, '#92400E', '#3B1806', 2.2);
-    } else if (tier === 1) {
-      const bY = roofY + 30;
-      const bH = floorY - bY - 8;
-      const bEnd = halfW + noseW - 14;
-      _sv(ctx);
-      const boilGrad = _lg(ctx,0, bY, 0, bY + bH);
-      _ac(boilGrad,0, _C11);
-      _ac(boilGrad,0.22, _C13);
-      _ac(boilGrad,0.75, _C8);
-      _ac(boilGrad,1, _C0);
-      _rb(ctx, halfW - 6, bY, noseW - 4, bH, 10, boilGrad, _C0, 3.2);
-      const brassV = _lg(ctx,0, bY, 0, bY + bH);
-      _ac(brassV,0, _C5); _ac(brassV,0.5, '#D97706'); _ac(brassV,1, '#92400E');
-      _rf(ctx, halfW + 8, bY + 2, 6, bH - 4, brassV);
-      _fr(ctx,halfW + 30, bY + 2, 6, bH - 4);
-      _fs(ctx,_C8); _ss(ctx,_C0); _lw(ctx,2.6);
-      _bp(ctx); _el(ctx,bEnd + 4, bY + bH * 0.5, 9, bH * 0.44, 0, -_PI / 2, _PI / 2); _f0(ctx); _s0(ctx);
-      _ci(ctx, bEnd + 7, bY + bH * 0.5, 4.5, _C2); _s0(ctx);
-      _rb(ctx, halfW - 4, floorY - 12, noseW + 4, 12, 3, '#7F1D1D', _C0, 2.6);
-      _fs(ctx,_C12); _ss(ctx,_C0); _lw(ctx,2.8);
-      _m2(ctx,bEnd - 2, floorY - 30,bEnd + 30, floorY);
-      _lt(ctx,bEnd - 2, floorY);
-      _cp(ctx); _f0(ctx); _s0(ctx);
-      _ss(ctx,_C2); _lw(ctx,2.2);
-      for (let ci = 1; ci <= 3; ci++) {
-        _m2(ctx,bEnd + 1, floorY - 26 + ci * 6,bEnd + ci * 7.5, floorY - 2);
-        _s0(ctx);
-      }
-      const stX = halfW + 28;
-      _fs(ctx,_C8); _ss(ctx,_C0); _lw(ctx,2.6);
-      _m2(ctx,stX - 9, bY + 2,stX - 16, roofY - 26);
-      _lt(ctx,stX + 16, roofY - 26);
-      _lt(ctx,stX + 9, bY + 2);
-      _cp(ctx); _f0(ctx); _s0(ctx);
-      _rb(ctx, stX - 18, roofY - 31, 36, 9, 4, _C2); _s0(ctx);
-      _fs(ctx,brassV); _ss(ctx,_C0); _lw(ctx,2.4);
-      _bp(ctx); _ar(ctx,halfW + 6, bY + 2, 12, _PI, 0); _cp(ctx); _f0(ctx); _s0(ctx);
-      _rb(ctx, bEnd - 6, bY - 12, 16, 16, 4, _C6); _s0(ctx);
-      _ci(ctx, bEnd + 9, bY - 4, 8, '#FEF9C3'); _s0(ctx);
-      _r(ctx);
-    }
-
-    // 肉鸽词条【风平浪静】进化外观
-    if (world.hasPerk && world.hasPerk('calmWind')) {
-      const shieldPulse = 0.55 + 0.25 * _sn(tNow * 6);
-      _sv(ctx);
-      _ga(ctx,shieldPulse);
-      _ss(ctx,_C3); _lw(ctx,5);
-      _bp(ctx); _ar(ctx,halfW + 10, -82, 86, -0.58 * _PI, 0.42 * _PI); _s0(ctx);
-      _ss(ctx,_C17); _lw(ctx,2);
-      _bp(ctx); _ar(ctx,halfW + 10, -82, 91, -0.52 * _PI, 0.36 * _PI); _s0(ctx);
-      _r(ctx);
-    }
-
-    // 4) ROOF HARDWARE (Distinct per Train Class + Grows with Car Stretch Lv.0 -> Lv.2!)
-    if (staminaLv > 0) {
-      const tankX = halfW - 84;
-      const tankY = roofY - 22;
-      _rb(ctx, tankX, tankY, 30, 20, 7, staminaLv >= 4 ? _C3 : '#0284C7', _C8, 2.2);
-      _rf(ctx, tankX + 6, tankY + 2, 5, 16, _C2); _fr(ctx,tankX + 19, tankY + 2, 5, 16);
-    }
-    if (tier === 0) {
-      // Wood Cart: Little iron stovepipe + at Lv.2 XL, wooden corner safety posts!
-      _rb(ctx, halfW - 40, roofY - 20, 14, 22, 3, _C12, _C8, 2.4);
-      if (stretchLv >= 2) {
-        _rb(ctx, -halfW + 10, roofY - 14, 10, 14, 2, '#92400E', '#3B1806', 2);
-        _rr(ctx, halfW - 20, roofY - 14, 10, 14, 2); _f0(ctx); _s0(ctx);
-      }
-    } else if (tier === 1) {
-      // Iron Steam: Gleaming brass steam whistle + extra sand dome at Stretch Lv.2 XL!
-      _rb(ctx, halfW - 28, roofY - 16, 8, 16, 3, _C2, _C0, 2);
-      if (stretchLv >= 2) {
-        _bp(ctx); _ar(ctx,halfW - 62, roofY, 12, _PI, 0); _cp(ctx); _f0(ctx); _s0(ctx);
-      }
-    } else if (tier === 2) {
-      // Metro Express: Sleek Roof HVAC AC Pods (scales 1 -> 2 -> 3 with stretchLv!) + Rear Folded Pantograph!
-      const nPods = 1 + stretchLv;
-      for (let pi = 0; pi < nPods; pi++) {
-        const px = -halfW * 0.45 + pi * (halfW * 0.48);
-        _rb(ctx, px - 24, roofY - 11, 48, 11, 4, _C10, _C8, 2.2);
-        _rf(ctx, px - 16, roofY - 8, 32, 4, _C12);
-      }
-      // Folded diamond electric pantograph at rear
-      _ss(ctx,_C13); _lw(ctx,2.4);
-      _m2(ctx,-halfW + 30, roofY,-halfW + 48, roofY - 14);
-      _lt(ctx,-halfW + 24, roofY - 22); _lt(ctx,-halfW + 56, roofY - 22);
-      _s0(ctx);
-    } else if (tier === 4 && stretchLv >= 2) {
-      // Hyper Maglev XL: Dorsal gold-rimmed plasma stabilizer fin!
-      _fs(ctx,_C0); _ss(ctx,_C6); _lw(ctx,2.4);
-      _m2(ctx,-halfW + 24, roofY,-halfW - 14, roofY - 22); _lt(ctx,-halfW + 4, roofY);
-      _cp(ctx); _f0(ctx); _s0(ctx);
-    }
-
-    // 5) MAIN HULL BODY — Seamless Unified Shells with Cylindrical 3D Specular & Shadow
-    if (tier === 0) {
-      _sv(ctx);
-      _rr(ctx, -halfW, roofY, halfW * 2, h, 12);
-      _fi(ctx,pats.wood || '#C68642');
-      _cl(ctx);
-      const shade = _lg(ctx,0, roofY, 0, floorY);
-      _ac(shade,0, 'rgba(255, 232, 185, 0.30)');
-      _ac(shade,0.14, 'rgba(69, 26, 3, 0.22)');
-      _ac(shade,0.24, 'rgba(255, 255, 255, 0)');
-      _ac(shade,0.76, 'rgba(69, 26, 3, 0.12)');
-      _ac(shade,1, 'rgba(58, 22, 4, 0.55)');
-      _rf(ctx, -halfW, roofY, halfW * 2, h, shade);
-      _rf(ctx, -halfW, roofY + 14, halfW * 2, 14, 'rgba(92, 45, 12, 0.42)');
-      _fs(ctx,'#3B1806');
-      for (let nx = -halfW + 22; nx < halfW - 14; nx += 34) {
-        _ci(ctx, nx, roofY + 21, 2.8, ctx.fillStyle);
-      }
-      if (stretchLv >= 1) {
-        _rf(ctx, -halfW, roofY, 12, h, _C13);
-        _fr(ctx,halfW - 12, roofY, 12, h);
-      }
-      _r(ctx);
-      _ss(ctx,'#3B1806'); _lw(ctx,4.0);
-      _rr(ctx, -halfW, roofY, halfW * 2, h, 12); _s0(ctx);
-    } else if (tier === 1) {
-      // === TIER 1: SATIN ENAMELED LOCOMOTIVE GREEN WITH PIANO-GLOSS SHADING ===
-      _sv(ctx);
-      _rr(ctx, -halfW, roofY, halfW * 2, h, 10);
-      _fi(ctx,(skinArg && skinArg.id !== 'classic') ? skin.bodyTop : (pats.iron || '#166534'));
-      _cl(ctx);
-      const ironShade = _lg(ctx,0, roofY, 0, floorY);
-      _ac(ironShade,0, 'rgba(255,255,255,0.26)');
-      _ac(ironShade,0.18, 'rgba(255,255,255,0.04)');
-      _ac(ironShade,0.68, 'rgba(0,0,0,0)');
-      _ac(ironShade,1, 'rgba(15,23,42,0.56)');
-      _rf(ctx, -halfW, roofY, halfW * 2, h, ironShade);
-      _rf(ctx, -halfW + 10, roofY + 4, halfW * 2 - 20, 4, 'rgba(255,255,255,0.20)');
-      const brass = _lg(ctx,0, roofY + 13, 0, roofY + 22);
-      _ac(brass,0, _C5); _ac(brass,0.5, '#D97706'); _ac(brass,1, '#92400E');
-      _rf(ctx, -halfW, roofY + 13, halfW * 2, 8, brass);
-      _rf(ctx, -halfW, floorY - 14, halfW * 2, 14, '#7F1D1D');
-      _r(ctx);
-      _ss(ctx,_C0); _lw(ctx,3.8);
-      _rr(ctx, -halfW, roofY, halfW * 2, h, 10); _s0(ctx);
-    } else if (tier === 2) {
-      // === TIER 2: SEAMLESS METRO EXPRESS BODY + SLOPED DRIVER CAB IN ONE CONTOUR ===
-      const cabW = noseW + 4;
-      const traceMetro = () => {
-        _m2(ctx,-halfW + 12, roofY,halfW + cabW - 18, roofY + 3);
-        _qc(ctx,halfW + cabW + 4, roofY + 18, halfW + cabW + 4, floorY - 14);
-        _qc(ctx,halfW + cabW + 4, floorY, halfW + cabW - 10, floorY);
-        _lt(ctx,-halfW + 12, floorY);
-        _qc(ctx,-halfW, floorY, -halfW, floorY - 12);
-        _lt(ctx,-halfW, roofY + 12);
-        _qc(ctx,-halfW, roofY, -halfW + 12, roofY);
-        _cp(ctx);
-      };
-      _sv(ctx);
-      traceMetro();
-      _fi(ctx,pats.brushed || _C9);
-      _cl(ctx);
-      _rf(ctx, -halfW, roofY + 86, halfW * 2 + cabW + 10, h - 86, skin.bodyTop);
-      _rf(ctx, -halfW, floorY - 16, halfW * 2 + cabW + 10, 16, skin.bodyBot);
-      _rf(ctx, -halfW, roofY + 80, halfW * 2 + cabW + 10, 7, skin.stripe);
-      _rf(ctx, -halfW, roofY, halfW * 2 + cabW + 10, 15, skin.bodyTop);
-      // Soft skylight curvature highlight along roof edge
-      const mGrad = _lg(ctx,0, roofY, 0, floorY);
-      _ac(mGrad,0, _X4);
-      _ac(mGrad,0.25, 'rgba(255,255,255,0)');
-      _ac(mGrad,1, 'rgba(15,23,42,0.22)');
-      _rf(ctx, -halfW, roofY, halfW * 2 + cabW + 10, h, mGrad);
-      // Cab front features (LED matrix, windshield, headlight) seamlessly inside same shell
-      _rb(ctx, halfW + 4, roofY + 19, cabW - 22, 13, 4, _C0);
-      _fs(ctx,_C2); _fn(ctx,`900 8px ${MONO}`); _ta(ctx,_AC);
-      _ft(ctx,'9½ EXP', halfW + 4 + (cabW - 22) / 2, roofY + 28.5);
-      _fs(ctx,_C8); _ss(ctx,_C0); _lw(ctx,2.2);
-      _m2(ctx,halfW + 6, roofY + 36,halfW + cabW - 10, roofY + 36);
-      _lt(ctx,halfW + cabW - 2, roofY + 74);
-      _lt(ctx,halfW + 6, roofY + 74);
-      _cp(ctx); _f0(ctx); _s0(ctx);
-      _fs(ctx,'rgba(186, 230, 253, 0.34)');
-      _m2(ctx,halfW + 13, roofY + 38,halfW + 24, roofY + 38);
-      _lt(ctx,halfW + 17, roofY + 72); _lt(ctx,halfW + 8, roofY + 72);
-      _cp(ctx); _f0(ctx);
-      _rb(ctx, halfW + cabW - 18, floorY - 30, 14, 9, 4, _C5, _C0, 2);
-      _r(ctx);
-      traceMetro();
-      _st(ctx, _C0, 3.6);
-    } else if (tier === 3) {
-      // === TIER 3: SINGLE SEAMLESS SHINKANSEN AERODYNAMIC SHELL (Tail + Cabin + Nose) ===
-      const traceBullet = () => {
-        _m2(ctx,-halfW + 4, roofY,halfW - 4, roofY);
-        ctx.bezierCurveTo(halfW + noseW * 0.36, roofY + 4, halfW + noseW * 0.72, roofY + 42, halfW + noseW + 14, floorY - 14);
-        _qc(ctx,halfW + noseW + 18, floorY, halfW + noseW - 2, floorY);
-        _lt(ctx,-halfW - tailW + 14, floorY);
-        _qc(ctx,-halfW - tailW, floorY, -halfW - tailW, floorY - 14);
-        _qc(ctx,-halfW - tailW * 0.72, roofY + 8, -halfW + 4, roofY);
-        _cp(ctx);
-      };
-      _sv(ctx);
-      // Swept dorsal tail fin behind shell
-      _fs(ctx,'#0284C7'); _ss(ctx,_C0); _lw(ctx,2.6);
-      _m2(ctx,-halfW + 16, roofY + 2,-halfW - 18, roofY - 22);
-      _lt(ctx,-halfW - 2, roofY + 2);
-      _cp(ctx); _f0(ctx); _s0(ctx);
-      _r(ctx);
-
-      _sv(ctx);
-      traceBullet();
-      _fi(ctx,(skinArg && skinArg.id !== 'classic') ? skin.bodyTop : (pats.brushed || _H7));
-      _cl(ctx);
-      const bGrad = _lg(ctx,0, roofY, 0, floorY);
-      _ac(bGrad,0, 'rgba(255,255,255,0.75)');
-      _ac(bGrad,0.24, 'rgba(255,255,255,0.08)');
-      _ac(bGrad,0.75, 'rgba(15,23,42,0.08)');
-      _ac(bGrad,1, 'rgba(15,23,42,0.34)');
-      _rf(ctx, -halfW - tailW - 10, roofY, halfW * 2 + tailW + noseW + 30, h, bGrad);
-      // Continuous window band + seamless swept cobalt/cyan aero stripe
-      _rf(ctx, -halfW, roofY + 26, halfW * 2 - 4, 44, _C8);
-      _ss(ctx,'#0284C7'); _lw(ctx,10);
-      _m2(ctx,-halfW - tailW, floorY - 22,-halfW, roofY + 72);
-      _lt(ctx,halfW - 6, roofY + 72);
-      _qc(ctx,halfW + noseW * 0.45, roofY + 76, halfW + noseW + 12, floorY - 18);
-      _s0(ctx);
-      _ss(ctx,_C3); _lw(ctx,3.5);
-      _m2(ctx,-halfW - tailW, floorY - 13,-halfW, roofY + 83);
-      _lt(ctx,halfW - 6, roofY + 83);
-      _qc(ctx,halfW + noseW * 0.45, roofY + 86, halfW + noseW + 10, floorY - 10);
-      _s0(ctx);
-      _rf(ctx, -halfW - tailW, floorY - 14, halfW * 2 + tailW + noseW + 20, 14, _C12);
-      // Flush cockpit canopy & xenon headlight
-      _fs(ctx,_C0); _ss(ctx,_C3); _lw(ctx,2);
-      _bp(ctx);
-      _mt(ctx,halfW + 4, roofY + 20);
-      _qc(ctx,halfW + noseW * 0.42, roofY + 22, halfW + noseW * 0.56, roofY + 46);
-      _lt(ctx,halfW + 8, roofY + 48);
-      _cp(ctx); _f0(ctx); _s0(ctx);
-      _ln(ctx, halfW + 14, roofY + 26, halfW + noseW * 0.42, roofY + 34, 'rgba(224, 242, 254, 0.72)', 2.4);
-      _el(ctx, halfW + noseW - 8, floorY - 22, 10, 4, -0.35, _C5, _C0, 1.8);
-      _r(ctx);
-      traceBullet();
-      _st(ctx, _C0, 3.6);
-    } else {
-      // === TIER 4: SEAMLESS HYPER MAGLEV SATIN-OBSIDIAN TITANIUM SHELL (Zero Checkerboard, Zero Yellow Outline!) ===
-      const traceMaglev = () => {
-        _m2(ctx,-halfW + 6, roofY,halfW - 6, roofY);
-        ctx.bezierCurveTo(halfW + noseW * 0.42, roofY + 8, halfW + noseW * 0.78, roofY + 56, halfW + noseW + 18, floorY - 12);
-        _qc(ctx,halfW + noseW + 20, floorY, halfW + noseW - 4, floorY);
-        _lt(ctx,-halfW - tailW + 6, floorY);
-        _lt(ctx,-halfW - tailW + 10, roofY + 24);
-        _qc(ctx,-halfW - tailW * 0.35, roofY + 2, -halfW + 6, roofY);
-        _cp(ctx);
-      };
-      _sv(ctx);
-      traceMaglev();
-      _fi(ctx,pats.carbon || _C0);
-      _cl(ctx);
-      // Cylindrical 3D metallic sheen + subtle cyan levitation bounce glow on lower skirt
-      const mShade = _lg(ctx,0, roofY, 0, floorY);
-      _ac(mShade,0, 'rgba(148, 163, 184, 0.34)');
-      _ac(mShade,0.14, 'rgba(255, 255, 255, 0.08)');
-      _ac(mShade,0.50, 'rgba(15, 23, 42, 0.25)');
-      _ac(mShade,0.88, 'rgba(2, 6, 23, 0.55)');
-      _ac(mShade,1, 'rgba(34, 211, 238, 0.24)');
-      _rf(ctx, -halfW - tailW - 10, roofY, halfW * 2 + tailW + noseW + 36, h, mShade);
-      // Crisp top bevel specular highlight
-      _rf(ctx, -halfW + 10, roofY + 3, halfW * 2 - 20, 4, 'rgba(226, 232, 240, 0.22)');
-      // Subtle recessed champagne-gold upper trim line (thin & refined!)
-      const goldTrim = _lg(ctx,-halfW, 0, halfW + noseW, 0);
-      _ac(goldTrim,0, '#D97706'); _ac(goldTrim,0.5, '#FDE68A'); _ac(goldTrim,1, _C6);
-      _rf(ctx, -halfW - tailW, roofY + 12, halfW * 2 + tailW + noseW, 3, goldTrim);
-      _fr(ctx,-halfW - tailW, floorY - 10, halfW * 2 + tailW + noseW, 3);
-      // Continuous glowing cyan plasma energy conduit seamlessly sweeping into nose blade
-      const pPulse = 0.72 + 0.28 * _sn(tNow * 8);
-      _ss(ctx,`rgba(34, 211, 238, ${pPulse.toFixed(2)})`);
-      _lw(ctx,4);
-      _m2(ctx,-halfW - tailW + 8, floorY - 20,halfW - 4, floorY - 20);
-      _qc(ctx,halfW + noseW * 0.55, floorY - 22, halfW + noseW + 12, floorY - 12);
-      _s0(ctx);
-      // Holographic cyan panoramic cockpit visor
-      _fs(ctx,'#083344'); _ss(ctx,'#22D3EE'); _lw(ctx,2.2);
-      _bp(ctx);
-      _mt(ctx,halfW + 2, roofY + 18);
-      _qc(ctx,halfW + noseW * 0.48, roofY + 24, halfW + noseW * 0.64, roofY + 54);
-      _lt(ctx,halfW + 6, roofY + 54);
-      _cp(ctx); _f0(ctx); _s0(ctx);
-      _ln(ctx, halfW + 14, roofY + 25, halfW + noseW * 0.48, roofY + 36, 'rgba(224, 242, 254, 0.68)', 2);
-      // Bright cyan plasma core headlight
-      _el(ctx, halfW + noseW - 2, floorY - 18, 12, 3.6, -0.25, _C17);
-      _r(ctx);
-      // Unified deep comic ink outline matching entire game style!
-      traceMaglev();
-      _st(ctx, _C0, 3.6);
-    }
-
-    // Roof top trim (Wood Cart = wooden deck planks! Others = metal / icy / grip treads)
-    if (tier === 0 && !(world.level && world.level.icyRoof) && gripLv === 0) {
-      _rb(ctx, -halfW + 6, roofY - 5, halfW * 2 - 12, 8, 3, '#B45309', '#451A03', 2.2);
-      for (let rx = -halfW + 30; rx < halfW - 20; rx += 32) {
-        _ln(ctx, rx, roofY - 5, rx, roofY + 3);
-      }
-    } else {
-      ctx.fillStyle = world.level && world.level.icyRoof
-        ? '#BAE6FD'
-        : (gripLv >= 1 ? _C2 : skin.accent);
-      _rr(ctx, -halfW + 10, roofY - 4, halfW * 2 - 20, 7, 3); _f0(ctx);
-      _st(ctx, _C8, 2);
-    }
-
-    if (skinArg && skinArg.id !== 'classic') {
-      const sideY = floorY - 40;
-      _rb(ctx, -halfW + 10, sideY, halfW * 2 - 20, 29, 6, skin.bodyTop, skin.bodyBot, 2);
-      _rf(ctx, -halfW + 16, sideY + 18, halfW * 2 - 32, 5, skin.stripe);
-    }
-
-    // Heavy-duty coil springs visual upgrade
-    if (springLv > 0 && tier < 4) {
-      _sv(ctx);
-      const sCol = springLv >= 3 ? _C3 : _C2;
-      for (const sx of wheelXs) {
-        _ss(ctx,_C0); _lw(ctx,5.5);
-        _m2(ctx,sx - 6, floorY - 2,sx + 6, floorY + 3);
-        _lt(ctx,sx - 6, floorY + 8); _lt(ctx,sx + 6, floorY + 13);
-        _s0(ctx);
-        _st(ctx,sCol,2.8);
-      }
-      _r(ctx);
-    }
-
-    // Anti-slip roof treads
-    if (gripLv > 0 || world.gear.superGrip) {
-      _sv(ctx);
-      _rr(ctx, -halfW + 12, roofY - 4, halfW * 2 - 24, 7, 3);
-      _cl(ctx);
-      _fs(ctx,world.gear.superGrip ? 'rgba(255,255,255,0.55)' : _C8);
-      const step = gripLv >= 3 ? 18 : 26;
-      for (let gx = -halfW + 14; gx < halfW - 14; gx += step) {
-        _m2(ctx,gx, roofY - 4,gx + 7, roofY - 4);
-        _lt(ctx,gx + 2, roofY + 3); _lt(ctx,gx - 5, roofY + 3);
-        _cp(ctx); _f0(ctx);
-      }
-      _r(ctx);
-    }
-
-    // 6) RECESSED WINDOWS & BESPOKE DOORS FOR ALL 5 TIERS (Grab poles NEVER overlap windows!)
-    const winW = tier === 0 ? 48 : (tier === 3 ? 66 : 56);
-    const winH = tier === 0 ? 38 : (tier === 3 ? 36 : 44);
-    const winY = tier === 0 ? roofY + 40 : (tier === 3 ? roofY + 30 : roofY + 28);
-    const gapW = tier === 3 ? 12 : 14;
-    const nWins = _mx(3, _fl((halfW * 2 - 44) / (winW + gapW)));
-    const winSpan = nWins * (winW + gapW) - gapW;
-    const winStartX = -winSpan / 2;
-
-    for (let i = 0; i < nWins; i++) {
-      const wx = winStartX + i * (winW + gapW);
-      const wMid = wx + winW * 0.5;
-      if (doors.some((dx) => _ab(wMid - dx) < winW * 0.5 + 18)) continue;
-      const traceWinPath = () => {
-        if (tier === 1) {
-          _m2(ctx,wx, winY + winH,wx, winY + 14);
-          _qc(ctx,wx + winW / 2, winY - 4, wx + winW, winY + 14);
-          _lt(ctx,wx + winW, winY + winH);
-          _cp(ctx);
-        } else if (tier === 4) {
-          _m2(ctx,wx + 7, winY,wx + winW, winY);
-          _lt(ctx,wx + winW - 7, winY + winH); _lt(ctx,wx, winY + winH);
-          _cp(ctx);
-        } else {
-          _rr(ctx, wx, winY, winW, winH, tier === 0 ? 4 : (tier === 3 ? 6 : 8));
-        }
-      };
-      _sv(ctx);
-      traceWinPath();
-      _fi(ctx,tier === 0 ? '#451A03' : (tier === 4 ? '#082F49' : _C8));
-      _sv(ctx); _cl(ctx);
+      _rb(ctx, x, winY, winW, winH, 4, '#352e30', ink, 3);
+      _rr(ctx, x + 2, winY + 2, winW - 4, winH - 4, 3); _cl(ctx);
       for (let k = 0; k < 4; k++) {
-        const f = WINDOW_FACES[(i * 4 + k) % WINDOW_FACES.length];
-        const fx = wx + winW * 0.5 + f.dx;
-        const fy = winY + winH * 0.56 + f.dy;
-        _fs(ctx,f.shirt);
-        _bp(ctx); _ar(ctx,fx, fy + 15, f.r * 1.15, _PI, 0); _f0(ctx);
-        _ci(ctx, fx, fy, f.r, f.tone);
-        _rf(ctx, fx - 3.5, fy - 2, 1.8, 1.8, _C8);
-        _fr(ctx,fx + 1.7, fy - 2, 1.8, 1.8);
+        const face = WINDOW_FACES[(i * 4 + k) % WINDOW_FACES.length];
+        const fx = mid + face.dx, fy = winY + winH * 0.56 + face.dy;
+        _fs(ctx, face.shirt);
+        _bp(ctx); _ar(ctx, fx, fy + 15, face.r * 1.15, _PI, 0); _f0(ctx);
+        _ci(ctx, fx, fy, face.r, face.tone);
+        _rf(ctx, fx - 3.5, fy - 2, 1.8, 1.8, ink);
+        _fr(ctx, fx + 1.7, fy - 2, 1.8, 1.8);
       }
-      // Subtle recessed interior top shadow + cool glass tint so silhouettes sit naturally BEHIND glass!
-      const glTint = _lg(ctx,0, winY, 0, winY + winH);
-      _ac(glTint,0, 'rgba(15, 23, 42, 0.36)');
-      _ac(glTint,0.24, tier === 4 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(186, 230, 253, 0.20)');
-      _ac(glTint,1, 'rgba(15, 23, 42, 0.22)');
-      _rf(ctx, wx - 4, winY, winW + 8, winH, glTint);
-      if (tier === 0) {
-        _rf(ctx, wx, winY + winH - 10, winW, 5, '#92400E');
-        _ss(ctx,'#451A03'); _lw(ctx,1.5); _sr(ctx,wx, winY + winH - 10, winW, 5);
-      } else {
-        _fs(ctx,tier === 4 ? 'rgba(125,211,252,0.28)' : _X4);
-        _m2(ctx,wx + 12, winY,wx + 23, winY);
-        _lt(ctx,wx + 9, winY + winH); _lt(ctx,wx - 2, winY + winH);
-        _cp(ctx); _f0(ctx);
-      }
-      _r(ctx);
-      traceWinPath();
-      _st(ctx,tier === 0 ? '#5C2D0C' : (tier === 1 ? '#D97706' : (tier === 4 ? _C3 : _C0)),tier === 0 ? 3.2 : 2.4);
+      _rf(ctx, x, winY + 1, winW, 9, 'rgba(184,224,244,.20)');
+      _rf(ctx, x, winY + winH - 9, winW, 5, skin.bodyBot);
       _r(ctx);
     }
 
-    // Bespoke Recessed Doors at DOOR_BAR_XS across ALL 5 Train Classes!
-    for (const dx of doors) {
+    const showDoor = world.isBoardingPhase?.() && world.squadFilter === _S4;
+    for (const x of DOOR_BAR_XS) {
+      _rb(ctx, x - 18, roofY + 26, 36, height - 30, 4, skin.door, ink, 2.4);
+      _rf(ctx, x - 16, roofY + 38, 12, 4, skin.stripe);
+      _rf(ctx, x - 16, floorY - 22, 12, 4, skin.stripe);
       _sv(ctx);
-      if (tier === 0) {
-        _rb(ctx, dx - 18, roofY + 26, 36, h - 30, 4, '#78350F', '#3B1806', 2.4);
-        _rf(ctx, dx - 16, roofY + 38, 12, 4, _C13); _fr(ctx,dx - 16, floorY - 22, 12, 4);
-      } else if (tier === 1) {
-        _rb(ctx, dx - 19, roofY + 24, 38, h - 28, 6, '#7F1D1D', _C0, 2.4);
-        _ci(ctx, dx, roofY + 46, 9, _C8, '#D97706', 2);
-      } else if (tier === 2) {
-        _rb(ctx, dx - 22, roofY + 20, 44, h - 24, 6, _C10, _C0, 2.4);
-        _rb(ctx, dx - 17, roofY + 26, 15, 42, 4, _C8);
-        _rr(ctx, dx + 2, roofY + 26, 15, 42, 4); _f0(ctx);
-        _ln(ctx, dx, roofY + 20, dx, floorY - 4, _C0, 2);
-        _rf(ctx, dx - 20, floorY - 10, 40, 5, _C2);
-        _ci(ctx, dx, roofY + 13, 3.2, _C4);
-      } else if (tier === 3) {
-        _rb(ctx, dx - 19, roofY + 22, 38, h - 28, 8, _C9, _C0, 2.2);
-        _rb(ctx, dx - 8, roofY + 30, 16, 30, 5, _C0);
-        _rf(ctx, dx - 17, roofY + 70, 34, 8, '#0284C7');
-      } else {
-        _rb(ctx, dx - 20, roofY + 20, 40, h - 26, 8, _C8, _C0, 2.4);
-        _ss(ctx,'rgba(245, 158, 11, 0.72)'); _lw(ctx,1.6);
-        _rr(ctx, dx - 17, roofY + 23, 34, h - 32, 6); _s0(ctx);
-        _rf(ctx, dx - 10, roofY + 26, 20, 3, '#22D3EE');
-      }
+      _lc(ctx, _RD);
+      if (showDoor || doorHintTimer > 0) _ln(ctx, x, -118, x, -56, 'rgba(132,248,178,.56)', 17);
+      _ln(ctx, x, -118, x, -56, ink, 8);
+      _st(ctx, skin.stripe, 3.5);
       _r(ctx);
     }
-
-    // 7) DOOR GRAB POLES (Gecko Cling Anchors cleanly centered on door frames)
-    const isAcrobatNext = (world.phase === _S1 || world.phase === _S2) && (
-      world.squadFilter === _S4 ||
-      (world.squadFilter === 'mix' && (
-        (world.queue && world.queue[0] === _S4) ||
-        ((!world.queue || world.queue.length === 0) && world.pool && world.pool.acrobat > 0)
-      ))
-    );
-    for (const dx of doors) {
-      _sv(ctx);
-      if (doorHintTimer > 0 || isAcrobatNext) {
-        const glowA = 0.28 + 0.36 * _sn(tNow * 10);
-        _ss(ctx,`rgba(74, 222, 128, ${glowA.toFixed(2)})`);
-        _lw(ctx,18); _lc(ctx,_RD);
-        _ln(ctx, dx, -118, dx, -56);
-      }
-      _ss(ctx,tier === 0 ? '#3B1806' : _C0); _lw(ctx,8.0); _lc(ctx,_RD);
-      _ln(ctx, dx, -118, dx, -56);
-      _st(ctx, tier === 0 ? '#D97706' : (tier === 4 ? _C3 : (tier === 2 ? _H7 : skin.stripe)), 3.8);
-      _r(ctx);
-    }
-
-    // Subtle metallic hull nameplate (low-contrast model badge so it never competes with train body!)
-    _fs(ctx,tier === 3 ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.46)');
-    _fn(ctx,`800 9.5px ${FONT}`);
-    _ta(ctx,_AC);
-    const lenPrefix = stretchLv === 2 ? L('XL ', '超长·') : (stretchLv === 1 ? L('LONG ', '加长·') : '');
-    const modTag = totalUpLv > 0 ? ` · LV+${totalUpLv}` : '';
-    _ft(ctx,`${lenPrefix}${trTierName(tierObj) || 'OVERLOAD EXPRESS'}${modTag}`, 0, floorY - 11);
+    _fs(ctx, skin.stripe);
+    _fn(ctx, '800 10px ' + FONT);
+    _ta(ctx, _AC);
+    _ft(ctx, trSkinName(skin), 0, floorY - 11);
   }
 
   drawAnchors(ctx, world, showPlayHud = true) {
@@ -2705,11 +1990,15 @@ export class StageRenderer {
         _m2(ctx,sx, gy + 2,sx - 4, gy + 10);
         _s0(ctx);
       }
+      const span = world.people.find(p => world.isGapSpan(p));
+      if (span) {
+        _m2(ctx, gx - 5, gy + 3, gx + gw + 5, gy + 3); _st(ctx, '#b1ec76', 6);
+      }
       if (isBoarding) {
         _fs(ctx,_C5);
         _fn(ctx,`900 10px ${FONT}`);
         _ta(ctx,_AC);
-        _ft(ctx,L('GAP · SPAN WITH STRETCHY', '车顶缺口 · 用竹竿搭桥'), 0, gy - 4);
+        _ft(ctx,(span ? L('BRIDGE READY', '竹桥已就位') : L('GAP · SPAN WITH STRETCHY', '车顶缺口 · 用竹竿搭桥')), 0, gy - 4);
       }
       _r(ctx);
     }
@@ -2773,31 +2062,6 @@ export class StageRenderer {
   }
 
   drawPeople(ctx, world) {
-    // 0) 阵型羁绊发光能量连线（装车与行车实时连结触发组合技的成员！）
-    if (world.activeSynergies && world.activeSynergies.length) {
-      const pulse = 0.55 + 0.3 * _sn((world.time || 0) * 6);
-      _sv(ctx);
-      _lc(ctx,_RD);
-      _ld(ctx,[7, 5]);
-      ctx.lineDashOffset = -(world.time || 0) * 28;
-      for (const syn of world.activeSynergies) {
-        if (!syn.links || !syn.links.length) continue;
-        _ss(ctx,syn.color || _C2);
-        _ga(ctx,pulse);
-        _lw(ctx,3.2);
-        for (const [x1, y1, x2, y2] of syn.links) {
-          const cx = (x1 + x2) * 0.5;
-          const cy = _mn(y1, y2) - 18;
-          _bp(ctx);
-          _mt(ctx,x1, y1);
-          _qc(ctx,cx, cy, x2, y2);
-          _s0(ctx);
-        }
-      }
-      _ld(ctx,[]);
-      _r(ctx);
-    }
-
     this.gripPoses.prepare(world);
     const byPerson = this.gripPoses.byPerson;
     for (const p of world.people) {
@@ -2818,12 +2082,11 @@ export class StageRenderer {
 
         let ropeCol = _C1;
         if (s > 0.82) ropeCol = '#FF3B4E';
-        else if (g.kind === 'basket') ropeCol = _H9;
         else if (target && target.typeId === _T1) ropeCol = _C2;
         else if (p.typeId === _T2 && g.kind === 'person') ropeCol = '#C084FC';
         else if (s > 0.45) ropeCol = '#FDE047';
 
-        _st(ctx,ropeCol,(target && target.typeId === _T1) || g.kind === 'basket' ? 4.0 : (s > 0.82 ? 4.2 : 3.2));
+        _st(ctx,ropeCol,(target && target.typeId === _T1) ? 4.0 : (s > 0.82 ? 4.2 : 3.2));
         // 肉鸽【竹竿钢筋】进化：紫色跨堆拉索内置高亮银白钢筋芯线！
         if (p.typeId === _T2 && g.kind === 'person' && world.hasPerk && world.hasPerk('steelTall')) {
           _st(ctx,_H7,1.6);
@@ -2845,14 +2108,12 @@ export class StageRenderer {
   drawSinglePerson(ctx, p, alpha = 1.0, time = 0, speed = 0, world = null, supporting = false, pose = null) {
     const { spec } = p;
     const { p0, p1 } = pose || p;
-    const cardMod = p.cardMod || null;
-    const hasIronFat = Boolean((world && world.hasPerk && world.hasPerk('ironFat') && spec.id === _T1) || (cardMod === 'iron' && (spec.id === _T1 || spec.id === _T2)));
+    const hasIronFat = spec.id === _T1 && Boolean(world?.level?.icyRoof || world?.hasPerk?.('ironFat'));
     const hasSteelTall = Boolean(world && world.hasPerk && world.hasPerk('steelTall') && spec.id === _T2);
-    const hasMegaBasket = Boolean(world && world.hasPerk && world.hasPerk('megaBasket') && spec.id === _S5);
     const hasGlue502 = Boolean(world && world.hasPerk && world.hasPerk('glue502'));
     const hasEnergyDrink = Boolean(world && world.hasPerk && world.hasPerk('energyDrink'));
     const perkLv = (world && world.getPerkLevel)
-      ? (hasIronFat ? world.getPerkLevel('ironFat') : hasSteelTall ? world.getPerkLevel('steelTall') : hasMegaBasket ? world.getPerkLevel('megaBasket') : 0)
+      ? (hasIronFat ? world.getPerkLevel('ironFat') : hasSteelTall ? world.getPerkLevel('steelTall') : 0)
       : 0;
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;
@@ -2898,16 +2159,6 @@ export class StageRenderer {
       _s0(ctx);
       _r(ctx);
     }
-    // Balatro Arrival Cascade Card-Bounce + Golden Flash Ring
-    if (p.cascadePopT > 0) {
-      const cb = 1 + 0.30 * _sn(p.cascadePopT * _PI);
-      _tr(ctx, p0.x, y0); _sc(ctx, cb, cb); _tr(ctx, -p0.x, -y0);
-      _sv(ctx);
-      _ss(ctx, `rgba(250,204,21,${p.cascadePopT.toFixed(2)})`); _lw(ctx, 3.2);
-      _bp(ctx); _ar(ctx, mx, my - 2, spec.r0 * (1.5 + (1 - p.cascadePopT) * 1.1), 0, PI2); _s0(ctx);
-      _r(ctx);
-    }
-
     // 0.5) 角色特性专属运行时视觉反馈：
     // - 胖叔：车头迎风蓝色避风护盾弧 + 千斤顶金色底座铆钉
     if (spec.id === _T1 && !p.fallen && !isWaiter) {
@@ -2918,120 +2169,30 @@ export class StageRenderer {
         _rr(ctx, p0.x - 16, y0 + 5, 10, 5, 2); _f0(ctx); _s0(ctx);
         _rr(ctx, p0.x + 6, y0 + 5, 10, 5, 2); _f0(ctx); _s0(ctx);
       }
-      if (p.windShielding || (world && world.activeWind && p0.x >= -20)) {
-        const shPulse = 0.55 + 0.25 * _sn(time * 12);
-        _sv(ctx);
-        _ss(ctx,`rgba(56, 189, 248, ${shPulse.toFixed(2)})`);
-        _lw(ctx,4.2);
-        _bp(ctx);
-        _ar(ctx,p0.x + 8, my - 6, 36, -_PI * 0.48, _PI * 0.36);
-        _s0(ctx);
-        _ss(ctx,`rgba(224, 242, 254, ${(shPulse * 0.85).toFixed(2)})`);
-        _lw(ctx,1.8);
-        _bp(ctx);
-        _ar(ctx,p0.x + 12, my - 6, 41, -_PI * 0.42, _PI * 0.30);
-        _s0(ctx);
-        _r(ctx);
-      }
     }
-    // Character / Card Star-Level Cosmetics (★2 Rim, ★3 Hero Cape, ★4 Orbit Star, ★5 Golden Crown!)
-    const charLv = (world && typeof world.getCharLv === 'function' && !isWaiter) ? world.getCharLv(spec.id) : 0;
-    const starLv = (!isWaiter && p.cardLv) ? p.cardLv : 1;
-    const visLv = _mx(charLv, starLv - 1);
-    if (visLv >= 1 && !p.fallen && !isWaiter) {
-      _sv(ctx);
-      // ★3+ (visLv>=2): Flowing hero cape behind upgraded passengers!
-      if (visLv >= 2) {
-        const fl = _sn(time * 14 + (p.id || 0)) * 5;
-        _fs(ctx, visLv >= 4 ? _C5 : (visLv >= 3 ? '#A855F7' : (spec.id === _T3 ? _H8 : (spec.id === _S4 ? _C4 : _C2))));
-        _ss(ctx,CHAR_INK); _lw(ctx,1.8);
-        _bp(ctx);
-        _mt(ctx,p1.x - 4, y1 + 4);
-        _qc(ctx,p1.x - 18, y1 + 10 + fl * 0.5, p1.x - 26, y0 + 4 + fl);
-        _lt(ctx,p0.x - 6, y0 + 2);
-        _cp(ctx); _f0(ctx); _s0(ctx);
+    const outfit = this.riderSkins[spec.id];
+    if (outfit && !p.fallen && !isWaiter) {
+      const color = outfit.color;
+      if (spec.id === 'vip') {
+        const tail = p1.x - 42;
+        const drift = this.reduceMotion ? 0 : _sn(time * 11 + p.id) * 5;
+        _m2(ctx, p1.x - 4, y1 + 5, tail + 10, y1 + 18);
+        _qc(ctx, tail + 3, my + 8, tail, y0 + drift);
+        _lt(ctx, p0.x - 5, y0 + 5); _cp(ctx); _fi(ctx, color); _st(ctx, CHAR_INK, 2.4);
+      } else if (spec.id === 'fat') {
+        _rb(ctx, mx - 12, my - 5, 24, 23, 6, color, CHAR_INK, 1.8);
+        _ln(ctx, mx - 5, my + 5, mx + 5, my + 5, '#a87542', 2);
+      } else if (spec.id === 'tall') {
+        _ci(ctx, p1.x - 17, my + 4, 6, color, CHAR_INK, 1.6);
+        _ci(ctx, p1.x + 17, my + 4, 6, color, CHAR_INK, 1.6);
+      } else if (spec.id === 'acrobat') {
+        _ln(ctx, p1.x - 8, y1 + 8, p1.x + 8, y1 + 8, color, 4);
+        _ln(ctx, p1.x - 4, y1 + 9, p1.x - 22, my + 4, color, 5);
+      } else {
+        _ln(ctx, p1.x - 8, y1 - 9, p1.x + 13, y1 - 9, color, 4);
       }
-      // ★2+: Glowing star-tier power rim (Sky -> Gold -> Violet -> Radiant Gold)
-      const rimCol = visLv >= 4 ? 'rgba(245,158,11,0.95)' : (visLv >= 3 ? 'rgba(192,132,252,0.9)' : (visLv >= 2 ? 'rgba(250,204,21,0.88)' : 'rgba(56,189,248,0.82)'));
-      _ss(ctx, rimCol);
-      _lw(ctx, visLv >= 3 ? 2.5 : (visLv >= 2 ? 2.0 : 1.6));
-      _bp(ctx);
-      _ar(ctx,mx, my - 2, spec.r0 * 1.44, 0, PI2);
-      _s0(ctx);
-      // ★4+ (visLv>=3): Orbiting star sparkle (dual at ★5!)
-      if (visLv >= 3) {
-        const angS = time * 4.2 + (p.id || 0);
-        _ci(ctx, mx + _cs(angS) * (spec.r0 * 1.54), my - 2 + _sn(angS) * (spec.r0 * 1.54), 3.3, _C2);
-        if (visLv >= 4) {
-          _ci(ctx, mx + _cs(angS + _PI) * (spec.r0 * 1.54), my - 2 + _sn(angS + _PI) * (spec.r0 * 1.54), 3.0, '#FACC15');
-        }
-      }
-      // ★5 (visLv>=4): Mini Golden Crown perched above head!
-      if (visLv >= 4) {
-        const cyC = y1 - spec.r1 - 4;
-        _fs(ctx, '#FACC15'); _ss(ctx, CHAR_INK); _lw(ctx, 1.3);
-        _bp(ctx);
-        _mt(ctx, p1.x - 6, cyC + 4); _lt(ctx, p1.x - 7, cyC - 3); _lt(ctx, p1.x - 3, cyC);
-        _lt(ctx, p1.x, cyC - 5); _lt(ctx, p1.x + 3, cyC); _lt(ctx, p1.x + 7, cyC - 3);
-        _lt(ctx, p1.x + 6, cyC + 4); _cp(ctx); _f0(ctx); _s0(ctx);
-      }
-      // Sumo Aerodynamic Wind-Break Shield Cone (visible physical strategy when Sumo blocks headwind!)
-      if (spec.id === _T1 && !p.fallen && !isWaiter && world && world.activeWind && mx > -20) {
-        _sv(ctx);
-        const wp = 0.55 + 0.3 * _sn(time * 16);
-        _ss(ctx, `rgba(56, 189, 248, ${wp.toFixed(2)})`); _lw(ctx, 3.6); _lc(ctx, 'round');
-        _bp(ctx); _ar(ctx, mx + 14, my - 4, 34, -_PI * 0.42, _PI * 0.42); _s0(ctx);
-        _ss(ctx, 'rgba(224, 242, 254, 0.85)'); _lw(ctx, 1.8);
-        _bp(ctx); _mt(ctx, mx + 44, my - 22); _lt(ctx, mx + 22, my - 34); _mt(ctx, mx + 44, my + 14); _lt(ctx, mx + 22, my + 26); _s0(ctx);
-        _r(ctx);
-      }
-      // Live Overload L2 / L3 Stack Tier Micro-Badge (shows pyramid height bonus right on the roof!)
-      if (!p.fallen && !isWaiter && !p.onSideWall && !p.bridgeRun && world && typeof world.getPassengerStackTier === 'function') {
-        const sTier = world.getPassengerStackTier(p);
-        if (sTier >= 2 && world.phase === 'loading') {
-          const ly = y1 - spec.r1 - 14;
-          _sv(ctx);
-          _rb(ctx, p1.x - 13, ly - 9, 26, 13, 5, sTier >= 3 ? '#F97316' : '#FACC15', CHAR_INK, 1.3);
-          _fn(ctx,`900 8.5px ${MONO}`); _ta(ctx, 'center');
-          _fs(ctx, sTier >= 3 ? '#FFFFFF' : CHAR_INK);
-          _ft(ctx, sTier >= 3 ? 'L3!' : 'L2', p1.x, ly + 0.5);
-          _r(ctx);
-        }
-      }
-      // During loading phase, show crisp ★N pill above ★2+ crew so upgraded units stand out immediately!
-      if (starLv >= 2 && world && world.phase === 'loading') {
-        _fn(ctx,`900 9px ${MONO}`); _ta(ctx,'center');
-        const by = y1 - spec.r1 - (visLv >= 4 ? 14 : 7);
-        _fs(ctx, CHAR_INK); _ft(ctx,`★${starLv}`, p1.x + 1, by + 1);
-        _fs(ctx, starLv >= 4 ? '#E879F9' : (starLv >= 3 ? '#FACC15' : '#7DD3FC'));
-        _ft(ctx,`★${starLv}`, p1.x, by);
-      }
-      _r(ctx);
     }
 
-    // - 金钟罩专座 / Golden Kings 变体卡：VIP 身上绕着金色守护光环与闪耀星光
-    if (spec.id === _T3 && !p.fallen && !isWaiter && (cardMod === 'gold' || (p.isVipLocked && world && world.synergySet && world.synergySet.has('gold_shield')))) {
-      const gPulse = 0.50 + 0.25 * _sn(time * 9);
-      _sv(ctx);
-      ctx.strokeStyle = cardMod === 'gold'
-        ? `rgba(250, 204, 21, ${(gPulse + 0.15).toFixed(2)})`
-        : `rgba(245, 158, 11, ${gPulse.toFixed(2)})`;
-      _lw(ctx,(world && world.terminalBrakeActive) || cardMod === 'gold' ? 3.2 : 2.2);
-      _bp(ctx);
-      _ar(ctx,mx, my - 2, spec.r0 * 1.55, 0, PI2);
-      _s0(ctx);
-      if (cardMod === 'gold') {
-        const angG = time * 4.5 + (p.id || 0);
-        const sx = mx + _cs(angG) * (spec.r0 * 1.6);
-        const sy = my - 2 + _sn(angG) * (spec.r0 * 1.6);
-        _fs(ctx,_C2); _ss(ctx,CHAR_INK); _lw(ctx,1.1);
-        _m2(ctx,sx, sy - 4.5,sx + 1.5, sy - 1.5); _lt(ctx,sx + 4.5, sy);
-        _lt(ctx,sx + 1.5, sy + 1.5); _lt(ctx,sx, sy + 4.5); _lt(ctx,sx - 1.5, sy + 1.5);
-        _lt(ctx,sx - 4.5, sy); _lt(ctx,sx - 1.5, sy - 1.5); _cp(ctx);
-        _f0(ctx); _s0(ctx);
-      }
-      _r(ctx);
-    }
     // - 挂壁娃：车门外侧下方青色倒挂金钩救援圈
     if (spec.id === _S4 && p.onSideWall && !p.fallen && !isWaiter) {
       const hookPulse = 0.36 + 0.22 * _sn(time * 8 + (p.id || 0));
@@ -3082,23 +2243,16 @@ export class StageRenderer {
       const footY = runningOnDeck
         ? y0 + spec.r0 - 5 - _mx(0, swing)
         : hipY + legLen;
-      _ln(ctx, hipX, hipY, footX, footY, CHAR_INK, spec.id === _T1 ? 11.4 : spec.id === _S5 ? 7.2 : spec.id === _T2 ? 5.2 : 6.0);
-      _ln(ctx, hipX, hipY, footX, footY, spec.pants, spec.id === _T1 ? 7.2 : spec.id === _S5 ? 3.8 : spec.id === _T2 ? 2.6 : 3.2);
+      _ln(ctx, hipX, hipY, footX, footY, CHAR_INK, spec.id === _T1 ? 11.4 : spec.id === _T2 ? 5.2 : 6.0);
+      _ln(ctx, hipX, hipY, footX, footY, spec.pants, spec.id === _T1 ? 7.2 : spec.id === _T2 ? 2.6 : 3.2);
       if (hasIronFat) {
         // 铁鞋胖叔：脚底蓝色磁力吸盘光圈 + 银白重装甲铁靴
         _el(ctx, footX + 2.5, footY + 3.5, 11.0, 3.6, 0, 'rgba(56, 189, 248, 0.45)');
         _fs(ctx,_C9);
         _ss(ctx,CHAR_INK); _lw(ctx,2.2);
         _bp(ctx); _el(ctx,footX + 2.5, footY + 1, 9.0, 5.0, 0, 0, PI2); _f0(ctx); _s0(ctx);
-        _ci(ctx, footX + 2.5, footY + 0.5, 1.8, _C2);
-      } else if (cardMod === 'spring' && spec.id === _T0) {
-        // Spring Squad 变体：脚底金色螺旋弹簧鞋！
-        _ss(ctx,CHAR_INK); _lw(ctx,4.2);
-        _m2(ctx,footX - 3, footY + 1,footX + 4, footY + 3.5);
-        _lt(ctx,footX - 3, footY + 6); _lt(ctx,footX + 5, footY + 8);
-        _s0(ctx);
-        _st(ctx,_C2,2.0);
-        _el(ctx, footX + side * 1.6, footY + 1.0, 5.4, 3.6, 0, _C3, CHAR_INK, 1.9);
+        _ln(ctx, footX - 3, footY - 1, footX + 7, footY - 1, '#f7f8f2', 2);
+        _ci(ctx, footX + 2.5, footY + 1.5, 1.8, '#617388');
       } else {
         // 统一暖复古绘本厚底圆头鞋
         _fs(ctx,spec.id === _T0 ? '#D9534F' : spec.id === _S4 ? '#FFF7E8' : spec.id === _T1 ? (spec.shoe || '#3F322D') : spec.id === _T2 ? '#4A3728' : '#232738');
@@ -3184,7 +2338,7 @@ export class StageRenderer {
       _st(ctx,'#F5B82E',3.4);
     }
 
-    // 3) 统一暖复古粗描边绘本躯干与职业服装（6 人 6 种鲜明剪影）
+    // 3) 统一暖复古粗描边绘本躯干与职业服装（五位角色各用不同剪影）
     _sv(ctx);
     _tr(ctx,mx, my);
     _rt(ctx,ang);
@@ -3241,9 +2395,10 @@ export class StageRenderer {
       }
       _r(ctx);
       _st(ctx, CHAR_INK, 2.6);
+
     } else {
       const topW = spec.id === _S4 ? spec.r1 * 1.12 : spec.id === _T0 ? spec.r1 * 0.74 : spec.id === _T3 ? spec.r1 * 1.06 : spec.r1 * 0.96;
-      const botW = spec.id === _S5 ? spec.r0 * 1.22 : spec.id === _S4 ? spec.r0 * 0.78 : spec.id === _T0 ? spec.r0 * 0.76 : spec.r0 * 0.94;
+      const botW = spec.id === _S4 ? spec.r0 * 0.78 : spec.id === _T0 ? spec.r0 * 0.76 : spec.r0 * 0.94;
       _bp(ctx);
       _mt(ctx,-topW, -halfH * 0.68);
       _qc(ctx,0, -halfH, topW, -halfH * 0.68);
@@ -3264,13 +2419,6 @@ export class StageRenderer {
         // 挂壁娃：奶白运动肩斜襟 + 暖红束腰带
         _ln(ctx, -topW * 0.72, -halfH * 0.6, topW * 0.42, halfH * 0.12, '#FFF7E8', 2.5);
         _rf(ctx, -botW * 1.2, halfH * 0.10, botW * 2.4, 5.2, '#E04F45');
-      } else if (spec.id === _S5) {
-        // 大妈：暖米白碎花大围裙 + 珊瑚粉兜边
-        _rb(ctx, -botW * 0.62, -halfH * 0.18, botW * 1.24, halfH * 0.98, 6, '#FFF5EB', CHAR_INK, 1.6);
-        _ss(ctx,'rgba(232, 111, 125, 0.45)'); _lw(ctx,1.4);
-        _m2(ctx,-4, -2,-4, 14); _mt(ctx,4, -2); _lt(ctx,4, 14); _s0(ctx);
-        _fs(ctx,'#E86F7D');
-        _bp(ctx); _ar(ctx,-4.5, 3, 2.3, 0, PI2); _ar(ctx,5, 8, 2.3, 0, PI2); _f0(ctx);
       } else if (spec.id === _T3) {
         // VIP老板：炭黑双排扣礼服 + 香槟金马甲 + 奶白衬衫 + 暖红领带 + 金袋巾
         _fs(ctx,'#EAB308');
@@ -3287,44 +2435,6 @@ export class StageRenderer {
     }
     _r(ctx);
 
-    // Iron Variant 变体：钢青色肩膀护甲光泽弧
-    if (cardMod === 'iron' && (spec.id === _T1 || spec.id === _T2) && !p.fallen && !isWaiter) {
-      _sv(ctx);
-      _ss(ctx,'rgba(56, 189, 248, 0.72)');
-      _lw(ctx,2.4);
-      _bp(ctx);
-      _ar(ctx,mx, my - 2, spec.r0 * 1.18, -_PI * 0.82, -_PI * 0.18);
-      _s0(ctx);
-      _r(ctx);
-    }
-
-    // 4) 大妈双侧超醒目巨型菜篮（兜住人后沉甸甸下压并发出翠绿金边救生光环；肉鸽【巨无霸菜篮】进化时放大至 1.6x！Jumbo Chefs 放大至 1.36x！）
-    if (spec.basketCatch) {
-      const hasWideNet = cardMod === 'wideNet';
-      const bScale = hasMegaBasket ? (1.56 + _mx(0, perkLv - 1) * 0.14) : (hasWideNet ? 1.36 : 1.18);
-      const bSpan = hasMegaBasket ? 30 : (hasWideNet ? 28 : 25);
-      const leftFull = (p.basketLeftCount || 0) > 0;
-      const rightFull = (p.basketRightCount || 0) > 0;
-      if (!isWaiter && (hasMegaBasket || hasWideNet || leftFull || rightFull)) {
-        const netPulse = 0.24 + 0.16 * _sn(time * 7 + (p.id || 0));
-        for (const s of [-1, 1]) {
-          const isLoaded = s < 0 ? leftFull : rightFull;
-          if (!hasMegaBasket && !hasWideNet && !isLoaded) continue;
-          _sv(ctx);
-          _fs(ctx,isLoaded ? 'rgba(74, 222, 128, 0.34)' : `rgba(250, 204, 21, ${netPulse.toFixed(2)})`);
-          _ss(ctx,isLoaded || hasWideNet ? _C2 : 'rgba(245, 158, 11, 0.75)');
-          _lw(ctx,isLoaded || hasWideNet ? 2.4 : 1.6);
-          _bp(ctx);
-          _el(ctx,p0.x + s * bSpan, y0 - 5 + (isLoaded ? 4 : 0), 17 * (bScale / 1.4), 12 * (bScale / 1.4), 0, 0, PI2);
-          _f0(ctx);
-          _s0(ctx);
-          _r(ctx);
-        }
-      }
-      drawVeggieBasket(ctx, p0.x - bSpan, y0 - 5 + (leftFull ? 4 : 0), bScale * (leftFull ? 1.08 : 1));
-      drawVeggieBasket(ctx, p0.x + bSpan, y0 - 5 + (rightFull ? 4 : 0), bScale * (rightFull ? 1.08 : 1));
-    }
-
     // 5) VIP 闪亮镀金大公文包
     if (spec.id === _T3) {
       const cx = p0.x + 18;
@@ -3340,19 +2450,9 @@ export class StageRenderer {
     _tr(ctx,p1.x, y1 - spec.r1 * 0.48);
     _rt(ctx,ang * 0.45);
     const hr = spec.id === _T1 ? spec.r1 * 0.86 : _mx(10.2, spec.r1 * 0.90);
-    if (cardMod === 'wideDoor' && spec.id === _S4 && !p.fallen && !isWaiter) {
-      // Ninja Geckos 变体：脑后迎风飘扬的翡翠忍术双尾飘带！
-      const nf = _sn(time * 16 + (p.id || 0)) * 4.5;
-      _ss(ctx,CHAR_INK); _lw(ctx,5.4); _lc(ctx,_RD);
-      _bp(ctx);
-      _mt(ctx,-hr * 0.7, -2); _qc(ctx,-hr - 9, -6 + nf * 0.5, -hr - 18, -2 + nf);
-      _mt(ctx,-hr * 0.7, 2); _qc(ctx,-hr - 8, 5 - nf * 0.4, -hr - 16, 7 - nf * 0.6);
-      _s0(ctx);
-      _st(ctx,'#10B981',2.6);
-    }
     drawCharacterHead(ctx, spec, hr, mood, time, p.id || 0, false);
 
-    // 肉鸽专属角色进化星级徽章（铁鞋胖叔 / 竹竿钢筋 / 巨无霸菜篮激活时头顶亮起矢量金星徽章！）
+    // 肉鸽专属角色进化星级徽章（铁鞋胖叔 / 竹竿钢筋激活时头顶亮起矢量金星徽章！）
     if (perkLv > 0 && alpha > 0.7 && !isWaiter) {
       const nStars = _mn(3, perkLv);
       _fs(ctx,hasIronFat ? _C7 : hasSteelTall ? '#9333EA' : '#EA580C');
@@ -3390,12 +2490,109 @@ export class StageRenderer {
     }
 
     if (spec.id === _T3 && alpha > 0.7) {
-      _rb(ctx, -15, -hr - 27, 30, 15, 7, _C2, _C8, 1.8);
+      const points = '×1.5';
+      _rb(ctx, -20, -hr - 27, 40, 15, 7, _C2, _C8, 1.8);
       _fs(ctx,'#111827'); _fn(ctx,`900 10px ${MONO}`); _ta(ctx,_AC);
-      _ft(ctx,'×3', 0, -hr - 16);
+      _ft(ctx,points, 0, -hr - 16);
     }
 
     _r(ctx);
+    _r(ctx);
+  }
+
+  drawFormationMarks(ctx, world, plan) {
+    if (plan.recipe) {
+      this.drawRoutePlacement(ctx, world, plan.recipe);
+      return;
+    }
+    _sv(ctx);
+    _fn(ctx, '800 19px ' + FONT);
+    _ta(ctx, _AC);
+    const readyCrew = world.people.filter(rider => !rider.fallen && !rider.flying && !rider.grabbed);
+    const labels = [];
+    for (const [role, kind, x, layer = 1] of plan.marks) {
+      const roofRiders = readyCrew.filter(rider => !rider.onSideWall && _ab(rider.p0.x - x) < (kind === 'tower' ? 65 : 50));
+      const top = roofRiders.reduce((head, rider) => !head || rider.p1.y < head.p1.y ? rider : head, null);
+      const scoreRider = roofRiders.find(rider => rider.typeId === role && world.passengerLayer(rider) >= layer
+        && (kind !== 'front' || rider.p0.x >= 55));
+      const ready = kind === 'span' ? roofRiders.some(rider => world.isGapSpan(rider))
+        : kind === 'door' ? readyCrew.some(rider => rider.typeId === role && rider.onSideWall && rider.p0.x * x > 0)
+        : Boolean(scoreRider);
+      const high = kind === 'tower' || kind === 'crown';
+      const roof = TRAIN.roofY;
+      const y = kind === 'door' ? -95 : kind === 'span' ? roof - 49
+        : high && top ? Math.max(-421, (scoreRider || top).p1.y - (ready ? 9 : 38))
+        : roof - 14;
+      const label = L(...PLACEMENT_NAMES[kind]) + (layer > 1 ? L(' · L' + layer, ' · ' + layer + '层') : '');
+      const text = ready ? '✓ ' + label : label;
+      const width = ctx.measureText(text).width + 22;
+      const center = kind === 'door' ? x + (x < 0 ? -58 : 58)
+        : kind === 'span' ? x - 65 : kind === 'front' ? x + 43 : x;
+      let labelY = kind === 'door' ? y + 38 : kind === 'span' ? y + 10 : Math.max(-416, y - (kind === 'front' ? 27 : kind === 'crown' && !top ? 94 : 52));
+      if (labels.some(([cx, cy, w]) => _ab(cx - center) < (w + width) / 2 + 7 && _ab(cy - labelY) < 33)) {
+        labelY += labelY > -375 ? -36 : 36;
+      }
+      labels.push([center, labelY, width]);
+      const ink = ready ? '#197965' : '#926127';
+      _ld(ctx, [5, 4]);
+      _ln(ctx, x, y, center, labelY + 11, ink, 2.2);
+      _ld(ctx, []);
+      _ci(ctx, x, y, 10, ready ? '#a9e6c8' : '#ffe3a1', '#263b44', 2.5);
+      _ci(ctx, x, y, 3, '#263b44');
+      _rb(ctx, center - width / 2, labelY - 16, width, 29, 7, ready ? '#cbead7' : '#fff1ce', '#263b44', 2);
+      _fs(ctx, '#263b44');
+      _ft(ctx, text, center, labelY + 4);
+    }
+    _r(ctx);
+  }
+
+  drawRoutePlacement(ctx, world, recipe) {
+    const riders = world.people.filter(p => !p.fallen && !p.flying && !p.grabbed);
+    const crew = recipe.extras.find(([role, x]) => !riders.some(p => p.typeId === role &&
+      (role === 'acrobat' ? p.onSideWall && p.p0.x * x > 0 : Math.abs(p.flyToX - x) < 44)));
+    let point;
+    if (crew) {
+      const [role, x, y] = crew;
+      point = { role, x, y, note: role === 'fat' ? (x > 0 ? L('FRONT', '车头') : L('REAR', '车尾'))
+        : x > 0 ? L('FRONT DOOR', '前车门') : L('REAR DOOR', '后车门') };
+    } else {
+      const columns = recipe.first.map(([x, height, base, cap]) => ({ x, height, base, cap, layer: 0, top: null }));
+      const byId = world.syncPeopleIndex();
+      for (const rider of riders) {
+        if (rider.onSideWall || rider.onUnderCarriage) continue;
+        let root = rider;
+        const layer = world.passengerLayer(rider);
+        for (let i = 1; i < layer; i++) root = byId.get(root.grips.find(g => g.kind === 'shoulder').targetId);
+        const column = columns.reduce((nearest, candidate) =>
+          Math.abs(candidate.x - root.flyToX) < Math.abs(nearest.x - root.flyToX) ? candidate : nearest);
+        if (root.typeId === column.base && Math.abs(column.x - root.flyToX) < 44 && layer > column.layer) {
+          column.layer = layer;
+          column.top = rider;
+        }
+      }
+      const column = columns.find(col => col.layer < col.height || (col.cap && col.top?.typeId !== col.cap));
+      if (!column) return;
+      const { top, layer, height, cap, base } = column;
+      const nextLayer = layer + 1;
+      point = {
+        role: nextLayer === 1 ? base : cap && nextLayer >= height ? cap : 'thin',
+        x: top ? top.p1.x : column.x,
+        y: top ? top.p1.y - 48 : TRAIN.roofY - (base === 'tall' ? 48 : 12),
+        note: L('L' + nextLayer + '/' + height, '第 ' + nextLayer + '/' + height + ' 层'),
+      };
+    }
+
+    this.recommendedPoint = point;
+    _sv(ctx);
+    const text = trRole(point.role) + ' · ' + point.note;
+    _fn(ctx, '800 19px ' + FONT);
+    const w = _mt2(ctx,text).width + 24;
+    const labelY = Math.max(-398, point.y - 29);
+    _ln(ctx, point.x, point.y, point.x, labelY + 10, '#866127', 2);
+    _ci(ctx, point.x, point.y, 10, '#ffe3a1', '#263b44', 2.5);
+    _ci(ctx, point.x, point.y, 3, '#263b44');
+    _rb(ctx, point.x - w / 2, labelY - 12, w, 26, 7, '#fff1ce', '#263b44', 2);
+    _fs(ctx,'#263b44'); _ta(ctx,_AC); _ft(ctx,text, point.x, labelY + 6);
     _r(ctx);
   }
 
@@ -3406,143 +2603,47 @@ export class StageRenderer {
     if (!form.length) return;
 
     _sv(ctx);
-    // Tactile Puzzle-Strategy Blueprint Sightlines (shows REAL physical role interactions at hover spot!)
     const first = form[0];
     const support = world.syncPeopleIndex().get(first.support);
-    const stackTier = support ? world.passengerLayer(support) + 1 : 1;
-    let hasBanner = false;
-    let hasSynergy = false;
-    let hasTaboo = false;
-    if (first) {
-      const live = (world.people || []).filter((p) => !p.fallen && !p.flying);
-      const sumos = live.filter((p) => p.typeId === _T1);
-      const chefs = live.filter((p) => p.typeId === _S5);
-      const onSumo = sumos.find((s) => _ab(s.p1.x - first.x) <= 36 && first.y <= s.p1.y - 6 && first.y >= s.p1.y - 62);
-      const behindSumo = sumos.find((s) => s.p0.x > first.x && (s.p0.x - first.x) <= 130 && _ab(s.p0.y - first.y) <= 75);
-      const nearChef = chefs.find((c) => _hy(c.p0.x - first.x, c.p0.y - first.y) <= 68);
-      const hasWind = Boolean((world.level?.winds || []).length);
-      let strat = null;
-      _sv(ctx);
-      if (first.typeId === _T1 && first.x > 10) {
-        // Sumo Wind-Break & Brake-Stop Shield Cone
-        _ss(ctx, _C3); _lw(ctx, 3); _lc(ctx, _RD);
-        _bp(ctx); _ar(ctx, first.x + 14, first.y - 18, 34, -_PI * 0.42, _PI * 0.42); _s0(ctx);
-        _ld(ctx, [5, 4]); _fs(ctx, 'rgba(56,189,248,0.14)');
-        _fr(ctx, first.x - 110, first.y - 52, 110, 56); _ld(ctx, []);
-        strat = { col: _C3, txt: hasWind ? L('🛡 WIND SHIELD (-75% WIND)', '🛡 车头破风 (-75%风力)') : L('🛡 FRONT ANCHOR (BRAKE STOP)', '🛡 车头止动桩 · 防急刹') };
-      } else if (first.typeId === _S5) {
-        // Chef Parabolic Wok Catch-Net Zone
-        _ld(ctx, [6, 4]); _ss(ctx, _C2); _lw(ctx, 2.4); _fs(ctx, 'rgba(250,204,21,0.14)');
-        _bp(ctx); _ar(ctx, first.x, first.y - 14, 48, 0, PI2); _f0(ctx); _s0(ctx); _ld(ctx, []);
-        strat = { col: _C2, txt: L('🍳 CATCH NET ZONE', '🍳 铁锅兜底安全网') };
-      } else if (first.typeId === _S4 && first.y > TRAIN.roofY - 12 && (_ab(first.x + 115) < 42 || _ab(first.x - 115) < 42)) {
-        strat = { col: _C4, txt: L('🪝 DOOR SAVE + SCOOP (+6 PTS)', '🪝 挂门捞人 + 顺路捞客(+6分)') };
-      } else if (!world.level.isEndless) {
-        const pts = layerPoints(stackTier);
-        if (first.typeId === _T3) {
-          const kingPts = pts + Math.ceil(pts * 0.5) + (world.level?.royalBonus ? 5 : 0);
-          strat = { col: _C2, txt: L(`👑 KING ×1.5 · +${kingPts} PTS`, `👑 国王1.5倍 · +${kingPts} 分`) };
-        } else if (first.typeId === _T1) {
-          strat = { col: _C3, txt: hasWind || world.level?.icyRoof ? L('🛡 SHIELD BASE · +5 PTS', '🛡 挡风防滑 · 护航+5分') : L('🛡 HEAVY BASE · +5 IF STACKED', '🛡 稳固底座 · 叠人+5分') };
-        } else {
-          strat = {
-            col: stackTier >= 3 ? '#F97316' : stackTier === 2 ? _C2 : '#94A3B8',
-            txt: L(`LAYER ${stackTier} · +${pts} PTS`, `第 ${stackTier} 层 · +${pts} 分`),
-          };
-        }
-      } else if (world.level.isEndless && onSumo) {
-        _ss(ctx, _C4); _lw(ctx, 3); _bp(ctx); _mt(ctx, first.x, first.y); _lt(ctx, onSumo.p1.x, onSumo.p1.y); _s0(ctx);
-        strat = { col: _C4, txt: L('✓ STACK L2 · +2C +0.15× MULT', '✓ 胖叔叠层 · +2筹码 +0.15×') };
-      } else if (world.level.isEndless && first.typeId === _T3) {
-        if (behindSumo || nearChef) {
-          const g = behindSumo || nearChef;
-          _ld(ctx, [5, 4]); _ss(ctx, _C2); _lw(ctx, 2.6); _bp(ctx); _mt(ctx, first.x, first.y - 14); _lt(ctx, g.p0.x, g.p0.y - 14); _s0(ctx); _ld(ctx, []);
-          strat = { col: _C2, txt: L('👑 ROYAL AURA ×1.25 MULT!', '👑 国王光环 ×1.25 倍率!') };
-        } else if (first.x > 65) {
-          strat = { col: '#F97316', txt: L('⚠ EXPOSED! GUARD WITH SUMO', '⚠ 车头易滑! 胖叔放前面护驾') };
-        }
-      } else if (world.level.isEndless && live.some((p) => p.typeId === first.typeId && _ab(p.p0.x - first.x) <= 72)) {
-        const mate = live.find((p) => p.typeId === first.typeId && _ab(p.p0.x - first.x) <= 72);
-        _ld(ctx, [5, 4]); _ss(ctx, '#F97316'); _lw(ctx, 2.6); _bp(ctx); _mt(ctx, first.x, first.y - 12); _lt(ctx, mate.p0.x, mate.p0.y - 12); _s0(ctx); _ld(ctx, []);
-        strat = { col: _H9, txt: L('🔥 PAIR CHAIN · +0.1× MULT!', '🔥 同类连击 · +0.1× 倍率!') };
-      } else if (first.typeId === _T2) {
-        const leftB = live.find((p) => p.p0.x < first.x - 12 && first.x - p.p0.x <= 82);
-        const rightB = live.find((p) => p.p0.x > first.x + 12 && p.p0.x - first.x <= 82);
-        if (leftB && rightB) {
-          _ld(ctx, [5, 4]); _ss(ctx, '#A855F7'); _lw(ctx, 2.8);
-          _bp(ctx); _mt(ctx, leftB.p1.x, leftB.p1.y); _lt(ctx, first.x, first.y - 16); _lt(ctx, rightB.p1.x, rightB.p1.y); _s0(ctx); _ld(ctx, []);
-          strat = { col: '#C084FC', txt: L('↔ BRIDGE LINK (STABILIZES)', '↔ 跨桥拉索 · 稳固整堆') };
-        }
-      }
-      if (strat) {
-        hasBanner = true;
-        hasSynergy = true;
-        _fn(ctx,`900 11px ${FONT}`);
-        const tw = _mt2(ctx, strat.txt).width + 18;
-        _rb(ctx, first.x - tw / 2, first.y - 68, tw, 22, 11, _C0, strat.col, 2);
-        _fs(ctx, strat.col); _ta(ctx, _AC);
-        _ft(ctx, strat.txt, first.x, first.y - 53);
-      }
-      _r(ctx);
-    }
+    const layer = support ? world.passengerLayer(support) + 1 : 1;
+    const taboo = world.checkPlacementTaboo(first.x, first.y, first.typeId);
+    const assist = !taboo && jumpAssist(first.typeId, support);
+    const onDoor = first.door;
+    const gap = world.level.roofGap;
+    const spansGap = first.typeId === 'tall' && gap && first.x >= gap.minX && first.x <= gap.maxX;
+    const color = taboo ? '#ff887a' : assist || layer > 1 ? '#ffe089' : '#9de8cf';
+    let label = L('LAYER ' + layer, '第 ' + layer + ' 层');
+    if (taboo) label = trTag(taboo);
+    else if (assist) {
+      const boost = ' +' + Math.round((assist.multiplier - 1) * 100) + '%';
+      label = (assist.kind === 'belly' ? L('BELLY LAUNCH', '肚皮弹射') : L('STRETCHY SPRINGBOARD', '竹竿弹射')) + boost;
+      _ln(ctx, first.x, first.y, support.p1.x, support.p1.y, color, 3);
+    } else if (onDoor) label = L('DOOR HOOK · JUMP TO TOSS', '门钩救援 · 点跳甩回');
+    else if (spansGap) label = L('SPAN GAP · BUILD ABOVE', '搭桥跨断口 · 可在桥上叠塔');
+    else if (first.typeId === 'fat' && first.x >= 55) label = L('FRONT WIND SHIELD', '车头破风');
+    else if (first.typeId === 'vip') label = L('KING SEAT · L' + layer, '国王座位 · 第 ' + layer + ' 层');
 
-    // Placement Taboo Live Warning Badge (warns before dropping on gap, nose, or crushing light crew!)
-    if (first && typeof world.checkPlacementTaboo === 'function') {
-      const taboo = world.checkPlacementTaboo(first.x, first.y, first.typeId);
-      if (taboo) {
-        hasBanner = true;
-        hasTaboo = true;
-        _sv(ctx);
-        const tag = `⚠ ${trTag(taboo)}`;
-        _fn(ctx,`900 11.5px ${FONT}`);
-        const tw = _mt2(ctx,tag).width + 18;
-        _rb(ctx, first.x - tw / 2, first.y - 68, tw, 22, 11, _C7, _C0, 2);
-        _fs(ctx,_C1); _ta(ctx,_AC);
-        _ft(ctx,tag, first.x, first.y - 53);
-        _r(ctx);
-      }
-    }
+    _fn(ctx, '900 14px ' + FONT);
+    const width = _mt2(ctx,label).width + 20;
+    const action = Boolean(assist || (!taboo && onDoor));
+    let labelY = first.y - 53;
+    // Action cues have their own space above the station nameplate.
+    if (action && world.phase === _S1 && Math.abs(first.x) < 169 + width / 2 &&
+        labelY > -345 && labelY < -274) labelY = -356;
+    const center = this.sceneToVirtual(ORIGIN_X + first.x, GROUND_Y + labelY);
+    const top = this.virtualToScene(center.x, Math.max(center.y, this.viewTop + 142)).y - GROUND_Y;
+    _rb(ctx, first.x - width / 2, top - 15, width, 23, 9, _C0, color, 1.8);
+    _fs(ctx,color); _ta(ctx,_AC);
+    _ft(ctx,label, first.x, top + 1);
 
-    if (!hasBanner && first && first.cardMod) {
-      const modTag = {
-        spring: L('★ +25% JUMP', '★ 跳跃+25%'),
-        iron: L('★ ICE IMMUNE', '★ 冰面免疫'),
-        wideDoor: L('★ +35% DOOR', '★ 车门+35%'),
-        wideNet: L('★ +30% NET', '★ 锅网+30%'),
-        gold: L('★ ANTI-SLIP', '★ 超级防滑'),
-      }[first.cardMod];
-      if (modTag) {
-        _sv(ctx);
-        _fn(ctx,`900 10.5px ${MONO}`);
-        const tw = _mt2(ctx,modTag).width + 16;
-        _rb(ctx, first.x - tw / 2, first.y - 66, tw, 20, 10, _C0, '#C084FC', 1.8);
-        _fs(ctx,'#F5D0FE'); _ta(ctx,_AC);
-        _ft(ctx,modTag, first.x, first.y - 52);
-        _r(ctx);
-      }
-    }
-
-    // Crisp pulsing foot-drop reticle (emerald = safe, gold = strategy/high-tier, red = taboo)
-    const isHighStack = !hasTaboo && stackTier >= 2;
-    const retCol = hasTaboo ? _C7 : (hasSynergy || stackTier >= 3 ? _C2 : (stackTier === 2 ? _H9 : _C4));
-    const retPulse = 1 + 0.08 * _sn((world.time || 0) * 10);
-    if (!hasBanner && isHighStack && first) {
-      _sv(ctx);
-      const sTag = L('LAYER ' + stackTier + ' · +' + layerPoints(stackTier) + ' PTS', '第 ' + stackTier + ' 层 · +' + layerPoints(stackTier) + ' 分');
-      _fn(ctx,`900 10.5px ${MONO}`);
-      const sw = _mt2(ctx,sTag).width + 16;
-      _rb(ctx, first.x - sw / 2, first.y - 66, sw, 20, 10, _C0, stackTier >= 3 ? _C2 : _H9, 1.8);
-      _fs(ctx,stackTier >= 3 ? _C5 : '#FED7AA'); _ta(ctx,_AC);
-      _ft(ctx,sTag, first.x, first.y - 52);
-      _r(ctx);
-    }
+    const pulse = 1 + 0.08 * _sn((world.time || 0) * 10);
     for (const slot of form) {
       _sv(ctx);
-      _fs(ctx,hasTaboo ? 'rgba(239, 68, 68, 0.24)' : (hasSynergy || stackTier >= 3 ? 'rgba(250, 204, 21, 0.26)' : (stackTier === 2 ? 'rgba(251, 146, 60, 0.24)' : 'rgba(34, 197, 94, 0.22)')));
-      _ss(ctx,retCol);
+      _fs(ctx,taboo ? 'rgba(239,68,68,0.24)' : 'rgba(250,204,21,0.20)');
+      _ss(ctx,color);
       _lw(ctx,2.2);
       _bp(ctx);
-      _el(ctx,slot.x, slot.y + 2, 18 * retPulse, 6 * retPulse, 0, 0, PI2);
+      _el(ctx,slot.x, slot.y + 2, 18 * pulse, 6 * pulse, 0, 0, PI2);
       _f0(ctx); _s0(ctx);
       _m2(ctx,slot.x, slot.y - 8,slot.x, slot.y - 2);
       _s0(ctx);
@@ -3550,12 +2651,13 @@ export class StageRenderer {
 
       const spec = TYPE_MAP[slot.typeId];
       this.drawSinglePerson(ctx, {
-        id: 0, spec, cardMod: slot.cardMod || null,
+        id: 0, spec,
         p0: { x: slot.x, y: slot.y }, p1: { x: slot.x, y: slot.y - spec.bone },
         grips: [], mood: 'happy',
       }, 0.52, world.time, 0);
     }
     _r(ctx);
+    return action;
   }
 
   drawMailBag(ctx, x, y) {
@@ -3597,7 +2699,7 @@ export class StageRenderer {
   drawSkyRings(ctx, world, leftV, rightV) {
     if (world.phase === 'running' && world.mail?.state === 'waiting') {
       const x = ORIGIN_X + world.level.mailX - world.trainX;
-      const y = GROUND_Y + TRAIN.roofY - 61;
+      const y = this.trackGround(world, world.level.mailX) + TRAIN.roofY - 61;
       if (x > leftV - 45 && x < rightV + 45) {
         _sv(ctx);
         _ln(ctx, x, y - 90, x, y, '#534637', 3);
@@ -3617,7 +2719,7 @@ export class StageRenderer {
       const sx = ORIGIN_X + r.x - world.trainX;
       if (sx < leftV - 80 || sx > rightV + 80) continue;
       const bob = _sn(t * 5.2 + r.id * 1.4) * (r.tier ? 1.4 : 5);
-      const sy = GROUND_Y + r.y + bob;
+      const sy = this.trackGround(world, r.x) + r.y + bob;
       _sv(ctx);
       if (r.collected) {
         const k = 1 - r.popT / 0.45;
@@ -3649,14 +2751,14 @@ export class StageRenderer {
       if (h.picked) continue;
       const sx = ORIGIN_X + h.x - world.trainX;
       if (sx < leftV - 80 || sx > rightV + 80) continue;
-      const sy = GROUND_Y + h.y;
+      const sy = this.trackGround(world, h.x) + h.y;
       const wave = _sn(t * 10 + h.id) * 4;
       _sv(ctx);
       _rb(ctx, sx - 18, sy + 14, 36, 16, 4, '#B45309', _C8, 2);
       drawPortrait(ctx, 'thin', sx, sy - 4 + wave * 0.4, 0.72);
       _rb(ctx, sx - 24, sy - 38 + wave, 48, 16, 7, _C15, _C5, 1.6);
       _fs(ctx,_C1); _fn(ctx,`900 9px ${MONO}`); _ta(ctx,_AC);
-      _ft(ctx,L('PICK +8G', '捞+8金'), sx, sy - 27 + wave);
+      _ft(ctx,(h.roadside ? L('GECKO', '挂壁捞客') : L('PICK UP', '接乘客')), sx, sy - 27 + wave);
       _r(ctx);
     }
   }
@@ -3666,7 +2768,7 @@ export class StageRenderer {
     const prog = world.passingActive.prog || 0;
     const span = (rightV - leftV) + 1200;
     const tx = rightV + 560 - prog * span;
-    const ty = GROUND_Y - 122;
+    const ty = this.trackGround(world, world.trainX) - 122;
     _sv(ctx);
     _ga(ctx,0.88);
     _rb(ctx, tx, ty, 540, 88, 22, _H8, _C0, 3);
@@ -3686,14 +2788,16 @@ export class StageRenderer {
       const right = left + tun.len;
       if (right < leftV - 100 || left > rightV + 140) continue;
 
-      const beamBottom = GROUND_Y + tun.clearY;
+      const ground = this.trackGround(world, tun.x);
+      const beamBottom = ground + tun.clearY;
       _sv(ctx);
       // 桥面、横梁与警戒边共用同一限高位置。
-      const deckTop = beamBottom - BRIDGE_DEPTH;
+      const depth = tun.depth ?? BRIDGE_DEPTH;
+      const deckTop = beamBottom - depth;
       const isWalkable = Boolean(tun.walkableDeck);
-      _rf(ctx, left, deckTop, tun.len, 60, isWalkable ? '#D97706' : _C12);
-      _rf(ctx, left, deckTop + 15, 9, 44, isWalkable ? '#92400E' : _C13);
-      _fr(ctx,right - 9, deckTop + 15, 9, 44);
+      _rf(ctx, left, deckTop, tun.len, depth - 18, isWalkable ? '#D97706' : _C12);
+      _rf(ctx, left, deckTop + 15, 9, Math.max(2, depth - 34), isWalkable ? '#92400E' : _C13);
+      _fr(ctx,right - 9, deckTop + 15, 9, Math.max(2, depth - 34));
       _fr(ctx,left, beamBottom - 28, tun.len, 10);
       _rf(ctx, left - 4, deckTop - 2, tun.len + 8, 12, isWalkable ? _C2 : _C14);
       _ss(ctx,_C8);
@@ -3732,8 +2836,8 @@ export class StageRenderer {
       _sr(ctx,left, beamBottom - 18, tun.len, 18);
 
       // 桥墩纵影
-      _rf(ctx, left, beamBottom, 16, GROUND_Y - beamBottom, _X3);
-      _fr(ctx,right - 16, beamBottom, 16, GROUND_Y - beamBottom);
+      _rf(ctx, left, beamBottom, 16, ground - beamBottom, _X3);
+      _fr(ctx,right - 16, beamBottom, 16, ground - beamBottom);
 
       if (!isWalkable) {
         const lit = world.bridgeBank?.gate === tun;
@@ -3798,10 +2902,11 @@ export class StageRenderer {
     }
   }
 
-  drawPops(ctx) {
+  drawPops(ctx, guiding = false) {
     _sv(ctx);
     _ta(ctx,_AC);
     for (const p of this.pops) {
+      if (guiding && p.text === trTag('PARKOUR READY!')) continue;
       const a = _mn(1, (p.life / p.max) * 1.4);
       _ga(ctx,a);
       _fn(ctx,`900 ${p.size}px ${FONT}`);

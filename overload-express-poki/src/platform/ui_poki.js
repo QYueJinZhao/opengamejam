@@ -1,14 +1,15 @@
 // Poki Polished Tactile UI — Clean Vector Craftsmanship + Ultra-Short Universal Hints (1-3 Words)
-import { LEVELS, WORLDS, PASSENGER_META, RARITY_META, SYNERGY_DEFS, RUN_CONTRACTS, getAvailableContracts, pickRunTitle, UPGRADES, TRAIN_SKINS, TRAIN_TIERS, STATION_CARD_REWARDS, stationReward, SYNERGY_DISCOVERY_REWARD, SQUAD_CARDS, SQUAD_CARD_LIST, cardStarFareBonus, DECK_MIN, DECK_MAX, SHOP_AD_BANK_COINS, todayDateKey } from '../core/levels.js';
+import { LEVELS, WORLDS, PASSENGER_META, RARITY_META, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST, DECK_MAX, SHOP_AD_BANK_COINS, todayDateKey } from '../core/levels.js';
 import { LAYER_POINTS, layerPoints } from '../core/physics.js';
 import { COIN_TYPES } from '../core/coins.js';
+import { FORMATION_GUIDES, PLACEMENT_NAMES, stationMechanics, counterForRole } from '../core/formations.js';
 import { VW, VH, FONT, MONO, rrect, drawCollectibleCoin, drawPortrait } from '../core/render.js';
 import { drawIcon } from '../core/icons.js';
 import {
   isZh, L, trRole, trRarity, trCardName, trCardBadge, trCardDesc,
-  trTierName, trTierDesc, trTierShort, trUpgrade, trSkinName, trSkinDesc,
-  trSynName, trSynDesc, trPerkName, trPerkBadge, trPerkDesc, trBiome,
-  trWorldName, trStationTitle, trStationHazard,
+  trSkinName,
+  trPerkName, trPerkBadge, trPerkDesc, trBiome,
+  trWorldName, trStationTitle,
 } from '../core/i18n.js';
 const _X6='rgba(15, 23, 42, 0.86)',_X7='rgba(15, 23, 42, 0.88)',_X8='rgba(15, 23, 42, 0.90)',_X9='rgba(255,255,255,0.24)',_X10='rgba(255, 255, 255, 0.22)',_X11='rgba(255,255,255,0.16)';
 const _X0='rgba(15, 23, 42, 0.22)',_X1='rgba(255, 255, 255, 0.24)',_X2='rgba(255, 255, 255, 0.26)',_X3='rgba(15, 23, 42, 0.56)',_X4='rgba(255, 255, 255, 0.12)',_X5='rgba(255,255,255,0.22)';
@@ -30,6 +31,7 @@ function drawCoinGlyph(ctx, cx, cy, r = 6) {
   _r(ctx);
 }
 
+const routeCoinCount = world => world.skyRings.filter(coin => coin.kind !== 'gold').length;
 const F = (n, m) => `900 ${n}px ${m ? MONO : FONT}`;
 function _tx(c, s, x, y, fill, f, al) {
   if (fill) c.fillStyle = fill;
@@ -81,12 +83,6 @@ const WHITE = '#ffffff';
 const SLATE = '#e6e4d6';
 const MUTED = _C10;
 
-const UPGRADE_LABELS = {
-  springs: { title: 'BUDGET SPRINGS', sub: '+1 Start Budget & -5% Bumps', fmt: (lv, zh) => `+${lv} ${zh ? '预算' : 'BUDGET'}` },
-  gripPaint: { title: 'ROOF GRIP', sub: '+4% Anti-Slip Roof Treads', fmt: (lv) => `+${lv * 4}%` },
-  staminaCup: { title: 'DUCK STAMINA', sub: '+8% Longer Duck Hold', fmt: (lv) => `+${lv * 8}%` },
-};
-
 const BIOME_BADGE = {
   sun: { label: 'MEADOW', bg: _C17, fg: _C18 },
   viaduct: { label: 'VIADUCT', bg: _C7, fg: _C12 },
@@ -112,17 +108,41 @@ function drawCrewGlyph(ctx, x, y, r, color = _C12) {
   _r(ctx);
 }
 
+function arrivalTipText(reason) {
+  switch (reason) {
+    case 'slope': return L('A tower shifted on the hill. Anchor it with Sumo.', '坡道甩散了人塔 · 用胖叔压住塔底');
+    case 'express': return L('The express shook the crew. Duck as it passes.', '会车甩落了乘客 · 两车交错时缩头');
+    case 'brake': return L('Grip broke under braking. Duck into the stop.', '急刹时松手了 · 进站前按住缩头');
+    case 'bridge': return L('Hit a low bridge. Duck as it comes in.', '撞到限高桥 · 桥到车头前按住缩头');
+    case 'stamina': return L('Out of stamina. Release duck after each bridge.', '体力见底 · 每次过桥后松开缩头');
+    case 'fall': return L('A rider fell. Try a wider base.', '有人跌落 · 把底层摆稳些');
+    case 'board': return L('No riders arrived. Start with riders on the roof.', '没人到站 · 先把乘客放到车顶');
+    case 'mail_ducked': return L('Passed under the mail. Stand up to catch it.', '缩头错过邮袋 · 接袋时先站起');
+    case 'coins': return L('Coins left on the route. Line up under them.', '沿路还有金币 · 把塔叠在金币下方');
+    case 'stack_two': return L('Stack a rider on another rider’s shoulders.', '把一名乘客放到另一名乘客肩上');
+    case 'stack_three': return L('Try a third layer for more points.', '试着把乘客叠到第三层');
+    default: return L('Keep a taller stack intact to the station.', '试着把更高的塔完整送到站');
+  }
+}
+
 export class PokiUI {
   constructor(stage = null) {
     this.stage = stage;
     this.hitboxes = [];
     this.toast = null;
     this.polaroid = null;
-    this.garageTab = 'train'; // 'train' | 'chars' | 'skins'
+    this.garageTab = 'chars';
+    this.crewFocus = 'sprinter_trio';
+    this.skinFocus = null;
+    this.ticketCounter = null;
     this.stationWorld = 0; // 0=World 1, 1=World 2, 2=World 3
     this.resultPage = 'summary';
     this.resultAge = Infinity;
+    this.reduceResultMotion = false;
     this.gradeAt = 0;
+    this.awardAt = 0;
+    this.awardDuration = 0.7;
+    this.resultDoneAt = 0;
     this.layerPage = null;
     this.resultFocus = -1;
   }
@@ -139,14 +159,24 @@ export class PokiUI {
     this.setResultPage('summary');
     this.layerPage = null;
     const activeLayers = sheet.layers.filter(c => c > 0).length || 1;
-    const extraRows = (sheet.roleBonus || sheet.mail || sheet.hitchhiker || sheet.skill || sheet.combo) ? 1 : 0;
-    this.gradeAt = 0.16 + (Math.min(activeLayers, 6) + 1 + extraRows) * 0.10 + 0.36;
-    this.resultAge = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? Infinity : 0;
+    const extraRows = (sheet.roleBonus || sheet.mail || sheet.hitchhiker || sheet.skill) ? 1 : 0;
+    const lastPage = Math.floor((activeLayers - 1) / 6);
+    this.coinAt = 0.16 + lastPage * 0.82 + (activeLayers - lastPage * 6) * 0.10;
+    this.gradeAt = this.coinAt + (1 + extraRows) * 0.10 + 0.36;
+    this.resultAge = 0;
+    this.reduceResultMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    this.awardAt = this.gradeAt + 0.45;
+    this.awardDuration = meta.earnedTickets > 0 ? 0.74 : 0.2;
+    this.resultDoneAt = this.awardAt + this.awardDuration + 0.14;
     this.stampPending = true;
+    this.awardPending = meta.earnedTickets > 0;
   }
 
+  resultReady() { return this.resultAge >= this.resultDoneAt; }
+
   update(dt) {
-    if (this.resultAge < this.gradeAt + 0.2) this.resultAge += dt;
+    if (!this.resultReady()) this.resultAge += dt;
+    if (this.ticketCounter) this.ticketCounter.life = _mx(0, this.ticketCounter.life - dt);
     if (this.toast) {
       this.toast.life -= dt;
       if (this.toast.life <= 0) this.toast = null;
@@ -361,15 +391,14 @@ export class PokiUI {
       ctx.translate(-VW / 2, -VH / 2);
     }
     if (modal === 'stations') this.drawStationsModal(ctx, world, progress, leftV, rightV);
-    else if (modal === 'score_guide') this.drawScoreGuide(ctx, world, progress, leftV, rightV);
-    else if (modal === 'garage') this.drawGarageModal(ctx, progress, leftV, rightV);
-    else if (modal === 'synergies' && world.level.isEndless) this.drawSynergiesModal(ctx, progress, leftV, rightV);
+    else if (modal === 'score_guide') this.drawScoreGuide(ctx, leftV, rightV);
+    else if (modal === 'garage') this.drawGarageModal(ctx, progress, leftV, rightV, world.level);
     else if (modal === 'result') this.drawResultModal(ctx, world, progress, resultMeta, leftV, rightV);
     else if (modal === 'perks') this.drawPerksModal(ctx, world, perkChoices, perkRerolled, leftV, rightV);
     else if (modal === 'pause') this.drawPauseModal(ctx, muted, bgmMuted, leftV, rightV, world);
     if (this.panelScale > 1) ctx.restore();
 
-    if (this.toast && !(modal === 'result' && this.resultPage === 'summary') && (modal || world.phase !== 'running' || !(world.tunnelAlert || world.terminalBrakeActive || world.passingAlert || world.activeWind))) {
+    if (this.toast && !(modal === 'result' && this.resultPage === 'summary') && (modal || world.phase !== 'running' || !(world.tunnelAlert || world.terminalBrakeActive || world.passingAlert))) {
       const a = _mn(1, this.toast.life / 0.25);
       _sv(ctx);
       _ga(ctx,a);
@@ -399,6 +428,7 @@ export class PokiUI {
     _bx(ctx, x - 165, 87, 330, 103, 8, null, '#d3af70', 2);
     _tx(ctx, 'OVERLOAD', x, 137, PAPER, F(51), _AC);
     _tx(ctx, isZh() ? '满载特快' : 'EXPRESS', x, 178, AMBER, F(37), _AC);
+    _tx(ctx, L('CABINS FULL · BOARD ON THE ROOF', '车厢已满 · 请从车顶上车'), x, 224, PETROL, F(21), _AC);
     const y = VH - 148;
     this.drawTicket(ctx, x - 145, y, 290, 86, L('▶  PLAY', '▶  出发'), isTouch ? '' : L('SPACE', '空格'));
     this.addBox('play_now', x - 145, y, 290, 86);
@@ -407,6 +437,7 @@ export class PokiUI {
   // Keep the roof clear between the station instruments and the boarding dock.
   drawPlayHUD(ctx, world, progress, muted, bgmMuted, leftV, rightV, isTouch, duckHeld) {
     const lv = world.level;
+    const mechanics = world.isBoardingPhase() ? stationMechanics(lv) : [];
     const lx = leftV + 16;
     const rx = rightV - 16;
 
@@ -415,25 +446,25 @@ export class PokiUI {
     ctx.save();
     ctx.translate(0, headerY);
     const inTransit = world.phase === _S0 || world.phase === 'arrived';
-    const alive = world.onBoardCount();
-    const count = inTransit ? alive + '/' + (world.departCount || alive) : String(world.remainingBudget());
-    const scored = world.stationScore();
-    const score = world.phase === 'arrived' ? world.finalScore : scored.total;
-    const targets = lv.targets || [];
-    const next = targets.findIndex(goal => score < goal);
-    const goal = next < 0 ? 'SS' : ['B', 'A', 'S', 'SS'][next] + ' ' + targets[next];
-    const w = 158, gap = 8;
-    this.drawToyCard(ctx, lx, 14, w, 58, { fill: PAPER, radius: 9, shadow: 3 });
-    if (inTransit) drawCrewGlyph(ctx, lx + 20, 42, 14, PETROL);
-    else drawIcon(ctx, 'ticket', lx + 20, 42, 21, PETROL);
-    _tx(ctx, inTransit ? L('CREW', '乘客') : L('BUDGET', '预算'), lx + 41, 37, PETROL, F(19), _AL);
-    _tx(ctx, count, lx + 41, 60, INK, F(24, 1), _AL);
-    const statX = lx + w + gap;
-    this.drawToyCard(ctx, statX, 14, w, 58, { fill: PAPER, radius: 9, shadow: 3 });
-    drawIcon(ctx, 'star', statX + 20, 42, 24, '#a15c0f');
-    _tx(ctx, L('SCORE', '得分'), statX + 41, 37, PETROL, F(19), _AL);
-    _tx(ctx, String(score), statX + 41, 60, INK, F(24, 1), _AL);
-    _tx(ctx, goal, statX + w - 10, 57, PETROL, F(16, 1), _AR);
+    if (inTransit) {
+      this.ticketCounter = null;
+      const alive = world.onBoardCount();
+      const score = world.phase === 'arrived' ? world.finalScore : world.stationScore().total;
+      const gap = world.nextRankGap(score);
+      const goal = gap ? gap.label + ' ' + (score + gap.need) : 'SS';
+      this.drawToyCard(ctx, lx, 14, 158, 58, { fill: PAPER, radius: 9, shadow: 3 });
+      drawCrewGlyph(ctx, lx + 20, 42, 14, PETROL);
+      _tx(ctx, L('CREW', '乘客'), lx + 41, 37, PETROL, F(19), _AL);
+      _tx(ctx, alive + '/' + (world.departCount || alive), lx + 41, 60, INK, F(24, 1), _AL);
+      const statX = lx + 166;
+      this.drawToyCard(ctx, statX, 14, 158, 58, { fill: PAPER, radius: 9, shadow: 3 });
+      drawIcon(ctx, 'star', statX + 20, 42, 24, '#a15c0f');
+      _tx(ctx, L('SCORE', '得分'), statX + 41, 37, PETROL, F(19), _AL);
+      _tx(ctx, String(score), statX + 41, 60, INK, F(24, 1), _AL);
+      _tx(ctx, goal, statX + 148, 57, PETROL, F(16, 1), _AR);
+    } else {
+      this.drawTicketCounter(ctx, world, lx);
+    }
 
     if (world.phase === _S0) {
       const held = world.carriedTowerCoins();
@@ -467,11 +498,11 @@ export class PokiUI {
       const tx = trX0 + trW * _mn(0.94, tun.x / lv.distance);
       _bx(ctx, tx - 5.5, trY - 9, 11, 18, 4, tun.walkableDeck ? _C1 : _C0, WHITE, 1.4);
     }
-    for (const wd of (lv.winds || [])) {
-      const wx = trX0 + trW * _mn(0.92, (wd.x + wd.len * 0.5) / lv.distance);
-      _fs(ctx,_C2);
-      _bp(ctx); _ar(ctx,wx, trY, 5.5, 0, _PI * 2); _f0(ctx);
-      _st(ctx, WHITE, 1.4);
+    for (const slope of lv.slopes || []) {
+      const x = trX0 + trW * (slope.x + slope.len / 2) / lv.distance;
+      const dir = Math.sign(slope.grade);
+      _ss(ctx, '#f2b277'); _lw(ctx, 2.8);
+      _bp(ctx); _mt(ctx, x - 7, trY + 9 + dir * 3); _lt(ctx, x + 7, trY + 9 - dir * 3); _s0(ctx);
     }
     for (const rp of (lv.ramps || [])) {
       const rpx = trX0 + trW * _mn(0.94, rp.x / lv.distance);
@@ -487,6 +518,10 @@ export class PokiUI {
       _mt(ctx,mx, trY - 7); _lt(ctx,mx + 6, trY); _lt(ctx,mx, trY + 7); _lt(ctx,mx - 6, trY);
       _cp(ctx); _f0(ctx); _s0(ctx);
     }
+    for (const pickup of lv.roadsideStops || []) {
+      const x = trX0 + trW * pickup / lv.distance;
+      _bx(ctx, x - 3, trY + 7, 6, 6, 2, '#a3e6b1');
+    }
     for (const r of (world.skyRings || [])) {
       if (r.collected) continue;
       const rxDot = trX0 + trW * _mn(0.94, r.x / lv.distance);
@@ -501,10 +536,12 @@ export class PokiUI {
     rrect(ctx, curX - 8.5, trY - 5.5, 17, 11, 5); _f0(ctx); _s0(ctx);
 
     if (world.isBoardingPhase()) {
-      const high = lv.referenceScore ?? (alive ? world.lineupHighEstimate() : 0);
-      const forecast = lv.referenceScore ? L('HIGH ≈', '高分参考 ≈') : L('LINEUP ≈', '阵容预估 ≈');
-      _tx(ctx, 'SS ' + lv.targets[3] + '   ' + (high ? forecast + high : L('Board to estimate', '上客后预估')) + '  ·  ' + scored.routeMax + L(' COINS ⓘ', ' 枚币 ⓘ'), VW / 2, 85, INK, F(17), _AC);
-      this.addBox('score_guide', midX - 8, (compact ? 73 : 0) + 62, midW + 16, 38);
+      const reference = lv.referenceScore ? L('  ·  REF ', '  ·  高分参考 ') + lv.referenceScore : '';
+      _bx(ctx, midX - 22, 66, midW + 44, 30, 7, INK);
+      const info = 'SS ' + lv.targets[3] + reference + '  ·  ' + routeCoinCount(world) + L(' COINS ⓘ', ' 枚币 ⓘ');
+      _tx(ctx, info, VW / 2, 87, PAPER, F(17), _AC);
+      this.addBox('score_guide', midX - 22, (compact ? 73 : 0) + 64, midW + 44, 34);
+      this.drawRouteMechanics(ctx, mechanics, 101);
     }
     ctx.restore();
 
@@ -514,23 +551,24 @@ export class PokiUI {
       right = this.drawTool(ctx, 'pause', right, 14, isTouch ? 86 : 58, h, 'Ⅱ');
       if (!inTransit) {
         if (!compact) right = this.drawTool(ctx, 'open_garage', right, 14, isTouch ? 134 : 116, h, L('GARAGE', '车库'), 'wrench');
-        if (!isTouch && !compact) {
-          right = this.drawTool(ctx, 'open_stations', right, 14, 96, h, L('MAP', '地图'), 'train');
-        }
-        if (world.level.isEndless) this.drawTool(ctx, 'open_synergies', right, 14, 145, h, L('COMBO BOOK', '羁绊图鉴'));
-        else if (compact) this.drawTool(ctx, 'open_garage', right, 14, 140, h, L('GARAGE', '车库'), 'wrench');
+        if (!isTouch && !compact) right = this.drawTool(ctx, 'open_stations', right, 14, 96, h, L('MAP', '地图'), 'train');
+        if (compact) this.drawTool(ctx, 'open_garage', right, 14, 140, h, L('GARAGE', '车库'), 'wrench');
         else this.drawTool(ctx, 'toggle_lang', right, 14, isTouch ? 86 : 58, h, isZh() ? '中' : 'EN');
       }
     }
 
     // 4) Running Action Warning Cue + golden timing bar (teaches players WHEN to Duck / Jump!)
     if (world.phase === _S0) {
+      const ramp = lv.fixedBudget && lv.ramps?.find(r => r.x - world.trainX >= -22 && r.x - world.trainX <= 340);
+      const bridge = world.tunnelAlert;
+      const underBridge = bridge && !bridge.walkableDeck && bridge.dist <= 175;
+      const mustDuck = underBridge || world.passingAlert || world.terminalBrakeActive;
       let cue = null;
-      if (typeof world.hasCliffhanger === 'function' && world.hasCliffhanger()) {
+      if (!mustDuck && world.hasCliffhanger()) {
         cue = { text: isTouch ? L('▲ TAP JUMP — PULL UP!', '▲ 点起跳极限拉回!') : L('▲ PRESS [W] — SAVE CREW!', '▲ 按 [W] 极限拉回队友!'), fill: '#DC2626', fg: WHITE };
-      } else if (world.tunnelAlert && world.tunnelAlert.dist < 420 && world.tunnelAlert.dist > -60) {
+      } else if (bridge && bridge.dist < 420 && bridge.dist > -60 && (!bridge.walkableDeck || !mustDuck)) {
         const prox = _mx(0, _mn(1, 1 - world.tunnelAlert.dist / 420));
-        const actNow = world.tunnelAlert.dist <= 185;
+        const actNow = world.tunnelAlert.dist <= (world.tunnelAlert.walkableDeck ? (world.tunnelAlert.jumpAt ?? 125) : 175);
         cue = world.tunnelAlert.walkableDeck
           ? {
               text: actNow ? L('▲ JUMP NOW!', '▲ 立刻起跳!') : (isTouch ? L('▲ TAP JUMP!', '▲ 点击起跳!') : L('▲ PRESS [W] TO JUMP!', '▲ 按 [W] 跳上天桥!')),
@@ -548,8 +586,12 @@ export class PokiUI {
         cue = { text: isTouch ? L('⚡ EXPRESS PASSING · DUCK!', '⚡ 对向高铁会车 · 缩头!') : L('⚡ EXPRESS PASSING · HOLD [S]!', '⚡ 对向高铁会车 · 按住 [S]!'), fill: '#DC2626', fg: WHITE };
       } else if (world.terminalBrakeActive || (world.braking && world.speed > 140)) {
         cue = { text: isTouch ? L('▼ HOLD DUCK — BRAKE!', '▼ 急刹·按住缩头!') : L('▼ HOLD [S] — BRAKE!', '▼ 终点急刹·按住 [S]!'), fill: _C5, fg: INK };
-      } else if (world.activeWind) {
-        cue = { text: isTouch ? L('▼ HOLD DUCK — WIND!', '▼ 强风·按住缩头!') : L('▼ HOLD [S] — WIND!', '▼ 迎面狂风·按住 [S]!'), fill: _C14, fg: WHITE };
+      }
+      if (!cue && ramp) {
+        const distance = ramp.x - world.trainX;
+        const text = distance <= 125 ? L('▲ JUMP NOW! · RAMP', '▲ 跳台 · 现在跳')
+          : isTouch ? L('▲ RAMP AHEAD · GET READY', '▲ 前方跳台 · 准备起跳') : L('▲ RAMP AHEAD · W TO JUMP', '▲ 前方跳台 · 按 W 起跳');
+        cue = { text, fill: PETROL, fg: PAPER, prox: Math.min(1, 1 - distance / 340) };
       }
       if (cue) {
         const pulse = 1 + 0.04 * _sn((world.time || 0) * 14);
@@ -578,40 +620,96 @@ export class PokiUI {
       if (world.phase === 'waystation') {
         const n = _mx(5, (world.activeWaystation?.resupplyBudget || 4) + 1);
         _bx(ctx, VW / 2 - 160, 101, 320, 34, 9, PETROL);
-        _tx(ctx, L('STOP  +' + n + ' BUDGET · BOARD OR GO', '补给 +' + n + ' 预算 · 可补员或发车'), VW / 2, 124, PAPER, F(17), _AC);
+        _tx(ctx, L('STOP  +' + n + ' TICKETS · BOARD OR GO', '补给 +' + n + ' 张乘车券 · 可补员或发车'), VW / 2, 124, PAPER, F(17), _AC);
       }
-      if (world.phase === 'loading') this.drawPlatformUpgrade(ctx, world, progress, rx);
-      this.drawLoadingDock(ctx, world, lx, rx, isTouch, score);
+      if (world.phase === 'loading') {
+        this.drawFormationSign(ctx, world, lx, rx);
+      }
+      this.drawLoadingDock(ctx, world, lx, rx, isTouch, mechanics);
     } else if (world.phase === _S0) {
       this.drawRunningControls(ctx, world, lx, rx, isTouch, duckHeld);
     }
   }
 
-  drawPlatformUpgrade(ctx, world, progress, right) {
-    const offer = progress.getNextGoalSummary();
-    if (!offer || world.grabbedPerson) return;
-    const { cost: price, canAfford: ready, missingStation } = offer;
-    const stretch = offer.kind === 'stretch', next = progress.getNextTrainTier();
-    const w = 214, h = 92, x = Math.min(right - w, 660 + (world.trainTierObj?.effectiveHalfW || 160)), y = 367;
-    _bx(ctx, x + 32, y + h - 4, 9, 29, 2, '#66553f');
-    _bx(ctx, x + w - 41, y + h - 4, 9, 29, 2, '#66553f');
-    this.drawToyCard(ctx, x, y, w, h, { fill: ready ? AMBER : PAPER, border: INK, radius: 9, shadow: 4 });
-    _di(ctx, 'wrench', x + 22, y + 24, 18, INK);
-    _tx(ctx, stretch ? L('LONGER ROOF', '加长车顶') : trTierName(next), x + 40, y + 30, INK, F(20), _AL);
-    _tx(ctx, stretch ? L('+36 px · +1 budget', '+36 像素 · +1 预算') : L(next.deckSlots + ' card slots', next.deckSlots + ' 个卡槽'), x + 15, y + 53, PETROL, F(17), _AL);
-    drawCoinGlyph(ctx, x + 23, y + 75, 10);
-    _tx(ctx, missingStation ? L(price + ' · S at ' + missingStation, price + ' 金币 · 第' + missingStation + '站 S') : ready ? L(price + ' · Upgrade', price + ' 金币 · 升级') : L(price + ' · Need ' + offer.missing, price + ' 金币 · 差 ' + offer.missing), x + 40, y + 81, PETROL, F(18), _AL);
-    this.addBox(ready ? (stretch ? 'buy_train_stretch' : 'buy_train_tier') : 'upgrade_savings', x, y, w, h, { price, missingStation, through: offer.through });
+  drawRouteMechanics(ctx, mechanics, y) {
+    const font = F(14);
+    ctx.font = font;
+    const chips = mechanics.map(item => {
+      const label = L(...item.title);
+      return { label, icon: item.icon, width: ctx.measureText(label).width + 35 };
+    });
+    const gap = 5;
+    const total = chips.reduce((sum, chip) => sum + chip.width + gap, -gap);
+    let x = (VW - total) / 2;
+    for (const chip of chips) {
+      _bx(ctx, x, y, chip.width, 23, 6, '#e2f2e5', PETROL, 1.2);
+      drawIcon(ctx, chip.icon, x + 13, y + 11, 16, PETROL);
+      _tx(ctx, chip.label, x + 25, y + 16, PETROL, font, _AL);
+      x += chip.width + gap;
+    }
   }
 
-  drawLoadingDock(ctx, world, lx, rx, isTouch, score) {
+  drawCounterBadge(ctx, counter, right, y) {
+    const label = L(...counter.badge);
+    const font = F(14);
+    ctx.font = font;
+    const width = ctx.measureText(label).width + 23;
+    const x = right - width;
+    _bx(ctx, x, y, width, 23, 5, '#c8edce');
+    drawIcon(ctx, 'star', x + 10, y + 11.5, 13, '#215333');
+    _tx(ctx, label, x + 19, y + 16, '#215333', font, _AL);
+    return width;
+  }
+
+  drawTicketCounter(ctx, world, x) {
+    const left = world.remainingBudget();
+    if (this.ticketCounter?.world !== world) this.ticketCounter = { world, left, change: 0, life: 0 };
+    const counter = this.ticketCounter;
+    if (counter.left !== left) {
+      counter.change = left - counter.left;
+      counter.left = left;
+      counter.life = 0.75;
+    }
+    this.drawToyCard(ctx, x, 14, 226, 62, { fill: PAPER, radius: 9, shadow: 3 });
+    drawIcon(ctx, 'ticket', x + 23, 45, 29, PETROL);
+    _tx(ctx, L('BOARDING TICKETS', '乘车券'), x + 48, 37, PETROL, F(16), _AL);
+    _tx(ctx, String(left), x + 48, 63, INK, F(27, 1), _AL);
+    _tx(ctx, '/ ' + world.maxBudget(), x + 117, 61, MUTED, F(18), _AR);
+    if (counter.life > 0) {
+      const gain = counter.change > 0;
+      const mark = (gain ? '+' : '−') + _ab(counter.change);
+      _bx(ctx, x + 146, 43, 67, 25, 7, gain ? '#cbead8' : AMBER);
+      _tx(ctx, mark, x + 179, 62, INK, F(19, 1), _AC);
+    }
+  }
+
+  drawFormationSign(ctx, world, left, right) {
+    const plan = FORMATION_GUIDES[world.level.id];
+    if (!world.level.fixedBudget || !plan) return;
+    const width = Math.min(724, right - left - 12);
+    const x = (VW - width) / 2;
+    const y = VH - 172;
+    const buttonWidth = Math.min(180, width / 3);
+    const label = world.formationGuideOpen ? L('Hide marks', '收起站位') : L('Formation', '查看阵型');
+    _bx(ctx, x, y, width, 45, 9, PETROL, INK, 3);
+    _bx(ctx, x + 3, y + 3, buttonWidth - 4, 39, 7, world.formationGuideOpen ? PAPER : AMBER);
+    _tx(ctx, world.formationGuideOpen ? '▾' : '▸', x + 22, y + 29, INK, F(19), _AC);
+    _tx(ctx, label, x + 36, y + 29, INK, F(20), _AL);
+    ctx.font = F(20);
+    ctx.textAlign = _AL;
+    ctx.fillStyle = PAPER;
+    if (world.formationGuideOpen) ctx.fillText(L(...plan.hint), x + buttonWidth + 14, y + 29, width - buttonWidth - 26);
+    this.addBox('formation_guide', x, y, buttonWidth, 45);
+  }
+
+  drawLoadingDock(ctx, world, lx, rx, isTouch, mechanics) {
     const cards = world.runCards?.length ? world.runCards : (world.level.unlockedTypes || ['thin']).map(typeId => ({
       cardId: typeId, typeId, cost: world.unitCost(typeId), stock: world.getStock(typeId),
     }));
     const compact = rx - lx < 900;
-    const h = 98;
+    const h = 90;
     const gap = 10;
-    const cols = compact ? (cards.length > 4 ? 3 : 2) : cards.length;
+    const cols = compact ? Math.min(3, cards.length) : cards.length;
     const rows = Math.ceil(cards.length / cols);
     const goW = compact ? 250 : 178;
     const undoW = compact ? 128 : 90;
@@ -624,6 +722,7 @@ export class PokiUI {
     const y = compact ? Math.max(VH - 114, this.visibleBottom - 14 - actionH - rows * (h + gap)) : VH - 114;
     const actionY = compact ? y + rows * (h + gap) : y;
     const budget = world.remainingBudget();
+    const plan = world.level.fixedBudget && FORMATION_GUIDES[world.level.id];
     const canLeave = !world.grabbedPerson && (world.onBoardCount() > 0 || world.phase === 'waystation');
 
     _bx(ctx, lx - 16, y - 11, rx - lx + 32, actionY + actionH - y + 30, 2, INK);
@@ -631,68 +730,44 @@ export class PokiUI {
     for (let i = 0; i < cards.length; i++) {
       const slot = cards[i];
       const card = SQUAD_CARDS[slot.cardId];
-      const available = slot.stock > 0 && budget >= slot.cost;
+      const available = (world.level.fixedBudget || slot.stock > 0) && budget >= slot.cost;
       const selected = available && world.activeSlotIdx === i;
       const x = lx + (i % cols) * (cardW + gap);
       const top = y + Math.floor(i / cols) * (h + gap);
+      const match = plan && plan.marks.find(mark => mark[0] === slot.typeId);
       const fill = selected ? PAPER : available ? PETROL : '#35434b';
       const fg = selected ? INK : available ? PAPER : '#c4c5bb';
-      this.drawToyCard(ctx, x, top, cardW, h, { fill, border: selected ? AMBER : '#648582', radius: 11, shadow: 3 });
-      const portraitX = x + cardW * 0.36;
-      drawPortrait(ctx, slot.typeId, portraitX, top + 42, 1.65);
-      const valueX = x + cardW * 0.66;
-      drawIcon(ctx, 'ticket', valueX, top + 22, 16, fg);
-      _tx(ctx, String(slot.cost), valueX + 13, top + 29, fg, F(20, 1), _AL);
-      _tx(ctx, '×' + slot.stock, valueX - 6, top + 56, fg, F(21, 1), _AL);
+      this.drawToyCard(ctx, x, top, cardW, h, { fill, border: selected || (match && world.formationGuideOpen) ? AMBER : '#648582', radius: 11, shadow: 3 });
+      const baseX = x + cardW * 0.60;
+      drawPortrait(ctx, slot.typeId, x + cardW * 0.27, top + 40, 1.58);
+      drawIcon(ctx, 'ticket', baseX - 20, top + 25, 18, fg);
+      _tx(ctx, L(slot.cost + ' tix', slot.cost + ' 券'), baseX - 8, top + 31, fg, F(17, 1), _AL);
       if (!isTouch) {
         _bx(ctx, x + 6, top + 6, 20, 21, 5, selected ? AMBER : PAPER);
         _tx(ctx, String(i + 1), x + 16, top + 22, INK, F(16, 1), _AC);
       }
-      // Scene-aware role specialty badge (highlights characters that counter this station's hazards!)
-      const lv = world.level || {};
-      let roleTag = null;
-      if (slot.typeId === 'fat') {
-        if ((lv.winds || []).length) roleTag = { txt: L('★ WIND +5', '★ 挡风+5'), hot: true };
-        else if (lv.icyRoof) roleTag = { txt: L('★ ICE +5', '★ 防滑+5'), hot: true };
-        else roleTag = { txt: L('BASE +5', '稳座+5'), hot: false };
-      } else if (slot.typeId === 'thin') {
-        const hasSky = Boolean((lv.tunnels || []).some(t => t.walkableDeck) || (lv.ramps || []).length);
-        roleTag = hasSky ? { txt: L('★ JUMP +5', '★ 天桥+5'), hot: true } : { txt: L('STACK', '叠塔'), hot: false };
-      } else if (slot.typeId === 'acrobat') {
-        const hasRoad = (world.hitchhikers || []).some(h => h.roadside);
-        roleTag = hasRoad ? { txt: L('★ SCOOP +6', '★ 捞客+6'), hot: true } : { txt: L('SAVE', '捞人'), hot: false };
-      } else if (slot.typeId === 'vip') {
-        roleTag = lv.royalBonus ? { txt: L('★ ×1.5 +5', '★ 皇室×1.5'), hot: true } : { txt: L('×1.5 PTS', '1.5倍分'), hot: Boolean((lv.maxWeight || 0) >= 17) };
-      }
-      if (roleTag && cardW >= 120) {
-        _fn(ctx, F(11));
-        const tw = _mn(cardW - 36, _ce(_mt2(ctx, roleTag.txt).width + 10));
-        _bx(ctx, x + cardW - tw - 6, top + 5, tw, 17, 5, roleTag.hot ? '#15803d' : (selected ? '#192b38' : '#113738'));
-        _tx(ctx, roleTag.txt, x + cardW - tw / 2 - 6, top + 17, roleTag.hot ? '#fef08a' : PAPER, F(11), _AC);
-      }
-      if ((slot.cardLv || 1) > 1) _tx(ctx, '★' + slot.cardLv, x + 7, top + 59, selected ? INK : AMBER, F(14), _AL);
-      _bx(ctx, x + 4, top + 67, cardW - 8, 27, 7, selected ? AMBER : '#113738');
+      _bx(ctx, x + 4, top + 59, cardW - 8, 27, 7, selected ? AMBER : '#113738');
+      const showStock = !world.level.fixedBudget;
+      const counter = counterForRole(mechanics, slot.typeId);
+      const badgeW = counter ? this.drawCounterBadge(ctx, counter, x + cardW - (showStock ? 36 : 7), top + 61) + 5 : 0;
+      const nameW = cardW - badgeW - (showStock ? 38 : 0);
       ctx.font = F(19);
       ctx.textAlign = _AC;
       ctx.fillStyle = selected ? INK : fg;
-      ctx.fillText(card ? trCardName(card) : trRole(slot.typeId), x + cardW / 2, top + 87, cardW - 16);
+      ctx.fillText(card ? trCardName(card) : trRole(slot.typeId), x + nameW / 2, top + 79, nameW - 13);
+      if (showStock) _tx(ctx, '×' + slot.stock, x + cardW - 11, top + 79, fg, F(16), _AR);
       this.addBox('pick_loadout_slot', x, top, cardW, h, {
         slotIdx: i, cardId: slot.cardId, typeId: slot.typeId, unitCost: slot.cost,
-        unaffordable: !available, outOfStock: slot.stock <= 0,
+        unaffordable: !available, outOfStock: showStock && slot.stock <= 0,
       });
     }
 
     const goalX = lx + cards.length * (cardW + gap);
-    const goalW = lx + cardArea - goalX;
-    if (goalW > 220) {
-      const target = world.level.targets[0];
-      const ready = score >= target;
-      const lineW = Math.min(320, goalW - 40);
-      _tx(ctx, world.mail ? L('RANK B · ' + target + ' PTS    MAIL +10', 'B 级 · ' + target + ' 分    邮袋 +10') : L('RANK B', 'B 级目标'), goalX + 16, y + 25, '#dcc9a0', F(17), _AL);
-      const instruction = ready ? L('Ready to roll!', '达标，可以发车！') : world.mail ? L('Stack for mail +10', '叠高接邮袋 +10分') : L('Arrive with ' + target + '+ points', '到站时达到 ' + target + ' 分');
-      _tx(ctx, instruction, goalX + 16, y + 58, PAPER, F(25), _AL);
-      _bx(ctx, goalX + 16, y + 73, lineW, 7, 3, '#52656b');
-      if (score > 0) _bx(ctx, goalX + 16, y + 73, Math.max(7, lineW * Math.min(1, score / target)), 7, 3, AMBER);
+    if (world.level.id === 's1' && lx + cardArea - goalX > 220) {
+      _tx(ctx, L('1 TICKET PER SPRINTER', '每名瘦猴消耗 1 张乘车券'), goalX + 16, y + 31, '#dcc9a0', F(18), _AL);
+      const hint = world.onBoardCount() >= 3 ? L('Ready to roll!', '可以发车了')
+        : L('Stack to reach the mail', '把乘客叠高，接住邮袋');
+      _tx(ctx, hint, goalX + 16, y + 65, PAPER, F(24), _AL);
     }
 
     const canUndo = !world.grabbedPerson && world.undoStack.length > 0;
@@ -700,22 +775,19 @@ export class PokiUI {
     drawIcon(ctx, 'undo', undoX + undoW / 2, actionY + actionH / 2 - 10, 18, INK);
     _tx(ctx, L('UNDO', '撤回'), undoX + undoW / 2, actionY + actionH / 2 + 25, INK, F(17), _AC);
     this.addBox('undo', undoX, actionY, undoW, actionH, { disabled: !canUndo });
-    const target = world.level.targets[0];
-    const building = world.level.id === 's1' && canLeave && score < target && world.phase === 'loading';
     const waiting = world.stationLine.length;
-    const departHint = canLeave && waiting ? L('REFUND ' + waiting + ' WAITING', '站台 ' + waiting + ' 人退费')
-      : building ? L('ADD CREW · ' + score + '/' + target + ' PTS', '再上客 · ' + score + '/' + target + ' 分')
+    const departHint = canLeave && waiting ? L('REFUND ' + waiting + ' WAITING', '站台 ' + waiting + ' 人退券')
       : isTouch ? '' : L('SPACE', '空格');
-    this.drawTicket(ctx, goX, actionY, goW, actionH, L('▶ GO!', '▶ 发车'), departHint, canLeave, building);
+    this.drawTicket(ctx, goX, actionY, goW, actionH, L('▶ GO!', '▶ 发车'), departHint, canLeave);
     this.addBox('depart', goX, actionY, goW, actionH, { disabled: !canLeave });
 
-    const needsBank = !world.adBankUsed && cards.some(slot => slot.stock > 0) && !cards.some(slot => slot.stock > 0 && budget >= slot.cost);
+    const needsBank = !world.level.fixedBudget && !world.adBankUsed && cards.some(slot => slot.stock > 0) && !cards.some(slot => slot.stock > 0 && budget >= slot.cost);
     if (needsBank) {
       const w = 158, by = compact ? actionY : y - 58;
       const bh = compact ? actionH : 43;
       this.drawTool(ctx, 'ad_shop_bank', lx + w, by, w, bh, L('AD  +', '广告  +') + SHOP_AD_BANK_COINS, 'videoAd');
     } else if (compact) {
-      this.drawTool(ctx, 'open_garage_cards', lx + 146, actionY, 146, actionH, L('DECK', '卡组'), 'wrench');
+      this.drawTool(ctx, 'open_garage', lx + 146, actionY, 146, actionH, L('LOOKS', '外观'), 'wrench');
     }
   }
 
@@ -735,7 +807,7 @@ export class PokiUI {
     const stamina = _mx(0, _mn(1, world.stamina ?? 1));
     const cd = world.jumpCooldown || 0;
     const needJump = Boolean(hasCliff || (world.tunnelAlert && world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 460));
-    const needDuck = Boolean((world.tunnelAlert && !world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 480) || world.activeWind || world.terminalBrakeActive);
+    const needDuck = Boolean((world.tunnelAlert && !world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 480) || world.terminalBrakeActive);
 
     if (showJump) {
       const cx = lx + 68; const cy = Math.max(VH, this.visibleBottom) - 86; const r = 46;
@@ -865,7 +937,11 @@ export class PokiUI {
     if (!passed) next = { id: level.isEndless ? 'start_endless' : 'retry', label: L('RETRY', '重试') };
     else if (level.isDaily) next = { id: 'open_stations', label: L('STATION MAP', '返回地图') };
     else if (level.isEndless) next = { id: 'endless_next_wave', label: L('NEXT WAVE', '下一波') };
-    else if (level.id === LEVELS[LEVELS.length - 1].id) next = { id: 'start_endless', label: L('PLAY ENDLESS', '挑战无尽') };
+    else if (meta.gate) next = { id: 'open_gate_map', label: L('FIND S MEDALS', '回站点冲 S') };
+    else if (meta.unlockedStation > level.index + 1) next = {
+      id: 'next_level', label: L('NEW CHAPTER', '进入新区'), idx: meta.unlockedStation - 1,
+    };
+    else if (level.id === LEVELS[LEVELS.length - 1].id) next = { id: 'open_stations', label: L('CAMPAIGN RECORD', '查看主线战绩') };
 
     if (this.resultPage === 'details') this.drawResultDetails(ctx, world, progress, meta, passed);
 
@@ -881,34 +957,37 @@ export class PokiUI {
   }
 
   drawArrivalTicket(ctx, world, progress, meta, rank, passed, next) {
+    const tip = rank.idx < 3 ? arrivalTipText(world.arrivalTip()) : '';
+    const level = world.level;
     const sheet = world.scoreReceipt || world.stationScore();
     const activeLayers = sheet.layers
       .map((count, i) => ({ n: i + 1, count }))
       .filter(row => row.count > 0);
     const displayRows = activeLayers.length ? activeLayers : [{ n: 1, count: 0 }];
     const pages = Math.ceil(displayRows.length / 6);
-    const autoPage = Math.floor(Math.max(0, this.resultAge - 0.16) / 0.72);
+    const autoPage = Math.floor(Math.max(0, this.resultAge - 0.16) / 0.82);
     const page = this.layerPage == null ? Math.min(pages - 1, autoPage) : this.layerPage % pages;
     const counts = displayRows.slice(page * 6, page * 6 + 6);
-    const extra = (sheet.roleBonus || 0) + sheet.mail + (sheet.hitchhiker || 0) + (sheet.skill || 0) + sheet.combo;
+    const extra = (sheet.roleBonus || 0) + sheet.mail + (sheet.hitchhiker || 0) + (sheet.skill || 0);
     const coinY = 104 + Math.min(displayRows.length, 6) * 25;
     const totalY = coinY + (extra ? 60 : 36);
-    const gradeY = totalY + 42, awardY = gradeY + 18, mainY = awardY + 42;
+    const gradeY = totalY + 42, awardY = gradeY + 24, mainY = awardY + 66;
     const w = 704, h = mainY + 120, x = (VW - w) / 2;
-    const y = (VH - h) / 2 + 18 * Math.max(0, 1 - this.resultAge / 0.18) ** 2;
+    const offset = this.reduceResultMotion ? 0 : 18 * Math.max(0, 1 - this.resultAge / 0.18) ** 2;
+    const y = (VH - h) / 2 + offset;
     const left = x + 31, right = x + w - 34;
     this.resultPaper(ctx, x, y, w, h, 49, totalY - 22, passed ? PETROL : '#784335');
     const station = world.level.isDaily ? L('DAILY EXPRESS', '每日快车') : world.level.isEndless
       ? L('ENDLESS ', '无尽 ') + world.level.wave : String(world.level.index).padStart(2, '0') + ' / ' + trStationTitle(world.level);
-    _tx(ctx, passed ? station : L('TRY AGAIN!', '再试一次'), left, y + 34, PAPER, F(25), _AL);
-    const earned = meta.earnedTickets || 0;
-    _tx(ctx, L('GOLD +', '金币 +') + earned, right, y + 33, '#ffdc86', F(21), _AR);
+    const chapter = passed && !world.level.isDaily && !world.level.isEndless && world.level.index % 6 === 0
+      ? (world.level.index === 18 ? L('MAIN LINE COMPLETE · 18/18', '主线完成 · 18/18') : L('CHAPTER COMPLETE · 6/6', '本章完成 · 6/6')) : '';
+    _tx(ctx, passed ? (chapter || station) : L('TRY AGAIN!', '再试一次'), left, y + 34, PAPER, F(25), _AL);
     _tx(ctx, L('BOARDING LAYER', '发车层数'), left, y + 78, PETROL, F(17), _AL);
     _tx(ctx, L('RIDERS HOME × UNIT', '到站人数 × 单人分'), x + 332, y + 78, PETROL, F(17), _AC);
     _tx(ctx, L('POINTS', '得分'), right, y + 78, PETROL, F(17), _AR);
     const reveal = (at, draw) => {
-      const k = Math.min(1, (this.resultAge - at) / 0.14);
-      if (k <= 0) return;
+      if (this.resultAge <= at) return;
+      const k = this.reduceResultMotion ? 1 : Math.min(1, (this.resultAge - at) / 0.14);
       ctx.save();
       ctx.globalAlpha = (ctx.globalAlpha ?? 1) * k;
       ctx.translate(0, 7 * (1 - k) * (1 - k));
@@ -917,19 +996,18 @@ export class PokiUI {
     };
     counts.forEach(({ n, count }, i) => {
       const rowY = y + 104 + i * 25, ink = count ? INK : '#63716c';
-      reveal(0.16 + i * 0.10, () => {
+      reveal(0.16 + page * 0.82 + i * 0.10, () => {
         if (i % 2 === 0) _bx(ctx, x + 22, rowY - 19, w - 44, 24, 3, '#e9eadc');
         _tx(ctx, L('Layer ' + n, '第 ' + n + ' 层'), left, rowY, ink, F(20), _AL);
         _tx(ctx, count + ' × ' + layerPoints(n), x + 332, rowY, ink, F(20), _AC);
         _tx(ctx, '+' + count * layerPoints(n), right, rowY, ink, F(21), _AR);
       });
     });
-    const coinsAt = 0.16 + counts.length * 0.10;
+    const coinsAt = this.coinAt ?? 0;
     reveal(coinsAt, () => {
       const coins = sheet.routeCoins + ' / ' + sheet.routeMax + (sheet.bonusCoins ? L('  +' + sheet.bonusCoins + ' bonus', '  额外 +' + sheet.bonusCoins) : '');
       _tx(ctx, L('COINS COLLECTED', '带回金币'), left, y + coinY, PETROL, F(18), _AL);
       _tx(ctx, coins, x + 332, y + coinY, INK, F(22), _AC);
-      if (sheet.gold < sheet.rawGold) _tx(ctx, L('40% cap', '40% 上限'), right - 77, y + coinY, PETROL, F(15), _AR);
       _tx(ctx, '+' + sheet.gold, right, y + coinY, INK, F(21), _AR);
     });
     if (extra) reveal(coinsAt + 0.10, () => {
@@ -938,7 +1016,6 @@ export class PokiUI {
         sheet.mail ? L('Mail +10', '邮袋+10') : '',
         sheet.hitchhiker ? L('Scoop', '捞客') : '',
         sheet.skill ? L('Driving', '驾驶技巧') : '',
-        sheet.combo ? L('Combo', '羁绊') : '',
       ].filter(Boolean);
       _tx(ctx, parts.join(' + '), left, y + coinY + 25, PETROL, F(18), _AL);
       _tx(ctx, '+' + extra, right, y + coinY + 25, INK, F(20), _AR);
@@ -952,56 +1029,85 @@ export class PokiUI {
       _tx(ctx, L('GRADE', '本站评级'), left + 5, y + gradeY, PAPER, F(20), _AL);
       const gap = world.nextRankGap(world.finalScore);
       const goal = !passed && gap ? L(gap.need + ' MORE POINTS TO PASS', '还差 ' + gap.need + ' 分过关') : gap ? L(gap.need + ' PTS TO ' + gap.label, '距 ' + gap.label + ' 还差 ' + gap.need + ' 分') : L('SS TARGET ' + world.level.targets[3], 'SS 目标 ' + world.level.targets[3] + ' 分');
-      _tx(ctx, goal, x + w / 2, y + gradeY, '#cce4d7', F(17), _AC);
+      ctx.fillStyle = '#cce4d7'; ctx.font = F(17); ctx.textAlign = _AC;
+      ctx.fillText(tip || goal, x + w / 2 + 19, y + gradeY, 425);
       const scale = 1 + (1 - k) * 0.35;
       ctx.translate(right - 4, y + gradeY - 9); ctx.scale(scale, scale);
       _tx(ctx, rank.name, 0, 11, AMBER, F(28), _AR);
     });
+    const earned = meta.earnedTickets || 0;
+    const walletAfter = meta.walletAfter ?? progress.wallet(level.isEndless);
+    const walletBefore = meta.walletBefore ?? Math.max(0, walletAfter - earned);
+    reveal(this.awardAt, () => {
+      const p = _mn(1, _mx(0, (this.resultAge - this.awardAt) / this.awardDuration));
+      const paid = Math.floor(earned * (1 - (1 - p) ** 2));
+      const balance = p >= 1 ? walletAfter : walletBefore + paid;
+      const by = y + awardY;
+      _bx(ctx, x + 23, by, w - 46, 36, 7, '#ffe3a6');
+      drawCoinGlyph(ctx, left + 11, by + 18, 10);
+      _tx(ctx, L('GOLD +', '金币到账 +') + paid, left + 29, by + 25, INK, F(23), _AL);
+      _tx(ctx, (level.isEndless ? L('Endless wallet ', '无尽金币 ') : L('Campaign wallet ', '主线金币 ')) + balance, right - 4, by + 24, PETROL, F(19), _AR);
+      if (earned > 0 && p < 1 && !this.reduceResultMotion) {
+        for (let i = 0; i < 4; i++) {
+          const travel = p * 1.42 - i * 0.14;
+          if (travel <= 0 || travel >= 1) continue;
+          drawCoinGlyph(ctx, x + 255 + travel * 222, by + 23 - _sn(travel * _PI) * 15, 7);
+        }
+      }
+    });
+    if (!this.resultReady()) return;
     const card = SQUAD_CARDS[meta.unlockedCard];
-    const lost = world.fareReceipt?.towerCoinsLost || 0;
-    const spill = L(lost + ' GOLD SPILT', '散落 ' + lost + ' 枚金币');
-    const note = card ? L('Unlocked · ', '首通解锁 · ') + trCardName(card) : lost ? spill : L('Wallet ' + progress.data.tickets + ' gold', '车库余额 ' + progress.data.tickets + ' 金币');
-    if (card && lost) _tx(ctx, spill, right, y + awardY + 23, '#87462f', F(17), _AR);
-    _tx(ctx, note, left, y + awardY + 23, PETROL, F(19), _AL);
-    this.resultAction(ctx, next.id, next.label + (passed ? '  ▶' : ''), x + 24, y + mainY, w - 48, 56, 'ticket', { primary: true });
+    const newItems = [
+      meta.unlockedSkin ? L('Paint unlocked · ', '获得涂装 · ') + trSkinName(meta.unlockedSkin) : '',
+      meta.endlessOpened ? L('Endless mode unlocked', '无尽模式已开放') : '',
+      card ? L('Unlocked · ', '首通解锁 · ') + trCardName(card) : '',
+    ].filter(Boolean).join('  ·  ');
+    const gate = meta.gate;
+    const gateText = gate ? L('Chapter gate · ' + gate.medals + '/' + gate.required + ' S medals',
+      '新区门禁 · 已获 S 级 ' + gate.medals + '/' + gate.required + ' 关') : '';
+    const note = gateText || newItems ||
+      (meta.hasHistory ? L('Previous best reward ' + meta.previousReward + ' gold', '本站历史最高奖励 ' + meta.previousReward + ' 金币') : '');
+    if (note) _tx(ctx, note, left, y + awardY + 55, PETROL, F(19), _AL);
+    this.resultAction(ctx, next.id, next.label + (passed ? '  ▶' : ''), x + 24, y + mainY, w - 48, 56, 'ticket', { primary: true, idx: next.idx });
     this.resultAction(ctx, 'result_details', L('Trip details', '行程明细'), x + 24, y + mainY + 61, 194, 50);
-    if (passed && !world.level.isEndless && world.departSnapshot) this.resultAction(ctx, 'retry', L('Re-stack', '重摆阵型'), x + 227, y + mainY + 61, 181, 50, 'outline');
-    this.resultAction(ctx, 'open_garage', progress.canStretchTrain() || progress.canEvolveTrain() ? L('Garage ↑', '车库可升级') : L('Garage', '车库'), right - 240, y + mainY + 61, 246, 50, 'outline');
+    if (meta.endlessOpened) {
+      this.resultAction(ctx, 'start_endless', L('Try Endless', '试试无尽'), x + 227, y + mainY + 61, 181, 50, 'outline');
+    } else if (passed && !level.isEndless && world.departSnapshot) {
+      this.resultAction(ctx, 'retry', L('Tweak crew', '保留阵型'), x + 227, y + mainY + 61, 181, 50, 'outline');
+    }
+    if (meta.gateAdAvailable) {
+      this.resultAction(ctx, 'ad_chapter_gate', L('Ad · Open chapter', '广告 · 开放新区'), right - 240, y + mainY + 61, 246, 50, 'outline', { station: gate.station });
+    } else if (meta.unlockedSkin) {
+      this.resultAction(ctx, 'open_paint', L('View paint', '查看涂装'), right - 240, y + mainY + 61, 246, 50, 'outline', { skinId: meta.unlockedSkin.id });
+    } else {
+      this.resultAction(ctx, 'open_garage', L('Collection', '外观收藏'), right - 240, y + mainY + 61, 246, 50, 'outline');
+    }
     if (pages > 1 && this.resultAge >= this.gradeAt) this.resultAction(ctx, 'layer_page', (page + 1) + '/' + pages + ' ›', x + 169, y + 50, 81, 38, 'link', { nextPage: (page + 1) % pages });
   }
 
-  drawScoreGuide(ctx, world, progress, left, right) {
+  drawScoreGuide(ctx, left, right) {
     this.drawBackdrop(ctx, left, right);
-    const w = 658, h = 416, x = (VW - w) / 2, y = (VH - h) / 2;
-    this.resultPaper(ctx, x, y, w, h, 72, 290);
+    const w = 658, h = 296, x = (VW - w) / 2, y = (VH - h) / 2;
+    this.resultPaper(ctx, x, y, w, h, 72, 280);
     _tx(ctx, L('HOW TO SCORE', '本站怎么得分'), x + 25, y + 47, PAPER, F(30), _AL);
     this.drawCircleBtn(ctx, 'close_modal', x + w - 35, y + 35, 20, null, { fill: PAPER, label: '✕' });
     _tx(ctx, L('Riders score their boarding layer', '到站乘客按发车层数得分'), x + 25, y + 112, PETROL, F(20), _AL);
-    _tx(ctx, L('Coins ', '本关金币 ') + world.stationScore().routeMax, x + w - 25, y + 112, INK, F(19), _AR);
     LAYER_POINTS.forEach((points, i) => {
       const cx = x + 72 + i * 118;
       const label = i === LAYER_POINTS.length - 1 ? L('LAYER 5+', '5 层及以上') : L('LAYER ' + (i + 1), '第 ' + (i + 1) + ' 层');
       _tx(ctx, label, cx, y + 151, PETROL, F(17), _AC);
       _tx(ctx, '+' + points, cx, y + 187, INK, F(34), _AC);
     });
-    _tx(ctx, L('Coin points · up to 40% of your total', '金币加分 · 最多占总分 40%'), x + 25, y + 224, PETROL, F(22), _AL);
+    _tx(ctx, L('Coins score when brought home', '带回的金币按种类加分'), x + 25, y + 224, PETROL, F(22), _AL);
     Object.entries(COIN_TYPES).forEach(([type, coin], i) => {
       const cx = x + 46 + i * 191;
       drawCollectibleCoin(ctx, type, cx, y + 257, 13);
       _tx(ctx, L(coin.en, coin.zh) + ' +' + coin.points, cx + 22, y + 265, INK, F(21), _AL);
     });
-    this.resultSeam(ctx, x + 20, y + 290, w - 40);
-    const prior = progress.data.bestRewardByLevel?.[world.level.id] || 0;
-    const s = world.level.targets[2];
-    const campaign = !world.level.isEndless && !world.level.isDaily;
-    _tx(ctx, campaign ? L('Clear +' + Math.ceil(s / 2) + ' gold · 2 per point to S, then 1', '通关底金 ' + Math.ceil(s / 2) + ' · S 线内每分 2 金，以上每分 1 金') : L('1 gold per point + first clear', '每分 1 金，另有首通奖励'), x + w / 2, y + 371, PETROL, F(18), _AC);
-    _tx(ctx, L('S reward ', 'S 级奖励 ') + stationReward(world.level, s) + L(' gold · Previous best ', ' 金币 · 历史最高奖励 ') + prior, x + w / 2, y + 398, PETROL, F(18), _AC);
-    world.level.targets.forEach((value, i) => _tx(ctx, ['B', 'A', 'S', 'SS'][i] + '  ' + value, x + 74 + 154 * i, y + 343, PETROL, F(24), _AC));
   }
 
   drawResultDetails(ctx, world, progress, meta, passed) {
     const w = 704, h = 546, x = (VW - w) / 2, y = (VH - h) / 2;
-    const receipt = meta.fareReceipt || world.fareReceipt;
     const earned = meta.earnedTickets || 0;
     const rank = world.rankOf(world.finalScore);
     this.resultPaper(ctx, x, y, w, h, 73, 220);
@@ -1011,12 +1117,13 @@ export class PokiUI {
     _tx(ctx, L('SCORE', '得分'), x + 30, y + 120, PETROL, F(21), _AL);
     _tx(ctx, String(world.finalScore), x + 157, y + 124, INK, F(32), _AL);
     const sum = world.scoreReceipt || world.stationScore();
-    const formula = L('Riders ', '乘客 ') + sum.crew + (sum.roleBonus ? L(' +' + sum.roleBonus + ' role', ' +' + sum.roleBonus + ' 角色') : '') + L(' + gold ', ' + 金币 ') + sum.gold + (sum.hitchhiker ? L(' +' + sum.hitchhiker + ' scoop', ' +' + sum.hitchhiker + ' 捞客') : '') + (sum.mail ? L(' +10 mail', ' +10 邮袋') : '') + (sum.skill ? L(' +' + sum.skill + ' skill', ' +' + sum.skill + ' 技巧') : '') + (sum.combo ? L(' +' + sum.combo + ' combo', ' +' + sum.combo + ' 羁绊') : '');
+    const formula = L('Riders ', '乘客 ') + sum.crew + (sum.roleBonus ? L(' +' + sum.roleBonus + ' role', ' +' + sum.roleBonus + ' 角色') : '') + L(' + gold ', ' + 金币 ') + sum.gold + (sum.hitchhiker ? L(' +' + sum.hitchhiker + ' scoop', ' +' + sum.hitchhiker + ' 捞客') : '') + (sum.mail ? L(' +10 mail', ' +10 邮袋') : '') + (sum.skill ? L(' +' + sum.skill + ' skill', ' +' + sum.skill + ' 技巧') : '');
     ctx.fillStyle = INK; ctx.font = F(18); ctx.textAlign = _AL;
     ctx.fillText(formula, x + 252, y + 120, 326);
 
     _tx(ctx, rank.name, x + w - 32, y + 124, PETROL, F(30), _AR);
-    const banked = receipt?.towerCoinsBanked || 0, lost = receipt?.towerCoinsLost || 0;
+    const banked = world.bankedTowerCoins();
+    const lost = world.skyRings.filter(coin => coin.lost).length;
     const bankLine = L('STAIR GOLD ' + banked + ' · SPILT ' + lost, '阶梯金币 ' + banked + ' 枚 · 散落 ' + lost + ' 枚');
     _tx(ctx, bankLine, x + 30, y + 163, lost ? '#92462f' : PETROL, F(20), _AL);
     _tx(ctx, L('COINS ', '金币 ') + sum.routeCoins + '/' + sum.routeMax, x + 314, y + 163, PETROL, F(18), _AL);
@@ -1046,44 +1153,20 @@ export class PokiUI {
     if (meta.hasHistory) {
       _tx(ctx, L('Previous best ', '历史最高奖励 ') + meta.previousReward, x + 270, y + 257, PETROL, F(18), _AL);
     }
-    const ref = world.level.referenceScore ?? world.departureEstimate ?? world.lineupHighEstimate();
-    const forecast = world.level.referenceScore ? L('Reference ≈', '高分参考 ≈') : L('Lineup ≈', '阵容预估 ≈');
-    _tx(ctx, 'SS ' + world.level.targets[3] + '  ·  ' + forecast + ref, x + 30, y + 293, INK, F(21), _AL);
+    const ref = world.level.referenceScore ? L('  ·  Reference ', '  ·  高分参考 ') + world.level.referenceScore : '';
+    _tx(ctx, 'SS ' + world.level.targets[3] + ref, x + 30, y + 293, INK, F(21), _AL);
     _tx(ctx, world.level.targets.map((n, i) => ['B', 'A', 'S', 'SS'][i] + ' ' + n).join('     '), x + 30, y + 321, PETROL, F(19), _AL);
 
+    const wallet = progress.wallet(world.level.isEndless);
+    _tx(ctx, L('Trip reward ', '本次奖励 ') + (meta.runReward || 0), x + 30, y + 354, PETROL, F(18), _AL);
+    _tx(ctx, L('Record gain +', '纪录差额 +') + earned + L('  ·  Balance ', '  ·  余额 ') + wallet, x + 30, y + 383, PETROL, F(18), _AL);
     const actions = [];
     if (passed) actions.push(world.level.isEndless ? ['open_stations', L('Station map', '站点地图')] : ['retry', L('Retry', '重试本关')]);
 
     if (this.polaroid?.img) actions.push(['save_polaroid', L('Save photo', '保存纪念照')]);
-    if (passed && (progress.canEvolveTrain() || progress.canStretchTrain())) {
-      actions.push(['open_garage_evolve', progress.canEvolveTrain() ? L('Evolve train', '进化列车') : L('Stretch train', '加长列车')]);
-    }
-    if (world.departSnapshot && !passed) actions.push(['ad_retry_tweak', L('Ad · Retry with supplies', '广告 · 补员重试')]);
+    if (world.departSnapshot && !passed && !world.level.fixedBudget) actions.push(['ad_retry_tweak', L('Ad · Retry with supplies', '广告 · 补员重试')]);
     const cell = (w - 66) / 2;
-    actions.forEach(([id, text], i) => this.resultAction(ctx, id, text, x + 28 + i % 2 * (cell + 10), y + 339 + Math.floor(i / 2) * 64, cell, 64, 'outline'));
-  }
-
-  /** Balatro Roof Build Hands Guide (Compact) */
-  drawSynergiesModal(ctx, progress, leftV, rightV) {
-    this.drawBackdrop(ctx, leftV, rightV);
-    const cw = 620; const ch = 360;
-    const cx = (VW - cw) / 2; const cy = (VH - ch) / 2;
-    this._tc(ctx, cx, cy, cw, ch, { fill: WHITE, radius: 26, shadow: 8 });
-    _tx(ctx, L('ENDLESS COMBO BOOK', '无尽羁绊图鉴'), cx + 28, cy + 42, INK, F(27), _AL);
-    this.drawCircleBtn(ctx, 'close_modal', cx + cw - 34, cy + 36, 18, null, { fill: SLATE, iconColor: INK, label: '✕' });
-    const hands = [
-      [L('ROYAL COURT · ×1.3 MULT', '皇家卫队 · ×1.3 倍率'), L('King + Sumo + 4+ crew on roof', '国王 + 胖叔 + 车顶满 4 人'), _C1],
-      [L('PYRAMID · ×1.25 MULT', '三层金字塔 · ×1.25 倍率'), L('Stack crew across L1 + L2 + L3', '车顶叠满 1/2/3 三层高塔'), '#F97316'],
-      [L('ALL-STAR · +0.4× MULT', '全明星 · +0.4× 倍率'), L('4+ distinct roles on train', '车上集齐 4 种以上不同角色'), _C8],
-      [L('TRIO · +0.25× MULT', '三连阵 · +0.25× 倍率'), L('3+ matching crew side by side', '3 名以上同类乘员相邻连放'), _C2],
-      [L('DOOR SQUAD · +0.25× MULT', '外挂小队 · +0.25× 倍率'), L('2+ Geckos hanging on doors', '2 名以上壁虎挂在车门上'), _C3],
-    ];
-    hands.forEach(([t, d, col], i) => {
-      const y = cy + 68 + i * 54;
-      _bx(ctx, cx + 26, y, cw - 52, 44, 12, SLATE, col, 2);
-      _tx(ctx, t, cx + 42, y + 20, INK, F(18, 1), _AL);
-      _tx(ctx, d, cx + 42, y + 36, _C11, F(16), _AL);
-    });
+    actions.forEach(([id, text], i) => this.resultAction(ctx, id, text, x + 28 + i % 2 * (cell + 10), y + 394 + Math.floor(i / 2) * 64, cell, 64, 'outline'));
   }
 
   /** 3-World × 6-Station Map (18 Stations) + Daily Express + Endless Mode! */
@@ -1141,7 +1224,7 @@ export class PokiUI {
       const rank = progress.data.rankByLevel[lv.id] || '';
       const isCur = world.level.id === lv.id;
       const bdg = BIOME_BADGE[lv.biome] || BIOME_BADGE.sun;
-      const sInfo = { title: lv.title || `STATION ${lv.index}`, hazard: lv.hazardText || '' };
+      const guide = FORMATION_GUIDES[lv.id];
 
       this._tc(ctx, x, y, cardW, cardH, {
         fill: isCur ? _C23 : (unlocked ? WHITE : SLATE),
@@ -1159,12 +1242,14 @@ export class PokiUI {
       ctx.fillStyle = unlocked ? INK : _C11;
       ctx.font = F(17);
       ctx.textAlign = _AL;
-      ctx.fillText(trStationTitle(lv) || sInfo.title, x + 12, y + 49, cardW - 24);
+      ctx.fillText(trStationTitle(lv), x + 12, y + 49, cardW - 24);
 
       // Hazard / Biome rule line
       ctx.font = F(12);
       const rewardCard = SQUAD_CARDS[STATION_CARD_REWARDS[lv.id]];
-      ctx.fillText(rewardCard ? L('Unlock · ', '首通解锁 · ') + trCardName(rewardCard) : trStationHazard(lv.id, sInfo.hazard), x + 12, y + 69, cardW - 24);
+      const paint = TRAIN_SKINS.find(item => item.station === lv.index);
+      const unlock = rewardCard ? trCardName(rewardCard) : paint ? trSkinName(paint) : '';
+      ctx.fillText(unlock ? L('Clear unlocks · ', '首通解锁 · ') + unlock : L(...guide.hint), x + 12, y + 69, cardW - 24);
 
       _tx(ctx, L('HIGH ≈' + lv.referenceScore + '  ·  SS ' + lv.targets[3], '高分参考 ≈' + lv.referenceScore + '  ·  SS ' + lv.targets[3]), x + 12, y + 94, PETROL, F(15), _AL);
 
@@ -1182,15 +1267,16 @@ export class PokiUI {
         _fs(ctx,rkStyle.fg); _fn(ctx,F(10.5,1)); _ta(ctx,_AC);
         const prior = progress.data.bestRewardByLevel[lv.id];
         _ft(ctx, prior !== undefined ? L('BEST REWARD ', '历史最高奖励 ') + prior + ' · ' + (rank || 'C')
-          : lv.maxWeight + L(' BUDGET · GOAL ', ' 预算 · 达标 ') + lv.targets[0],
+          : lv.maxWeight + L(' TICKETS · GOAL ', ' 张乘车券 · 达标 ') + lv.targets[0],
           x + cardW / 2, y + cardH - 19
         );
         this._ab('pick_level', x, y, cardW, cardH, { idx: i });
       } else {
         _bx(ctx, x + 10, y + cardH - 36, cardW - 20, 26, 9, _C16, _C21, 1.4);
         _di(ctx, 'lock', x + 22, y + cardH - 23, 12, '#0369A1');
-        _tx(ctx, L('▶ AD TRY NOW', '▶ 观看试玩'), x + 36, y + cardH - 19, '#0369A1', F(10.5), _AL);
-        this._ab('ad_try_level', x, y, cardW, cardH, { idx: i });
+        const gate = progress.chapterGate(lv.index);
+        _tx(ctx, gate ? L(gate.medals + '/' + gate.required + ' S MEDALS', 'S 级 ' + gate.medals + '/' + gate.required + ' 关')
+          : L('Clear #' + i, '通关第 ' + i + ' 站'), x + 36, y + cardH - 19, '#0369A1', F(10.5), _AL);
       }
     }
 
@@ -1224,257 +1310,117 @@ export class PokiUI {
     _ft(ctx,
       endlessOpen
         ? L(`BEST WAVE ${progress.data.bestEndlessWave || 0}`, `最高波次 ${progress.data.bestEndlessWave || 0}`)
-        : L('CLEAR #6 TO UNLOCK', '通关第 6 站解锁'),
+        : L('CLEAR #' + ENDLESS_UNLOCK_STATION + ' TO UNLOCK', '通关第 ' + ENDLESS_UNLOCK_STATION + ' 站解锁'),
       ex2 + halfBW / 2, ey + 42
     );
     if (endlessOpen) this._ab('start_endless', ex2, ey, halfBW, 54);
   }
 
-  /** 3-Tab Polished Garage: TRAIN / CREW / SKINS — Full Stats, Before→After & Clear Descriptions */
-  drawGaragePreview(ctx, progress, skin, x, y, w, h) {
-    if (!this.stage) return;
-    const tier = progress.getTrainTier();
-    const image = this.stage.trainPreview(tier, progress.getTrainStretchLv(tier.tier), skin);
-    const scale = Math.min(w / image.width, h / image.height);
-    ctx.drawImage(image, x + (w - image.width * scale) / 2, y + h - image.height * scale, image.width * scale, image.height * scale);
-  }
-
-  drawGarageModal(ctx, progress, leftV, rightV) {
+  drawGarageModal(ctx, progress, leftV, rightV, level) {
     this.drawBackdrop(ctx, leftV, rightV);
-    const cw = 690; const ch = 504;
-    const cx = (VW - cw) / 2; const cy = (VH - ch) / 2 - 14;
-    this._tc(ctx, cx, cy, cw, ch, { fill: PAPER, radius: 16, shadow: 8 });
-
-    // Tickets balance + Voluntary Rewarded +35 TIX Pill
-    this._tc(ctx, cx + 24, cy + 16, 122, 40, { fill: _C23, radius: 12, shadow: 3 });
-    drawCoinGlyph(ctx, cx + 44, cy + 36, 10);
-    _tx(ctx, L('GOLD', '金币'), cx + 60, cy + 31, PETROL, F(13), _AL);
-    _tx(ctx, String(progress.data.tickets), cx + 60, cy + 52, INK, F(23), _AL);
-
-    const adClaimsLeft = typeof progress.getRemainingGarageAdClaims === 'function' ? progress.getRemainingGarageAdClaims() : 0;
-    if (adClaimsLeft > 0) {
-      this._tb(ctx, cx + 154, cy + 18, 108, 36, { fill: _C3, radius: 14, shadow: 3 });
-      _di(ctx, 'videoAd', cx + 170, cy + 36, 12, WHITE);
-      _tx(ctx, `+35 (${adClaimsLeft})`, cx + 182, cy + 40, WHITE, F(11.5,1), _AL);
-      this._ab('ad_garage_tickets', cx + 154, cy + 18, 108, 36);
-    }
-    this.drawCircleBtn(ctx, 'close_modal', cx + cw - 34, cy + 36, 18, null, { fill: SLATE, iconColor: INK, label: '✕' });
-
-    // 3 Crisp Labeled Tabs (with green notification dot on CARDS when an upgrade is ready or unequipped card can slot in!)
-    const tabs = [['train', L('TRAIN', '列车')], ['chars', L('CARDS', '卡组')], ['skins', L('SKINS', '涂装')]];
-    const deckIdsTop = (progress.data && progress.data.activeDeck) || [];
-    const ownedCntTop = Object.keys((progress.data && progress.data.ownedSquadCards) || {}).length;
-    const cardUpReady = (typeof progress.hasAnySquadCardUpgradeReady === 'function' && progress.hasAnySquadCardUpgradeReady())
-      || (ownedCntTop > deckIdsTop.length && deckIdsTop.length < DECK_MAX);
-    tabs.forEach(([id, label], idx) => {
-      const tx = cx + 276 + idx * 116;
-      const active = this.garageTab === id;
-      this._tb(ctx, tx, cy + 16, 108, 40, { fill: active ? PETROL : SLATE, radius: 14, shadow: 3 });
-      _tx(ctx, label, tx + 54, cy + 42, active ? WHITE : INK, F(14.5), _AC);
-      if (id === 'chars' && cardUpReady) {
-        _fs(ctx,_C3); _ss(ctx,WHITE); _lw(ctx,2);
-        _bp(ctx); _ar(ctx,tx + 98, cy + 20, 6.5, 0, _PI * 2); _f0(ctx); _s0(ctx);
-      }
-      this._ab('garage_tab', tx, cy + 16, 108, 40, { tab: id });
-    });
-
-    const bodyY = cy + 70;
-    if (this.garageTab === 'train') {
-      const cur = progress.getTrainTier(), next = progress.getNextTrainTier();
-      const stretch = progress.getTrainStretchLv(), cost = progress.getStretchCost();
-      const gold = progress.data.tickets;
-      const x = cx + 24, y = bodyY + 4, w = cw - 48;
-      const roof = (cur.halfW + stretch * (cur.stretchHalfW || 18)) * 2;
-      const step = (cur.stretchHalfW || 18) * 2;
-      const budget = cur.stretchWeight || 1;
-      const offer = (id, title, price, gate, bx, by, bw) => {
-        const ready = !gate.missing && gold >= price;
-        if (gate.missing) title = L('S at ' + gate.missing + ' ·', '第' + gate.missing + '站 S ·');
-        this.drawToyBtn(ctx, bx, by, bw, 60, { fill: ready ? AMBER : SLATE, radius: 10, shadow: 3 });
-        _tx(ctx, title + '  ' + price, bx + bw / 2, by + 38, INK, F(21), _AC);
-        this.addBox(ready ? id : 'upgrade_savings', bx, by, bw, 60, { price, missingStation: gate.missing, through: gate.through });
-      };
-
-      this.drawToyCard(ctx, x, y, w, 196, { fill: '#e7ebe1', border: PETROL, radius: 12, shadow: 4 });
-      _tx(ctx, trTierName(cur), x + 19, y + 37, PETROL, F(25), _AL);
-      this.drawGaragePreview(ctx, progress, progress.getActiveSkin(), x + 12, y + 48, 288, 94);
-      _tx(ctx, roof + L(' px roof', ' 像素车顶') + '  ·  ' + cur.deckSlots + L(' slots', ' 个卡槽'), x + 18, y + 174, INK, F(18), _AL);
-      const tx = x + 324;
-      _tx(ctx, cost === null ? L('XL ROOF', '超长车厢') : L('LONGER ROOF', '加长车顶'), tx, y + 36, PETROL, F(27), _AL);
-      _tx(ctx, cost === null ? L('Both extensions fitted', '两段加长均已安装') : L('More room to stack', '留出更多叠人空间'), tx, y + 68, INK, F(20), _AL);
-      if (cost !== null) {
-        _tx(ctx, '+' + step + L(' px  ·  +', ' 像素  ·  +') + budget + L(' starting budget', ' 开局预算'), tx, y + 94, PETROL, F(17), _AL);
-        offer('buy_train_stretch', L('STRETCH', '加长'), cost, progress.getStretchMastery(), tx, y + 107, w - 346);
-        _tx(ctx, L('S on stations 1–', '前置全 S · 第 1–') + progress.getStretchMastery().through + L('', ' 站'), tx, y + 188, PETROL, F(16), _AL);
-      }
-      const by = y + 210;
-      this.drawToyCard(ctx, x, by, w, 121, { fill: PAPER, radius: 10, shadow: 3 });
-      _tx(ctx, next ? trTierName(next) : L('FLEET COMPLETE', '车队已集齐'), x + 18, by + 32, INK, F(22), _AL);
-      const td = next || cur;
-      _tx(ctx, (td.coinBonus ?? td.weightBonus) + L(' bonus budget  ·  ', ' 额外预算  ·  ') + td.deckSlots + L(' slots', ' 个卡槽'), x + 18, by + 62, PETROL, F(17), _AL);
-      if (next) {
-        offer('buy_train_tier', L('UNLOCK', '解锁'), next.cost, progress.masteryThrough(next.through), tx, by + 16, w - 346);
-        this.resultAction(ctx, 'ad_test_drive', L('Ad · Test drive', '广告 · 试驾一次'), tx, by + 76, w - 346, 40);
-      }
-      ctx.font = F(16); ctx.textAlign = 'left'; ctx.fillStyle = PETROL;
-      ctx.fillText(isZh() ? td.powerZh : td.powerEn, x + 18, by + 96, 290);
-      const fleetY = y + 348, cell = (w - 32) / 5;
-      for (const tier of TRAIN_TIERS) {
-        const bx = x + tier.tier * (cell + 8), enabled = tier.tier <= progress.getMaxTrainTierIdx();
-        const active = tier.tier === cur.tier;
-        this.drawToyBtn(ctx, bx, fleetY, cell, 56, { fill: active ? PETROL : enabled ? PAPER : SLATE, radius: 8, shadow: 2 });
-        _tx(ctx, trTierShort(tier.tier, ['WOOD','STEAM','METRO','BULLET','MAGLEV'][tier.tier]), bx + cell / 2, fleetY + 34, active ? PAPER : INK, F(16), _AC);
-        if (enabled && !active) this.addBox('select_train_tier', bx, fleetY, cell, 56, { tier: tier.tier });
-      }
-    } else if (this.garageTab === 'chars') {
-      // === SLAY-THE-SPIRE STYLE 8-CARD ACTIVE DECK BUILDER & COLLECTION ===
-      const deckIds = (progress.data && progress.data.activeDeck) || [];
-      const deckN = deckIds.length;
-      const deckCap = typeof progress.getDeckCapacity === 'function' ? progress.getDeckCapacity() : DECK_MAX;
-      const ownedCount = Object.keys((progress.data && progress.data.ownedSquadCards) || {}).length;
-
-
-      this._tc(ctx, cx + 28, bodyY, cw - 56, 44, { fill: _C26, border: '#6366F1', radius: 14, shadow: 3 });
-      _fs(ctx,INK); _fn(ctx,F(12.5)); _ta(ctx,_AL);
-      _ft(ctx,
-        L(`LOADOUT: ${deckN}/${deckCap}  ·  OWNED ${ownedCount}/${SQUAD_CARD_LIST.length}`, `出战卡组: ${deckN}/${deckCap}  ·  已收集 ${ownedCount}/${SQUAD_CARD_LIST.length}`),
-        cx + 44, bodyY + 19
-      );
-      _fs(ctx,'#4F46E5'); _fn(ctx,`800 10px ${MONO}`);
-      _ft(ctx,
-        deckCap < DECK_MAX
-          ? L(`EVOLVE TRAIN TO UNLOCK ${deckCap + 1} SLOTS`, `进化列车解锁第 ${deckCap + 1} 出战槽`)
-          : L('CLEAR STATIONS FOR NEW CARDS', '通关指定站点，解锁新卡'),
-        cx + 44, bodyY + 35
-      );
-
-      const cols = 4; const gap = 12;
-      const cardW = _fl((cw - 56 - gap * (cols - 1)) / cols);
-      const cardH = 152;
-      const gridY = bodyY + 56;
-      SQUAD_CARD_LIST.forEach((card, i) => {
-        const st = progress.getSquadCardState(card.id);
-        const rm = RARITY_META[card.rarity] || RARITY_META.common;
-        const col = i % cols; const row = _fl(i / cols);
-        const x = cx + 28 + col * (cardW + gap);
-        const y = gridY + row * (cardH + gap);
-        const splitUpgrade = Boolean(st.owned && !st.maxed);
-
-        _sv(ctx);
-        if (!st.owned) _ga(ctx,0.76);
-        const cardGrad = _lg(ctx,x, y, x, y + cardH);
-        _ac(cardGrad,0, st.owned ? rm.bg : (st.worldUnlocked ? '#FFFBEB' : _C24));
-        _ac(cardGrad,1, st.owned ? (rm.bg2 || WHITE) : (st.worldUnlocked ? _C15 : _C7));
-        this._tc(ctx, x, y, cardW, cardH, {
-          fill: cardGrad,
-          border: st.lv >= 5 ? _C5 : (st.lv >= 4 ? _C8 : (st.lv >= 3 ? _C1 : (st.inDeck ? _C3 : (st.owned ? rm.border : _C13)))),
-          radius: 14, shadow: 3,
-        });
-
-        // Top-left Level / Shard Discount Progress / Rarity + Top-right Weight
-        const lvPillCol = !st.owned ? (st.worldUnlocked ? _C19 : _C10) : (st.lv >= 5 ? _C5 : (st.lv >= 4 ? _C8 : (st.lv >= 3 ? _C19 : (st.lv >= 2 ? _C21 : rm.border))));
-        _bx(ctx, x + 7, y + 6, 66, 15, 5, lvPillCol);
-        _fs(ctx,WHITE); _fn(ctx,F(8.5,1)); _ta(ctx,_AC);
-        const rShort = isZh() ? trRarity(card.rarity, rm.label) : (card.rarity === 'legendary' ? 'LEGEND' : rm.label);
-        const lvCopyLabel = !st.owned
-          ? rShort
-          : (st.maxed ? L('★5 MAX', '★5 满') : `★${st.lv}`);
-        _ft(ctx,lvCopyLabel, x + 40, y + 16.5);
-
-        const uCost = card.cost ?? PASSENGER_META[card.typeId]?.cost ?? 1;
-        _bx(ctx, x + cardW - 35, y + 6, 28, 15, 5, INK);
-        drawIcon(ctx, 'ticket', x + cardW - 26.5, y + 13.5, 9, PAPER);
-        _tx(ctx, String(uCost), x + cardW - 19, y + 16.5, _C4, F(9,1), _AL);
-        _ta(ctx,_AC);
-
-        // Spacious 4×2 Superstar Card Portrait + Name + Role + Star Power / Next-Star Preview!
-        drawPortrait(ctx, card.typeId, x + cardW / 2, y + 48, 0.90);
-        _tx(ctx, trCardName(card).toUpperCase(), x + cardW / 2, y + 86, INK, F(12), _AC);
-        const bMult = st.lv >= 5 ? '+0.25×' : (st.lv >= 4 ? '+0.15×' : (st.lv >= 3 ? '+0.1×' : ''));
-        const starStat = st.owned && st.lv >= 3 ? L('Endless ', '无尽 ') + bMult
-          : st.owned && st.lv === 2 ? L('+1 stock', '库存 +1') : trCardBadge(card);
-        _tx(ctx, starStat, x + cardW / 2, y + 101, (st.owned && st.lv >= 2) ? _C22 : (st.owned ? _C12 : MUTED), `900 9px ${MONO}`);
-        if (st.owned && !st.maxed && st.nextPerkEn) {
-          _tx(ctx, L(`NEXT: ${st.nextPerkEn}`, `升星: ${st.nextPerkZh}`), x + cardW / 2, y + 115, '#4F46E5', `800 8px ${MONO}`);
-        }
-
-        if (!st.owned) {
-          const station = st.clearStation?.slice(1) || '';
-          _bx(ctx, x + 7, y + cardH - 25, cardW - 14, 19, 6, SLATE);
-          _tx(ctx, L('CLEAR STATION ' + station, '第 ' + station + ' 站首通解锁'), x + cardW / 2, y + cardH - 12, INK, F(13), _AC);
-          _r(ctx);
-        } else if (splitUpgrade) {
-          const eqW = 62;
-          rrect(ctx, x + 7, y + cardH - 25, eqW, 19, 6);
-          _fi(ctx,st.inDeck ? _C3 : _C2);
-          _tx(ctx, st.inDeck ? L('✓ ON', '✓上阵') : L('+ USE', '+携带'), x + 7 + eqW / 2, y + cardH - 12, WHITE, F(8.5), _AC);
-
-          const upX = x + 7 + eqW + 4;
-          const upW = cardW - 14 - eqW - 4;
-          rrect(ctx, upX, y + cardH - 25, upW, 19, 6);
-          _fi(ctx,st.canUpgrade ? (st.hasEnoughCopies ? _C1 : _C5) : _C7);
-          _st(ctx,st.canUpgrade ? _C22 : _C13,1.3);
-          _tx(ctx, st.gate?.missing ? L('S at ' + st.gate.missing, '第' + st.gate.missing + '站 S') : L(`▲★${st.lv + 1} ${st.effectiveTicketCost}G`, `▲★${st.lv + 1} ${st.effectiveTicketCost}金`), upX + upW / 2, y + cardH - 12, st.canUpgrade ? INK : _C10, F(8.3,1), _AC);
-          _r(ctx);
-
-          this._ab('toggle_deck_card', x, y, cardW, cardH - 27, { cardId: card.id });
-          this._ab('toggle_deck_card', x + 7, y + cardH - 25, eqW, 19, { cardId: card.id });
-          this._ab('upgrade_squad_card', upX, y + cardH - 25, upW, 19, { cardId: card.id });
-        } else {
-          rrect(ctx, x + 8, y + cardH - 24, cardW - 16, 18, 6);
-          _fi(ctx,st.inDeck ? _C3 : _C2);
-          _tx(ctx, st.inDeck ? L('✓ EQUIPPED', '✓ 已携带') : L('+ EQUIP', '+ 携带'), x + cardW / 2, y + cardH - 11.5, WHITE, F(9), _AC);
-          _r(ctx);
-          this._ab('toggle_deck_card', x, y, cardW, cardH, { cardId: card.id });
-        }
-      });
-    } else {
-      const activeId = progress.getActiveSkin().id;
-      TRAIN_SKINS.forEach((sk, i) => {
-        const y = bodyY + i * 76;
-        const owned = progress.isSkinUnlocked(sk.id);
-        const equipped = activeId === sk.id;
-        this._tc(ctx, cx + 28, y, cw - 56, 66, { fill: equipped ? _C23 : SLATE, radius: 16, shadow: 3 });
-        _bx(ctx, cx + 38, y + 6, 114, 53, 7, '#dfe5d9');
-        this.drawGaragePreview(ctx, progress, sk, cx + 41, y + 4, 108, 47);
-        const paint = sk.id === 'classic' ? progress.getTrainTier() : sk;
-        _bx(ctx, cx + 46, y + 51, 80, 6, 2, paint.bodyTop);
-        _bx(ctx, cx + 128, y + 51, 17, 6, 2, paint.stripe);
-        _tx(ctx, trSkinName(sk), cx + 163, y + 28, INK, F(16), _AL);
-        _fs(ctx, _C11); _fn(ctx, F(11));
-        const desc = trSkinDesc(sk) || L('Unlocked paint finish', '专属车身涂装');
-        const detail = owned ? desc : L(desc + ' · Free at ' + sk.unlockTotal + ' delivered', desc + ' · 护送 ' + sk.unlockTotal + ' 人免费');
-        ctx.fillText(detail, cx + 163, y + 48, cw - 420);
-
-        const bx = cx + cw - 144;
-        if (owned) {
-          this._tb(ctx, bx, y + 13, 104, 40, { fill: equipped ? _C3 : WHITE, radius: 14, shadow: 3 });
-          _tx(ctx, equipped ? L('EQUIPPED', '使用中') : L('EQUIP', '装备'), bx + 52, y + 38, equipped ? WHITE : INK, F(13.5), _AC);
-          this._ab('equip_skin', bx, y + 13, 104, 40, { skinId: sk.id, disabled: equipped });
-        } else {
-          this._tb(ctx, bx - 98, y + 13, 90, 40, { fill: _C2, radius: 14, shadow: 3 });
-          _tx(ctx, L('▶ AD TRY', '▶ 试驾'), bx - 53, y + 38, WHITE, F(12), _AC);
-          this._ab('ad_trial_skin', bx - 98, y + 13, 90, 40, { skinId: sk.id });
-
-          this._tb(ctx, bx, y + 13, 104, 40, { fill: _C1, radius: 14, shadow: 3 });
-          _tx(ctx, `${sk.ticketCost} ${L('GOLD', '金币')}`, bx + 52, y + 38, INK, F(13.5,1));
-          this._ab('buy_skin_tickets', bx, y + 13, 104, 40, { skinId: sk.id });
-        }
-      });
-    }
+    const w = 704, h = 540, x = (VW - w) / 2, y = (VH - h) / 2;
+    this.resultPaper(ctx, x, y, w, h, 70, 326);
+    const endless = this.garageTab === 'endless';
+    _tx(ctx, endless ? L('ENDLESS COLLECTION', '无尽外观') : L('CAMPAIGN COLLECTION', '主线外观'), x + 25, y + 45, PAPER, F(29), _AL);
+    drawCoinGlyph(ctx, x + 474, y + 34, 10);
+    _tx(ctx, String(progress.wallet(endless)), x + 492, y + 43, AMBER, F(24), _AL);
+    const progressLabel = endless ? L('Best wave ', '最高波次 ') + progress.data.bestEndlessWave
+      : progress.medalCount() + ' S  ·  ' + progress.masteryCount() + ' SS';
+    _tx(ctx, progressLabel, x + w - 98, y + 42, PAPER, F(17), _AR);
+    this.drawCircleBtn(ctx, 'close_modal', x + w - 33, y + 34, 21, null, { fill: PAPER, label: '✕' });
+    const tabs = [
+      ['chars', L('Crew looks', '角色外观')],
+      ['paint', L('Train paint', '主线涂装')],
+    ];
+    if (progress.isEndlessUnlocked()) tabs.push(['endless', L('Endless paint', '无尽涂装')]);
+    const tabW = (w - 48) / tabs.length;
+    tabs.forEach(([tab, text], i) =>
+      this.resultAction(ctx, 'garage_tab', text, x + 24 + i * tabW, y + 86, tabW - 7, 47,
+        tab === this.garageTab ? 'ticket' : 'outline', { tab }));
+    if (this.garageTab === 'chars') this.drawRiderCollection(ctx, progress, x, y, w, level);
+    else this.drawPaintCollection(ctx, progress, x, y, w, endless);
   }
 
-  /** Unified Single-Screen Endless Waystation (Perk / Variant Card / Trim +2W in 1 Choice!) */
+  drawRiderCollection(ctx, progress, x, y, w, level) {
+    const focus = SQUAD_CARDS[this.crewFocus] || SQUAD_CARD_LIST[0];
+    const mechanics = level ? stationMechanics(level) : [];
+    const cw = (w - 48) / SQUAD_CARD_LIST.length;
+    SQUAD_CARD_LIST.forEach((card, i) => {
+      const available = progress.isRoleUnlocked(card.id);
+      const bx = x + 24 + i * cw;
+      _bx(ctx, bx, y + 153, cw - 8, 104, 10, card.id === focus.id ? AMBER : available ? WHITE : SLATE, INK, 2);
+      drawPortrait(ctx, card.typeId, bx + (cw - 8) / 2, y + 191, 1.62);
+      _tx(ctx, trCardName(card), bx + (cw - 8) / 2, y + 238, INK, F(18), _AC);
+      this.addBox('focus_crew', bx, y + 153, cw - 8, 104, { cardId: card.id });
+    });
+    const skin = RIDER_SKINS.find(item => item.typeId === focus.typeId);
+    const state = progress.cosmeticState(skin.id);
+    const counter = counterForRole(mechanics, focus.typeId);
+    _tx(ctx, trCardName(focus) + '  ·  ' + focus.cost + L(' boarding tickets', ' 张乘车券'), x + 26, y + 302, INK, F(25), _AL);
+    if (counter) this.drawCounterBadge(ctx, counter, x + w - 28, y + 274);
+    _tx(ctx, L(...focus.specialty), x + 26, y + 337, PETROL, F(21), _AL);
+    _bx(ctx, x + 24, y + 365, w - 48, 138, 11, '#f8eacb', '#b3976a', 2);
+    drawPortrait(ctx, focus.typeId, x + 74, y + 428, 2.35);
+    _bx(ctx, x + 106, y + 384, 20, 20, 6, skin.color, INK, 1.5);
+    _tx(ctx, L(...skin.name), x + 139, y + 405, INK, F(25), _AL);
+    const need = !state.unlockedRole ? L('Joins at station ', '角色登场站 ') + focus.station
+      : this.collectionPrice(skin, false);
+    _tx(ctx, state.owned ? L('Collected', '已收藏') : need, x + 139, y + 441, PETROL, F(19), _AL);
+    this.drawCosmeticAction(ctx, state, skin, x + w - 238, y + 448);
+  }
+
+  drawPaintCollection(ctx, progress, x, y, w, endless) {
+    const equipped = progress.getActiveSkin(endless);
+    const options = TRAIN_SKINS.filter(skin => progress.cosmeticState(skin.id, endless));
+    const skin = options.find(paint => paint.id === this.skinFocus) || equipped;
+    const state = progress.cosmeticState(skin.id, endless);
+    _tx(ctx, trSkinName(skin), x + 26, y + 177, INK, F(29), _AL);
+    if (this.stage) {
+      const img = this.stage.trainPreview(skin);
+      const scale = Math.min((w - 88) / img.width, 137 / img.height);
+      ctx.drawImage(img, x + (w - img.width * scale) / 2, y + 181, img.width * scale, img.height * scale);
+    }
+    const status = skin.station ? L('Clear station ' + skin.station, '通关第 ' + skin.station + ' 站')
+      : skin.wave ? L('Clear Endless wave ' + skin.wave, '完成无尽第 ' + skin.wave + ' 波')
+      : skin.price ? this.collectionPrice(skin, endless)
+      : L('Starter paint', '初始涂装');
+    _tx(ctx, state.equipped ? L('Equipped', '已装备') : status, x + 26, y + 358, PETROL, F(21), _AL);
+    const gap = 8, bw = (w - 48 - gap * (options.length - 1)) / options.length;
+    options.forEach((paint, i) => {
+      const bx = x + 24 + i * (bw + gap);
+      _bx(ctx, bx, y + 403, bw, 95, 9, paint.id === skin.id ? AMBER : progress.isSkinUnlocked(paint.id, endless) ? WHITE : SLATE, INK, 1.6);
+      _bx(ctx, bx + 10, y + 416, bw - 20, 23, 6, paint.bodyTop, paint.bodyBot, 1.6);
+      ctx.fillStyle = INK; ctx.font = F(17); ctx.textAlign = _AC;
+      ctx.fillText(trSkinName(paint), bx + bw / 2, y + 468, bw - 12);
+      this.addBox('focus_paint', bx, y + 403, bw, 95, { skinId: paint.id });
+    });
+    if (!state.equipped) this.drawCosmeticAction(ctx, state, skin, x + w - 238, y + 336);
+  }
+
+  collectionPrice(skin, endless) {
+    const gate = endless ? L('Wave ' + skin.minWave, '无尽第 ' + skin.minWave + ' 波')
+      : skin.medals + ' S' + (skin.mastery ? ' · ' + skin.mastery + ' SS' : '');
+    return gate + L(' · ' + skin.price + ' gold', ' · ' + skin.price + ' 金币');
+  }
+
+  drawCosmeticAction(ctx, state, skin, x, y) {
+    if (!state.owned && !state.canBuy) return;
+    const text = state.equipped ? L('Use original', '换回原装')
+      : state.owned ? L('Equip', '装备') : L('Buy · ' + skin.price + ' G', '购买 · ' + skin.price + ' 金币');
+    this.resultAction(ctx, 'equip_cosmetic', text, x, y, 208, 46, 'ticket', { skinId: skin.id });
+  }
+
+  /** Choose a perk between endless waves. */
   drawPerksModal(ctx, world, choices, perkRerolled, leftV, rightV) {
     this.drawBackdrop(ctx, leftV, rightV);
     const cw = 696; const ch = 432;
     const cx = (VW - cw) / 2; const cy = (VH - ch) / 2;
     this._tc(ctx, cx, cy, cw, ch, { fill: WHITE, border: _C14, radius: 28, shadow: 8 });
-    const deckN = (world.endlessDeck || world.deckPool || []).length;
+
     _tx(ctx, L(`WAYSTATION · WAVE ${(world.level.wave || 1) + 1}`, `补给驿站 · 第 ${(world.level.wave || 1) + 1} 波`), cx + cw / 2, cy + 42, INK, F(23), _AC);
     _fs(ctx,MUTED); _fn(ctx,`800 12px ${FONT}`);
     _ft(ctx,
-      L(`DECK: ${deckN} CARDS · PICK 1 UPGRADE OR DECK CARD TO ROLL ON!`, `当前牌库: ${deckN} 张 · 3 选 1 强化或增删卡牌继续前进！`),
+      L('CHOOSE ONE PERK', '选择一项强化'),
       cx + cw / 2, cy + 62
     );
 
@@ -1486,69 +1432,29 @@ export class PokiUI {
       const py = cy + 80;
       const choice = chItem && chItem.kind ? chItem : { kind: 'perk', perk: chItem };
 
-      if (choice.kind === 'addCard' && choice.cardId && SQUAD_CARDS[choice.cardId]) {
-        const card = SQUAD_CARDS[choice.cardId];
-        const rm = RARITY_META[card.rarity] || RARITY_META.common;
-        const pGrad = _lg(ctx,px, py, px, py + ph);
-        _ac(pGrad,0, rm.bg);
-        _ac(pGrad,1, rm.bg2 || WHITE);
-        this._tc(ctx, px, py, pw, ph, { fill: pGrad, border: rm.border, radius: 20, shadow: 5 });
+      const p = choice.perk || chItem;
+      if (!p) return;
+      this._tc(ctx, px, py, pw, ph, { fill: SLATE, border: p.color, radius: 20, shadow: 5 });
+      _bx(ctx, px + 14, py + 14, pw - 28, 66, 14, p.color, INK, 2.2);
+      _tx(ctx, trPerkBadge(p), px + pw / 2, py + 54, INK, F(19,1), _AC);
 
-        _bx(ctx, px + 12, py + 12, pw - 24, 24, 8, rm.border);
-        _tx(ctx, `+ ${L('ADD CARD', '添加卡牌')} · ${trRarity(card.rarity, rm.label)}`, px + pw / 2, py + 28, WHITE, F(10,1), _AC);
+      _tx(ctx, trPerkName(p), px + pw / 2, py + 106, INK, F(16));
 
-        drawPortrait(ctx, card.typeId, px + pw / 2, py + 82, 1.0);
-        _tx(ctx, trCardName(card).toUpperCase(), px + pw / 2, py + 136, INK, F(15.5));
-        _tx(ctx, trCardDesc(card) || '', px + pw / 2, py + 154, _C12, `800 11px ${FONT}`);
-
-        const cCost = card.cost ?? PASSENGER_META[card.typeId]?.cost ?? 1;
-        _bx(ctx, px + 24, py + 166, pw - 48, 24, 9, INK);
-        _tx(ctx, L(`${cCost}B · ${trCardBadge(card)}`, `${cCost}预 · ${trCardBadge(card)}`), px + pw / 2, py + 182, _C4, F(11,1));
-
-        this._tb(ctx, px + 16, py + ph - 54, pw - 32, 42, { fill: _C3, radius: 14, shadow: 4 });
-        _tx(ctx, L('+ ADD TO LOADOUT', '+ 加入出战'), px + pw / 2, py + ph - 28, WHITE, F(14));
-        this._ab('pick_waystation', px, py, pw, ph, { choice });
-      } else if (choice.kind === 'trimCard' && choice.cardId && SQUAD_CARDS[choice.cardId]) {
-        const card = SQUAD_CARDS[choice.cardId];
-        this._tc(ctx, px, py, pw, ph, { fill: '#FFF7ED', border: '#F97316', radius: 20, shadow: 5 });
-        _bx(ctx, px + 12, py + 12, pw - 24, 24, 8, '#F97316');
-        _tx(ctx, L('✂ TRIM +3 BUDGET', '✂ 删卡 +3 预算'), px + pw / 2, py + 28, WHITE, F(10,1), _AC);
-
-        drawPortrait(ctx, card.typeId, px + pw / 2, py + 82, 0.96);
-        _tx(ctx, L(`REMOVE ${trCardName(card).toUpperCase()}`, `移除 ${trCardName(card)}`), px + pw / 2, py + 136, INK, F(15));
-        _tx(ctx, L('Swap slot & gain permanent', '腾出卡位并永久获得'), px + pw / 2, py + 154, '#7C2D12', `800 11px ${FONT}`);
-
-        _bx(ctx, px + 24, py + 166, pw - 48, 24, 9, INK);
-        _tx(ctx, L('+3 BUDGET', '+3 局内预算'), px + pw / 2, py + 182, '#FDBA74', F(11.5,1));
-
-        this._tb(ctx, px + 16, py + ph - 54, pw - 32, 42, { fill: '#FB923C', radius: 14, shadow: 4 });
-        _tx(ctx, L('✂ TRIM & BOOST', '✂ 删牌扩容'), px + pw / 2, py + ph - 28, INK, F(14));
-        this._ab('pick_waystation', px, py, pw, ph, { choice });
-      } else {
-        const p = choice.perk || chItem;
-        if (!p) return;
-        this._tc(ctx, px, py, pw, ph, { fill: SLATE, border: p.color, radius: 20, shadow: 5 });
-        _bx(ctx, px + 14, py + 14, pw - 28, 66, 14, p.color, INK, 2.2);
-        _tx(ctx, trPerkBadge(p), px + pw / 2, py + 54, INK, F(19,1), _AC);
-
-        _tx(ctx, trPerkName(p), px + pw / 2, py + 106, INK, F(16));
-
-        const desc = trPerkDesc(p) || '';
-        _fs(ctx,_C11); _fn(ctx,`800 12px ${FONT}`);
-        const tokens = desc.includes(' ') ? desc.split(' ') : [...desc];
-        const joiner = desc.includes(' ') ? ' ' : '';
-        let line1 = ''; let line2 = '';
-        for (const w of tokens) {
-          if (_mt2(ctx,(line1 ? line1 + joiner : '') + w).width < pw - 28) line1 = line1 ? `${line1}${joiner}${w}` : w;
-          else line2 = line2 ? `${line2}${joiner}${w}` : w;
-        }
-        _ft(ctx,line1, px + pw / 2, py + 132);
-        if (line2) _ft(ctx,line2, px + pw / 2, py + 150);
-
-        this._tb(ctx, px + 16, py + ph - 54, pw - 32, 42, { fill: _C3, radius: 14, shadow: 4 });
-        _tx(ctx, L('CHOOSE PERK', '选择强化'), px + pw / 2, py + ph - 28, WHITE, F(14));
-        this._ab('pick_waystation', px, py, pw, ph, { choice: { kind: 'perk', perkId: p.id, perk: p } });
+      const desc = trPerkDesc(p) || '';
+      _fs(ctx,_C11); _fn(ctx,`800 12px ${FONT}`);
+      const tokens = desc.includes(' ') ? desc.split(' ') : [...desc];
+      const joiner = desc.includes(' ') ? ' ' : '';
+      let line1 = ''; let line2 = '';
+      for (const w of tokens) {
+        if (_mt2(ctx,(line1 ? line1 + joiner : '') + w).width < pw - 28) line1 = line1 ? `${line1}${joiner}${w}` : w;
+        else line2 = line2 ? `${line2}${joiner}${w}` : w;
       }
+      _ft(ctx,line1, px + pw / 2, py + 132);
+      if (line2) _ft(ctx,line2, px + pw / 2, py + 150);
+
+      this._tb(ctx, px + 16, py + ph - 54, pw - 32, 42, { fill: _C3, radius: 14, shadow: 4 });
+      _tx(ctx, L('CHOOSE PERK', '选择强化'), px + pw / 2, py + ph - 28, WHITE, F(14));
+      this._ab('pick_waystation', px, py, pw, ph, { choice: { kind: 'perk', perkId: p.id, perk: p } });
     });
 
     // Voluntary AD Reroll Waystation button (1x per wave!)
@@ -1562,7 +1468,6 @@ export class PokiUI {
       rrX + rrW / 2 + (perkRerolled ? 0 : 10), rrY + 26
     );
     this._ab('ad_reroll_perks', rrX, rrY, rrW, 42, { disabled: perkRerolled });
-    this.drawTool(ctx, 'open_synergies', cx + cw - 20, rrY, 175, 45, L('COMBO BOOK', '羁绊图鉴'));
   }
 
   drawPauseModal(ctx, muted, bgmMuted, leftV, rightV, world) {

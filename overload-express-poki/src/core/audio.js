@@ -477,10 +477,10 @@ export class AudioEngine {
   }
 
   /** 阵型羁绊点亮：温暖五声音阶琶音 */
-  synergyUnlock() {
+  skillChime() {
     this.platform.vibrate('medium');
-    if (!this.allow('synergy', 200)) return;
-    this.playBuf('synergy', 0.42, (ch, sr) => {
+    if (!this.allow('skillChime', 200)) return;
+    this.playBuf('skillChime', 0.42, (ch, sr) => {
       [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, i) => {
         _mt(ch, sr, { type: _W1, f0: f, f1: f * 1.01, delay: i * 0.05, dur: 0.2, vol: 0.17, decayK: 4.6 });
       });
@@ -496,7 +496,7 @@ export class AudioEngine {
         fat: [164.81, 196.00],
         acrobat: [587.33, 880.00],
         tall: [440.00, 659.25],
-        auntie: [392.00, 523.25],
+
         vip: [659.25, 1046.50],
         thin: [523.25, 659.25],
       };

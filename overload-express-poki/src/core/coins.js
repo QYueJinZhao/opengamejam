@@ -6,7 +6,7 @@ export const COIN_TYPES = Object.freeze({
 
 // Scene coin placement budget: placed coins on a route never exceed 40% of its SS target.
 export function sceneCoinBudget(targetScore) {
-  return Math.max(15, Math.floor((targetScore || 80) * 0.4));
+  return Math.max(0, Math.floor((targetScore ?? 80) * 0.4));
 }
 
 // One fixed deal per route. Upgrades regular coins to rare star/gem within the scene coin budget.
@@ -28,9 +28,4 @@ export function assignRouteCoins(rings, routeId, maxPoints = Infinity) {
     rings[first + Math.floor(seed / 4294967296 * (end - first))].coinType = type;
     totalPoints += delta;
   }
-}
-
-export function coinScoreLimit(nonCoinPoints) {
-  // g / (nonCoinPoints + g) <= 0.40
-  return Math.floor(nonCoinPoints * 2 / 3);
 }

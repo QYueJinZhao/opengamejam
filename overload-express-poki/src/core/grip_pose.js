@@ -177,9 +177,7 @@ export class GripPoses {
         line.tx = end.x; line.ty = end.y;
         if (receiver) {
           line.ty += receiver.jump;
-          if (grip.kind === 'basket') {
-            line.tx += (grip.side || 1) * 23; line.ty -= 6;
-          } else if (target.typeId === 'fat') receiver.supporting = true;
+          if (target.typeId === 'fat') receiver.supporting = true;
         }
         if (n && grip === pose.door?.grip) {
           pose.links[n] = pose.links[0]; pose.links[0] = line;

@@ -5,7 +5,7 @@
 | 目录 | 定位 | 平台 | 说明 |
 | --- | --- | --- | --- |
 | `overload-express-tt/` | 国内版 | 抖音小游戏 | 中文文案、`tt.*` SDK、10 关、复古铁道绘本风 |
-| `overload-express-poki/` | **海外 Web 独占旗舰版（本目录）** | Poki（先投）→ 其他网页平台 | 英文/无文字图标化 UI、18 关 3 世界、键鼠 + 触屏、负重预算 + 卡牌/羁绊 |
+| `overload-express-poki/` | **海外 Web 独占旗舰版（本目录）** | Poki（先投）→ 其他网页平台 | 英文/无文字图标化 UI、18 关 3 世界、键鼠 + 触屏、固定乘车券预算 + 五角色 |
 
 > Poki 要求 **Web 独占**：在 Poki 回复前/合约期内，**不要**把本目录的构建包上传到 CrazyGames / Playhop / itch.io 公开页。商务初筛仅使用 `dist-pitch/` 的 **Unlisted** 私密链接。
 

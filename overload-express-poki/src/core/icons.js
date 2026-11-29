@@ -219,6 +219,60 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       _bp(ctx); _mt(ctx,6.5, -3.5); _lt(ctx,9, -5); _mt(ctx,6.5, 0); _lt(ctx,9.5, 0); _mt(ctx,6.5, 3.5); _lt(ctx,9, 5); _s0(ctx);
       break;
     }
+    case 'wind': {
+      _bp(ctx);
+      _mt(ctx,-8, -4); _lt(ctx,4, -4); _qc(ctx,9, -4, 6, -8);
+      _mt(ctx,-8, 0); _lt(ctx,8, 0);
+      _mt(ctx,-6, 4); _lt(ctx,3, 4); _qc(ctx,7, 4, 5, 8);
+      _s0(ctx);
+      break;
+    }
+    case 'ice': {
+      _bp(ctx);
+      _mt(ctx,0, -8); _lt(ctx,0, 8);
+      _mt(ctx,-7, -4); _lt(ctx,7, 4);
+      _mt(ctx,-7, 4); _lt(ctx,7, -4);
+      _s0(ctx);
+      break;
+    }
+    case 'gap': {
+      _bp(ctx);
+      _mt(ctx,-9, -3); _lt(ctx,-4, -3); _lt(ctx,-4, 5);
+      _mt(ctx,4, 5); _lt(ctx,4, -3); _lt(ctx,9, -3);
+      _s0(ctx);
+      break;
+    }
+    case 'passenger': {
+      _bp(ctx);
+      _ar(ctx,0, -4, 3, 0, _PI * 2);
+      _f0(ctx);
+      _bp(ctx);
+      _mt(ctx,-6, 7); _qc(ctx,-5, 0, 0, 0); _qc(ctx,5, 0, 6, 7);
+      _cp(ctx);
+      _f0(ctx);
+      break;
+    }
+    case 'skywalk': {
+      _bp(ctx);
+      _mt(ctx,-9, -3); _lt(ctx,9, -3);
+      _mt(ctx,-6, -3); _lt(ctx,-6, 6);
+      _mt(ctx,6, -3); _lt(ctx,6, 6);
+      _s0(ctx);
+      break;
+    }
+    case 'crown': {
+      _bp(ctx);
+      _mt(ctx,-8, -6); _lt(ctx,-3.5, -2); _lt(ctx,0, -7); _lt(ctx,3.5, -2);
+      _lt(ctx,8, -6); _lt(ctx,6, 5); _lt(ctx,-6, 5); _cp(ctx);
+      _s0(ctx);
+      break;
+    }
+    case 'rough': {
+      _bp(ctx);
+      _mt(ctx,-9, 3); _lt(ctx,-5, -3); _lt(ctx,0, 3); _lt(ctx,5, -3); _lt(ctx,9, 3);
+      _s0(ctx);
+      break;
+    }
     case 'star': {
       const outerR = 8.5;
       const innerR = 3.6;

@@ -1,11 +1,12 @@
 // Overload Express — Poki Web Edition Entry Point
 import { LEVELS, ENDLESS_PERKS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, SHOP_AD_BANK_COINS, buildEndlessLevel, buildDailyLevel } from './src/core/levels.js';
-import { toggleLang, setLang, L, trRole, trCardName, trTierName, trSynName, trTag } from './src/core/i18n.js';
-import { World, DT, TRAIN, layerPoints, applyTrainTier } from './src/core/physics.js';
+import { toggleLang, setLang, L, trRole, trCardName, trSkinName, trTag } from './src/core/i18n.js';
+import { World, DT, TRAIN, layerPoints } from './src/core/physics.js';
 import { StageRenderer, VW, VH, ORIGIN_X, GROUND_Y } from './src/core/render.js';
 import { AudioEngine } from './src/core/audio.js';
 import { ProgressStore } from './src/core/progress.js';
 import { ImpactDirector } from './src/core/director.js';
+import { FORMATION_GUIDES } from './src/core/formations.js';
 import { PokiBridge } from './src/platform/poki_sdk.js';
 import { WebPlatform } from './src/platform/input_web.js';
 import { PokiUI } from './src/platform/ui_poki.js';
@@ -16,29 +17,19 @@ const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, f
 const platform = new WebPlatform().init();
 const poki = new PokiBridge();
 const progress = new ProgressStore();
-// Optional URL preview/reset params (?reset=1, ?tier=0..4, ?stretch=0..2, ?level=1..18, ?daily=1)
+// Optional preview/reset params (?reset=1, ?level=1..18, ?daily=1)
 let previewLevelIdx = null;
 let previewDaily = false;
 try {
   const qs = new URLSearchParams(window.location.search);
-  if (qs.get('reset') === '1') {
+  const localPreview = ['127.0.0.1','localhost','[::1]'].includes(window.location.hostname);
+  if (localPreview && qs.get('reset') === '1') {
     if (window.localStorage) window.localStorage.removeItem('overload_express_poki_v2');
     progress.data = progress.load();
   }
-  if (qs.has('tier')) {
-    const t = _mx(0, _mn(4, parseInt(qs.get('tier'), 10) || 0));
-    progress.data.trainTier = t;
-    progress.data.maxTrainTier = _mx(progress.data.maxTrainTier || 0, t);
-    if (typeof progress._syncDeckToCapacity === 'function') progress._syncDeckToCapacity({ autoFill: true });
-  }
-  if (qs.has('stretch')) {
-    const s = _mx(0, _mn(2, parseInt(qs.get('stretch'), 10) || 0));
-    const curT = progress.data.trainTier || 0;
-    if (!Array.isArray(progress.data.trainStretch)) progress.data.trainStretch = [0, 0, 0, 0, 0];
-    progress.data.trainStretch[curT] = s;
-  }
   if (qs.has('level')) {
-    previewLevelIdx = _mx(0, _mn(LEVELS.length - 1, (parseInt(qs.get('level'), 10) || 1) - 1));
+    const requested = _mx(0, _mn(LEVELS.length - 1, (parseInt(qs.get('level'), 10) || 1) - 1));
+    if (localPreview || progress.isLevelUnlocked(requested)) previewLevelIdx = requested;
   }
   if (qs.get('daily') === '1') previewDaily = true;
   if (qs.get('lang') === 'zh' || qs.get('lang') === 'en') setLang(qs.get('lang'));
@@ -59,10 +50,7 @@ const _shk=(v)=>stage.addShake(v);
 const director = new ImpactDirector(stage);
 
 let world = new World(LEVELS[_mn(progress.data.unlockedIdx, LEVELS.length - 1)], 101, {
-  upgrades: progress.getUpgradeBonus(),
-  charUpgrades: progress.getCharUpgrades(),
   deck: progress.getActiveDeckForLevel(LEVELS[_mn(progress.data.unlockedIdx, LEVELS.length - 1)]),
-  squadCardLevels: progress.getSquadCardLevels(),
 });
 let uiMode = 'title';
 let modal = null;
@@ -180,33 +168,11 @@ function openMenu(name) {
   poki.gameplayStop();
 }
 
-function syncGarageTrain() {
-  const oldMax = world.maxBudget();
-  const up = progress.getUpgradeBonus();
-  world.upgrades = { ...world.upgrades, ...up };
-  world.trainTierObj = applyTrainTier(up.trainTier, up.trainStretch);
-  if (world.isBoardingPhase()) {
-    const delta = world.maxBudget() - oldMax;
-    world.budgetLeft = Math.max(0, world.budgetLeft + delta);
-    for (const batch of world.undoStack) {
-      if (batch.preState) batch.preState.budgetLeft = Math.max(0, batch.preState.budgetLeft + delta);
-    }
-    if (world.phase === 'loading' && !world.level.isEndless) {
-      world._initDeck = progress.getActiveDeckForLevel(world.level);
-      world.deckPool = world._resolveDeckPool();
-      if (!world.people.length && !world.stationLine.length) world.buildRunCards();
-    }
-  }
-}
-
 function startLevelObj(levelObj, { showTitle = false } = {}) {
 
   const detSeed = 1000 + (levelObj.index || 1) * 97 + (levelObj.wave || 0) * 31;
   world = new World(levelObj, detSeed, {
-    upgrades: progress.getUpgradeBonus(),
-    charUpgrades: progress.getCharUpgrades(),
-    deck: progress.getActiveDeckForLevel(levelObj),
-    squadCardLevels: progress.getSquadCardLevels(),
+      deck: progress.getActiveDeckForLevel(levelObj),
   });
   uiMode = showTitle ? 'title' : 'play';
   modal = null;
@@ -224,7 +190,7 @@ function startLevelObj(levelObj, { showTitle = false } = {}) {
   stage.clearTransientEffects();
   if (showTitle) {
     // Live 3-second hook: runaway overloaded 3-layer train hurtling across the sunny background!
-    const demoTypes = ['fat', 'fat', 'thin', 'thin', 'thin', 'acrobat', 'tall', 'auntie', 'vip', 'thin'];
+    const demoTypes = ['fat', 'fat', 'thin', 'thin', 'thin', 'acrobat', 'tall', 'vip', 'thin'];
     for (let i = 0; i < demoTypes.length; i++) {
       const t = demoTypes[i];
       world.pool[t] = (world.pool[t] || 0) + 1;
@@ -239,31 +205,15 @@ function startLevelObj(levelObj, { showTitle = false } = {}) {
   }
 }
 
-function rollWaystationChoices(curDeck = []) {
-  const vars = SQUAD_CARD_LIST.filter(c => c.variant && progress.data.ownedSquadCards[c.id] && !curDeck.includes(c.id)).map(c => c.id);
-  for (let i = vars.length - 1; i > 0; i--) {
-    const j = _fl(Math.random() * (i + 1));
-    [vars[i], vars[j]] = [vars[j], vars[i]];
-  }
-  const perks = rollPerkChoices();
-  const trimId = curDeck.find((id) => SQUAD_CARDS[id]?.starter);
-  const perk = index => ({ kind: 'perk', perkId: perks[index].id, perk: perks[index] });
-  const choices = [vars[0] ? { kind: 'addCard', cardId: vars[0] } : perk(1), perk(0)];
-  if (trimId && curDeck.length > 4) choices.push({ kind: 'trimCard', cardId: trimId, bonusWeight: 3 });
-  else choices.push(vars[1] ? { kind: 'addCard', cardId: vars[1] } : perk(2));
-  return choices;
+function rollWaystationChoices() {
+  const [first, second, third] = rollPerkChoices();
+  return [second, first, third].map(perk => ({ kind: 'perk', perkId: perk.id, perk }));
 }
 
 function launchNextEndlessWave(choice = null) {
   const nextWave = (world.level.wave || 1) + 1;
-  let perkId = null;
-  let deckAction = null;
-  if (choice) {
-    if (choice.kind === 'perk') perkId = choice.perkId || choice.perk?.id || null;
-    else if (choice.kind === 'addCard') deckAction = { addCardId: choice.cardId };
-    else if (choice.kind === 'trimCard') deckAction = { removeCardId: choice.cardId, bonusWeight: choice.bonusWeight || 3 };
-  }
-  world.continueEndlessWave(buildEndlessLevel(nextWave), perkId, deckAction);
+  const perkId = choice?.perkId || choice?.perk?.id || null;
+  world.continueEndlessWave(buildEndlessLevel(nextWave), perkId);
 
   resultMeta = {};
 
@@ -276,10 +226,11 @@ function launchNextEndlessWave(choice = null) {
   resumeGameplay();
 }
 
-function startMainLevel(idx, showTitle = false) {
+function startMainLevel(idx, showTitle = false, preview = false) {
   const safeIdx = _mx(0, _mn(LEVELS.length - 1, idx));
-  progress.clearTrialSkin();
+  if (!preview && !progress.isLevelUnlocked(safeIdx)) return false;
   startLevelObj(LEVELS[safeIdx], { showTitle });
+  return true;
 }
 
 function restartStation() {
@@ -292,7 +243,8 @@ function restartStation() {
 }
 
 function rollPerkChoices() {
-  const pool = [...ENDLESS_PERKS];
+  const requiredRole = { ironFat: 'fat', doorRush: 'acrobat', steelTall: 'tall', vipDrop: 'vip' };
+  const pool = ENDLESS_PERKS.filter(perk => !requiredRole[perk.id] || world.getRoleCard(requiredRole[perk.id]));
   for (let i = pool.length - 1; i > 0; i--) {
     const j = _fl(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -310,12 +262,18 @@ function resumeAfterAd() {
   resumeGameplay();
 }
 
-function handleTapButton(box) {
+async function handleTapButton(box) {
   audio.init();
   if (['pick_loadout_slot', 'pick_level', 'depart', 'start_daily', 'start_endless', 'reset', 'undo', 'jump'].includes(box.id)) playerAction();
   switch (box.id) {
     case 'pause':
       openMenu('pause');
+      break;
+    case 'formation_guide':
+      if (!modal && world.phase === 'loading' && world.level.fixedBudget) {
+        world.formationGuideOpen = !world.formationGuideOpen;
+        audio.legoSnap(true);
+      }
       break;
     case 'score_guide':
       if (!modal && world.isBoardingPhase()) openMenu('score_guide');
@@ -325,10 +283,11 @@ function handleTapButton(box) {
       startMainLevel(_mn(progress.data.unlockedIdx, LEVELS.length - 1), false);
       break;
     }
+    case 'open_gate_map':
     case 'open_stations': {
 
       const curIdx = LEVELS.findIndex((l) => l.id === world.level.id);
-      if (curIdx >= 0) ui.stationWorld = _fl(curIdx / 6);
+      if (curIdx >= 0) ui.stationWorld = box.id === 'open_gate_map' ? (resultMeta.gate.station >= 13 ? 1 : 0) : _fl(curIdx / 6);
       openMenu('stations');
       break;
     }
@@ -337,7 +296,6 @@ function handleTapButton(box) {
       break;
     case 'start_daily':
       progress.claimDailyBonus();
-      progress.clearTrialSkin();
       startLevelObj(buildDailyLevel(), { showTitle: false });
       _toast(L('★ DAILY EXPRESS — CLEAR FOR +60 GOLD!', '★ 每日特快 — 通关赢取 +60 金币！'), 2.6);
       break;
@@ -348,22 +306,15 @@ function handleTapButton(box) {
       _toast(L('LANGUAGE: ENGLISH', '已切换语言：简体中文'), 1.4);
       break;
     case 'open_garage':
-      ui.garageTab = 'train';
+      ui.garageTab = world.level.isEndless ? 'endless' : 'chars';
+      ui.crewFocus = box.cardId || resultMeta?.unlockedCard || SQUAD_CARD_LIST[0].id;
+      ui.skinFocus = progress.getActiveSkin(world.level.isEndless).id;
       openMenu('garage');
       break;
-    case 'open_garage_cards':
-      ui.garageTab = 'chars';
+    case 'open_paint':
+      ui.garageTab = world.level.isEndless ? 'endless' : 'paint';
+      ui.skinFocus = box.skinId || progress.getActiveSkin(world.level.isEndless).id;
       openMenu('garage');
-      break;
-    case 'open_garage_evolve': {
-      ui.garageTab = (progress.canEvolveTrain() || progress.canStretchTrain())
-        ? 'train'
-        : 'chars';
-      openMenu('garage');
-      break;
-    }
-    case 'open_synergies':
-      if (world.level.isEndless && (modal === 'perks' || (!modal && world.isBoardingPhase()))) openMenu('synergies');
       break;
     case 'close_modal':
       modal = menuHistory.pop() || null;
@@ -371,22 +322,27 @@ function handleTapButton(box) {
       break;
     case 'garage_tab':
       ui.garageTab = box.tab;
+      ui.skinFocus = progress.getActiveSkin(box.tab === 'endless').id;
       break;
+    case 'ad_chapter_gate': {
+      const station = box.station;
+      if (!poki.hasSDK || !progress.chapterGate(station) || adPaused) break;
+      if (await poki.rewardedBreak(pauseForAd, resumeAfterAd) &&
+          await progress.transaction(() => progress.openChapterWithAd(station))) {
+        startMainLevel(station - 1);
+      }
+      break;
+    }
     case 'pick_level':
       startMainLevel(box.idx, false);
       break;
-    case 'ad_try_level':
-      poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
-        if (ok) startMainLevel(box.idx, false);
-      });
-      break;
     case 'start_endless':
-      progress.clearTrialSkin();
+      if (!progress.isEndlessUnlocked()) break;
       startLevelObj(buildEndlessLevel(1), { showTitle: false });
       break;
     case 'endless_next_wave':
 
-      perkChoices = rollWaystationChoices(world.endlessDeck || world.deckPool || []);
+      perkChoices = rollWaystationChoices();
       perkRerolled = false;
       modal = 'perks';
       poki.gameplayStop();
@@ -396,63 +352,17 @@ function handleTapButton(box) {
       poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
         if (!ok) return;
         perkRerolled = true;
-        perkChoices = rollWaystationChoices(world.endlessDeck || world.deckPool || []);
+        perkChoices = rollWaystationChoices();
         audio.fanfare();
         _toast(L('NEW CHOICES ROLLED!', '已刷新 3 选 1 方案！'));
-      });
-      break;
-    case 'ad_test_drive': {
-      const nextT = progress.getNextTrainTier();
-      if (!nextT) break;
-      poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
-        if (!ok) return;
-        progress.setTrialTrainTier(nextT.tier);
-        syncGarageTrain();
-        modal = world.phase === 'arrived' ? menuHistory.pop() || 'result' : null;
-        resumeGameplay();
-        audio.fanfare();
-        stage.burstConfetti();
-        _toast(L(`TEST DRIVE: ${nextT.name} ACTIVE (1 RUN)!`, `试驾激活：${trTierName(nextT)} (本局生效)！`), 2.6);
-      });
-      break;
-    }
-    case 'ad_garage_tickets':
-      if (progress.getRemainingGarageAdClaims() <= 0) {
-        _toast(L('SESSION LIMIT REACHED!', '本局领取次数已达上限！'));
-        break;
-      }
-      poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
-        if (!ok) return;
-        const r = progress.claimGarageAdTickets(35);
-        if (r.ok) {
-          audio.fanfare();
-          _toast(L(`+35 FREE GOLD! (${r.remaining} LEFT)`, `+35 免费金币！(剩 ${r.remaining} 次)`));
-        }
       });
       break;
     case 'pick_waystation':
       launchNextEndlessWave(box.choice || null);
       break;
-    case 'toggle_deck_card': {
-      const res = progress.toggleDeckCard(box.cardId);
-      if (!res.ok) {
-        _toast(res.reason || L('CANNOT EDIT DECK!', '无法调整卡组！'));
-      } else {
-        audio.launch(1, true);
-        const card = SQUAD_CARDS[box.cardId];
-        const name = (card ? trCardName(card) : L('CARD', '卡牌')).toUpperCase();
-        _toast(res.inDeck ? L(`EQUIPPED ${name} (${res.count}/6)`, `已携带 ${name} (${res.count}/6)`) : L(`REMOVED ${name} (${res.count}/6)`, `已卸下 ${name} (${res.count}/6)`));
-        world.squadCardLevels = progress.getSquadCardLevels();
-        if (world.phase === _S1 && !world.level.isEndless) {
-          world._initDeck = progress.getActiveDeckForLevel(world.level);
-          world.deckPool = world._resolveDeckPool();
-          if (world.onBoardCount() === 0 && typeof world.buildRunCards === 'function') {
-            world.buildRunCards();
-          }
-        }
-      }
+    case 'focus_crew':
+      ui.crewFocus = box.cardId;
       break;
-    }
     case 'layer_page':
       ui.layerPage = box.nextPage;
       break;
@@ -462,117 +372,27 @@ function handleTapButton(box) {
     case 'result_details':
       ui.setResultPage('details');
       break;
-    case 'upgrade_squad_card': {
-      const res = progress.upgradeSquadCard(box.cardId);
-      if (res.ok) {
-        world.squadCardLevels = progress.getSquadCardLevels();
-        if (world.phase === _S1 && world.onBoardCount() === 0 && typeof world.buildRunCards === 'function') {
-          world.buildRunCards();
-        }
-        audio.fanfare();
-        stage.burstConfetti();
-        const card = SQUAD_CARDS[box.cardId];
-        const cName = (card ? trCardName(card) : L('CARD', '卡牌')).toUpperCase();
-        _toast(L(`★ ${cName} → ★${res.lv} (${res.perkEn})!`, `★ ${cName} 升至 ★${res.lv}（${res.perkZh}）！`));
-      } else {
-        audio.snap();
-        _toast(res.missingStation ? L('S needed at station ' + res.missingStation, '第 ' + res.missingStation + ' 站需达到 S') : L('More gold needed', '金币不足'));
-      }
-      break;
-    }
     case 'ad_shop_bank': {
-      if (world.adBankUsed) break;
+      if (world.level.fixedBudget || world.adBankUsed) break;
       poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
         if (!ok || world.adBankUsed) return;
         const res = world.grantAdBankCoins(SHOP_AD_BANK_COINS);
         if (res.ok) {
           audio.shopLevelUp();
           _bg(0, TRAIN.roofY - 24);
-          _toast(L(`+${SHOP_AD_BANK_COINS} BUDGET! PICK ANY CARD!`, `+${SHOP_AD_BANK_COINS} 预算！可继续放人！`), 2.0);
+          _toast(L(`+${SHOP_AD_BANK_COINS} BOARDING TICKETS`, `+${SHOP_AD_BANK_COINS} 张乘车券 · 可以上客`), 2.0);
         }
       });
       break;
     }
-    case 'upgrade_savings':
-      if (box.missingStation) {
-        const s = LEVELS[box.missingStation - 1];
-        _toast(L('S needed at station ' + s.index + ' · ' + s.targets[2] + ' points', '第 ' + s.index + ' 站需达到 S · 目标 ' + s.targets[2] + ' 分'), 2.3);
-      } else _toast(L('Wallet ' + progress.data.tickets + ' · Cost ' + box.price, '余额 ' + progress.data.tickets + ' · 价格 ' + box.price), 2.3);
+    case 'focus_paint':
+      ui.skinFocus = box.skinId;
       break;
-    case 'buy_train_stretch': {
-      const res = progress.buyTrainStretch();
-      if (res.ok) {
-        syncGarageTrain();
-        audio.fanfare();
-        stage.burstConfetti();
-        const tag = res.stretchLv === 2 ? L('XL', '超长') : L('LONG', '加长');
-        _toast(L(`CAR STRETCHED: ${tag} ${res.tier.name}! (+1 BUDGET)`, `车厢已加长：${tag} ${trTierName(res.tier)}！(+1 预算)`));
-      } else {
-        _toast(L('NEED MORE GOLD!', '金币不足！'));
-      }
+    case 'equip_cosmetic': {
+      const endless = ui.garageTab === 'endless';
+      if (await progress.transaction(() => progress.equipCosmetic(box.skinId, endless))) audio.legoSnap(true);
       break;
     }
-    case 'select_train_tier': {
-      if (progress.selectTrainTier(box.tier)) {
-        syncGarageTrain();
-        audio.launch(1, true);
-        _toast(L(`EQUIPPED: ${world.trainTierObj.name}!`, `已切换列车：${trTierName(world.trainTierObj)}！`));
-      }
-      break;
-    }
-    case 'buy_train_tier': {
-      const res = progress.buyNextTrainTier();
-      if (res.ok) {
-        syncGarageTrain();
-        audio.fanfare();
-        stage.burstConfetti();
-        _toast(
-          res.newSlot
-            ? L(`★ ${res.tier.name} UNLOCKED! +1 LOADOUT SLOT (${res.deckCap}/6)!`, `★ 解锁 ${trTierName(res.tier)}！出战槽扩容至 ${res.deckCap}/6！`)
-            : L(`NEW CLASS: ${res.tier.name}!`, `解锁新车型：${trTierName(res.tier)}！`),
-          2.6
-        );
-      } else {
-        _toast(L('NEED MORE GOLD!', '金币不足！'));
-      }
-      break;
-    }
-    case 'buy_upgrade': {
-      const res = progress.buyUpgrade(box.upgradeId);
-      if (res.ok) {
-        world.upgrades = { ...world.upgrades, ...progress.getUpgradeBonus() };
-        const lv = progress.getUpgradeBonus().levels;
-        world.upgrades.gripLv = lv.gripPaint;
-        world.upgrades.springLv = lv.springs;
-        world.upgrades.staminaLv = lv.staminaCup;
-        audio.fanfare();
-        _toast(L(`UPGRADED TO LV.${res.lv}!`, `已升级至 LV.${res.lv}！`));
-      } else {
-        _toast(L('NEED MORE GOLD!', '金币不足！'));
-      }
-      break;
-    }
-    case 'equip_skin':
-      if (progress.equipSkin(box.skinId)) {
-        audio.launch(1, true);
-        _toast(L('TRAIN EQUIPPED!', '涂装已启用！'));
-      }
-      break;
-    case 'buy_skin_tickets': {
-      const res = progress.buySkinWithTickets(box.skinId);
-      if (res.ok) { audio.fanfare(); _toast(L(`UNLOCKED ${res.skin.name.toUpperCase()}!`, `解锁涂装：${res.skin.nameZh || res.skin.name}！`)); }
-      else _toast(L('NEED MORE GOLD!', '金币不足！'));
-      break;
-    }
-    case 'ad_trial_skin':
-      poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
-        if (ok) {
-          progress.setTrialSkin(box.skinId);
-          audio.fanfare();
-          _toast(L('FREE TRIAL ACTIVE THIS RUN!', '涂装试驾已激活（本局有效）！'));
-        }
-      });
-      break;
     case 'save_polaroid': {
       const p = ui.polaroid;
       if (p && p.img && typeof document !== 'undefined') {
@@ -608,32 +428,30 @@ function handleTapButton(box) {
       restartStation();
       break;
     case 'retry':
-      poki.maybeCommercialBreak(pauseForAd, resumeAfterAd).then(() => {
-        if (!world.level.isEndless && world.departSnapshot && world.restoreDepartSnapshotToLoading({ withReinforce: false })) {
-          modal = null; resultMeta = {}; photoFinishTimer = 0; slowMoTimer = 0;
-          ui.setPolaroid(null, ''); stage.clearTransientEffects(); resumeGameplay();
-          _toast(L('↻ FORMATION RESTORED — TWEAK & GO!', '↻ 已还原上次阵型 — 微调后秒发车！'), 1.8);
-
-        } else {
-          startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level, { showTitle: false });
-        }
-      });
+      if (!world.level.isEndless && world.departSnapshot && world.restoreDepartSnapshotToLoading({ withReinforce: false })) {
+        world.formationGuideOpen = world.level.fixedBudget;
+        modal = null; resultMeta = {}; photoFinishTimer = 0; slowMoTimer = 0;
+        ui.setPolaroid(null, ''); stage.clearTransientEffects(); resumeGameplay();
+        _toast(L('Tweak your crew and go', '已保留阵型，微调后再发车'), 1.8);
+      } else {
+        startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level);
+      }
       break;
     case 'next_level': {
-      const curIdx = LEVELS.findIndex((l) => l.id === world.level.id);
-      poki.maybeCommercialBreak(pauseForAd, resumeAfterAd).then(() => {
-        if (curIdx >= 0 && curIdx < LEVELS.length - 1) startMainLevel(curIdx + 1, false);
-        else startLevelObj(buildEndlessLevel(1), { showTitle: false });
-      });
+      const index = box.idx ?? LEVELS.findIndex(level => level.id === world.level.id) + 1;
+      if (index > 0 && index < LEVELS.length && progress.isLevelUnlocked(index)) {
+        poki.maybeCommercialBreak(pauseForAd, resumeAfterAd).then(() => startMainLevel(index));
+      }
       break;
     }
     case 'pick_loadout_slot': {
       if (box.unaffordable) {
         audio.snap();
         _toast(
-          box.outOfStock
-            ? L('OUT OF STOCK! PICK ANOTHER CARD OR HIT GO!', '该卡库存已用完！请换其他卡或发车！')
-            : L(`NEED ${box.unitCost || 1} BUDGET · TRIGGER COMBO (+2) OR AD BANK!`, `需要 ${box.unitCost || 1} 预算 · 触发羁绊(+2)或领补给！`),
+          world.level.fixedBudget
+            ? L('NEED BOARDING TICKETS · UNDO A RIDER', '乘车券不足 · 可撤回乘客')
+            : box.outOfStock ? L('OUT OF STOCK! PICK ANOTHER CARD OR HIT GO!', '该卡库存已用完！请换其他卡或发车！')
+            : L(`NEED ${box.unitCost || 1} TICKETS · TRY RESUPPLY`, `需要 ${box.unitCost || 1} 张乘车券 · 可领补给`),
           1.6
         );
         break;
@@ -648,9 +466,10 @@ function handleTapButton(box) {
       if (box.unaffordable) {
         audio.snap();
         _toast(
-          box.outOfStock
-            ? L('OUT OF STOCK! PICK ANOTHER CARD OR HIT GO!', '该卡库存已用完！请换其他卡或发车！')
-            : L(`NEED ${box.unitCost || 1} BUDGET · TRIGGER COMBO (+2) OR AD BANK!`, `需要 ${box.unitCost || 1} 预算 · 触发羁绊(+2)或领补给！`),
+          world.level.fixedBudget
+            ? L('NEED BOARDING TICKETS · UNDO A RIDER', '乘车券不足 · 可撤回乘客')
+            : box.outOfStock ? L('OUT OF STOCK! PICK ANOTHER CARD OR HIT GO!', '该卡库存已用完！请换其他卡或发车！')
+            : L(`NEED ${box.unitCost || 1} TICKETS · TRY RESUPPLY`, `需要 ${box.unitCost || 1} 张乘车券 · 可领补给`),
           1.6
         );
         break;
@@ -671,18 +490,6 @@ function handleTapButton(box) {
     case 'jump':
       world.triggerJump();
       break;
-    case 'set_contract':
-      if (typeof world.setContract === 'function' && world.setContract(box.contractId)) {
-        audio.characterSwitch('vip');
-      }
-      break;
-    case 'cycle_contract':
-      if (typeof world.cycleContract === 'function' && world.cycleContract()) {
-        const ct = world.getContract();
-        audio.characterSwitch('vip');
-        _toast(L(`CONTRACT: ${ct.name} — ${ct.desc}`, `挑战契约：${ct.zh} — ${ct.zhDesc}`), 2.0);
-      }
-      break;
     case 'request_stop':
       if (world.requestSupplyStop()) {
         audio.whistle();
@@ -690,6 +497,7 @@ function handleTapButton(box) {
       }
       break;
     case 'ad_retry_tweak':
+      if (world.level.fixedBudget) break;
       poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
         if (ok && world.restoreDepartSnapshotToLoading({ withReinforce: true, bonusWeight: 3 })) {
           modal = null;
@@ -697,7 +505,7 @@ function handleTapButton(box) {
           resultMeta = {};
           stage.clearTransientEffects();
           audio.fanfare();
-          _toast(L('LAYOUT KEPT +3 BUDGET & +1 STOCK!', '原阵型保留 +3 预算与全卡库存+1！'));
+          _toast(L('LAYOUT KEPT +3 TICKETS & +1 STOCK!', '原阵型保留 +3 张乘车券与全卡库存+1！'));
 
           resumeGameplay();
         }
@@ -738,8 +546,14 @@ platform.onPointerDown((pts) => {
       if (grabPtrId !== null || sprayPtrId !== null) continue;
       playerAction();
       const local = stage.virtualToTrain(vx, vy, world);
-      const groundY = vy - GROUND_Y;
-      const picked = world.pickCrewAt(local.x, local.y, vx - ORIGIN_X, groundY);
+      const target = world.formationGuideOpen && stage.recommendedPoint;
+      if (target && target.role === world.squadFilter && _hy(target.x - local.x, target.y - local.y) < 15) {
+        world.launchAt(target.x, target.y);
+        continue;
+      }
+      const scene = stage.virtualToScene(vx, vy);
+      const groundY = scene.y - GROUND_Y;
+      const picked = world.pickCrewAt(local.x, local.y, scene.x - ORIGIN_X, groundY);
       if (picked && world.startGrabCrew(picked)) {
         grabPtrId = pt.id;
         grabScreenStart = { x: pt.x, y: pt.y };
@@ -747,7 +561,7 @@ platform.onPointerDown((pts) => {
         audio.grab(true, picked.typeId === 'fat');
       } else if (world.crewDropZone(local.x, local.y, groundY) === 'platform') {
         continue;
-      } else if (local.x > TRAIN.halfW - 56 && local.x < TRAIN.halfW + 78 && local.y > TRAIN.roofY + 8 && local.y < -8) {
+      } else if (!world.level.fixedBudget && local.x > TRAIN.halfW - 56 && local.x < TRAIN.halfW + 78 && local.y > TRAIN.roofY + 8 && local.y < -8) {
         world.honkHorn();
       } else {
         sprayPtrId = pt.id;
@@ -773,11 +587,12 @@ platform.onPointerMove((pts) => {
     if (pt.id === grabPtrId && (world.phase === _S1 || world.phase === _S2)) {
       const { vx, vy } = screenToVirtual(pt.x, pt.y);
       const loc = stage.virtualToTrain(vx, vy, world);
-      world.moveGrabCrew(loc.x, loc.y, vy - GROUND_Y);
+      world.moveGrabCrew(loc.x, loc.y, stage.virtualToScene(vx, vy).y - GROUND_Y);
     } else if (pt.id === sprayPtrId && (world.phase === _S1 || world.phase === _S2)) {
       const { vx, vy } = screenToVirtual(pt.x, pt.y);
       const loc = stage.virtualToTrain(vx, vy, world);
-      sprayPt = ui.isInPlayArea(vx, vy) && world.crewDropZone(loc.x, loc.y, vy - GROUND_Y) !== 'platform' ? loc : null;
+      const groundY = stage.virtualToScene(vx, vy).y - GROUND_Y;
+      sprayPt = ui.isInPlayArea(vx, vy) && world.crewDropZone(loc.x, loc.y, groundY) !== 'platform' ? loc : null;
     }
   }
 });
@@ -794,7 +609,8 @@ platform.onPointerUp((pts) => {
       } else {
         const { vx, vy } = screenToVirtual(pt.x, pt.y);
         const loc = stage.virtualToTrain(vx, vy, world);
-        world.releaseGrabCrew(loc.x, loc.y, vx - ORIGIN_X, vy - GROUND_Y);
+        const scene = stage.virtualToScene(vx, vy);
+        world.releaseGrabCrew(loc.x, loc.y, scene.x - ORIGIN_X, scene.y - GROUND_Y);
       }
       grabScreenStart = null;
     }
@@ -811,7 +627,7 @@ platform.onKeyDown((code) => {
   audio.init();
 
   if (modal === 'result') {
-    if (!ui.acceptsInput(world, uiMode, modal)) return;
+    if (!ui.acceptsInput(world, uiMode, modal) || !ui.resultReady()) return;
     if (code === 'Escape') {
       if (ui.resultPage !== 'summary') ui.setResultPage('summary');
     } else if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(code)) {
@@ -825,11 +641,11 @@ platform.onKeyDown((code) => {
     return;
   }
   if (code === 'KeyP' || code === 'Escape') {
-    if (modal === 'pause' || ['garage', 'stations', 'synergies', 'score_guide'].includes(modal)) handleTapButton({ id: 'close_modal' });
+    if (modal === 'pause' || ['garage', 'stations', 'score_guide'].includes(modal)) handleTapButton({ id: 'close_modal' });
     else if (!modal && uiMode === 'play' && world.phase !== 'arrived') openMenu('pause');
     return;
   }
-  if (code === 'KeyR' && uiMode === 'play' && (!modal || modal === 'pause')) {
+  if (code === 'KeyR' && uiMode === 'play' && world.phase !== 'arrived' && (!modal || modal === 'pause')) {
     restartStation();
     return;
   }
@@ -838,11 +654,16 @@ platform.onKeyDown((code) => {
     handleTapButton({ id: 'play_now' });
     return;
   }
+  if (modal === 'garage' && ui.garageTab === 'chars') {
+    const pick = SQUAD_CARD_LIST[Number(code.slice(5)) - 1];
+    if (/^Digit[1-5]$/.test(code) && pick) handleTapButton({ id: 'focus_crew', cardId: pick.id });
+    return;
+  }
   if (modal || uiMode !== 'play') return;
-  if (/^Digit[1-6]$/.test(code) || ['Space', 'Enter', 'KeyS', 'KeyW', 'ArrowUp', 'ArrowDown'].includes(code)) playerAction();
+  if (/^Digit[1-5]$/.test(code) || ['Space', 'Enter', 'KeyS', 'KeyW', 'ArrowUp', 'ArrowDown'].includes(code)) playerAction();
 
   if (world.phase === _S1 || world.phase === _S2) {
-    if (code >= 'Digit1' && code <= 'Digit6') {
+    if (code >= 'Digit1' && code <= 'Digit5') {
       const idx = Number(code.slice(5)) - 1;
       const slots = Array.isArray(world.runCards) && world.runCards.length ? world.runCards : null;
       if (slots && slots[idx]) {
@@ -859,7 +680,7 @@ platform.onKeyDown((code) => {
             cardId: slot.cardId,
             typeId: slot.typeId,
             unaffordable: true,
-            outOfStock: slot.stock <= 0,
+            outOfStock: !world.level.fixedBudget && slot.stock <= 0,
             unitCost: slot.cost,
           });
         }
@@ -876,7 +697,7 @@ platform.onKeyDown((code) => {
               filter: tid,
               typeId: tid,
               unaffordable: true,
-              outOfStock: world.getStock(tid) <= 0,
+              outOfStock: !world.level.fixedBudget && world.getStock(tid) <= 0,
               unitCost: world.unitCost(tid),
             });
           }
@@ -953,23 +774,17 @@ function handleEvents() {
     } else if (ev.type === 'launch') {
       audio.launch(ev.count, ev.special);
       const lTier = typeof world.getStackTierAtY === 'function' ? world.getStackTierAtY(ev.y) : 1;
-      if (ev.cardMod || lTier >= 2) _bg(ev.x, ev.y);
-      if (lTier >= 2 && uiMode === 'play') {
-        _pop(
-          ORIGIN_X + ev.x + (ev.x < 0 ? 156 : -156), GROUND_Y + ev.y + 6,
-          lTier >= 3 ? L('HIGH SEAT +PTS', '高位加分') : L('MID SEAT +PTS', '中位加分'),
-          lTier >= 3 ? '#F97316' : _C0, 18
-        );
-      }
+      if (lTier >= 2) _bg(ev.x, ev.y);
       _shk(_mn(5, 1.5 + ev.count * 0.6));
     } else if (ev.type === 'slotRefilled') {
       if (uiMode === 'play' && !modal) {
-        audio.cardDeal(Boolean(SQUAD_CARDS[ev.cardId]?.variant));
+        audio.cardDeal(false);
       }
     } else if (ev.type === 'autoSwitch') {
       const nextName = trRole(ev.typeId);
       audio.characterSwitch(ev.typeId);
-      _toast(L(`OUT OF STOCK → SWITCHED TO ${nextName}!`, `卡牌已用完 → 切换至 ${nextName}！`), 1.8);
+      const left = world.remainingBudget();
+      _toast(L(nextName + ' READY · ' + left + ' TICKETS LEFT', '已切换至' + nextName + ' · 剩余乘车券 ' + left), 1.8);
     } else if (ev.type === 'legoSnap') {
       audio.legoSnap(true);
       _bg(ev.x, ev.y);
@@ -988,57 +803,55 @@ function handleEvents() {
         stage.pulseZoom(1.05, 0.26, 0, TRAIN.roofY - 56);
         _bg(0, TRAIN.roofY - 12);
       }
-      const txt = ev.synergyCombo
-        ? trTag(ev.synergyCombo)
-        : (ev.perfectJump ? L('🚀 PERFECT JUMP!', '🚀 完美起跳！') : ev.superJump ? L('MEGA JUMP!', '超级跳跃！') : L('JUMP!', '跳跃！'));
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 78, txt, ev.synergyCombo ? _C1 : _C0, 22);
+      if (!ev.physicalCombo) {
+        const txt = ev.perfectJump ? L('PERFECT JUMP!', '完美起跳！') : ev.superJump ? L('MEGA JUMP!', '超级跳跃！') : L('JUMP!', '跳跃！');
+        _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 78, txt, _C0, 22);
+      }
     } else if (ev.type === 'closeCall') {
-      audio.synergyUnlock();
+      audio.skillChime();
       hitStopTimer = 0.07;
       stage.pulseZoom(1.055, 0.28, ev.x, ev.y);
       _shk(5.5);
       _bg(ev.x, ev.y);
       const cTxt = ev.combo >= 2
-        ? L(`⚡ PERFECT DUCK! (×${ev.combo})`, `⚡ 极限缩头！ (×${ev.combo})`)
+        ? L(`⚡ PERFECT DUCK! · ${ev.combo} HITS`, `⚡ 极限缩头 · 连续 ${ev.combo} 次`)
         : L('⚡ PERFECT DUCK!', '⚡ 极限缩头！');
       if (!world.bridgeBank) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y, cTxt, _C2, 23);
-    } else if (ev.type === 'synergy') {
-      // Synergies removed from player-facing HUD & popups for streamlined core gameplay
     } else if (ev.type === 'crewDismiss') {
       audio.undo();
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 20, L(`REFUND +${ev.refund}`, `退回预算 +${ev.refund}`), '#94A3B8', 18);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 20, L(`REFUND +${ev.refund}`, `退回乘车券 +${ev.refund}`), '#94A3B8', 18);
     } else if (ev.type === 'cliffhanger') {
       audio.snap();
       _shk(4);
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 36, L('HOLD ON! TAP JUMP!', '拉住啦! 快点起跳!'), '#EF4444', 22);
     } else if (ev.type === 'clutchSave') {
-      audio.synergyUnlock();
+      audio.skillChime();
       hitStopTimer = 0.08;
       stage.pulseZoom(1.06, 0.30, ev.x, ev.y);
       _shk(6);
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L(`CLUTCH SAVE!!`, `绝命拉回!!`), _C2, 24);
-    } else if (ev.type === 'bellyBounce') {
-      audio.bellyBounce();
+    } else if (ev.type === 'bellyBounce' || ev.type === 'springboardLaunch') {
+      const belly = ev.type === 'bellyBounce';
+      if (belly) audio.bellyBounce();
+      else audio.launch(1, true);
       _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 36, L('BOING! BELLY LAUNCH!', '咚! 胖叔肚皮弹射!'), '#FB923C', 22);
-    } else if (ev.type === 'wokFlip') {
+      const label = belly ? L('BELLY LAUNCH', '肚皮弹射') : L('STRETCHY SPRINGBOARD', '竹竿弹射');
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 37, label + ' +' + ev.boost + '%', belly ? '#FB923C' : '#e9bcff', 24);
+    } else if (ev.type === 'doorToss') {
       audio.launch(1, true);
       _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L(`WOK FLIP!`, `极限颠勺!`), _C0, 22);
-    } else if (ev.type === 'kingShower') {
-      audio.skyRing(3);
-      _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 16, L(`👑 ROYAL TIP!`, `👑 国王撒币!`), '#F59E0B', 20);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 35, L('DOOR TOSS!', '门钩甩回！'), _C2, 24);
     } else if (ev.type === 'hitchhiker') {
+      if (ev.pocket) _toast(L('Gecko fare +' + ev.pocket + ' gold', '路边客车资 +' + ev.pocket + ' 金币'), 1.4);
       audio.fanfare();
       _bg(ev.x, ev.y);
-      _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L(`+6 PTS SCOOP!`, `顺路捞客 +6分!`), _C1, 22);
+      _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SCOOP +' + ev.scoreGain + ' PTS', '顺路捞客 +' + ev.scoreGain + ' 分'), _C1, 22);
     } else if (ev.type === 'passingWarn') {
       audio.passingHorn();
       _shk(4);
     } else if (ev.type === 'passingClear') {
-      audio.synergyUnlock();
+      audio.skillChime();
       _bg(0, TRAIN.roofY - 60);
       _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 82, L('EXPRESS DODGE!', '会车险过! '), _C2, 22);
     } else if (ev.type === 'autoDoorSave') {
@@ -1056,23 +869,21 @@ function handleEvents() {
     } else if (ev.type === 'skyRing') {
       audio.skyRing(ev.tier || ev.combo);
       if (ev.tier) {
-        if (ev.count === 1 && !progress.data.trainStretch?.[0] && !progress.data.maxTrainTier) {
-          _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('GOLD UPGRADES YOUR TRAIN', '金币能加长列车'), '#ffcf62', 22);
+        if (ev.count === 1 && world.level.id === 's1') {
+          _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('BANK GOLD TO STAR UP CREW', '到站赢金币，给角色升星'), '#ffcf62', 22);
         } else if (ev.firstHeld) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('CARRY TO STATION!', '护送金币到站！'), '#ffcf62', 21);
         if (ev.last && ev.tier === 5) _bg(ev.x, ev.y);
         continue;
       }
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L('COIN CAUGHT', '捡到金币'), _C0, 22);
-    } else if (ev.type === 'bountyReady') {
-      audio.fanfare();
-      _bg(0, TRAIN.roofY - 60);
-      _toast(L('BOUNTY COMPLETE!', '本趟挑战达成！'), 2.6);
     } else if (ev.type === 'bridgeRun') {
       world.bumpCombo(1);
       audio.launch(1, true);
       _bg(ev.x, ev.y);
-      _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK +5 PTS!', '高空跑酷 +5分!'), _C1, 21);
+      _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK!', '跃上天桥！'), _C1, 21);
+    } else if (ev.type === 'skywalkScore') {
+      _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK +', '完成天桥 +') + ev.points, _C1, 21);
     } else if (ev.type === 'doorRescue') {
       audio.legoSnap(true);
       _bg(ev.x, ev.y);
@@ -1081,17 +892,10 @@ function handleEvents() {
         hitStopTimer = 0.05;
         stage.pulseZoom(1.045, 0.24, ev.x, ev.y);
       }
-      _pop(ORIGIN_X - 48, GROUND_Y + ev.y - 44, pts >= 5 ? L(`DOOR SAVE! +${pts} PTS KEPT`, `车门捞回！保住 +${pts}分`) : L('DOOR CATCH!', '门边救险！'), _C2, 22);
-    } else if (ev.type === 'basketCatch') {
-      audio.launch(1, true);
-      hitStopTimer = 0.075;
-      stage.pulseZoom(1.055, 0.28, ev.x, ev.y);
-      _shk(5.5);
-      _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 34, L('🍳 PAN SAVE!', '🍳 铁锅神接！'), _C0, 22);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 38, L('HOOK CAUGHT · TAP JUMP', '门钩接住 · 点跳甩回'), _C2, 22);
     } else if (ev.type === 'braking') {
       _shk(4);
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 88, L('⚠ TERMINAL BRAKE! HOLD DUCK!', '⚠ 进站急刹！快按低头！'), '#F59E0B', 20);
+      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 88, L('⚠ BRAKE AHEAD', '⚠ 前方进站制动'), '#F59E0B', 20);
     } else if (ev.type === 'bonk') {
       audio.bonk();
       _shk(7);
@@ -1141,12 +945,12 @@ function handleEvents() {
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L(`KING FELL!`, `国王跌落！`), '#F59E0B', 22);
       } else if (ev.comboBroken >= 2) {
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 22, L(`COMBO LOST!`, `连击中断！`), _C3, 19);
-      } else if ((ev.fare || 0) >= 3) {
+      } else if (ev.scoreWeight >= 3) {
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 22, L('RIDER LOST', '乘客跌落'), _C3, 18);
       }
     } else if (ev.type === 'waystationArrive' || ev.type === 'waystationPass') {
       audio.legoSnap(true);
-      _pop(ORIGIN_X, GROUND_Y - 225, L('PLATFORM PASSED', '已到补给站'), '#ffdc82', 22);
+      _pop(ORIGIN_X, GROUND_Y - 225, ev.banked ? L('CARGO SECURED', '货物已存妥') : L('PLATFORM PASSED', '经过补给站'), '#ffdc82', 22);
     } else if (ev.type === 'waystationDepart') {
       audio.whistle();
       _shk(6);
@@ -1158,7 +962,7 @@ function handleEvents() {
       }
     } else if (ev.type === 'endlessWave') {
       if (ev.interest > 0) {
-        _toast(L(`WAVE ${ev.wave} · BUDGET REFILLED (+${ev.interest} SAVED)!`, `第 ${ev.wave} 波 · 预算回满（结余保留 +${ev.interest}）！`), 2.2);
+        _toast(L(`WAVE ${ev.wave} · TICKETS REFILLED (+${ev.interest} SAVED)!`, `第 ${ev.wave} 波 · 乘车券已补满（结余保留 +${ev.interest}）！`), 2.2);
       }
     } else if (ev.type === 'arrived') {
       finishArrival(world);
@@ -1168,10 +972,10 @@ function handleEvents() {
 
 async function finishArrival(trip) {
   poki.gameplayStop();
-  progress.clearTrialTrainTier();
   const rank = trip.rankOf(trip.finalScore);
   const passed = rank.idx >= 1;
-  const rec = await progress.settleArrival(trip.level, trip.finalScore, rank.name, trip.finalCount, { fareReceipt: trip.fareReceipt });
+  const rec = await progress.settleArrival(trip.level, trip.finalScore, rank.name, trip.finalCount);
+  if (rec.gate) rec.gateAdAvailable = Boolean(poki.hasSDK && window.PokiSDK?.rewardedBreak);
   if (trip !== world || world.phase !== 'arrived') return;
   resultMeta = rec;
   if (passed) {
@@ -1203,7 +1007,8 @@ if (previewDaily) {
 } else {
   startMainLevel(
     previewLevelIdx !== null ? previewLevelIdx : _mn(progress.data.unlockedIdx, LEVELS.length - 1),
-    previewLevelIdx === null && progress.data.hasPlayed
+    previewLevelIdx === null && progress.data.hasPlayed,
+    previewLevelIdx !== null
   );
 }
 poki.init().then(resumeGameplay);
@@ -1222,7 +1027,8 @@ function tick(now) {
   if (!paused && !adPaused) {
     if (uiMode === 'play' && !modal && world.phase !== 'arrived') {
       const running = world.phase === _S0;
-      const stepDur = running ? (world.terminalBrakeActive ? 0.145 : 0.175) : 0.26;
+      const pace = _mn(1.28, _mx(0.65, world.speed / world.level.maxSpeed));
+      const stepDur = running ? 0.175 / pace : 0.26;
       bgmAcc += rawDt;
       if (bgmAcc >= stepDur) {
         bgmAcc -= stepDur;
@@ -1234,19 +1040,19 @@ function tick(now) {
       ui.stampPending = false;
       audio.rankStamp(world.rankOf(world.finalScore).idx);
     }
+    if (modal === 'result' && ui.awardPending && ui.resultAge >= ui.awardAt) {
+      ui.awardPending = false;
+      audio.scoreTick(6);
+    }
 
     if (doorHintTimer > 0) doorHintTimer = _mx(0, doorHintTimer - rawDt);
 
-    for (const pp of (world.people || [])) {
-      if (pp.cascadePopT > 0) pp.cascadePopT = _mx(0, pp.cascadePopT - rawDt * 3.8);
-    }
     if (photoFinishTimer > 0) {
       if (cascadeIdx < arrivalRiders.length && (cascadeTimer -= rawDt) <= 0) {
         const rider = arrivalRiders[cascadeIdx++];
         const points = layerPoints(rider.boardingLayer || 1);
         cascadeTimer = 0.075;
         audio.scoreTick(Math.min(9, cascadeIdx));
-        rider.cascadePopT = 1;
         _pop(ORIGIN_X + rider.p0.x, GROUND_Y + rider.p1.y - 24, '+' + points, points > 1 ? _C0 : _C1, 22);
       }
       photoFinishTimer = _mx(0, photoFinishTimer - rawDt);
@@ -1300,8 +1106,9 @@ function tick(now) {
     const { vx, vy } = screenToVirtual(platform.hover.x, platform.hover.y);
     if (!world.grabbedPerson && ui.isInPlayArea(vx, vy)) {
       const loc = stage.virtualToTrain(vx, vy, world);
-      if (world.pickCrewAt(loc.x, loc.y, vx - ORIGIN_X, vy - GROUND_Y)) cursor = 'grab';
-      else if (world.crewDropZone(loc.x, loc.y, vy - GROUND_Y) !== 'platform') previewPt = loc;
+      const scene = stage.virtualToScene(vx, vy);
+      if (world.pickCrewAt(loc.x, loc.y, scene.x - ORIGIN_X, scene.y - GROUND_Y)) cursor = 'grab';
+      else if (world.crewDropZone(loc.x, loc.y, scene.y - GROUND_Y) !== 'platform') previewPt = loc;
     }
   }
   if (platform.canvas.style.cursor !== cursor) platform.canvas.style.cursor = cursor;
@@ -1323,10 +1130,12 @@ function tick(now) {
     topV, bottomV,
     showPlayHud: uiMode === 'play' && !modal,
     isTouch: platform.isTouchDevice,
-    skin: progress.getActiveSkin(),
+    skin: progress.getActiveSkin(world.level.isEndless),
+    riderSkins: world.level.isEndless ? {} : progress.getRiderSkins(),
     leftV,
     rightV,
     doorHintTimer,
+    formationGuide: world.formationGuideOpen && world.level.fixedBudget && FORMATION_GUIDES[world.level.id],
   });
   if (uiMode === 'play' && !modal && stage.banner && !world.tunnelAlert && !world.passingAlert && !world.terminalBrakeActive) {
     stage.drawBanterBanner(ctx);

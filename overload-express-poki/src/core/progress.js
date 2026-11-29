@@ -1,15 +1,21 @@
 // Persistent progression for station records, the workshop, and the passenger collection.
 import {
-  LEVELS, PASSENGER_META, UPGRADES, TRAIN_SKINS, TRAIN_TIERS,
-  SYNERGY_DISCOVERY_REWARD, specialistUpgrade, stationReward,
-  SQUAD_CARDS, CARD_UNLOCK_SHARDS, STARTER_DECK_IDS, CARD_STAR_COSTS, cardStarFareBonus, DECK_MIN, DECK_MAX, STATION_CARD_REWARDS,
+  LEVELS, TRAIN_SKINS, RIDER_SKINS, CHAPTER_GATES, stationReward, ENDLESS_UNLOCK_STATION,
+  SQUAD_CARDS, SQUAD_CARD_LIST,
   buildDailyLevel, buildEndlessLevel,
 } from './levels.js';
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 4;
+const SCORE_VERSION = 7;
+const RETIRED_ROLE_PRICES = {
+  sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
+  stretchy_pair: [145, 315], king_vip: [160, 335],
+};
 const OLD_CAMPAIGN_TARGETS = {
+  6: [[5,44,96,137],[6,54,112,158],[10,44,97,140],[13,59,123,177],[13,60,128,182],[14,34,138,190],[18,76,174,247],[15,67,141,199],[14,65,134,186],[19,85,182,262],[18,83,171,241],[19,90,186,263],[16,42,158,222],[18,86,181,252],[21,98,203,288],[18,84,174,240],[22,102,211,299],[21,76,196,278]],
+  5: [[5, 18, 35, 104], [6, 17, 35, 105], [6, 18, 43, 108], [6, 18, 46, 114], [6, 18, 36, 98], [6, 20, 46, 119], [6, 18, 38, 107], [6, 18, 43, 113], [6, 15, 43, 113], [6, 17, 33, 96], [6, 17, 42, 115], [6, 18, 47, 122], [6, 19, 47, 120], [6, 18, 43, 111], [6, 16, 36, 99], [6, 17, 56, 112], [6, 18, 56, 122], [6, 19, 56, 122]],
+  4: [[5,18,33,82],[6,15,32,76],[6,12,32,90],[6,16,30,88],[6,15,29,88],[6,15,32,105],[6,16,32,86],[6,16,32,90],[6,16,32,88],[6,15,28,92],[6,12,32,86],[6,16,33,96],[6,16,32,84],[6,15,32,76],[6,12,29,90],[6,15,32,72],[6,18,37,100],[6,16,32,108]],
   2: [[5, 24, 70, 220], [6, 27, 78, 240], [6, 27, 76, 245], [7, 27, 75, 245], [7, 28, 76, 245], [7, 26, 77, 245], [8, 32, 80, 255], [8, 31, 78, 250], [7, 28, 75, 250], [8, 34, 78, 250], [8, 31, 78, 250], [8, 32, 78, 255], [9, 30, 78, 255], [9, 29, 78, 230], [7, 30, 75, 255], [9, 30, 78, 190], [9, 33, 78, 210], [9, 29, 78, 230]],
   3: [[5, 24, 70, 190], [6, 25, 70, 195], [6, 25, 65, 200], [7, 25, 65, 200], [7, 26, 65, 200], [7, 24, 65, 205], [8, 30, 70, 210], [8, 29, 65, 205], [7, 26, 65, 205], [8, 34, 65, 205], [8, 31, 65, 205], [8, 32, 65, 210], [9, 29, 65, 210], [9, 27, 65, 185], [7, 29, 65, 210], [9, 28, 65, 150], [9, 32, 65, 175], [9, 27, 65, 185]],
 };
@@ -21,6 +27,7 @@ function historicLevel(id) {
 }
 
 function historicTargets(level, version) {
+  if (version >= 4 && (level.isDaily || level.isEndless)) return level.targets;
   if (level.isDaily) return [9, 32, 78, 175];
   if (level.isEndless) {
     const w = level.wave;
@@ -39,49 +46,53 @@ function migrateScore(score, oldTargets, targets) {
 }
 
 // Archived scores can leave a paid reward with no active score. Recover its old score without granting mastery.
+function oldReward(level, points) {
+  if (level.isDaily || level.isEndless) return stationReward(level, points);
+  return points + Math.min(points, level.targets[2]) + (points >= level.targets[0] ? Math.ceil(level.targets[2] / 2) : 0);
+}
 function scoreForPaidReward(level, reward) {
   let lo = 0, hi = reward;
   while (lo < hi) {
     const middle = lo + Math.ceil((hi - lo) / 2);
-    if (stationReward(level, middle) <= reward) lo = middle;
+    if (oldReward(level, middle) <= reward) lo = middle;
     else hi = middle - 1;
   }
   return lo;
 }
 
-function defaultOwnedSquadCards() {
-  const out = {};
-  for (const id of STARTER_DECK_IDS) out[id] = { lv: 1, copies: 0 };
-  return out;
+const integer = value => Math.max(0, Math.floor(Number(value) || 0));
+const clearedStation = (save, id) => Boolean(save.milestonesClaimed?.[id + '_B'] ||
+  ['B', 'A', 'S', 'SS'].includes(save.rankByLevel?.[id] || save.earlierScoreRecords?.ranks?.[id]));
+const isEndlessPaint = skin => Boolean(skin.wave || skin.mode === 'endless');
+const earnedPaint = (skin, save) => skin.id === 'classic' ||
+  (skin.station && clearedStation(save, 's' + skin.station)) ||
+  (skin.wave && integer(save.bestEndlessWave) >= skin.wave);
+
+function retiredPurchaseRefund(raw) {
+  if (raw.scoreVersion === 6) {
+    return Object.entries(RETIRED_ROLE_PRICES).reduce((total, [id, prices]) => {
+      const lv = integer(raw.ownedSquadCards?.[id]?.lv);
+      return total + prices.slice(0, Math.min(2, Math.max(0, lv - 1))).reduce((a, b) => a + b, 0);
+    }, 0);
+  }
+  if (raw.scoreVersion !== 4) return 0;
+  const sum = (prices, count) => prices.slice(0, integer(count)).reduce((a, b) => a + b, 0);
+  // These are the actual v4 prices, including the optional skipped stretches.
+  let refund = sum([80, 160, 163, 153], raw.maxTrainTier ?? raw.trainTier);
+  const roofs = [[83,80],[75,73],[80,150],[80,80],[93,80]];
+  roofs.forEach((prices, i) => { refund += sum(prices, raw.trainStretch?.[i]); });
+  for (const id of ['springs', 'gripPaint', 'staminaCup']) refund += sum([21,59,79,79,79], raw.upgrades?.[id]);
+  const paint = { mint: 100, sky: 180, gold: 300, cyber: 420 };
+  for (const id of new Set(raw.purchasedSkins || [])) refund += paint[id] || 0;
+  return refund;
 }
 
 function defaultSave() {
-  return {
-    unlockedIdx: 0,
-    hasPlayed: false,
-    totalDelivered: 0,
-    tickets: 0,
-    bestRewardByLevel: {},
-    trainTier: 0, // Currently equipped train class (0..4)
-    maxTrainTier: 0, // Highest unlocked train class (0..4)
-    trainStretch: [0, 0, 0, 0, 0], // Per-class Car Length level (0=Standard, 1=Long +36px, 2=XL +72px)
-    scoreVersion: SCORE_VERSION,
-    bestByLevel: {},
-    rankByLevel: {},
-    milestonesClaimed: {},
-    upgrades: { gripPaint: 0, springs: 0, staminaCup: 0 },
-    charUpgrades: { thin: 0, fat: 0, acrobat: 0, tall: 0, auntie: 0, vip: 0 },
-    charCards: { thin: 2, fat: 0, acrobat: 0, tall: 0, auntie: 0, vip: 0 }, // Starter Sprinter cards ready to showcase Card Upgrade!
-    ownedSquadCards: defaultOwnedSquadCards(),
-    activeDeck: STARTER_DECK_IDS.slice(),
-    discoveredSynergies: [],
-    equippedSkin: 'classic',
-    purchasedSkins: ['classic'],
-    bestEndlessWave: 0,
-    lastPlayDate: '',
-    streakDays: 0,
-    dailyCompletedDate: '',
-  };
+  return { scoreVersion: SCORE_VERSION, unlockedIdx: 0, hasPlayed: false, totalDelivered: 0, tickets: 0,
+    bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {},
+    equippedSkin: 'classic', ownedSkins: ['classic'], ownedRiderSkins: [], equippedRiderSkins: {},
+    openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
+    bestEndlessWave: 0, lastPlayDate: '', streakDays: 0, dailyCompletedDate: '' };
 }
 
 const DAILY_STREAK_REWARDS = [15, 25, 35, 50, 70];
@@ -89,9 +100,6 @@ const DAILY_STREAK_REWARDS = [15, 25, 35, 50, 70];
 export class ProgressStore {
   constructor(storage = null) {
     this.storage = storage;
-    this.trialSkinId = null;
-    this.trialTrainTier = null;
-    this.sessionAdTicketClaims = 0;
 
     this.data = this.load();
   }
@@ -121,70 +129,33 @@ export class ProgressStore {
     const unlockedIdx = _mx(0, _mn(LEVELS.length - 1, _fl(Number(raw.unlockedIdx) || 0)));
     const tickets = _mx(0, _fl(Number(raw.tickets) || 0));
     const totalDelivered = _mx(0, _fl(Number(raw.totalDelivered) || 0));
-    const upgrades = { ...base.upgrades };
-    for (const up of UPGRADES) {
-      const lv = _fl(Number(raw.upgrades && raw.upgrades[up.id]) || 0);
-      upgrades[up.id] = _mx(0, _mn(up.maxLv, lv));
-    }
-    const charUpgrades = { ...base.charUpgrades };
-    const charCards = { ...base.charCards };
-    for (const tid of Object.keys(PASSENGER_META)) {
-      const lv = _fl(Number(raw.charUpgrades && raw.charUpgrades[tid]) || 0);
-      charUpgrades[tid] = _mx(0, _mn(4, lv));
-      const c = raw.charCards && raw.charCards[tid] !== undefined
-        ? _fl(Number(raw.charCards[tid]) || 0)
-        : base.charCards[tid];
-      charCards[tid] = _mx(0, c);
-    }
-    const validSkins = new Set(TRAIN_SKINS.map((s) => s.id));
-    const purchasedSkins = Array.isArray(raw.purchasedSkins)
-      ? raw.purchasedSkins.filter((id) => validSkins.has(id))
-      : ['classic'];
-    if (!purchasedSkins.includes('classic')) purchasedSkins.unshift('classic');
-    const equippedSkin = validSkins.has(raw.equippedSkin) ? raw.equippedSkin : 'classic';
-    const discoveredSynergies = Array.isArray(raw.discoveredSynergies) ? [...new Set(raw.discoveredSynergies)] : [];
-    const trainTier = _mx(0, _mn(TRAIN_TIERS.length - 1, _fl(Number(raw.trainTier) || 0)));
-    const maxTrainTier = _mx(trainTier, _mn(TRAIN_TIERS.length - 1, _fl(Number(raw.maxTrainTier) || 0)));
-    const trainStretch = TRAIN_TIERS.map((_, i) => {
-      const v = Array.isArray(raw.trainStretch) ? _fl(Number(raw.trainStretch[i]) || 0) : 0;
-      return _mx(0, _mn(2, v));
-    });
-    const ownedSquadCards = defaultOwnedSquadCards();
-    if (raw.ownedSquadCards && typeof raw.ownedSquadCards === 'object') {
-      for (const [cid, entry] of Object.entries(raw.ownedSquadCards)) {
-        if (!SQUAD_CARDS[cid] || !entry || typeof entry !== 'object') continue;
-        ownedSquadCards[cid] = {
-          lv: _mx(1, _mn(5, _fl(Number(entry.lv) || 1))),
-          copies: _mx(0, _fl(Number(entry.copies) || 0)),
-        };
-      }
-    }
-    // Preserve old decks and grant any fixed rewards proved by previous clears.
-    for (const [id, card] of Object.entries(STATION_CARD_REWARDS)) {
-      const rank = raw.rankByLevel?.[id] || raw.earlierScoreRecords?.ranks?.[id];
-      if (!ownedSquadCards[card] && (raw.milestonesClaimed?.[id + '_B'] || ['B', 'A', 'S', 'SS'].includes(rank))) {
-        ownedSquadCards[card] = { lv: 1, copies: 0 };
-      }
-    }
-    const initCap = _mn(DECK_MAX, (TRAIN_TIERS[trainTier]?.deckSlots || 4));
-    let activeDeck = Array.isArray(raw.activeDeck)
-      ? [...new Set(raw.activeDeck.filter((id) => SQUAD_CARDS[id] && ownedSquadCards[id]))].slice(0, initCap)
-      : STARTER_DECK_IDS.slice(0, initCap);
-    if (activeDeck.length < DECK_MIN) {
-      for (const sid of STARTER_DECK_IDS) {
-        if (!activeDeck.includes(sid)) activeDeck.push(sid);
-        if (activeDeck.length >= DECK_MIN) break;
-      }
-    }
+    const current = raw.scoreVersion === SCORE_VERSION;
+    const bestEndlessWave = integer(raw.bestEndlessWave);
+    // Preserve paint a player already owned or equipped in an older save.
+    const savedSkins = raw.ownedSkins ?? raw.purchasedSkins;
+    const ownedPaint = (skin, previous, equipped) => earnedPaint(skin, raw) ||
+      (Array.isArray(previous) && previous.includes(skin.id)) || equipped === skin.id;
+    const ownedSkins = TRAIN_SKINS.filter(skin => skin.id === 'classic' ||
+      (!isEndlessPaint(skin) && ownedPaint(skin, savedSkins, raw.equippedSkin))).map(skin => skin.id);
+    const ownedEndlessSkins = TRAIN_SKINS.filter(skin => skin.id === 'classic' ||
+      (isEndlessPaint(skin) && ownedPaint(skin, raw.ownedEndlessSkins ?? savedSkins,
+        raw.equippedEndlessSkin ?? raw.equippedSkin))).map(skin => skin.id);
+    const equippedSkin = ownedSkins.includes(raw.equippedSkin) ? raw.equippedSkin : 'classic';
+    const lastEndlessSkin = raw.equippedEndlessSkin ?? raw.equippedSkin;
+    const equippedEndlessSkin = ownedEndlessSkins.includes(lastEndlessSkin) ? lastEndlessSkin : 'classic';
+    const ownedRiderSkins = RIDER_SKINS.filter(skin => Array.isArray(raw.ownedRiderSkins) && raw.ownedRiderSkins.includes(skin.id)).map(skin => skin.id);
+    const equippedRiderSkins = Object.fromEntries(RIDER_SKINS.filter(skin =>
+      ownedRiderSkins.includes(skin.id) && raw.equippedRiderSkins?.[skin.typeId] === skin.id).map(skin => [skin.typeId, skin.id]));
     const oldCurve = Object.hasOwn(OLD_CAMPAIGN_TARGETS, raw.scoreVersion);
     const hasScoreScale = raw.scoreVersion === SCORE_VERSION || oldCurve;
     const bestByLevel = hasScoreScale ? { ...raw.bestByLevel } : {};
     const bestRewardByLevel = {};
     const recordIds = new Set([...Object.keys(raw.bestByLevel || {}), ...Object.keys(raw.bestRewardByLevel || {})]);
+    if (raw.scoreVersion === 5) for (const key of Object.keys(raw.roadsidePaid || {})) recordIds.add(key.split('_')[0]);
     for (const id of recordIds) {
       const value = raw.bestRewardByLevel?.[id];
       const paid = Number.isFinite(value) ? _mx(0, _fl(value)) : 0;
-      if (raw.scoreVersion === SCORE_VERSION && Number.isFinite(value)) {
+      if (current && Number.isFinite(value)) {
         bestRewardByLevel[id] = paid;
         continue;
       }
@@ -194,10 +165,20 @@ export class ProgressStore {
         const oldTargets = historicTargets(level, raw.scoreVersion);
         const convert = points => migrateScore(points, oldTargets, level.targets);
         if (Object.hasOwn(bestByLevel, id)) bestByLevel[id] = convert(score);
+        if (raw.scoreVersion === 6) {
+          bestRewardByLevel[id] = Number.isFinite(value) ? paid : stationReward(level, convert(score));
+          continue;
+        }
+        if (raw.scoreVersion === 5) {
+          const oldRoad = Object.entries(raw.roadsidePaid || {}).reduce((sum, [key, amount]) =>
+            sum + (key.startsWith(id + '_') ? integer(amount) : 0), 0);
+          bestRewardByLevel[id] = paid + oldRoad;
+          continue;
+        }
         let earnedAt = score;
-        if (raw.scoreVersion === 3 && paid > 0) {
+        if (raw.scoreVersion >= 3 && paid > 0) {
           const previousLevel = { ...level, targets: oldTargets };
-          if (paid > stationReward(previousLevel, score)) earnedAt = scoreForPaidReward(previousLevel, paid);
+          if (paid > oldReward(previousLevel, score)) earnedAt = scoreForPaidReward(previousLevel, paid);
         }
         bestRewardByLevel[id] = stationReward(level, convert(earnedAt));
       } else {
@@ -210,28 +191,16 @@ export class ProgressStore {
 
       unlockedIdx,
       hasPlayed: Boolean(raw.hasPlayed || raw.lastPlayDate || unlockedIdx || Object.keys(bestRewardByLevel).length),
-      tickets,
-      trainTier,
-      maxTrainTier,
-      trainStretch,
-      totalDelivered,
-      upgrades,
-      charUpgrades,
-      charCards,
-      ownedSquadCards,
-      cardUnlockShards: (raw.cardUnlockShards && typeof raw.cardUnlockShards === 'object') ? { ...raw.cardUnlockShards } : {},
-      starMilestonesClaimed: (raw.starMilestonesClaimed && typeof raw.starMilestonesClaimed === 'object') ? { ...raw.starMilestonesClaimed } : {},
-      activeDeck,
-
-      discoveredSynergies,
-      purchasedSkins,
-      equippedSkin,
+      tickets: tickets + retiredPurchaseRefund(raw), totalDelivered,
+      ownedSkins, equippedSkin, ownedRiderSkins, equippedRiderSkins,
+      ownedEndlessSkins, equippedEndlessSkin, endlessGold: integer(raw.endlessGold),
+      openedGates: CHAPTER_GATES.filter(gate => Array.isArray(raw.openedGates) && raw.openedGates.includes(gate.station)).map(gate => gate.station),
       earlierScoreRecords: raw.earlierScoreRecords || (hasScoreScale ? null : { scores: raw.bestByLevel || {}, ranks: raw.rankByLevel || {} }),
       bestByLevel,
       rankByLevel: hasScoreScale ? { ...raw.rankByLevel } : {},
       milestonesClaimed: (raw.milestonesClaimed && typeof raw.milestonesClaimed === 'object') ? { ...raw.milestonesClaimed } : {},
 
-      bestEndlessWave: _mx(0, _fl(Number(raw.bestEndlessWave) || 0)),
+      bestEndlessWave,
       lastPlayDate: typeof raw.lastPlayDate === 'string' ? raw.lastPlayDate : '',
       streakDays: _mx(0, _fl(Number(raw.streakDays) || 0)),
       dailyCompletedDate: typeof raw.dailyCompletedDate === 'string' ? raw.dailyCompletedDate : '',
@@ -242,29 +211,8 @@ export class ProgressStore {
   save() { this._writeRaw(this.data); }
 
   isLevelUnlocked(idx) { return idx <= this.data.unlockedIdx; }
-  // Endless Mode unlocks as soon as World 1 (#6) is cleared!
-  isEndlessUnlocked() { return this.data.unlockedIdx >= 5; }
+  isEndlessUnlocked() { return this.data.unlockedIdx >= ENDLESS_UNLOCK_STATION || clearedStation(this.data, 's' + ENDLESS_UNLOCK_STATION); }
   isDailyCompleted(dateKey) { return Boolean(dateKey && this.data.dailyCompletedDate === dateKey); }
-
-  getTrainTier() {
-    const idx = _mx(0, _mn(TRAIN_TIERS.length - 1, this.data.trainTier || 0));
-    return TRAIN_TIERS[idx];
-  }
-
-  getActiveTrainTier() {
-    const idx = this.trialTrainTier !== null
-      ? _mx(0, _mn(TRAIN_TIERS.length - 1, this.trialTrainTier))
-      : _mx(0, _mn(TRAIN_TIERS.length - 1, this.data.trainTier || 0));
-    return TRAIN_TIERS[idx];
-  }
-
-  setTrialTrainTier(tierIdx) {
-    this.trialTrainTier = _mx(0, _mn(TRAIN_TIERS.length - 1, _fl(Number(tierIdx) || 0)));
-  }
-
-  clearTrialTrainTier() {
-    this.trialTrainTier = null;
-  }
 
   /** Daily check-in streak reward (+25/+40/+60/+80/+100 TIX) for D1/D7 Poki retention */
   claimDailyBonus(dateStr = null) {
@@ -285,428 +233,128 @@ export class ProgressStore {
     return { claimed: true, streak: nextStreak, reward };
   }
 
-  /** Garage voluntary Rewarded Ad (+35 TIX, capped at 2 per session to preserve economy balance) */
-  getRemainingGarageAdClaims() {
-    return _mx(0, 2 - (this.sessionAdTicketClaims || 0));
-  }
-
-  claimGarageAdTickets(amount = 35) {
-    if (this.getRemainingGarageAdClaims() <= 0) return { ok: false, remaining: 0 };
-    this.sessionAdTicketClaims++;
-    this.data.tickets += amount;
-    this._sv();
-    return { ok: true, amount, remaining: this.getRemainingGarageAdClaims() };
-  }
-
-  getDeckCapacity() {
-    const t = this.getActiveTrainTier ? this.getActiveTrainTier() : this.getTrainTier();
-    return _mx(DECK_MIN, _mn(DECK_MAX, (t && t.deckSlots) || 4));
-  }
-
-  masteryThrough(through) {
-    const missing = LEVELS.slice(0, through).find(level => (this.data.bestByLevel[level.id] || 0) < level.targets[2]);
-    return { through, missing: missing?.index || 0 };
-  }
-
-  getStretchMastery(tier = this.data.trainTier) {
-    const through = TRAIN_TIERS[tier]?.stretchThrough[this.getTrainStretchLv(tier)];
-    return through ? this.masteryThrough(through) : null;
-  }
-
-  getNextGoalSummary() {
-    const tier = this.getTrainTier(), next = this.getNextTrainTier();
-    const roof = this.getStretchMastery();
-    const useRoof = roof && (!next || roof.through <= next.through);
-    if (!useRoof && !next) return null;
-    const gate = useRoof ? roof : this.masteryThrough(next.through);
-    const cost = useRoof ? this.getStretchCost() : next.cost;
-    const have = this.data.tickets;
-    return { kind: useRoof ? 'stretch' : 'evolve', label: useRoof ? 'LONG ' + tier.name : next.name,
-      cost, have, through: gate.through, missingStation: gate.missing, missing: _mx(0, cost - have), canAfford: !gate.missing && have >= cost };
-  }
-
-  getMaxTrainTierIdx() {
-    return _mx(this.data.trainTier || 0, _mn(TRAIN_TIERS.length - 1, this.data.maxTrainTier || 0));
-  }
-
-  getNextTrainTier() {
-    const nextIdx = this.getMaxTrainTierIdx() + 1;
-    return nextIdx < TRAIN_TIERS.length ? TRAIN_TIERS[nextIdx] : null;
-  }
-
-  getTrainStretchLv(tierIdx = this.data.trainTier || 0) {
-    const idx = _mx(0, _mn(TRAIN_TIERS.length - 1, tierIdx));
-    const arr = this.data.trainStretch || [0, 0, 0, 0, 0];
-    return _mx(0, _mn(2, arr[idx] || 0));
-  }
-
-  getStretchCost(tierIdx = this.data.trainTier || 0) {
-    const t = TRAIN_TIERS[_mx(0, _mn(TRAIN_TIERS.length - 1, tierIdx))];
-    const lv = this.getTrainStretchLv(tierIdx);
-    if (!t || !t.stretchCosts || lv >= t.stretchCosts.length) return null;
-    return t.stretchCosts[lv];
-  }
-
-  canStretchTrain() {
-    const cost = this.getStretchCost();
-    return cost !== null && !this.getStretchMastery().missing && this.data.tickets >= cost;
-  }
-
-  buyTrainStretch() {
-    const idx = _mx(0, _mn(TRAIN_TIERS.length - 1, this.data.trainTier || 0));
-    const cost = this.getStretchCost(idx);
-    if (!this.canStretchTrain()) return { ok: false };
-    this.data.tickets -= cost;
-    if (!Array.isArray(this.data.trainStretch)) this.data.trainStretch = [0, 0, 0, 0, 0];
-    this.data.trainStretch[idx] = _mn(2, (this.data.trainStretch[idx] || 0) + 1);
-    this._sv();
-    return { ok: true, tier: TRAIN_TIERS[idx], stretchLv: this.data.trainStretch[idx] };
-  }
-
-  _syncDeckToCapacity({ autoFill = false } = {}) {
-    const cap = this.getDeckCapacity();
-    if (!Array.isArray(this.data.activeDeck)) this.data.activeDeck = STARTER_DECK_IDS.slice(0, cap);
-    if (this.data.activeDeck.length > cap) {
-      this.data.activeDeck = this.data.activeDeck.slice(0, cap);
-    } else if (autoFill && this.data.activeDeck.length < cap) {
-      for (const cid of STARTER_DECK_IDS) {
-        if (this.data.ownedSquadCards && this.data.ownedSquadCards[cid] && !this.data.activeDeck.includes(cid)) {
-          this.data.activeDeck.push(cid);
-          if (this.data.activeDeck.length >= cap) break;
-        }
-      }
-    }
-  }
-
-  selectTrainTier(tierIdx) {
-    const maxIdx = this.getMaxTrainTierIdx();
-    const clamped = _mx(0, _mn(maxIdx, _fl(Number(tierIdx) || 0)));
-    if (clamped === this.data.trainTier) return false;
-    this.data.trainTier = clamped;
-    this._syncDeckToCapacity({ autoFill: false });
-    this._sv();
-    return true;
-  }
-
-  canEvolveTrain() {
-    const next = this.getNextTrainTier();
-    return Boolean(next && !this.masteryThrough(next.through).missing && this.data.tickets >= next.cost);
-  }
-
-  hasAffordableUpgrade() {
-    if (this.canEvolveTrain() || this.canStretchTrain()) return true;
-    for (const up of UPGRADES) {
-      const lv = this.data.upgrades[up.id] || 0;
-      if (lv < up.maxLv && !this.masteryThrough(specialistUpgrade(lv).through).missing && this.data.tickets >= up.costs[lv]) return true;
-    }
-    return false;
-  }
-
-  buyNextTrainTier() {
-    const next = this.getNextTrainTier();
-    if (!this.canEvolveTrain()) return { ok: false };
-    const prevCap = this.getDeckCapacity();
-    this.data.tickets -= next.cost;
-    this.data.maxTrainTier = next.tier;
-    this.data.trainTier = next.tier;
-    this._syncDeckToCapacity({ autoFill: true });
-    this._sv();
-    return { ok: true, tier: next, newSlot: this.getDeckCapacity() > prevCap, deckCap: this.getDeckCapacity() };
-  }
-
-  getUnlockedWorld() {
-    const idx = this.data.unlockedIdx || 0;
-    if (idx >= 12) return 3;
-    if (idx >= 6) return 2;
-    return 1;
-  }
-
-  getUpgradeBonus() {
-    const u = this.data.upgrades;
-    const tierObj = this.getActiveTrainTier();
-    const isTrial = this.trialTrainTier !== null && this.trialTrainTier !== this.data.trainTier;
-    const stretchLv = isTrial ? 0 : this.getTrainStretchLv(tierObj.tier);
-    const budgetBonus = (u.springs || 0) * 1 + (tierObj.coinBonus ?? tierObj.weightBonus ?? 0) + stretchLv * (tierObj.stretchWeight || 1);
-    return {
-      fricBonus: (u.gripPaint || 0) * 0.04,
-      bumpMult: 1 - (u.springs || 0) * 0.05,
-      budgetBonus,
-      coinBonus: budgetBonus,
-      seatBonus: 0,
-      weightBonus: budgetBonus,
-      staminaMult: 1 + (u.staminaCup || 0) * 0.08,
-      trainTier: tierObj.tier,
-      trainStretch: stretchLv,
-      isTrialTrain: isTrial,
-      levels: { ...u },
-    };
-  }
-
-  getCharUpgrades() {
-    return { ...this.data.charUpgrades };
-  }
-
-  getSquadCardState(cardId) {
-    const card = SQUAD_CARDS[cardId];
-    if (!card) return null;
-    const entry = this.data.ownedSquadCards && this.data.ownedSquadCards[cardId];
-    const owned = Boolean(entry);
-    const lv = owned ? _mx(1, _mn(5, entry.lv || 1)) : 0;
-    const unlockShards = (!owned && this.data.cardUnlockShards) ? (this.data.cardUnlockShards[cardId] || 0) : 0;
-    const copies = owned ? _mx(0, entry.copies || 0) : unlockShards;
-    const step = owned && lv < 5 ? CARD_STAR_COSTS[lv] : null;
-    const needCopies = !owned ? (card.starter ? 1 : (CARD_UNLOCK_SHARDS[card.rarity] || 3)) : (step ? step.copies : 0);
-    const specialist = step ? specialistUpgrade(lv - 1) : null;
-    const gate = specialist ? this.masteryThrough(specialist.through) : null;
-    const ticketCost = specialist?.cost || 0;
-    const directTicketCost = ticketCost;
-    const hasEnoughCopies = true;
-    const effectiveTicketCost = ticketCost;
-    const baseFare = card.fare ?? PASSENGER_META[card.typeId]?.fare ?? 2;
-    const starFare = owned ? cardStarFareBonus(lv) : 0;
-    const fare = baseFare + starFare;
-    const powerPct = owned ? (lv >= 5 ? 30 : (lv >= 4 ? 22 : (lv >= 3 ? 18 : (lv >= 2 ? 8 : 0)))) : 0;
-    const buyPrice = card.buyPrice || 0;
-    const worldMin = card.worldMin || 1;
-    const worldUnlocked = worldMin <= this.getUnlockedWorld();
-    const tickets = this.data.tickets || 0;
-    const clearStation = Object.keys(STATION_CARD_REWARDS).find(id => STATION_CARD_REWARDS[id] === cardId);
-    const canUpgrade = Boolean(owned && step && !gate.missing && tickets >= effectiveTicketCost);
-    const inDeck = Array.isArray(this.data.activeDeck) && this.data.activeDeck.includes(cardId);
-    return {
-      cardId,
-      owned,
-      lv,
-      copies,
-      needCopies,
-      ticketCost,
-      directTicketCost,
-      effectiveTicketCost,
-      hasEnoughCopies,
-      canUpgrade, gate,
-      baseFare,
-      starFare,
-      fare,
-      powerPct,
-      buyPrice,
-      worldMin,
-      worldUnlocked,
-      clearStation,
-      nextPerkEn: step ? step.perkEn : '',
-      nextPerkZh: step ? step.perkZh : '',
-      inDeck,
-      maxed: lv >= 5,
-    };
-  }
-
-
-  upgradeSquadCard(cardId) {
-    const st = this.getSquadCardState(cardId);
-    if (!st || !st.owned) return { ok: false, reason: 'CARD LOCKED!' };
-    if (st.maxed) return { ok: false, reason: 'MAX ★5!' };
-    if (st.gate?.missing) return { ok: false, missingStation: st.gate.missing };
-    const useShards = st.hasEnoughCopies;
-    const cost = st.effectiveTicketCost;
-    if ((this.data.tickets || 0) < cost) {
-      return { ok: false, reason: `NEED ${cost} GOLD!` };
-    }
-    const entry = this.data.ownedSquadCards[cardId];
-    this.data.tickets -= cost;
-    entry.lv = _mn(5, (entry.lv || 1) + 1);
-    const starBonus = this._checkStarMastery();
-    this._sv();
-    return {
-      ok: true,
-      cardId,
-      lv: entry.lv,
-      perkEn: st.nextPerkEn,
-      perkZh: st.nextPerkZh,
-      ticketCost: cost,
-      usedShards: useShards,
-      starBonus,
-    };
-  }
-
-  getTotalCardStars() {
-    let total = 0;
-    for (const e of Object.values(this.data.ownedSquadCards || {})) total += _mx(1, _mn(5, e?.lv || 1));
-    return total;
-  }
-
-  _checkStarMastery() {
-    if (!this.data.starMilestonesClaimed) this.data.starMilestonesClaimed = {};
-    const stars = this.getTotalCardStars();
-    let bonus = 0;
-    for (const [need, reward] of [[15, 40], [25, 70], [40, 120]]) {
-      if (stars >= need && !this.data.starMilestonesClaimed[need]) {
-        this.data.starMilestonesClaimed[need] = true;
-        this.data.tickets += reward;
-        bonus += reward;
-      }
-    }
-    return bonus;
-  }
-
-  hasAnySquadCardUpgradeReady() {
-    for (const card of Object.values(SQUAD_CARDS)) {
-      const st = this.getSquadCardState(card.id);
-      if (st?.canUpgrade) return true;
-    }
-    return false;
-  }
-
-  getSquadCardLevels() {
-    const out = {};
-    for (const [cid, entry] of Object.entries(this.data.ownedSquadCards || {})) {
-      out[cid] = _mx(1, _mn(5, entry.lv || 1));
-    }
-    return out;
-  }
-
-  toggleDeckCard(cardId) {
-    if (!SQUAD_CARDS[cardId]) return { ok: false, reason: 'UNKNOWN CARD' };
-    if (!this.data.ownedSquadCards || !this.data.ownedSquadCards[cardId]) {
-      return { ok: false, reason: 'CARD LOCKED' };
-    }
-    const cap = this.getDeckCapacity();
-    if (!Array.isArray(this.data.activeDeck)) this.data.activeDeck = STARTER_DECK_IDS.slice(0, cap);
-    const idx = this.data.activeDeck.indexOf(cardId);
-    if (idx >= 0) {
-      if (this.data.activeDeck.length <= DECK_MIN) {
-        return { ok: false, reason: `MIN ${DECK_MIN} CARD IN LOADOUT!` };
-      }
-      this.data.activeDeck.splice(idx, 1);
-      this._sv();
-      return { ok: true, inDeck: false, count: this.data.activeDeck.length };
-    }
-    if (this.data.activeDeck.length >= cap) {
-      return { ok: false, reason: cap < DECK_MAX ? `MAX ${cap} SLOTS — EVOLVE TRAIN OR UNEQUIP 1!` : `MAX ${DECK_MAX} CARDS — UNEQUIP 1 FIRST!` };
-    }
-    this.data.activeDeck.push(cardId);
-    this._sv();
-    return { ok: true, inDeck: true, count: this.data.activeDeck.length };
-  }
-
   getActiveDeckForLevel(level) {
-    const unlocked = new Set((level && level.unlockedTypes) || ['thin']);
-    const cap = this.getDeckCapacity();
-    const deck = Array.isArray(this.data.activeDeck) && this.data.activeDeck.length
-      ? this.data.activeDeck.slice(0, cap)
-      : STARTER_DECK_IDS.slice(0, cap);
-    const filtered = deck.filter((cid) => {
-      const card = SQUAD_CARDS[cid];
-      return card && card.reqTypes.every((t) => unlocked.has(t));
-    });
-    if (filtered.length > 0) return filtered;
-    const fallback = STARTER_DECK_IDS.filter((cid) => {
-      const card = SQUAD_CARDS[cid];
-      return card && card.reqTypes.every((t) => unlocked.has(t));
-    });
-    return fallback.length ? fallback.slice(0, cap) : ['sprinter_trio'];
+    return SQUAD_CARD_LIST.filter(card => level.unlockedTypes.includes(card.typeId) &&
+      (!level.isDaily || this.isRoleUnlocked(card.id))).map(card => card.id);
   }
 
-  unlockStationCard(level) {
-    const card = STATION_CARD_REWARDS[level.id];
-    if (!card || this.data.ownedSquadCards[card]) return null;
-    this.data.ownedSquadCards[card] = { lv: 1, copies: 0 };
-    if (this.data.activeDeck.length < this.getDeckCapacity()) this.data.activeDeck.push(card);
-    return card;
+  isRoleUnlocked(id) { return (SQUAD_CARDS[id]?.station ?? Infinity) <= this.data.unlockedIdx + 1; }
+
+  medalCount(beforeStation = LEVELS.length + 1) {
+    return LEVELS.slice(0, beforeStation - 1).filter(level => ['S', 'SS'].includes(this.data.rankByLevel[level.id]) ||
+      this.data.milestonesClaimed[level.id + '_S']).length;
   }
 
-  buyUpgrade(id) {
-    const def = UPGRADES.find((u) => u.id === id);
-    if (!def) return { ok: false };
-    const lv = this.data.upgrades[id] || 0;
-    if (lv >= def.maxLv) return { ok: false };
-    const cost = def.costs[lv];
-    if (this.masteryThrough(specialistUpgrade(lv).through).missing || this.data.tickets < cost) return { ok: false };
-    this.data.tickets -= cost;
-    this.data.upgrades[id] = lv + 1;
-    this._sv();
-    return { ok: true, lv: lv + 1 };
+  masteryCount() {
+    return LEVELS.filter(level => this.data.rankByLevel[level.id] === 'SS' || this.data.milestonesClaimed[level.id + '_SS']).length;
   }
 
-
-  recordSynergyDiscovery(synergyId) {
-    if (!synergyId || this.data.discoveredSynergies.includes(synergyId)) return { isNew: false, reward: 0 };
-    this.data.discoveredSynergies.push(synergyId);
-    this.data.tickets += SYNERGY_DISCOVERY_REWARD;
-    this._sv();
-    return { isNew: true, reward: SYNERGY_DISCOVERY_REWARD };
+  chapterGate(station = this.data.unlockedIdx + 2) {
+    const gate = CHAPTER_GATES.find(entry => entry.station === station);
+    if (!gate || station <= this.data.unlockedIdx + 1 || this.data.openedGates.includes(station)) return null;
+    const medals = this.medalCount(station);
+    return medals < gate.required ? { ...gate, medals, missing: gate.required - medals } : null;
   }
 
-  isSkinUnlocked(id) {
-    const sk = TRAIN_SKINS.find((s) => s.id === id);
-    if (!sk) return false;
-    return sk.unlockTotal <= this.data.totalDelivered || this.data.purchasedSkins.includes(id);
-  }
-
-  buySkinWithTickets(id) {
-    const sk = TRAIN_SKINS.find((s) => s.id === id);
-    if (!sk) return { ok: false };
-    if (this.isSkinUnlocked(id)) { this.equipSkin(id); return { ok: true, skin: sk }; }
-    const cost = sk.ticketCost || 100;
-    if (this.data.tickets < cost) return { ok: false };
-    this.data.tickets -= cost;
-    this.data.purchasedSkins.push(id);
-    this.data.equippedSkin = id;
-    this._sv();
-    return { ok: true, skin: sk };
-  }
-
-  equipSkin(id) {
-    if (!this.isSkinUnlocked(id)) return false;
-    this.data.equippedSkin = id;
-    this._sv();
+  advanceCampaign() {
+    const index = this.data.unlockedIdx;
+    if (index + 1 >= LEVELS.length || !clearedStation(this.data, LEVELS[index].id) || this.chapterGate()) return false;
+    this.data.unlockedIdx++;
     return true;
   }
 
-  setTrialSkin(id) { this.trialSkinId = id; }
-  clearTrialSkin() { this.trialSkinId = null; }
-
-  getActiveSkin() {
-    const id = this.trialSkinId || this.data.equippedSkin;
-    return TRAIN_SKINS.find((s) => s.id === id) || TRAIN_SKINS[0];
-  }
-
-  spendTickets(n) {
-    if (n <= 0 || this.data.tickets < n) return false;
-    this.data.tickets -= n;
-    this._sv();
+  openChapterWithAd(station) {
+    if (station !== this.data.unlockedIdx + 2 || !this.chapterGate(station) ||
+      !clearedStation(this.data, LEVELS[station - 2].id)) return false;
+    this.data.openedGates.push(station);
+    this.advanceCampaign();
+    this.save();
     return true;
   }
 
-  grantExtraTickets(n) {
-    if (n <= 0) return;
-    this.data.tickets += _rd(n);
-    this._sv();
+  wallet(isEndless = false) { return isEndless ? this.data.endlessGold : this.data.tickets; }
+
+  isSkinUnlocked(id, isEndless = false) {
+    return (isEndless ? this.data.ownedEndlessSkins : this.data.ownedSkins).includes(id);
   }
 
-  async settleArrival(level, score, rank, count, details) {
+  getActiveSkin(isEndless = false) {
+    const id = isEndless ? this.data.equippedEndlessSkin : this.data.equippedSkin;
+    return TRAIN_SKINS.find(skin => skin.id === id) || TRAIN_SKINS[0];
+  }
+
+  cosmeticState(id, isEndless = false) {
+    const paint = TRAIN_SKINS.find(skin => skin.id === id);
+    const rider = RIDER_SKINS.find(skin => skin.id === id);
+    const skin = paint || rider;
+    if (!skin || (isEndless && rider) || (paint && id !== 'classic' && isEndlessPaint(paint) !== isEndless)) return null;
+    const owned = paint ? this.isSkinUnlocked(id, isEndless) : this.data.ownedRiderSkins.includes(id);
+    const equipped = paint ? this.getActiveSkin(isEndless).id === id : this.data.equippedRiderSkins[rider.typeId] === id;
+    const unlockedRole = !rider || this.isRoleUnlocked(SQUAD_CARD_LIST.find(card => card.typeId === rider.typeId).id);
+    const eligible = isEndless ? this.data.bestEndlessWave >= (skin.minWave || 0) : this.medalCount() >= (skin.medals || 0) && this.masteryCount() >= (skin.mastery || 0);
+    const canBuy = !owned && skin.price > 0 && eligible && unlockedRole && this.wallet(isEndless) >= skin.price;
+    return { owned, equipped, canBuy, unlockedRole };
+  }
+
+  equipCosmetic(id, isEndless = false) {
+    const state = this.cosmeticState(id, isEndless);
+    if (!state || (!state.owned && !state.canBuy)) return false;
+    const rider = RIDER_SKINS.find(skin => skin.id === id);
+    if (!state.owned) {
+      const skin = rider || TRAIN_SKINS.find(paint => paint.id === id);
+      if (isEndless) {
+        this.data.endlessGold -= skin.price;
+        this.data.ownedEndlessSkins.push(id);
+      } else {
+        this.data.tickets -= skin.price;
+        (rider ? this.data.ownedRiderSkins : this.data.ownedSkins).push(id);
+      }
+    }
+    if (rider) this.data.equippedRiderSkins[rider.typeId] = state.equipped ? undefined : id;
+    else if (isEndless) this.data.equippedEndlessSkin = id;
+    else this.data.equippedSkin = id;
+    this.save();
+    return true;
+  }
+
+  getRiderSkins() {
+    return Object.fromEntries(RIDER_SKINS.filter(skin => this.data.equippedRiderSkins[skin.typeId] === skin.id).map(skin => [skin.typeId, skin]));
+  }
+
+  async transaction(operation) {
     const commit = () => {
       if (this._readRaw()) this.data = this.load();
-      return this.recordRunResult(level, score, rank, count, details);
+      return operation();
     };
     const locks = globalThis.navigator?.locks;
     return locks ? locks.request(SAVE_KEY, commit) : commit();
   }
 
-  recordRunResult(level, score, rankName, aliveCount, { prevAlive = 0, fareReceipt = null } = {}) {
+  settleArrival(level, score, rank, count, details) {
+    return this.transaction(() => this.recordRunResult(level, score, rank, count, details));
+  }
+
+  recordRunResult(level, score, rankName, aliveCount, { prevAlive = 0 } = {}) {
     const order = { C: 0, B: 1, A: 2, S: 3, SS: 4 };
     const passed = score >= level.targets[0];
     const campaign = !level.isDaily && !level.isEndless;
+    const endlessOpened = campaign && passed && level.index === ENDLESS_UNLOCK_STATION && !this.isEndlessUnlocked();
     const hasHistory = Object.hasOwn(this.data.bestRewardByLevel, level.id);
     const previousReward = this.data.bestRewardByLevel[level.id] || 0;
     const runReward = stationReward(level, score);
-    const baseGain = _mx(0, runReward - previousReward);
-    this.data.bestRewardByLevel[level.id] = _mx(previousReward, runReward);
-    this.data.tickets += baseGain;
-    this.data.totalDelivered += _mx(0, aliveCount - prevAlive);
+    const prevBest = this.data.bestByLevel[level.id] || 0;
+    const isNewBest = score > prevBest;
+    const earnedTickets = Math.max(0, runReward - previousReward);
+    this.data.bestRewardByLevel[level.id] = previousReward + earnedTickets;
+    const walletBefore = this.wallet(level.isEndless);
+    if (level.isEndless) this.data.endlessGold += earnedTickets;
+    else {
+      this.data.tickets += earnedTickets;
+      this.data.totalDelivered += _mx(0, aliveCount - prevAlive);
+    }
     rankName = ['C', 'B', 'A', 'S', 'SS'][level.targets.filter(target => score >= target).length];
     for (const threshold of ['B', 'A', 'S', 'SS'].slice(0, order[rankName])) this.data.milestonesClaimed[level.id + '_' + threshold] = true;
 
-    const prevBest = this.data.bestByLevel[level.id] || 0;
-    const isNewBest = score > prevBest;
     if (isNewBest) this.data.bestByLevel[level.id] = score;
 
     const prevRank = this.data.rankByLevel[level.id] || 'C';
@@ -714,20 +362,17 @@ export class ProgressStore {
       this.data.rankByLevel[level.id] = rankName;
     }
 
-    let unlockedNext = false;
-    if (campaign && passed) {
-      const idx = LEVELS.findIndex((l) => l.id === level.id);
-      if (idx >= 0 && idx + 1 > this.data.unlockedIdx && idx + 1 < LEVELS.length) {
-        this.data.unlockedIdx = idx + 1;
-        unlockedNext = true;
-      }
-    }
-    const endlessRecordBonus = level.isEndless && passed && (level.wave || 1) > this.data.bestEndlessWave ? 25 : 0;
-    if (level.isEndless && passed && (level.wave || 1) > this.data.bestEndlessWave) {
-      this.data.bestEndlessWave = level.wave || 1;
-    }
-
-    const unlockedCard = passed && campaign ? this.unlockStationCard(level) : null;
+    const unlockedNext = campaign && passed && this.advanceCampaign();
+    const unlockedCard = unlockedNext ? SQUAD_CARD_LIST.find(card => card.station === this.data.unlockedIdx + 1)?.id : null;
+    const gate = campaign && passed && clearedStation(this.data, 's' + (this.data.unlockedIdx + 1)) ? this.chapterGate() : null;
+    const wave = level.isEndless ? (level.wave || 1) : 0;
+    const newEndlessRecord = passed && wave > this.data.bestEndlessWave;
+    const endlessRecordBonus = newEndlessRecord ? 25 : 0;
+    if (newEndlessRecord) this.data.bestEndlessWave = wave;
+    const unlockedSkin = passed && (campaign || level.isEndless)
+      ? TRAIN_SKINS.find(skin => isEndlessPaint(skin) === Boolean(level.isEndless) &&
+        earnedPaint(skin, this.data) && !this.isSkinUnlocked(skin.id, level.isEndless)) || null : null;
+    if (unlockedSkin) (level.isEndless ? this.data.ownedEndlessSkins : this.data.ownedSkins).push(unlockedSkin.id);
     let dailyFirstClearBonus = 0;
     if (level.isDaily && passed && level.dailyKey && !this.isDailyCompleted(level.dailyKey)) {
       this.data.dailyCompletedDate = level.dailyKey;
@@ -735,8 +380,8 @@ export class ProgressStore {
     }
     this.save();
     return {
-      unlockedCard, hasHistory, previousReward, runReward,
-      earnedTickets: baseGain,
+      unlockedCard, unlockedSkin, endlessOpened, gate, hasHistory, previousReward, runReward,
+      earnedTickets, walletBefore, walletAfter: this.wallet(level.isEndless),
       dailyFirstClearBonus, endlessRecordBonus,
       grossTickets: runReward,
       maxAlive: _mx(prevAlive, aliveCount),
@@ -745,7 +390,7 @@ export class ProgressStore {
       bestDelta: isNewBest && prevBest > 0 ? (score - prevBest) : 0,
 
       unlockedNext,
-      fareReceipt: fareReceipt || null,
+      unlockedStation: unlockedNext ? this.data.unlockedIdx + 1 : null,
     };
   }
 }
