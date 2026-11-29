@@ -11,18 +11,15 @@ const roof = TRAIN.roofY - 12;
 const fillPositions = [-110, 95, -55, 130, 54, 0, -138, 180, -194, 218, -222];
 const timings = [-16, 0, 18];
 
-function waitForPlacement(world) {
-  for (let tick = 0; tick < 32; tick++) world.step(DT);
-}
-
 function buildFormation(world, shape) {
+  const placementTicks = shape.placementTicks ?? 32;
   function place(role, x, y = roof) {
     const slot = world.runCards.findIndex(card => card.typeId === role);
     if (!world.canDeploySlot(slot)) return null;
     world.selectLoadoutSlot(slot);
     if (!world.launchAt(x, y)) return null;
     const rider = world.people.at(-1);
-    waitForPlacement(world);
+    for (let tick = 0; tick < placementTicks; tick++) world.step(DT);
     return rider;
   }
   function tower(x, height, base, cap, floor, capLayer) {
@@ -51,8 +48,8 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
   const extras = (shape.extras || []).map(placement => placement[0]);
   const towers = (shape.first || []).flatMap(tower => [tower[2], tower[3]]);
   const roles = [...new Set(['thin', ...extras, ...towers, shape.fillCap].filter(Boolean))];
-  assert.ok(roles.length <= 4 && roles.every(role => level.unlockedTypes.includes(role)), level.id + ' deck');
-  const world = new World(level, 2027 + level.index, { deck: roles.map(role => cards[role]) });
+  assert.ok(roles.every(role => level.unlockedTypes.includes(role)), level.id + ' roster');
+  const world = new World(level, 2027 + level.index, { deck: level.unlockedTypes.map(role => cards[role]) });
   world.formationGuideOpen = useGuide;
   buildFormation(world, shape);
   const spent = level.maxWeight - world.remainingBudget();
@@ -127,6 +124,8 @@ export function stationChecks(level, plans = STATION_TRIALS[level.index - 1]) {
     ...(timing === 0 ? { position: positionChecks(level, plans.fit) } : {}),
     ...(FOCUS_STATIONS.includes(level.index) && timing === 0 ? {
       stress: [-36, 36].map(offset => runFormation(level, plans.fit, offset, true, true)),
+      boardingPace: [[30, -20], [33, 24], [39, 30]].map(([placementTicks, offset]) =>
+        runFormation(level, { ...plans.fit, placementTicks }, offset, true, true)),
     } : {}),
   }));
 }
@@ -146,10 +145,13 @@ function verify(rows) {
     assert.ok(row.fit.score > row.twoLayer.score, key + ' separates from two layers');
     if (FOCUS_STATIONS.includes(level.index)) {
       assert.ok(row.fit.score - row.idleFit.score >= 30, key + ' correct driving matters');
+      assert.ok(row.fit.score - Math.max(row.mismatch.score, row.generic.score) >= 20, key + ' route-fit advantage');
+      assert.ok(row.generic.grade !== 'SS' && row.mismatch.grade !== 'SS', key + ' comparison runs below mastery');
       if (row.station === 13) assert.equal(row.fit.skywalk, 12, key + ' finishes both skywalks');
       else assert.ok(row.fit.king >= (row.station === 12 ? 16 : 32), key + ' keeps the high royal riders');
       if ([14, 18].includes(row.station)) assert.equal(row.fit.road, 16, key + ' boards both roadside passengers');
       assert.ok(!row.stress || row.stress.every(run => run.grade === 'SS'), key + ' wider input window');
+      assert.ok(!row.boardingPace || row.boardingPace.every(run => run.grade === 'SS'), key + ' varying boarding pace');
     }
     if ([7,8,9,11,17].includes(row.station)) {
       assert.ok(row.fit.booked.thin.some(p => p.supportedBy === 'tall'), key + ' tower actually uses the cable');
@@ -157,6 +159,9 @@ function verify(rows) {
   }
   assert.ok(rows.filter(row => row.casual.grade === 'B').length >= 51, 'Flat runs usually land in B');
   assert.ok(rows.filter(row => row.twoLayer.grade === 'A').length >= 51, 'Two-layer runs usually land in A');
+  const fitTotal = rows.reduce((sum, row) => sum + row.fit.score, 0);
+  const goldShare = rows.reduce((sum, row) => sum + row.fit.coinPoints, 0) / fitTotal;
+  assert.ok(goldShare >= 0.20 && goldShare <= 0.36, 'Route gold share across the tested campaign');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

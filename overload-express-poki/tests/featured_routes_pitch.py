@@ -89,6 +89,7 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
         tap(point['x'], point['y'])
         tick(placement_ms)
         new = [label['text'] for label in frame()]
+        assert 'BOARDING TICKETS' in new, (station, mode, 'boarding closed after a placement', tag, point, new)
         assert int(new[new.index('BOARDING TICKETS') + 1]) < left, (station, mode, left, tag, point, new)
         targets.append(tag)
     else:

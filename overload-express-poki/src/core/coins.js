@@ -9,6 +9,11 @@ export function sceneCoinBudget(targetScore) {
   return Math.max(0, Math.floor((targetScore ?? 80) * 0.4));
 }
 
+export function routeCoinBudget(level) {
+  const ceiling = sceneCoinBudget(level.targets?.[3]);
+  return Math.min(ceiling, Math.max(0, Math.floor(level.coinPointBudget ?? ceiling)));
+}
+
 // One fixed deal per route. Upgrades regular coins to rare star/gem within the scene coin budget.
 export function assignRouteCoins(rings, routeId, maxPoints = Infinity) {
   for (const ring of rings) { ring.coinType = 'regular'; ring.value = 1; }

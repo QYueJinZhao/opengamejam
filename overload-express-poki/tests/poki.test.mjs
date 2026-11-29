@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { LEVELS, WORLDS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, TRAIN_SKINS, RIDER_SKINS, stationReward, DECK_MAX, STATION_CARD_REWARDS, buildEndlessLevel, buildDailyLevel } from '../src/core/levels.js';
 import { World, DT, TRAIN, layerPoints } from '../src/core/physics.js';
 import { stationMechanics, counterForRole } from '../src/core/formations.js';
-import { COIN_TYPES, sceneCoinBudget } from '../src/core/coins.js';
+import { COIN_TYPES, routeCoinBudget } from '../src/core/coins.js';
 import { drawPortrait, StageRenderer, ORIGIN_X, GROUND_Y } from '../src/core/render.js';
 import { ImpactDirector } from '../src/core/director.js';
 import { setLang } from '../src/core/i18n.js';
@@ -207,11 +207,18 @@ test('Rare coins obey the route budget and every coin brought home scores at its
     assert.ok(a.skyRings.filter(r => r.coinType === 'gem').length <= 1);
     assert.ok(a.skyRings.filter(r => r.coinType === 'star').length <= 2);
     const totalScenePts = a.skyRings.reduce((sum, r) => sum + COIN_TYPES[r.coinType].points, 0);
-    assert.ok(totalScenePts <= (level.coinPointBudget ?? sceneCoinBudget(level.targets[3])), level.id + ' exceeded the route coin budget');
+    assert.ok(totalScenePts <= routeCoinBudget(level), level.id + ' exceeded the route coin budget');
     for (const r of a.skyRings) {
       assert.ok(COIN_TYPES[r.coinType]); assert.equal(r.value, 1);
       if (r.tier && r.coinType === 'gem') gemHeights.add(r.tier);
     }
+    a.phase = 'running';
+    for (let i = 0; i < 9; i++) {
+      a.feverTimer = 0;
+      a.bumpCombo(3);
+    }
+    const placedPoints = a.skyRings.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType].points, 0);
+    assert.ok(placedPoints <= routeCoinBudget(level), level.id + ' combo coins still fit the placement budget');
   }
   assert.ok(gemHeights.size >= 3, 'The rare coin appears on several different rows');
   const team = boardMailCrew('s1');
@@ -488,7 +495,7 @@ test('Standing up inside the girder or losing the designated rider forfeits the 
 test('Campaign coin staircases fit clear track, with one through five coins and rising heights', () => {
   for (const route of LEVELS) {
     const world = new World(route, 21);
-    const stairs = world.skyRings.filter(ring => ring.tier);
+    const stairs = world.skyRings.filter(ring => ring.kind === 'stairs');
     const sets = stairs.filter(ring => ring.tier === 1).length;
     assert.ok(sets === 1 || sets === 2, route.id);
     for (let tier = 1; tier <= 5; tier++) {
@@ -752,7 +759,7 @@ test('Non-shield retry: Keep the paid layout and fixed budget restores formation
   assert.equal(w.onBoardCount(), 3);
 });
 
-test('Close-call ducking under black bridge increments closeCallCount and comboCount', () => {
+test('Clean ducking reports only the driving points actually credited', () => {
   const w = new World('s2', 12);
   w.squadFilter = 'thin';
   w.launchAt(-30, TRAIN.roofY - 12);
@@ -767,6 +774,9 @@ test('Close-call ducking under black bridge increments closeCallCount and comboC
   }
   assert.equal(w.phase, 'arrived');
   assert.ok(w.closeCallCount >= 1, 'Cleanly ducking under black bridge should award closeCall');
+  const skills = w.drainEvents().filter(event => ['closeCall', 'hairline', 'perfectStop'].includes(event.type));
+  assert.equal(skills.reduce((sum, event) => sum + event.bonus, 0), w.scoreReceipt.skill);
+  assert.ok(skills.every(event => event.bonus <= (event.type === 'closeCall' ? 2 : 3)));
 });
 
 test('Language-Independent Poki UI renders all modals (Title, HUD, crew and train collection, Scores, Stations, Result)', () => {
@@ -883,6 +893,13 @@ test('Arrival reveals the points, stamps the grade, then counts up the actual go
   const settled = at(ui.resultDoneAt + 0.01);
   assert.ok(settled.includes('GOLD +28') && settled.includes('Campaign wallet 98'));
   assert.ok(ui.hitboxes.some(box => box.id === 'result_details'));
+
+  w.finalScore = 0;
+  ui.beginResult(w.scoreReceipt);
+  const failed = at(0);
+  assert.ok(failed.includes('RETRY WITH CREW'));
+  assert.deepEqual(ui.hitboxes.map(box => box.id), ['retry']);
+  assert.ok(!failed.includes('GRADE') && !failed.some(text => text.startsWith('GOLD +')));
 });
 
 test('3-World 18-Station Campaign, Low-Gravity Cyber Physics & Deterministic Daily Express', () => {
@@ -1662,4 +1679,63 @@ test('Authored black bridges and coin stairs stay on flat track and trains brake
   }
   assert.equal(w.phase, 'arrived');
   assert.ok(climb > 0 && descent / climb > 1.4);
+});
+
+test('Only the first runner from a shoulder stack can leave for that skywalk', () => {
+  const world = new World('s13', 39);
+  world.launchAt(-100, TRAIN.roofY - 12);
+  stepSec(world, 0.3);
+  const base = world.people[0];
+  world.launchAt(base.p1.x, base.p1.y - 48);
+  stepSec(world, 0.3);
+  const tip = world.people[1];
+  assert.equal(world.passengerLayer(tip), 2);
+  const [first, second] = world.level.tunnels.filter(bridge => bridge.walkableDeck);
+  assert.ok(world.depart());
+  assert.ok(world.beginSkywalk(tip, first.x));
+  assert.ok(!world.beginSkywalk(base, first.x));
+  assert.ok(world.beginSkywalk(base, second.x));
+  assert.ok(world.restoreDepartSnapshotToLoading({ withReinforce: false }));
+  assert.ok(world.depart());
+  assert.ok(world.beginSkywalk(world.people[1], first.x));
+});
+
+test('Riders can skim a black bridge while ducked and land on top of a yellow deck', () => {
+  const route = LEVELS[12];
+  const world = new World({ ...route, tunnels: route.tunnels.map(bridge => ({ ...bridge, sideDeck: false })) }, 4);
+  world.launchAt(0, TRAIN.roofY - 12);
+  stepSec(world, 0.3);
+  assert.ok(world.depart());
+  const rider = world.people[0];
+  const setPose = (foot, head) => {
+    Object.assign(rider.p0, { x: 0, ox: 0, y: foot, oy: foot });
+    Object.assign(rider.p1, { x: 0, ox: 0, y: head, oy: head });
+  };
+
+  const skywalk = world.level.tunnels.find(bridge => bridge.walkableDeck);
+  world.trainX = skywalk.x + skywalk.len / 2;
+  const top = skywalk.clearY - skywalk.depth;
+  setPose(top - 13, top - 31);
+  rider.p0.y += 6;
+  world.solveSurfaces(false, 1, 0);
+  assert.equal(rider.p0.y, top - rider.spec.r0);
+  assert.ok(rider.grips.length && !rider.screamed);
+
+  skywalk.sideDeck = true;
+  setPose(skywalk.clearY - 2, skywalk.clearY - 22);
+  world.solveSurfaces(false, 1, 0);
+  assert.equal(rider.p0.y, skywalk.clearY - 2);
+  assert.ok(rider.grips.length && !rider.screamed);
+
+  const low = world.level.tunnels.find(bridge => !bridge.walkableDeck);
+  world.trainX = low.x + low.len / 2;
+  setPose(low.clearY + 19, low.clearY - 3);
+  world.crouchBlend = 1;
+  world.solveSurfaces(false, 1, 0);
+  assert.ok(rider.grips.length && !rider.screamed, 'Holding duck gives room for a shallow scrape');
+  setPose(low.clearY + 19, low.clearY - 3);
+  world.crouchBlend = 0;
+  world.solveSurfaces(false, 1, 0);
+  assert.equal(rider.grips.length, 0);
+  assert.ok(rider.screamed);
 });

@@ -118,7 +118,7 @@ function arrivalTipText(reason) {
     case 'fall': return L('A rider fell. Try a wider base.', '有人跌落 · 把底层摆稳些');
     case 'board': return L('No riders arrived. Start with riders on the roof.', '没人到站 · 先把乘客放到车顶');
     case 'mail_ducked': return L('Passed under the mail. Stand up to catch it.', '缩头错过邮袋 · 接袋时先站起');
-    case 'coins': return L('Coins left on the route. Line up under them.', '沿路还有金币 · 把塔叠在金币下方');
+    case 'coins': return L('Coins stayed out of reach. Stack higher and release duck after bridges.', '错过了高处金币 · 再叠高一点，过桥后松开缩头');
     case 'stack_two': return L('Stack a rider on another rider’s shoulders.', '把一名乘客放到另一名乘客肩上');
     case 'stack_three': return L('Try a third layer for more points.', '试着把乘客叠到第三层');
     default: return L('Keep a taller stack intact to the station.', '试着把更高的塔完整送到站');
@@ -698,7 +698,9 @@ export class PokiUI {
     ctx.font = F(20);
     ctx.textAlign = _AL;
     ctx.fillStyle = PAPER;
-    if (world.formationGuideOpen) ctx.fillText(L(...plan.hint), x + buttonWidth + 14, y + 29, width - buttonWidth - 26);
+    const hint = world.formationGuideOpen ? L(...plan.hint) : world.formationGuideSuggested
+      ? L('See where each rider fits', '看看乘客适合放哪里') : '';
+    if (hint) ctx.fillText(hint, x + buttonWidth + 14, y + 29, width - buttonWidth - 26);
     this.addBox('formation_guide', x, y, buttonWidth, 45);
   }
 
@@ -799,11 +801,10 @@ export class PokiUI {
       _tx(ctx, isTouch ? L('TAP TO STOP', '点此停车') : L('PRESS E', '按 E 停车'), VW / 2, y + 57, PETROL, F(16), _AC);
       this._ab('request_stop', x, y, 206, 72);
     }
-    const lv = world.level || {};
-    const hasSkyOrRamp = Boolean((lv.tunnels || []).some((t) => t.walkableDeck) || (lv.ramps || []).length);
-    const hasCliff = typeof world.hasCliffhanger === 'function' && world.hasCliffhanger();
-    const showJump = Boolean(lv.showJump || hasSkyOrRamp || hasCliff || lv.isEndless || lv.isDaily);
-    const showDuck = Boolean(lv.showCrouch !== false);
+    const lv = world.level;
+    const hasCliff = world.hasCliffhanger();
+    const showJump = world.canJump();
+    const showDuck = lv.showCrouch !== false;
     const stamina = _mx(0, _mn(1, world.stamina ?? 1));
     const cd = world.jumpCooldown || 0;
     const needJump = Boolean(hasCliff || (world.tunnelAlert && world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 460));
@@ -826,7 +827,8 @@ export class PokiUI {
       }
       if (cd > 0.02) _ga(ctx,0.68);
       this.drawCircleBtn(ctx, 'jump', cx, cy, r, null, { fill: coilReady ? PETROL : '#24686e', iconColor: WHITE, sub: coilReady ? L('COIL!', '蓄力跳!') : (isTouch ? L('TAP', '点按') : L('W / ↑', 'W / ↑')) });
-      // Crisp arrow + JUMP word always visible!
+      // Keep the control readable while a jump can be buffered.
+      _ga(ctx,1);
       _fs(ctx,WHITE); _ss(ctx,INK); _lw(ctx,3);
       _fn(ctx,F(22)); _ta(ctx,_AC);
       _stx(ctx,'▲', cx, cy - 6); _ft(ctx,'▲', cx, cy - 6);
@@ -934,7 +936,10 @@ export class PokiUI {
 
     const level = world.level;
     let next = { id: 'next_level', label: L('NEXT STATION', '下一站') };
-    if (!passed) next = { id: level.isEndless ? 'start_endless' : 'retry', label: L('RETRY', '重试') };
+    if (!passed) next = {
+      id: level.isEndless ? 'start_endless' : 'retry',
+      label: !level.isEndless && world.departSnapshot?.people.length ? L('RETRY WITH CREW', '保留阵型重试') : L('RETRY', '重试'),
+    };
     else if (level.isDaily) next = { id: 'open_stations', label: L('STATION MAP', '返回地图') };
     else if (level.isEndless) next = { id: 'endless_next_wave', label: L('NEXT WAVE', '下一波') };
     else if (meta.gate) next = { id: 'open_gate_map', label: L('FIND S MEDALS', '回站点冲 S') };
@@ -981,7 +986,9 @@ export class PokiUI {
       ? L('ENDLESS ', '无尽 ') + world.level.wave : String(world.level.index).padStart(2, '0') + ' / ' + trStationTitle(world.level);
     const chapter = passed && !world.level.isDaily && !world.level.isEndless && world.level.index % 6 === 0
       ? (world.level.index === 18 ? L('MAIN LINE COMPLETE · 18/18', '主线完成 · 18/18') : L('CHAPTER COMPLETE · 6/6', '本章完成 · 6/6')) : '';
-    _tx(ctx, passed ? (chapter || station) : L('TRY AGAIN!', '再试一次'), left, y + 34, PAPER, F(25), _AL);
+    const headline = passed ? (chapter || station) : tip;
+    ctx.fillStyle = PAPER; ctx.font = F(passed ? 25 : 21); ctx.textAlign = _AL;
+    ctx.fillText(headline, left, y + 34, right - left);
     _tx(ctx, L('BOARDING LAYER', '发车层数'), left, y + 78, PETROL, F(17), _AL);
     _tx(ctx, L('RIDERS HOME × UNIT', '到站人数 × 单人分'), x + 332, y + 78, PETROL, F(17), _AC);
     _tx(ctx, L('POINTS', '得分'), right, y + 78, PETROL, F(17), _AR);
@@ -1030,7 +1037,7 @@ export class PokiUI {
       const gap = world.nextRankGap(world.finalScore);
       const goal = !passed && gap ? L(gap.need + ' MORE POINTS TO PASS', '还差 ' + gap.need + ' 分过关') : gap ? L(gap.need + ' PTS TO ' + gap.label, '距 ' + gap.label + ' 还差 ' + gap.need + ' 分') : L('SS TARGET ' + world.level.targets[3], 'SS 目标 ' + world.level.targets[3] + ' 分');
       ctx.fillStyle = '#cce4d7'; ctx.font = F(17); ctx.textAlign = _AC;
-      ctx.fillText(tip || goal, x + w / 2 + 19, y + gradeY, 425);
+      ctx.fillText((passed && tip) || goal, x + w / 2 + 19, y + gradeY, 425);
       const scale = 1 + (1 - k) * 0.35;
       ctx.translate(right - 4, y + gradeY - 9); ctx.scale(scale, scale);
       _tx(ctx, rank.name, 0, 11, AMBER, F(28), _AR);
@@ -1055,6 +1062,9 @@ export class PokiUI {
         }
       }
     });
+    if (!passed || this.resultReady()) {
+      this.resultAction(ctx, next.id, next.label + (passed ? '  ▶' : ''), x + 24, y + mainY, w - 48, 56, 'ticket', { primary: true, idx: next.idx });
+    }
     if (!this.resultReady()) return;
     const card = SQUAD_CARDS[meta.unlockedCard];
     const newItems = [
@@ -1068,7 +1078,6 @@ export class PokiUI {
     const note = gateText || newItems ||
       (meta.hasHistory ? L('Previous best reward ' + meta.previousReward + ' gold', '本站历史最高奖励 ' + meta.previousReward + ' 金币') : '');
     if (note) _tx(ctx, note, left, y + awardY + 55, PETROL, F(19), _AL);
-    this.resultAction(ctx, next.id, next.label + (passed ? '  ▶' : ''), x + 24, y + mainY, w - 48, 56, 'ticket', { primary: true, idx: next.idx });
     this.resultAction(ctx, 'result_details', L('Trip details', '行程明细'), x + 24, y + mainY + 61, 194, 50);
     if (meta.endlessOpened) {
       this.resultAction(ctx, 'start_endless', L('Try Endless', '试试无尽'), x + 227, y + mainY + 61, 181, 50, 'outline');

@@ -7,6 +7,7 @@ export function tryBridgeRun(world, p, deck, cos, sin) {
   if (world.crouching || p.fallen || p.onSideWall || p.onUnderCarriage || p.returning) return;
   if (p.typeId !== 'thin') return;
   const jumpActive = (world.jumpBoostTimer || 0) > 0;
+  if (world.level.fixedBudget && !jumpActive) return;
   const x = world.trainX + p.p0.x * cos - p.p0.y * sin;
   const lead = deck.x - x;
   const maxLead = jumpActive
@@ -22,14 +23,16 @@ export function tryBridgeRun(world, p, deck, cos, sin) {
 
   const hasRider = world.people.some(rider => !rider.fallen && !rider.bridgeRun && !rider.flying &&
     rider.grips.some(grip => grip.kind === 'shoulder' && grip.targetId === p.id));
-  if (hasRider) return;
+  // The top runner leaves once. Lower riders keep their shoulder chain on the train.
+  if (hasRider || !world.beginSkywalk(p, deck.x)) return;
 
+  const shoulder = p.grips.find(grip => grip.kind === 'shoulder');
   p.grips.length = 0;
   p.airTime = p.airSpin = 0;
   p.lastAng = null;
   p.mood = 'happy';
   p.bridgeRun = { phase: 'hop', bridgeX: deck.x, x, y, startY: y, top, end: deck.x + deck.len,
-    vx: world.speed, t: 0, vy: 0, timedJump: jumpActive,
+    vx: world.speed, t: 0, vy: 0, timedJump: jumpActive, shoulder,
     hopTime: Math.max(HOP_TIME, Math.sqrt(2 * Math.max(0, top - soles) / 760)) };
   world.bridgeRunCount = (world.bridgeRunCount || 0) + 1;
   if (world.events) {
@@ -40,6 +43,8 @@ export function tryBridgeRun(world, p, deck, cos, sin) {
 export function advanceBridgeRun(world, p, dt, cos, sin, train) {
   const run = p.bridgeRun;
   const baseY = run.top - p.spec.r0;
+  const support = run.shoulder && world.syncPeopleIndex().get(run.shoulder.targetId);
+  const canRejoin = support && !support.fallen && !support.bridgeRun && !support.returning;
   run.t += dt;
   run.x += run.vx * dt;
   if (run.phase === 'hop') {
@@ -54,7 +59,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
       const roofY = world.trackY(world.trainX) + train.roofY;
       const flight = Math.sqrt(2 * Math.max(0, roofY - run.top) / gravity) + 0.16;
       const localX = run.x - world.trainX;
-      run.landX = Math.max(-train.halfW + 38, Math.min(train.halfW - 38, localX));
+      run.landX = canRejoin ? support.p1.x : Math.max(-train.halfW + 38, Math.min(train.halfW - 38, localX));
       run.exitT = 0;
       const safeX = run.landX;
       const delta = run.timedJump ? (safeX - localX) / flight : 45;
@@ -70,7 +75,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
     run.vy += gravity * dt;
     run.y += run.vy * dt;
     if (run.timedJump && run.x > run.end + p.spec.r0) {
-      const dx = run.landX - (run.x - world.trainX);
+      const dx = (canRejoin ? support.p1.x : run.landX) - (run.x - world.trainX);
       const approach = Math.max(-160, Math.min(160, dx * 4));
       run.vx += (world.speed + approach - run.vx) * Math.min(1, dt * 12);
     }
@@ -91,10 +96,22 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
       const previous = world.skywalkAwards.get(run.bridgeX) || 0;
       if (score > previous) {
         world.skywalkAwards.set(run.bridgeX, score);
+        world.bumpCombo(1);
         world.events?.push({ type: 'skywalkScore', x: p.p0.x, y: p.p0.y, points: score - previous });
       }
     }
     if (run.timedJump && run.phase === 'exit' && run.vy > 0 && run.exitT < 1.5) {
+      if (canRejoin && Math.abs(foot.x - support.p1.x) <= 32 &&
+        Math.abs(foot.y - support.p1.y + 26) <= 22) {
+        // Catch the same shoulder the Sprinter jumped from if it is in reach.
+        foot.x = foot.ox = support.p1.x;
+        foot.y = foot.oy = support.p1.y - 26;
+        head.x = head.ox = foot.x;
+        head.y = head.oy = foot.y - p.spec.bone;
+        p.grips.push({ ...run.shoulder, strain: 0, breakT: 0 });
+        p.bridgeRun = null;
+        return;
+      }
       let touchY = train.roofY - p.spec.r0;
       for (const rider of world.people) {
         if (rider === p || rider.fallen || rider.flying || rider.bridgeRun || rider.returning || rider.onSideWall) continue;

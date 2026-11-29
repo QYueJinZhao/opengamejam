@@ -224,13 +224,13 @@ function _ci(c, x, y, r, fill, st, lw) {
 
 const CHAR_INK = '#232738';
 
-/** 共享暖复古绘本卡通头部绘制（6 位角色同画风、同表情语法、舞台与头像卡 100% 同步！） */
+/** 共享暖复古绘本卡通头部绘制（五位角色统一表情与绘制逻辑） */
 function drawCharacterHead(ctx, spec, hr, mood, time = 0, id = 0, isPortrait = false) {
   _sv(ctx);
   _lc(ctx,_RD);
   ctx.lineJoin = _RD;
 
-  // 1) 后层动态装饰：挂壁娃双条红飘带 / 大妈蓬松泡面烫发团
+  // 挂壁娃双条红飘带。
   if (spec.id === _S4) {
     const fl1 = isPortrait ? 0 : _sn(time * 18 + id) * 5.0;
     const fl2 = isPortrait ? 2 : _cs(time * 16 + id) * 4.2;
@@ -446,10 +446,7 @@ export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0) {
   const spec = TYPE_MAP[typeId];
   if (!spec) { _r(ctx); return; }
 
-  // 大妈背后探出的两个带大葱小菜篮
-
-
-  // 身体肩部 + 专属服装细节（与舞台 6 位统一暖复古绘本角色 100% 同步！）
+  // 身体肩部 + 专属服装细节（和场上角色共用配色）
   const bodyW = spec.id === _T1 ? 14.5 : spec.id === _T2 ? 8.8 : 10.6;
   _fs(ctx,spec.shirt);
   _ss(ctx,CHAR_INK); _lw(ctx,2.2);
@@ -735,29 +732,34 @@ export class StageRenderer {
       if (this.banner.life <= 0) this.banner = null;
     }
 
-    const smokeRate = world.phase === _S0 ? 0.36 : 0.09;
-    if (_rn() < smokeRate) {
+    const running = world.phase === _S0;
+    const grade = running ? world.track.gradeAt(world.trainX) : 0;
+    const climbing = grade > 0.12;
+    const ground = this.trainBaseY(world);
+    const c = _cs(world.tilt), s = _sn(world.tilt);
+    const smokeRate = climbing ? 37 : running ? 15 : 4;
+    if (_rn() < 1 - Math.exp(-smokeRate * dt)) {
+      const x = TRAIN.halfW - 33, y = TRAIN.roofY - 22;
       this.smoke.push({
-        x: ORIGIN_X + TRAIN.halfW - 34,
-        y: GROUND_Y + TRAIN.roofY - 36,
-        vx: -28 - world.speed * 0.45 - _rn() * 25,
+        x: ORIGIN_X + x * c - y * s, y: ground + x * s + y * c,
+        vx: -28 - world.speed * 0.38 - _rn() * 25,
         vy: -52 - _rn() * 42,
-        r: 9 + _rn() * 8,
+        r: (climbing ? 13 : 8) + _rn() * 7,
         life: 1.05, max: 1.05,
       });
     }
 
-    if (world.phase === _S0 && world.accelX < -90 && world.speed > 40) {
-      for (const wx of [-210, -135, 135, 210]) {
-        if (_rn() < 0.45) {
-          this.sparks.push({
-            x: ORIGIN_X + wx, y: GROUND_Y - 3,
-            vx: -140 - _rn() * 180, vy: -40 - _rn() * 110,
-            size: 2.5 + _rn() * 2.5,
-            color: _rn() < 0.5 ? '#FDE047' : _H9,
-            kind: 'dot', life: 0.32, max: 0.32,
-          });
-        }
+    if (running && !this.reduceMotion && (world.terminalBrakeActive && world.accelX < -90 && world.speed > 40 ||
+      grade < -0.12 && velocity > 1.04)) {
+      for (const x of [42 - TRAIN.halfW, TRAIN.halfW - 42]) {
+        if (_rn() >= 1 - Math.exp(-25 * dt)) continue;
+        this.sparks.push({
+          x: ORIGIN_X + x * c, y: ground + x * s - 2,
+          vx: -140 - _rn() * 180, vy: -40 - _rn() * 85,
+          size: 2.5 + _rn() * 2.5,
+          color: _rn() < 0.5 ? '#FDE047' : _H9,
+          kind: 'dot', life: 0.32, max: 0.32,
+        });
       }
     }
 
@@ -832,6 +834,7 @@ export class StageRenderer {
     this.drawTracksAndStation(ctx, world, theme, leftV, rightV, showPlayHud, bottomV);
     this.drawPassingExpress(ctx, world, leftV, rightV);
     this.drawMidStopSignals(ctx, world, leftV, rightV);
+    this.drawRouteBridges(ctx, world, leftV, rightV, true);
     if (world.mail && world.phase === 'running') {
       const x = ORIGIN_X + world.level.mailX - world.trainX;
       const mailGround = this.trackGround(world, world.level.mailX);
@@ -932,7 +935,7 @@ export class StageRenderer {
       }
     }
 
-    // Running-Phase Active Mechanic Auras: Sumo Wind/Brake Shield + Crouched Wind-Shell + Brake Wheel Sparks!
+    // Running cues for ducking and bracing.
     if (world.phase === _S0) {
       const t = world.time || 0;
       // 1) Active DUCK streamlined golden protective arc hugging roof crew
@@ -1061,7 +1064,7 @@ export class StageRenderer {
       _bp(ctx); _el(ctx, 0, TRAIN.roofY - 9, 12 + ripple * 24, 5 + ripple * 10, 0, 0, PI2); _s0(ctx);
       _r(ctx);
       const roleHint = {
-        fat: L('SHIELD THE FRONT', '放车头，替队友挡风'), acrobat: L('HOOK THE DOOR', '挂车门，顺路捞客'),
+        fat: L('ANCHOR THE FRONT', '放车头稳住全车'), acrobat: L('HOOK THE DOOR', '挂车门，顺路捞客'),
         tall: world.level.roofGap ? L('BRIDGE THE GAP', '横跨中央断口') : L('BUILD A SPRINGBOARD', '在竹竿肩上起跳'),
         vip: L('STACK THE KING', '先叠塔，再托国王'),
       }[role];
@@ -1120,7 +1123,7 @@ export class StageRenderer {
     }
 
     this.drawSkyRings(ctx, world, leftV, rightV);
-    this.drawTunnelsForeground(ctx, world, leftV, rightV);
+    this.drawRouteBridges(ctx, world, leftV, rightV);
     this.drawForegroundVerge(ctx, world, leftV, rightV);
     this.drawHitchhikers(ctx, world, leftV, rightV);
     if (this.motionLook > 0.04) this.drawSpeedLines(ctx, world, leftV, rightV);
@@ -1233,7 +1236,7 @@ export class StageRenderer {
       const pulse = 0.8 + 0.2 * _sn((world.time || 0) * 18);
       _rb(ctx, ORIGIN_X - 88, GROUND_Y - 238, 176, 24, 12, `rgba(14,165,233,${pulse.toFixed(2)})`, _C5, 2);
       _fs(ctx,_C1); _fn(ctx,`900 11px ${FONT}`); _ta(ctx,_AC);
-      _ft(ctx,L('▲ RELEASE → SUPER JUMP!', '▲ 松手弹簧大跳!'), ORIGIN_X, GROUND_Y - 222);
+      _ft(ctx,L('▲ RELEASE, THEN JUMP!', '▲ 松开后按起跳！'), ORIGIN_X, GROUND_Y - 222);
       _r(ctx);
     }
     // Roof-level low-stamina warning so players watching the train never get blindsided by stamina exhaustion.
@@ -1362,7 +1365,7 @@ export class StageRenderer {
 
     // 圆润柔和的双层渐变丘陵（告别尖锐暗三角！）
     const hillSpan = 560;
-    const farOff = -(world.trainX * 0.16) % hillSpan;
+    const farOff = -(world.trainX * 0.25) % hillSpan;
     const startFar = _fl((x0 - farOff) / hillSpan) * hillSpan + farOff;
     _fs(ctx,theme.hillFar);
     _bp(ctx);
@@ -1375,7 +1378,7 @@ export class StageRenderer {
     _cp(ctx); _f0(ctx);
 
     const nearSpan = 420;
-    const nearOff = -(world.trainX * 0.28) % nearSpan;
+    const nearOff = -(world.trainX * 0.25) % nearSpan;
     const startNear = _fl((x0 - nearOff) / nearSpan) * nearSpan + nearOff;
     _fs(ctx,theme.hillNear);
     _bp(ctx);
@@ -1387,7 +1390,7 @@ export class StageRenderer {
     _lt(ctx,rightV + 500, GROUND_Y);
     _cp(ctx); _f0(ctx);
 
-    // 第 5/7/8/10 关及有风关卡：近景丘陵上矗立迎风旋转的白色风力大风车群！
+    // Painted wind turbines sit beyond the city tracks.
     if (lvIdx === 4 || lvIdx === 8) {
       for (let x = startNear; x < rightV + 420; x += nearSpan) {
         const tx = x + 135;
@@ -1409,23 +1412,6 @@ export class StageRenderer {
       }
     }
 
-    // 铁路接触网电线杆 + 优雅弧形悬垂电线
-    const poleSpan = 300;
-    const poleOff = -(world.trainX * 0.82) % poleSpan;
-    const startPole = _fl((x0 - poleOff) / poleSpan) * poleSpan + poleOff;
-    _ss(ctx,theme.wireColor);
-    _lw(ctx,1.6);
-    for (let x = startPole; x < rightV + 340; x += poleSpan) {
-      _bp(ctx);
-      _mt(ctx,x, GROUND_Y - 216);
-      _qc(ctx,x + poleSpan * 0.5, GROUND_Y - 196, x + poleSpan, GROUND_Y - 216);
-      _s0(ctx);
-    }
-    _fs(ctx,theme.poleColor);
-    for (let x = startPole; x < rightV + 340; x += poleSpan) {
-      _fr(ctx,x - 2, GROUND_Y - 224, 5, 224);
-      _fr(ctx,x - 12, GROUND_Y - 218, 26, 4);
-    }
   }
 
   drawCloud(ctx, x, y, s) {
@@ -1464,6 +1450,29 @@ export class StageRenderer {
     fillGround(-2, theme.ballast);
     fillGround(20, embCurb);
     fillGround(44, embField);
+
+    // Open spans between the platforms put the raised track above the landscape.
+    const routeStart = ORIGIN_X - world.trainX;
+    const openStart = routeStart + world.level.distance * 0.32;
+    const openEnd = routeStart + world.level.distance * 0.68;
+    const from = Math.max(x0, openStart), to = Math.min(rightV + 160, openEnd);
+    if (to > from) {
+      _sv(ctx);
+      _bp(ctx); ctx.rect(from, GROUND_Y - 480, to - from, bottomV - GROUND_Y + 640); _cl(ctx);
+      const gorge = world.level.biome === 'lava' ? '#b9613b' : theme.isNight ? '#243550' : '#83b7b6';
+      fillGround(34, gorge);
+      const bay = 190;
+      const firstPier = openStart + Math.max(0, Math.floor((from - openStart) / bay)) * bay;
+      for (let x = firstPier; x <= to + bay; x += bay) {
+        const y = yAt(x);
+        _rf(ctx, x - 16, y + 25, 32, 156, embCurb);
+        _rf(ctx, x + 5, y + 30, 11, 150, theme.ballast);
+      }
+      trace(23); _st(ctx, theme.ballast, 24);
+      trace(36); _st(ctx, embCurb, 5);
+      _r(ctx);
+    }
+
     const tieOff = -(world.trainX % 44);
     _fs(ctx, 'rgba(87,68,56,0.58)');
     for (let x = _fl((x0 - tieOff) / 44) * 44 + tieOff; x < rightV + 160; x += 44) {
@@ -1745,6 +1754,16 @@ export class StageRenderer {
       _fn(ctx,`900 19px ${FONT}`);
       _ta(ctx,_AC);
       _ft(ctx,L('FINISH!', '终点！'), 0, -305);
+      _ln(ctx, -274, -324, -87, -306, '#526a61', 2.4);
+      _ln(ctx, 86, -306, 274, -324, '#526a61', 2.4);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const x = side * (99 + i * 33), y = -307 - i * 3.2;
+          _m2(ctx, x - 10, y, x + 10, y);
+          _lt(ctx, x, y + 15); _cp(ctx);
+          _fi(ctx, ['#f1b446', '#c65a47', '#4a9e97'][i % 3]);
+        }
+      }
 
       // 过关到站时终点站上空绽放绚丽烟花！
       if (world.phase === 'arrived' && world.rankOf(world.finalScore).idx >= 1) {
@@ -2781,9 +2800,9 @@ export class StageRenderer {
     _r(ctx);
   }
 
-  drawTunnelsForeground(ctx, world, leftV, rightV) {
-    if (!world.level.tunnels.length) return;
+  drawRouteBridges(ctx, world, leftV, rightV, side = false) {
     for (const tun of world.level.tunnels) {
+      if (Boolean(tun.sideDeck) !== side) continue;
       const left = ORIGIN_X + tun.x - world.trainX;
       const right = left + tun.len;
       if (right < leftV - 100 || left > rightV + 140) continue;
@@ -2821,19 +2840,26 @@ export class StageRenderer {
         _s0(ctx);
       }
 
-      // 黄黑警戒条
-      _rf(ctx, left, beamBottom - 18, tun.len, 18, isWalkable ? _C6 : _C2);
-      _sv(ctx);
-      _bp(ctx); ctx.rect(left, beamBottom - 18, tun.len, 18); _cl(ctx);
-      _fs(ctx,_C8);
-      for (let sx = left - 20; sx < right + 20; sx += 26) {
-        _m2(ctx,sx, beamBottom,sx + 12, beamBottom);
-        _lt(ctx,sx + 22, beamBottom - 18); _lt(ctx,sx + 10, beamBottom - 18);
-        _cp(ctx); _f0(ctx);
+      if (side) {
+        for (let x = left + 18; x < right; x += 60) {
+          _ln(ctx, x, deckTop - 28, x, deckTop, '#b88946', 4);
+        }
+        _ln(ctx, left, deckTop - 28, right, deckTop - 28, '#e5b96a', 3);
+      } else {
+        // 黄黑警戒条
+        _rf(ctx, left, beamBottom - 18, tun.len, 18, isWalkable ? _C6 : _C2);
+        _sv(ctx);
+        _bp(ctx); ctx.rect(left, beamBottom - 18, tun.len, 18); _cl(ctx);
+        _fs(ctx,_C8);
+        for (let sx = left - 20; sx < right + 20; sx += 26) {
+          _m2(ctx,sx, beamBottom,sx + 12, beamBottom);
+          _lt(ctx,sx + 22, beamBottom - 18); _lt(ctx,sx + 10, beamBottom - 18);
+          _cp(ctx); _f0(ctx);
+        }
+        _r(ctx);
+        _ss(ctx,_C8); _lw(ctx,2.5);
+        _sr(ctx,left, beamBottom - 18, tun.len, 18);
       }
-      _r(ctx);
-      _ss(ctx,_C8); _lw(ctx,2.5);
-      _sr(ctx,left, beamBottom - 18, tun.len, 18);
 
       // 桥墩纵影
       _rf(ctx, left, beamBottom, 16, ground - beamBottom, _X3);

@@ -1,9 +1,9 @@
 // Fixed-step rider, train, and route simulation shared by the web modes.
 import { FORMATION_GUIDES } from './formations.js';
-import { COIN_TYPES, assignRouteCoins, sceneCoinBudget } from './coins.js';
+import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
 import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, SHOP_AD_BANK_COINS, SKY_RING_REWARD, buildDailyLevel, buildEndlessLevel } from './levels.js';
-import { advanceBridgeRun, tryBridgeRun } from './bridge_run.js';
+import { advanceBridgeRun, BRIDGE_DEPTH, tryBridgeRun } from './bridge_run.js';
 const _rn=Math.random;
 const _T0='thin',_T1='fat',_T2='tall',_T3='vip';
 const _S0='running',_S1='loading',_S3='arrived',_S4='acrobat';
@@ -315,7 +315,6 @@ export class World {
     this._projectionInput = { x: 0.1, y: 0.1 };
     this._projectionSpec = { r0: 0.1 };
     this._tunnelInfo = {};
-    this._windInfo = {};
     this._stopInfo = {};
     this.reset();
   }
@@ -402,6 +401,7 @@ export class World {
     this.spawnedTotal = 0;
     this.lastLaunchTime = 0;
     this.skywalkAwards = new Map();
+    this.skywalkDepartures = new Map();
     this.tallRescueCount = 0;
     this.bridgeRunCount = 0;
     this.doorRescueCount = 0;
@@ -410,8 +410,6 @@ export class World {
     this.terminalBrakeActive = false;
     this.departCount = 0;
     this.peakHeight = 0;
-    this.sawWindZone = false;
-    this.wasInWind = false;
     this._bonkBurstCount = 0;
     this._bonkBurstTimer = 0;
     this.tunnelBonkTotal = 0;
@@ -423,7 +421,7 @@ export class World {
     this.finalScore = 0;
     this.mechanicBonusScore = 0;
     this.activeWaystation = null;
-    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.hairlineFare = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
+    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
     this.duckCharge = 0;
     this.coilWindow = 0;
     this.coilJumpCount = 0;
@@ -442,7 +440,6 @@ export class World {
     this.feverCount = 0;
     this.feverBonusFare = 0;
     this.hairlineCount = 0;
-    this.hairlineFare = 0;
     this.honkCount = 0;
     this.hasDraggedCrew = false;
     this.hasUsedCoilJump = false;
@@ -494,6 +491,12 @@ export class World {
 
   hasCliffhanger() {
     return this.people.some((p) => !p.fallen && p.cliffhanger);
+  }
+
+  canJump() {
+    const level = this.level;
+    return Boolean(level.showJump || level.tunnels.some(tunnel => tunnel.walkableDeck) ||
+      level.ramps?.length || level.isEndless || level.isDaily || this.hasCliffhanger());
   }
 
   pickCrewAt(x, y, platformX = x, platformY = y) {
@@ -799,8 +802,10 @@ export class World {
     if (this.phase === _S0 && this.comboCount >= 3 && this.comboCount % 3 === 0 && this.feverTimer <= 0) {
       this.feverTimer = 4.0;
       this.feverCount++;
-      const maxD = ((this.level && this.level.distance) || 2400) - 220;
-      for (let k = 0; k < 4; k++) {
+      const maxD = this.level.distance - 220;
+      const placed = this.skyRings.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0);
+      const count = Math.min(4, routeCoinBudget(this.level) - placed);
+      for (let k = 0; k < count; k++) {
         const rx = this.trainX + 260 + k * 150;
         if (rx < maxD) this.skyRings.push({ id: this.skyRings.length + 1, x: rx, y: TRAIN.roofY - 92 - (k % 2) * 26, r: 22, value: 1, coinType: 'regular', kind: 'gold', collected: false });
       }
@@ -869,8 +874,7 @@ export class World {
     const dist = (lv && lv.distance) || 3400;
     const lowTuns = (lv?.tunnels || []).filter((t) => !t.walkableDeck);
     const nearLow = (x) => lowTuns.some((t) => x >= t.x - 190 && x <= t.x + t.len + 190);
-    const ceiling = sceneCoinBudget(lv.targets?.[3]);
-    const maxCoinPts = Math.max(0, Math.min(ceiling, Math.floor(lv.coinPointBudget ?? ceiling)));
+    const maxCoinPts = routeCoinBudget(lv);
     // Reserve headroom for rare star (+3) & gem (+7) upgrades while keeping total placed coins <= 40% of SS target.
     const rareReserve = maxCoinPts >= 25 ? 10 : (maxCoinPts >= 18 ? 3 : 0);
     const maxCount = Math.min(maxCoinPts, Math.max(15, maxCoinPts - rareReserve));
@@ -884,13 +888,17 @@ export class World {
     };
     // 1) Primary coin staircase (1+2+3+4+5 = 15 coins) at heights real towers can touch.
     const stops = lv.midStops || [], obstacles = lv.tunnels || [], ramps = lv.ramps || [];
+    const clearSpan = (from, to) => {
+      for (let x = from; x <= to; x += 10) if (_ab(this.track.gradeAt(x)) > 0.04) return false;
+      return _ab(this.track.gradeAt(to)) <= 0.04 &&
+        !obstacles.some(t => from < t.x + t.len + 120 && to > t.x - 120) &&
+        !stops.some(s => from < s.x + 120 && to > s.x - (s.len || 300)) &&
+        !ramps.some(r => from < r.x + 280 && to > r.x - 80);
+    };
     const span = 264;
     const addStairs = (from, to) => {
       for (let x = Math.round(from); x + span <= to; x += 60) {
-        if ([x, x + span / 2, x + span].some(at => _ab(this.track.gradeAt(at)) > 0.04) ||
-          obstacles.some(t => x < t.x + t.len + 120 && x + span > t.x - 120) ||
-          stops.some(s => x < s.x + 120 && x + span > s.x - (s.len || 300)) ||
-          ramps.some(r => x < r.x + 280 && x + span > r.x - 80)) continue;
+        if (!clearSpan(x, x + span)) continue;
         for (let tier = 1; tier <= 5; tier++) {
           const count = Math.min(tier, maxCount - rings.length);
           if (count <= 0) break;
@@ -935,6 +943,23 @@ export class World {
       const gem = rings.find(r => r.coinType === 'gem');
       const jump = rings.find(r => r.kind === 'ramp' && Math.abs(r.x - highRamp.x - 155) <= 5);
       if (gem && jump) [gem.coinType, jump.coinType] = [jump.coinType, gem.coinType];
+    }
+
+    // Leave a small share of the route placement budget available for the first combo.
+    const trailBudget = maxCoinPts - 4;
+    let pointsLeft = trailBudget - rings.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType].points, 0);
+    for (const start of lv.coinRuns || EMPTY_EVENTS) {
+      if (pointsLeft <= 0) break;
+      if (start < 520 || start + 190 > dist - 500 || !clearSpan(start, start + 190)) continue;
+      for (const [row, height] of [110, 144, 178].entries()) {
+        for (let i = 0; i < 5 + row && pointsLeft > 0; i++) {
+          const x = start + i * 28 + row * 11, y = TRAIN.roofY - height;
+          if (rings.some(coin => _ab(coin.x - x) < 21 && _ab(coin.y - y) < 21)) continue;
+          rings.push({ id: rid++, kind: 'highTrail', tier: row + 3, x, y, r: 10, value: 1,
+            coinType: 'regular', collected: false, popT: 0 });
+          pointsLeft--;
+        }
+      }
     }
     return rings;
   }
@@ -1569,6 +1594,7 @@ export class World {
       p.screamed = false;
       delete p.routeImpact;
       delete p.boardingLayer;
+      delete p.boardingColumn;
       p.escorted = false;
       p._feverHit = false;
       p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
@@ -1594,6 +1620,7 @@ export class World {
     this.balancedStart = false;
     this.bellyBounceCount = 0;
     this.skywalkAwards.clear();
+    this.skywalkDepartures.clear();
     this.hitchhikers = this._buildHitchhikers(nextLevel);
     this.hitchhikersPicked = 0;
     this.hitchhikerFare = 0;
@@ -1776,9 +1803,10 @@ export class World {
     this.midStopStates = (this.level.midStops || []).map((m) => ({ ...m, state: 'idle', holdLeft: m.holdSec || 0.7 }));
     this.settleTime = 0; this.runTime = 0; this.crouchBlend = 0; this.stamina = 1.0; this.leanInput = 0;
     this.skywalkAwards.clear();
+    this.skywalkDepartures.clear();
     this.resetArrivalFeedback();
     this.tallRescueCount = 0; this.tunnelBonkTotal = 0;
-    this.sawWindZone = false; this.wasInWind = false; this.tunnelAlert = null;
+    this.tunnelAlert = null;
     this.bridgeBank = null;
     this.jumpCooldown = 0; this.jumpBoostTimer = 0; this.jumpBufferTimer = 0;
     this.bridgeRunCount = 0; this.doorRescueCount = 0; this.rampSuperJumpCount = 0; this.perfectJumpCount = 0;
@@ -1791,7 +1819,7 @@ export class World {
     this.skyRings = this._buildSkyRings(this.level); this.skyRingsCollected = 0; this.skyRingFare = 0;
     this.finalCount = 0; this.finalScore = 0; this.mechanicBonusScore = 0;
     this.scoreReceipt = null;
-    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.hairlineFare = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
+    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
     this.stationLine = [];
     if (snap.pool) this.pool = { ...snap.pool };
     if (snap.runCards) {
@@ -2094,7 +2122,11 @@ export class World {
     for (const p of this.people) {
       if (p.flying) this.finishFly(p);
       if (onTrain(p)) {
-        if (!isWaystation || p.boardingLayer == null) p.boardingLayer = this.passengerLayer(p);
+        if (!isWaystation || p.boardingLayer == null) {
+          const stack = this.boardingStack(p);
+          p.boardingLayer = stack.layer;
+          p.boardingColumn = stack.root.id;
+        }
         p.stackTier = _mx(p.stackTier || 1, this.getStackTierAtY(_mx(p.p0.y, p.p1.y)));
       }
     }
@@ -2444,7 +2476,7 @@ export class World {
     return s;
   }
 
-  passengerLayer(rider) {
+  boardingStack(rider) {
     const byId = this.syncPeopleIndex();
     let layer = 1;
     while (rider && layer < this.people.length) {
@@ -2454,7 +2486,24 @@ export class World {
       layer++;
       rider = support;
     }
-    return layer;
+    return { layer, root: rider };
+  }
+
+  passengerLayer(rider) {
+    return this.boardingStack(rider).layer;
+  }
+
+  beginSkywalk(rider, bridgeX) {
+    const column = rider.boardingColumn ?? rider.id;
+    let departures = this.skywalkDepartures.get(bridgeX);
+    if (!departures) this.skywalkDepartures.set(bridgeX, departures = new Set());
+    if (departures.has(column)) return false;
+    departures.add(column);
+    return true;
+  }
+
+  drivingScore() {
+    return _mn(10, this.closeCallCount * 2 + this.hairlineCount * 3 + (this.perfectStop ? 3 : 0));
   }
 
   stationScore() {
@@ -2495,7 +2544,7 @@ export class World {
     }
     const mail = this.mail?.state === 'delivered' ? MAIL_SCORE : 0;
     const hitchhiker = this.hitchhikerScore || 0;
-    const skill = _mn(10, (this.closeCallCount || 0) * 2 + (this.hairlineCount || 0) * 3 + (this.perfectStop ? 3 : 0));
+    const skill = this.drivingScore();
     const other = crew + roleBonus + mail + hitchhiker + skill;
     return {
       layers, crew, roleBonus, kingBonus, sumoBonus, skywalkBonus, gapBonus,
@@ -2751,7 +2800,11 @@ export class World {
         this.terminalBrakeActive = false;
         this.phase = 'arrived';
         this.settleTime = 0;
-        if ((this.crouching || this.crouchBlend > 0.32) && this.onBoardCount() >= 2 && this.fallenTotal === 0) { this.hairlineFare = (this.hairlineFare || 0) + 3; this.perfectStop = true; this._ep({ type: 'perfectStop', bonus: 3 }); }
+        if ((this.crouching || this.crouchBlend > 0.32) && this.onBoardCount() >= 2 && this.fallenTotal === 0) {
+          const beforeStop = this.drivingScore();
+          this.perfectStop = true;
+          this._ep({ type: 'perfectStop', bonus: this.drivingScore() - beforeStop });
+        }
         this.computeArrivalBreakdown();
         this._ep({
           type: 'arrived',
@@ -2797,7 +2850,9 @@ export class World {
             const banked = this.settleTowerCoins();
             if (banked) this._ep({ type: 'bridgeBank', count: banked });
           }
+          const beforeDuck = this.drivingScore();
           this.closeCallCount++;
+          const afterDuck = this.drivingScore();
           this.stamina = _mn(1, this.stamina + 0.28);
           let topY = TRAIN.roofY;
           for (let j = 0; j < this.people.length; j++) {
@@ -2807,11 +2862,10 @@ export class World {
           const clr = topY - (tun.clearY || -240);
           if (clr >= -4 && clr <= 18) {
             this.hairlineCount++;
-            this.hairlineFare += 5;
-            this._ep({ type: 'hairline', bonus: 5, x: 0, y: (tun.clearY || -240) + 10 });
+            this._ep({ type: 'hairline', bonus: this.drivingScore() - afterDuck, x: 0, y: (tun.clearY || -240) + 10 });
           }
           this.bumpCombo(1);
-          this._ep({ type: 'closeCall', bonus: 2, combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
+          this._ep({ type: 'closeCall', bonus: afterDuck - beforeDuck, combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
         }
       }
     }
@@ -3047,7 +3101,7 @@ export class World {
 
   solveGrips(gripBoost, ironFat, steelTall, isLast) {
     const active = this._active, n = this._activeCount, byId = this._byId;
-    // 2) 抓握 / 拉索 / 大妈菜篮锁扣 / 挂壁娃车门挂串约束
+    // 肩部、车顶固定点与车门钩索的抓握约束。
     for (let i = 0; i < n; i++) {
       const p = active[i];
       if (p.fallen) continue;
@@ -3177,16 +3231,35 @@ export class World {
           const tunnels = this.level.tunnels;
           for (let ti = 0; ti < tunnels.length; ti++) {
             const tun = tunnels[ti];
+            // Side platforms can be reached by a runner, and sit behind the train's path.
+            if (tun.sideDeck) continue;
             const localLeft = tun.x - this.trainX;
             const localRight = localLeft + tun.len;
             const x = pt.x * cos - pt.y * sin;
             if (x + r <= localLeft || x - r >= localRight) continue;
             const beam = this.trackY(tun.x) + tun.clearY;
             const y = railY + pt.x * sin + pt.y * cos;
+            if (tun.walkableDeck) {
+              const top = beam - (tun.depth ?? BRIDGE_DEPTH);
+              const previousY = railY + pt.ox * sin + pt.oy * cos;
+              if (y + r <= top) continue;
+              if (previousY + r <= top + 4) {
+                const correction = y + r - top;
+                pt.x -= correction * sin;
+                pt.y -= correction * cos;
+                pt.oy = pt.y;
+                continue;
+              }
+            }
             if (y - r < beam) {
               const clearance = beam + r - y + (this.gear.airbagCharges > 0 ? 4 : 2);
               pt.x += clearance * sin;
               pt.y += clearance * cos;
+              // A fully ducked rider can scrape the beam and keep their grip.
+              if (!tun.walkableDeck && this.crouchBlend >= 0.80 && clearance <= 28 && p.grips.length) {
+                pt.oy = pt.y;
+                continue;
+              }
               if (this.feverTimer > 0) {
                 pt.oy = pt.y;
                 if (!p._feverHit) {
@@ -3210,7 +3283,7 @@ export class World {
                 }
                 if (!p.screamed) {
                   p.screamed = true;
-                  if (!tun.walkableDeck && this.crouchBlend < 0.5) {
+                  if (!tun.walkableDeck) {
                     this._struckTunnels.add(ti);
                     this.settleTowerCoins(p.id);
                   }
@@ -3467,7 +3540,7 @@ export class World {
         if (p.returning && (p.returnContact || p.grips.length > 0)) {
           p.returning = false; p.returnContact = false;
           if (!p.grips.length) this.attachInitialGrips(p);
-          if (this.phase === _S0) { this.hairlineFare = (this.hairlineFare || 0) + 2; this.bumpCombo(1); }
+          if (this.phase === _S0) this.bumpCombo(1);
         }
         if (this.phase === _S0) {
           if (p.grips.length === 0 && cy < TRAIN.roofY - 24) {

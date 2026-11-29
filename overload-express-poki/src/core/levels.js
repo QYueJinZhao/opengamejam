@@ -3,7 +3,7 @@ const _C0='#FACC15',_C1='#38BDF8',_C2='#22C55E',_C3='#FEF08A',_C4='#F59E0B',_C5=
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, exp: _ex } = Math;
 const _B0='viaduct',_B1='canyon',_B2='sunset',_B3='cyber',_B4='storm',_B5='snow',_B6='lava',_B7='thin',_B8='acrobat',_B10='tall',_B11='fat',_B12='vip';
 // Poki Edition — Language-Independent Core Config:
-// Five commuters, four crew slots, layer scoring and chapter paint.
+// Five commuters, an open roster, layer scoring and chapter paint.
 
 export const RARITY_META = {
   common: {
@@ -106,7 +106,8 @@ const mkLv = (lv) => ({
 
 export const CHAPTER_GATES = [{ station: 7, required: 3 }, { station: 13, required: 7 }];
 export const SKY_RING_REWARD = 3;
-// Route trials set the pass and two-layer bands. S and SS track about 62% and 88% of a strong run.
+// Route trials set the pass and two-layer bands. The S line rewards a strong
+// run, while SS leaves room for both placement and driving errors on each route.
 export const LEVELS = [
   {
     id: 's1', index: 1, title: 'SUNNY MEADOW', biome: 'sun', maxWeight: 10,
@@ -120,31 +121,31 @@ export const LEVELS = [
     id: 's2', index: 2, title: 'SUNSHINE SKYWALK', biome: _B0, maxWeight: 12,
     mailX: 530, coinStairsX: 1550, distance: 4350, maxSpeed: 390, accel: 195, brakeDist: 520, bumpAmp: 26,
     tunnels: [{ x: 1090, len: 245, clearY: -245 }, { x: 2250, len: 230, clearY: -241 }, { x: 3280, len: 360, clearY: -238, walkableDeck: true, jumpAt: 145 }],
-    terminalBrake: { dist: 450, decel: 345, noseDive: 0.14 }, targets: [6, 53, 113, 150], referenceScore: 171,
+    terminalBrake: { dist: 450, decel: 345, noseDive: 0.14 }, targets: [6, 53, 113, 150], referenceScore: 191,
     coinPointBudget: 30, sGold: 72, masteryGold: 46,
   },
   {
     id: 's3', index: 3, title: 'COASTER VIADUCT', biome: 'city', maxWeight: 14,
     distance: 4450, maxSpeed: 410, accel: 215, brakeDist: 520, bumpAmp: 31,
     coinStairsX: 790, slopes: [{ x: 1310, len: 1050, grade: 0.23 }, { x: 2460, len: 1150, grade: -0.25 }],
-    terminalBrake: { dist: 520, decel: 445, noseDive: 0.18 }, targets: [8, 42, 112, 155], referenceScore: 179,
-    coinPointBudget: 36, sGold: 73, masteryGold: 48,
+    terminalBrake: { dist: 520, decel: 445, noseDive: 0.18 }, targets: [8, 42, 133, 188], referenceScore: 210,
+    coinRuns: [1140, 3640], coinPointBudget: 61, sGold: 73, masteryGold: 48,
   },
   {
     id: 's4', index: 4, title: 'SNOWY CLIMB', biome: _B5, icyRoof: true, maxWeight: 15,
     distance: 5320, maxSpeed: 420, accel: 215, brakeDist: 560, bumpAmp: 36,
     mailX: 655, coinStairsX: 820, slopes: [{ x: 1500, len: 1140, grade: 0.23 }, { x: 3320, len: 1060, grade: -0.21 }],
     tunnels: [{ x: 2800, len: 290, clearY: -238 }],
-    terminalBrake: { dist: 520, decel: 385, noseDive: 0.15 }, targets: [12, 50, 127, 169], referenceScore: 199,
-    coinPointBudget: 35, sGold: 74, masteryGold: 50,
+    terminalBrake: { dist: 520, decel: 385, noseDive: 0.15 }, targets: [12, 50, 142, 194], referenceScore: 229,
+    coinRuns: [1170, 4430], coinPointBudget: 67, sGold: 74, masteryGold: 50,
   },
   {
     id: 's5', index: 5, title: 'RAIL MARKET', biome: 'city', maxWeight: 17,
     distance: 5840, maxSpeed: 435, accel: 230, brakeDist: 550, bumpAmp: 33,
     roadsideStops: [910, 2600, 4890], coinStairsX: 2130,
     tunnels: [{ x: 1570, len: 295, clearY: -245 }, { x: 3380, len: 315, clearY: -223, walkableDeck: true, jumpAt: 170 }, { x: 4430, len: 272, clearY: -240 }],
-    terminalBrake: { dist: 500, decel: 410, noseDive: 0.15 }, targets: [12, 35, 130, 180], referenceScore: 205,
-    coinPointBudget: 39, sGold: 75, masteryGold: 52,
+    terminalBrake: { dist: 500, decel: 410, noseDive: 0.15 }, targets: [12, 35, 148, 214], referenceScore: 240,
+    coinRuns: [1120, 2770, 3880], coinPointBudget: 72, sGold: 75, masteryGold: 52,
   },
   {
     id: 's6', index: 6, title: 'RUSH HOUR TERMINUS', biome: _B0, maxWeight: 18,
@@ -152,8 +153,8 @@ export const LEVELS = [
     roadsideStops: [890, 5320], coinStairsX: 1270,
     tunnels: [{ x: 1760, len: 280, clearY: -244 }, { x: 3500, len: 265, clearY: -240 }, { x: 5610, len: 270, clearY: -247 }],
     slopes: [{ x: 2190, len: 1040, grade: 0.21 }, { x: 3890, len: 1010, grade: -0.23 }],
-    terminalBrake: { dist: 520, decel: 455, noseDive: 0.15 }, targets: [15, 51, 145, 194], referenceScore: 229,
-    coinPointBudget: 42, sGold: 76, masteryGold: 54,
+    terminalBrake: { dist: 520, decel: 455, noseDive: 0.15 }, targets: [15, 51, 161, 221], referenceScore: 256,
+    coinRuns: [885, 5020, 5270], coinPointBudget: 77, sGold: 76, masteryGold: 54,
   },
   {
     id: 's7', index: 7, title: 'LAVA ROOF GAP', biome: _B6, canyonUpdraft: true, maxWeight: 19,
@@ -161,8 +162,8 @@ export const LEVELS = [
     mailX: 720, coinStairsX: 2220, roofGap: { minX: -59, maxX: 63, label: 'ROOF GAP' },
     tunnels: [{ x: 1530, len: 280, clearY: -240 }],
     slopes: [{ x: 2800, len: 890, grade: -0.18 }], ramps: [{ x: 3860, amp: 20, highCoins: true }],
-    terminalBrake: { dist: 520, decel: 400, noseDive: 0.14 }, targets: [14, 65, 152, 199], referenceScore: 228,
-    coinPointBudget: 36, sGold: 77, masteryGold: 56,
+    terminalBrake: { dist: 520, decel: 400, noseDive: 0.14 }, targets: [14, 65, 174, 253], referenceScore: 277,
+    coinRuns: [940, 4270, 4740], coinPointBudget: 79, sGold: 77, masteryGold: 56,
   },
   {
     id: 's8', index: 8, title: 'DEEP MINE', biome: _B1, maxWeight: 20,
@@ -171,8 +172,8 @@ export const LEVELS = [
     roofGap: { minX: -50, maxX: 54, label: 'ROOF GAP' },
     tunnels: [{ x: 1750, len: 300, clearY: -248 }, { x: 3790, len: 302, clearY: -243 }],
     slopes: [{ x: 2260, len: 1100, grade: 0.24 }],
-    terminalBrake: { dist: 520, decel: 425, noseDive: 0.15 }, targets: [11, 69, 140, 196], referenceScore: 228,
-    coinPointBudget: 36, sGold: 78, masteryGold: 58,
+    terminalBrake: { dist: 520, decel: 425, noseDive: 0.15 }, targets: [11, 69, 178, 253], referenceScore: 284,
+    coinRuns: [760, 3400, 4630], coinPointBudget: 78, sGold: 78, masteryGold: 58,
   },
   {
     id: 's9', index: 9, title: 'GLACIER LEAP', biome: _B5, icyRoof: true, maxWeight: 21,
@@ -180,16 +181,16 @@ export const LEVELS = [
     mailX: 740, coinStairsX: 2150, roofGap: { minX: -108, maxX: 108, label: 'ROOF GAP' },
     slopes: [{ x: 1010, len: 1000, grade: 0.22 }, { x: 2900, len: 1000, grade: -0.21 }],
     ramps: [{ x: 4020, amp: 20, highCoins: true }], tunnels: [{ x: 4720, len: 280, clearY: -242 }],
-    terminalBrake: { dist: 540, decel: 435, noseDive: 0.15 }, targets: [14, 48, 144, 198], referenceScore: 232,
-    coinPointBudget: 36, sGold: 79, masteryGold: 60,
+    terminalBrake: { dist: 540, decel: 435, noseDive: 0.15 }, targets: [14, 48, 164, 244], referenceScore: 261,
+    coinRuns: [800, 2570, 5160], coinPointBudget: 79, sGold: 79, masteryGold: 60,
   },
   {
     id: 's10', index: 10, title: 'ROYAL CANYON', biome: _B6, canyonUpdraft: true, royalBonus: true, maxWeight: 22,
     distance: 6300, maxSpeed: 472, accel: 255, brakeDist: 580, bumpAmp: 39,
     coinStairsX: 1470, slopes: [{ x: 2130, len: 1480, grade: -0.245 }],
     ramps: [{ x: 3810, amp: 20 }, { x: 4860, amp: 18, highCoins: true }],
-    terminalBrake: { dist: 540, decel: 445, noseDive: 0.17 }, targets: [18, 72, 151, 217], referenceScore: 241,
-    coinPointBudget: 38, sGold: 80, masteryGold: 60,
+    terminalBrake: { dist: 540, decel: 445, noseDive: 0.17 }, targets: [18, 72, 180, 280], referenceScore: 288,
+    coinRuns: [1120, 4270, 5210], coinPointBudget: 86, sGold: 80, masteryGold: 60,
   },
   {
     id: 's11', index: 11, title: 'SWITCHBACK BRIDGES', biome: _B1, maxWeight: 23,
@@ -197,8 +198,8 @@ export const LEVELS = [
     roadsideStops: [1130, 5470], mailX: 740, coinStairsX: 2200,
     roofGap: { minX: -48, maxX: 64, label: 'ROOF GAP' },
     tunnels: [{ x: 1660, len: 320, clearY: -221, walkableDeck: true, jumpAt: 170 }, { x: 3200, len: 340, clearY: -243 }, { x: 4740, len: 310, clearY: -221, walkableDeck: true, jumpAt: 170 }],
-    terminalBrake: { dist: 540, decel: 415, noseDive: 0.14 }, targets: [18, 94, 204, 288], referenceScore: 330,
-    coinPointBudget: 38, sGold: 81, masteryGold: 62,
+    terminalBrake: { dist: 540, decel: 415, noseDive: 0.14 }, targets: [18, 94, 234, 309], referenceScore: 369,
+    coinRuns: [1050, 2700, 4100, 5370], coinPointBudget: 100, sGold: 81, masteryGold: 62,
   },
   {
     id: 's12', index: 12, title: 'VOLCANO SUMMIT', biome: _B6, canyonUpdraft: true, royalBonus: true, maxWeight: 24,
@@ -206,21 +207,21 @@ export const LEVELS = [
     tunnels: [{ x: 5270, len: 260, clearY: -266 }],
     slopes: [{ x: 1680, len: 1580, grade: -0.27 }],
     ramps: [{ x: 3440, amp: 18 }, { x: 4440, amp: 17, highCoins: true }],
-    terminalBrake: { dist: 580, decel: 450, noseDive: 0.15 }, targets: [20, 78, 182, 258], referenceScore: 287,
-    coinPointBudget: 42, sGold: 82, masteryGold: 62,
+    terminalBrake: { dist: 580, decel: 450, noseDive: 0.15 }, targets: [20, 78, 212, 315], referenceScore: 336,
+    coinRuns: [740, 1460, 3930, 5790], coinPointBudget: 96, sGold: 82, masteryGold: 62,
   },
   {
     id: 's13', index: 13, title: 'NEON EXPRESS', biome: _B3, maxWeight: 25,
-    distance: 6600, maxSpeed: 495, accel: 270, brakeDist: 580, bumpAmp: 36,
-    passingExpress: { x: 3555, force: 320, pressure: 7, duration: 0.83 }, coinStairsX: 2600,
+    distance: 6600, maxSpeed: 495, accel: 270, brakeDist: 580, bumpAmp: 27,
+    passingExpress: { x: 3460, force: 320, pressure: 7, duration: 0.83 }, coinStairsX: 2600,
     tunnels: [
-      { x: 2040, len: 290, depth: 44, clearY: -282, walkableDeck: true, jumpAt: 155 },
-      { x: 4660, len: 290, depth: 44, clearY: -282, walkableDeck: true, jumpAt: 155 },
+      { x: 2040, len: 290, depth: 22, clearY: -312, walkableDeck: true, sideDeck: true, jumpAt: 155 },
+      { x: 4660, len: 290, depth: 22, clearY: -312, walkableDeck: true, sideDeck: true, jumpAt: 155 },
       { x: 5560, len: 250, clearY: -257 },
     ],
     slopes: [{ x: 940, len: 960, grade: -0.23 }],
-    terminalBrake: { dist: 550, decel: 435, noseDive: 0.14 }, targets: [16, 60, 178, 230], referenceScore: 285,
-    coinPointBudget: 38, sGold: 83, masteryGold: 63,
+    terminalBrake: { dist: 550, decel: 435, noseDive: 0.14 }, targets: [16, 60, 226, 344], referenceScore: 366,
+    coinRuns: [670, 3070, 4000, 5130], coinPointBudget: 90, sGold: 83, masteryGold: 63,
   },
   {
     id: 's14', index: 14, title: 'ROYAL DOME', biome: _B3, royalBonus: true, lowGravity: true, maxWeight: 26,
@@ -228,8 +229,8 @@ export const LEVELS = [
     coinStairsX: 890, roadsideStops: [900, 5420],
     tunnels: [{ x: 1740, len: 285, clearY: -239 }, { x: 4790, len: 275, clearY: -239 }],
     ramps: [{ x: 3470, amp: 14, highCoins: true }],
-    terminalBrake: { dist: 550, decel: 420, noseDive: 0.14 }, targets: [20, 82, 198, 296], referenceScore: 320,
-    coinPointBudget: 34, sGold: 84, masteryGold: 64,
+    terminalBrake: { dist: 550, decel: 420, noseDive: 0.14 }, targets: [20, 82, 248, 388], referenceScore: 408,
+    coinRuns: [1310, 2420, 2860, 4140, 5840], coinPointBudget: 106, sGold: 84, masteryGold: 64,
   },
   {
     id: 's15', index: 15, title: 'MAGNETIC ICE', biome: _B5, icyRoof: true, royalBonus: true, maxWeight: 27,
@@ -237,35 +238,35 @@ export const LEVELS = [
     passingExpress: { x: 4250, force: 305, duration: 0.80 }, coinStairsX: 2550,
     tunnels: [{ x: 5240, len: 297, clearY: -250 }],
     slopes: [{ x: 1070, len: 1250, grade: 0.25 }, { x: 2950, len: 1160, grade: -0.25 }],
-    terminalBrake: { dist: 560, decel: 470, noseDive: 0.17 }, targets: [22, 77, 148, 209], referenceScore: 232,
-    coinPointBudget: 40, sGold: 85, masteryGold: 65,
+    terminalBrake: { dist: 560, decel: 470, noseDive: 0.17 }, targets: [22, 77, 228, 318], referenceScore: 360,
+    coinRuns: [820, 4650, 5790, 6110], coinPointBudget: 83, sGold: 85, masteryGold: 65,
   },
   {
     id: 's16', index: 16, title: 'ZERO-G MAZE', biome: _B3, lowGravity: true, maxWeight: 28,
     distance: 7350, maxSpeed: 512, accel: 282, brakeDist: 600, bumpAmp: 35,
     roadsideStops: [980, 5550], coinStairsX: 2580, mailX: 900,
-    tunnels: [{ x: 1850, len: 300, depth: 33, clearY: -300, walkableDeck: true, jumpAt: 190 }, { x: 3600, len: 350, clearY: -250 }, { x: 5140, len: 300, depth: 33, clearY: -300, walkableDeck: true, jumpAt: 190 }],
-    terminalBrake: { dist: 540, decel: 400, noseDive: 0.13 }, targets: [22, 87, 236, 330], referenceScore: 388,
-    coinPointBudget: 36, sGold: 86, masteryGold: 66,
+    tunnels: [{ x: 1850, len: 300, depth: 33, clearY: -300, walkableDeck: true, jumpAt: 190 }, { x: 3600, len: 350, clearY: -265 }, { x: 5140, len: 300, depth: 33, clearY: -300, walkableDeck: true, jumpAt: 190 }],
+    terminalBrake: { dist: 540, decel: 400, noseDive: 0.13 }, targets: [22, 87, 267, 369], referenceScore: 430,
+    coinRuns: [1240, 3100, 4300, 4620, 5750], coinPointBudget: 116, sGold: 86, masteryGold: 66,
   },
   {
     id: 's17', index: 17, title: 'SUPERSONIC GAP', biome: _B3, maxWeight: 30,
     distance: 7500, maxSpeed: 520, accel: 288, brakeDist: 620, bumpAmp: 45,
     roofGap: { minX: -70, maxX: 66, label: 'ROOF GAP' }, coinStairsX: 2580,
-    tunnels: [{ x: 1830, len: 310, clearY: -253 }, { x: 5360, len: 330, clearY: -222, walkableDeck: true, jumpAt: 171 }],
+    tunnels: [{ x: 1830, len: 310, clearY: -270 }, { x: 5360, len: 330, clearY: -222, walkableDeck: true, jumpAt: 171 }],
     slopes: [{ x: 930, len: 770, grade: 0.19 }, { x: 3080, len: 1190, grade: -0.255 }],
     ramps: [{ x: 4600, amp: 19 }, { x: 6230, amp: 21, highCoins: true }],
-    terminalBrake: { dist: 570, decel: 470, noseDive: 0.16 }, targets: [22, 79, 185, 258], referenceScore: 303,
-    coinPointBudget: 44, sGold: 93, masteryGold: 68,
+    terminalBrake: { dist: 570, decel: 470, noseDive: 0.16 }, targets: [22, 84, 232, 317], referenceScore: 373,
+    coinRuns: [640, 2280, 4940, 6570], coinPointBudget: 98, sGold: 93, masteryGold: 68,
   },
   {
     id: 's18', index: 18, title: 'STARLIGHT FINALE', biome: _B2, lowGravity: true, royalBonus: true, maxWeight: 32,
     distance: 7800, maxSpeed: 528, accel: 292, brakeDist: 640, bumpAmp: 44,
     coinStairsX: 2500, roadsideStops: [1110, 5970],
-    tunnels: [{ x: 1880, len: 300, clearY: -265 }, { x: 5000, len: 295, clearY: -265 }, { x: 6580, len: 285, clearY: -265 }],
+    tunnels: [{ x: 1880, len: 300, clearY: -274 }, { x: 5000, len: 295, clearY: -274 }, { x: 6580, len: 285, clearY: -274 }],
     slopes: [{ x: 940, len: 820, grade: 0.19 }, { x: 3020, len: 940, grade: -0.24 }, { x: 4110, len: 770, grade: 0.21 }, { x: 5450, len: 950, grade: -0.22 }],
-    terminalBrake: { dist: 600, decel: 500, noseDive: 0.16 }, targets: [24, 101, 232, 344], referenceScore: 367,
-    coinPointBudget: 43, sGold: 104, masteryGold: 72,
+    terminalBrake: { dist: 600, decel: 500, noseDive: 0.16 }, targets: [24, 101, 261, 394], referenceScore: 416,
+    coinRuns: [660, 2840, 3950, 7060], coinPointBudget: 125, sGold: 104, masteryGold: 72,
   },
 ].map(mkLv);
 

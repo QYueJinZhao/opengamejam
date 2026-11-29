@@ -427,16 +427,21 @@ async function handleTapButton(box) {
       // Poki QA Rule: Mid-run reset NEVER fires an interstitial Commercial Break!
       restartStation();
       break;
-    case 'retry':
-      if (!world.level.isEndless && world.departSnapshot && world.restoreDepartSnapshotToLoading({ withReinforce: false })) {
-        world.formationGuideOpen = world.level.fixedBudget;
+    case 'retry': {
+      const suggestFormation = world.level.fixedBudget && world.rankOf(world.finalScore).idx < 3;
+      if (!world.level.isEndless && world.restoreDepartSnapshotToLoading({ withReinforce: false })) {
+        world.formationGuideOpen = false;
+        world.formationGuideSuggested = suggestFormation;
+        heldButtons.clear();
         modal = null; resultMeta = {}; photoFinishTimer = 0; slowMoTimer = 0;
         ui.setPolaroid(null, ''); stage.clearTransientEffects(); resumeGameplay();
-        _toast(L('Tweak your crew and go', '已保留阵型，微调后再发车'), 1.8);
+        _toast(L('Crew kept · tweak and go', '已保留阵型，微调后再发车'), 1.8);
       } else {
         startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level);
+        world.formationGuideSuggested = suggestFormation;
       }
       break;
+    }
     case 'next_level': {
       const index = box.idx ?? LEVELS.findIndex(level => level.id === world.level.id) + 1;
       if (index > 0 && index < LEVELS.length && progress.isLevelUnlocked(index)) {
@@ -572,11 +577,9 @@ platform.onPointerDown((pts) => {
         world.launchAt(local.x, local.y);
       }
     } else if (uiMode === 'play' && world.phase === _S0 && ui.isInPlayArea(vx, vy)) {
-      const lv = world.level;
-      const hasJump = Boolean(lv.showJump || (lv.tunnels || []).some((t) => t.walkableDeck) || (lv.ramps || []).length || (typeof world.hasCliffhanger === 'function' && world.hasCliffhanger()));
-      // Unified spatial mapping across Desktop & Touch matching bottom buttons: Left = Jump, Right = Hold Duck
-      if (hasJump && vx < VW * 0.48) world.triggerJump();
-      else if (lv.showCrouch !== false) heldButtons.set(pt.id, 'crouch');
+      if (vx < VW / 2) {
+        if (world.canJump()) world.triggerJump();
+      } else if (world.level.showCrouch !== false) heldButtons.set(pt.id, 'crouch');
     }
   }
 });
@@ -627,7 +630,7 @@ platform.onKeyDown((code) => {
   audio.init();
 
   if (modal === 'result') {
-    if (!ui.acceptsInput(world, uiMode, modal) || !ui.resultReady()) return;
+    if (!ui.acceptsInput(world, uiMode, modal) || !ui.hitboxes.length) return;
     if (code === 'Escape') {
       if (ui.resultPage !== 'summary') ui.setResultPage('summary');
     } else if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(code)) {
@@ -710,11 +713,7 @@ platform.onKeyDown((code) => {
     }
   } else if (world.phase === _S0) {
     if (code === 'KeyE') handleTapButton({ id: 'request_stop' });
-    if (code === 'KeyW' || code === 'ArrowUp' || code === 'Space') {
-      const lv = world.level || {};
-      const canJump = Boolean(lv.showJump || (lv.tunnels || []).some((t) => t.walkableDeck) || (lv.ramps || []).length || lv.isEndless || lv.isDaily || (typeof world.hasCliffhanger === 'function' && world.hasCliffhanger()));
-      if (canJump) world.triggerJump();
-    }
+    if (['KeyW', 'ArrowUp', 'Space'].includes(code) && world.canJump()) world.triggerJump();
   }
 });
 
@@ -870,7 +869,7 @@ function handleEvents() {
       audio.skyRing(ev.tier || ev.combo);
       if (ev.tier) {
         if (ev.count === 1 && world.level.id === 's1') {
-          _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('BANK GOLD TO STAR UP CREW', '到站赢金币，给角色升星'), '#ffcf62', 22);
+          _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('BRING COINS HOME TO SCORE', '带金币到站就加分'), '#ffcf62', 22);
         } else if (ev.firstHeld) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('CARRY TO STATION!', '护送金币到站！'), '#ffcf62', 21);
         if (ev.last && ev.tier === 5) _bg(ev.x, ev.y);
         continue;
@@ -878,7 +877,6 @@ function handleEvents() {
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L('COIN CAUGHT', '捡到金币'), _C0, 22);
     } else if (ev.type === 'bridgeRun') {
-      world.bumpCombo(1);
       audio.launch(1, true);
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK!', '跃上天桥！'), _C1, 21);
@@ -924,11 +922,11 @@ function handleEvents() {
     } else if (ev.type === 'perfectStop') {
       audio.scoreTick(_mn(7, (world.comboCount || 1) + 2));
       _bg(0, TRAIN.roofY - 50);
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 90, L('★ PERFECT STOP!', '★ 完美稳停! '), _C2, 24);
+      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 90, L('★ PERFECT STOP!', '★ 完美稳停！') + (ev.bonus ? ' +' + ev.bonus : ''), _C2, 24);
     } else if (ev.type === 'hairline') {
       audio.scoreTick(7);
       _bg(ev.x, ev.y);
-      _pop(ORIGIN_X, GROUND_Y + ev.y - 16, L('HAIRLINE!', '剃头擦边! '), '#FEF08A', 25);
+      _pop(ORIGIN_X, GROUND_Y + ev.y - 16, L('HAIRLINE!', '剃头擦边！') + (ev.bonus ? ' +' + ev.bonus : ''), '#FEF08A', 25);
     } else if (ev.type === 'bridgeBank') {
       audio.skyRing(5);
       _bg(0, TRAIN.roofY - 47);
