@@ -71,7 +71,7 @@ export class TrainSuspension {
       const compressionSpeed = this.vy + wheel.offset * c * tiltV - railSpeed;
       wheel.closingSpeed = compressionSpeed;
       const overtravel = Math.max(0, compression - 28);
-      const damper = (braking ? 8.5 : 7.0) + overtravel * 0.20;
+      const damper = (braking ? 8.1 : 6.7) + overtravel * 0.20;
       const spring = SPRING * compression + 0.65 * overtravel * overtravel;
       wheel.force = railY !== null && compression > 0
         ? Math.max(0, spring + damper * compressionSpeed) / (1 + wheel.grade * wheel.grade) : 0;

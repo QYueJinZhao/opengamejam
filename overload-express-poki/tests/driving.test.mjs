@@ -387,7 +387,7 @@ test('jump aliases and multiple pointers expose the held state without adding au
   assert.ok(!webInput.readJumpInput(new Set(), pointers));
 });
 
-test('duck and wood impacts synthesize distinct, finite non-silent PCM and respect mute', () => {
+test('duck, release and wood impacts synthesize distinct, finite non-silent PCM and respect mute', () => {
   const played = [];
   const ctx = { sampleRate: 22050, destination: {},
     createBuffer: (_, length) => { const data = new Float32Array(length); return { data, getChannelData: () => data }; },
@@ -397,17 +397,67 @@ test('duck and wood impacts synthesize distinct, finite non-silent PCM and respe
   audio.init();
   assert.equal(typeof audio.duck, 'function');
   assert.equal(typeof audio.crateCrack, 'function');
-  audio.duck(); audio.crateCrack();
-  assert.equal(played.length, 2);
+  audio.duck(); audio.duckRelease(); audio.crateCrack();
+  assert.equal(played.length, 3);
   for (const data of played) {
     assert.ok(data.every(Number.isFinite));
     assert.ok(Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length) > 0.005);
     assert.ok(data.every(v => Math.abs(v) < 1));
   }
   assert.notDeepEqual(played[0], played[1]);
+  assert.notDeepEqual(played[1], played[2]);
   audio.muted = true;
-  audio.duck(); audio.crateCrack();
-  assert.equal(played.length, 2);
+  audio.duck(); audio.duckRelease(); audio.crateCrack();
+  assert.equal(played.length, 3);
+});
+
+test('short-hop and landing deformation affect the intended drawings and expire', () => {
+  const stage = new StageRenderer();
+  stage.hop(3);
+  stage.fxTime += 0.033;
+  assert.equal(stage.springShape(), -0.045);
+  assert.equal(stage.springShape(3), -0.045);
+  assert.equal(stage.springShape(4), 0);
+  stage.fxTime += 0.075;
+  assert.ok(stage.springShape() > 0.079 && stage.springShape() <= 0.08);
+  stage.fxTime += 0.10;
+  assert.equal(stage.springShape(), 0);
+  stage.land(310);
+  assert.equal(stage.springShape(), -0.06);
+  assert.equal(stage.springShape(3), 0);
+  stage.reduceMotion = true;
+  assert.equal(stage.springShape(), 0);
+});
+
+test('wheel effects follow traction and emit landing dust once per touching wheel', () => {
+  const world = addRiders(track());
+  const stage = new StageRenderer();
+  const [rear, front] = world.suspension.wheels;
+  rear.contact = true;
+  front.contact = false;
+  stage.land(310, world);
+  assert.equal(stage.sparks.filter(p => p.kind === 'mist' && p.vx < 0).length, 4);
+  assert.equal(stage.sparks.filter(p => p.kind === 'mist' && p.vx > 0).length, 0);
+  front.contact = true;
+  stage.updateFx(DT, world);
+  stage.updateFx(DT, world);
+  assert.equal(stage.sparks.filter(p => p.kind === 'mist' && p.vx > 0).length, 4);
+  assert.equal(stage.sparks.filter(p => p.kind === 'mist').length, 8);
+
+  world.setDriveInput(1);
+  stage.tractionBurst(world, false);
+  assert.equal(stage.smoke.filter(p => p.white).length, 5);
+  world.trainX += 12;
+  stage.updateFx(DT, world);
+  assert.ok(stage.wheelRoll[0] > stage.wheelRoll[1]);
+
+  world.setDriveInput(-1);
+  stage.tractionBurst(world, true);
+  assert.equal(stage.sparks.filter(p => p.kind === 'dot').length, 8);
+  const brakeAngles = [...stage.wheelRoll];
+  world.trainX += 12;
+  stage.updateFx(DT, world);
+  assert.deepEqual(stage.wheelRoll, brakeAngles);
 });
 
 test('a rock impact gives only a short vertical camera kick and keeps reduced motion still', () => {
@@ -602,6 +652,31 @@ test('long towers remain laterally steady during a held duck and recover their h
     assert.equal(world.people.filter(rider => rider.grips.some(grip => grip.kind === 'shoulder')).length, layers - 1);
     assert.ok(!world.drainEvents().some(event => ['towerBreak', 'snap'].includes(event.type)));
   }
+});
+
+test('duck travel propagates up the tower and releases with a small overshoot', () => {
+  const world = linkedWorld();
+  const [base, top] = world.people;
+  world.setCrouching(true);
+  const pressTick = { base: 0, top: 0 };
+  for (let tick = 1; tick <= 48; tick++) {
+    world.step(DT);
+    if (!pressTick.base && base.stanceBlend >= 0.999) pressTick.base = tick;
+    if (!pressTick.top && top.stanceBlend >= 0.999) pressTick.top = tick;
+  }
+  assert.ok(pressTick.base * DT >= 0.15 && pressTick.base * DT <= 0.18, pressTick);
+  assert.ok((pressTick.top - pressTick.base) * DT >= 0.025 && (pressTick.top - pressTick.base) * DT <= 0.034, pressTick);
+  world.setCrouching(false);
+  let releaseTime, rebound = 0;
+  for (let tick = 1; tick <= 132; tick++) {
+    world.step(DT);
+    if (!releaseTime && base.stanceBlend <= 0) releaseTime = tick * DT;
+    rebound = Math.max(rebound, -base.stanceBlend);
+  }
+  assert.ok(releaseTime >= 0.25 && releaseTime <= 0.28, releaseTime);
+  assert.ok(rebound > 0.075 && rebound < 0.085, rebound);
+  assert.equal(base.stanceBlend, 0);
+  assert.equal(top.stanceBlend, 0);
 });
 
 test('a wheel really striking a rock arms the gate while a gentle crossing does not', () => {

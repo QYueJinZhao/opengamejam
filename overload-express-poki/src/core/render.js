@@ -416,12 +416,19 @@ export class StageRenderer {
     this.driveLead = 0;
     this.driveZoom = 0;
     this.landingAge = 1;
+    this.landingDustWheels = 0;
     this.camDipY = 0;
     this.railAge = 1;
     this.riderSkins = {};
     this.viewTop = 0;
     this.reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     this.fxTime = 0;
+    this.wheelRoll = [0, 0];
+    this.wheelRollX = null;
+    this.skidUntil = -Infinity;
+    this.boostUntil = -Infinity;
+    this.hopAt = -Infinity;
+    this.hopRider = null;
     this.smoke = [];
     this.sparks = [];
     this.confetti = [];
@@ -443,6 +450,11 @@ export class StageRenderer {
   }
 
   resetImpact() {
+    this.wheelRoll.fill(0);
+    this.wheelRollX = null;
+    this.skidUntil = this.boostUntil = this.hopAt = -Infinity;
+    this.hopRider = null;
+    this.landingDustWheels = 0;
     this.driveLead = 0;
     this.driveZoom = 0;
     this.landingAge = 1;
@@ -699,10 +711,75 @@ export class StageRenderer {
     };
   }
 
-  land(strength) {
+  hop(riderId) {
+    this.hopAt = this.fxTime;
+    this.hopRider = riderId;
+  }
+
+  springShape(riderId = null) {
+    if (this.reduceMotion) return 0;
+    if (riderId === null && this.landingAge < 0.15) {
+      const u = this.landingAge / 0.15;
+      return -0.06 * (1 - u) ** 2 * _cs(_PI * 1.45 * u);
+    }
+    if (riderId !== null && riderId !== this.hopRider) return 0;
+    const age = this.fxTime - this.hopAt;
+    if (age < 0.033) return -0.045 * _sn(age / 0.033 * _PI / 2);
+    const u = (age - 0.033) / 0.15;
+    return u < 1 ? 0.08 * _sn(_PI * u) - 0.045 * (1 - u) ** 8 : 0;
+  }
+
+  wheelPuff(world, index, kind, count) {
+    const wheel = world.suspension.wheels[index];
+    if (this.reduceMotion || !wheel.contact) return;
+    const x = ORIGIN_X + wheel.x - world.trainX, y = GROUND_Y + wheel.y - this.railFocusY + 15;
+    for (let i = 0; i < count; i++) {
+      if (kind === 'boost') {
+        this.smoke.push({ x: x - 8, y, vx: -46 - i * 19, vy: -16 - _rn() * 28,
+          r: 5 + i, life: 0.38, max: 0.38, white: true });
+      } else {
+        const dust = kind === 'landing';
+        this.sparks.push({ x, y, vx: (dust ? (index ? 1 : -1) : -1) * (48 + i * 23),
+          vy: -22 - _rn() * 34, size: dust ? 5 + i * 1.2 : 2.5 + _rn() * 2,
+          kind: dust ? 'mist' : 'dot', color: '#FDE047', life: 0.27, max: 0.27 });
+      }
+    }
+  }
+
+  tractionBurst(world, braking) {
+    if (this.reduceMotion || world.suspension.airborne) return;
+    if (braking) {
+      this.skidUntil = this.fxTime + 0.11;
+      this.wheelPuff(world, 0, 'brake', 4);
+      this.wheelPuff(world, 1, 'brake', 4);
+    } else {
+      this.boostUntil = this.fxTime + 0.18;
+      this.wheelPuff(world, 0, 'boost', 5);
+    }
+  }
+
+  land(strength, world) {
     if (this.reduceMotion || strength <= 260) return;
     this.landingAge = 0;
     this.camDipY = Math.min(9, strength * 0.025);
+    if (world) {
+      this.landingDustWheels = 0b11;
+      this.updateLandingDust(world);
+    }
+  }
+
+  updateLandingDust(world) {
+    if (!this.landingDustWheels) return;
+    if (this.landingAge >= 0.22 || this.reduceMotion) {
+      this.landingDustWheels = 0;
+      return;
+    }
+    for (const [index, wheel] of world.suspension.wheels.entries()) {
+      const bit = 1 << index;
+      if (!(this.landingDustWheels & bit) || !wheel.contact) continue;
+      this.wheelPuff(world, index, 'landing', 4);
+      this.landingDustWheels &= ~bit;
+    }
   }
 
   updateFx(dt, world) {
@@ -741,6 +818,7 @@ export class StageRenderer {
 
     const velocity = world.speed / (world.level.maxSpeed || 400);
     this.updateCamera(dt, world, velocity);
+    this.updateLandingDust(world);
 
     if (this.banner) {
       this.banner.life -= dt;
@@ -748,6 +826,13 @@ export class StageRenderer {
     }
 
     const running = world.phase === _S0;
+    const wheelDistance = this.wheelRollX === null ? 0 : world.trainX - this.wheelRollX;
+    this.wheelRollX = world.trainX;
+    const locking = running && world.driveInput < 0 && this.fxTime < this.skidUntil;
+    if (!locking) {
+      this.wheelRoll[0] += wheelDistance / 16 * (world.driveInput > 0 && this.fxTime < this.boostUntil ? 1.45 : 1);
+      this.wheelRoll[1] += wheelDistance / 16;
+    }
     const grade = running ? world.track.gradeAt(world.trainX) : 0;
     const climbing = grade > 0.12;
     const ground = this.trainBaseY(world);
@@ -1695,6 +1780,8 @@ export class StageRenderer {
     const c = _cs(angle), s = _sn(angle);
     const reduceMotion = this.reduceMotion;
     const baseY = world.suspension ? world.trainBaseY() : 0;
+    const shape = onRoute ? this.springShape() : 0;
+    const mountY = roofY + (floorY - roofY) * (1 + shape) - 3;
     const skid = world.phase === _S0 && world.speed > 40 ? _mn(1, _mx(0, (_ab(angle) - TRAIN_TILT_WARNING) / 0.075)) : 0;
     const loadedSide = onRoute ? Math.sign(angle + world.slopePitch) || Math.sign(angle) : 0;
     const shadowY = onRoute ? world.trackY(world.trainX) - baseY : 0;
@@ -1712,22 +1799,32 @@ export class StageRenderer {
         const dy = wheel.y - baseY;
         wx = dx * c + dy * s;
         wy = dy * c - dx * s;
-        _ln(ctx, x, floorY - 8, wx, wy, ink, 10);
-        _bp(ctx); _mt(ctx, x, floorY - 8);
-        for (let turn = 1; turn <= 6; turn++) {
-          const t = turn / 7;
-          _lt(ctx, x + (wx - x) * t + (turn % 2 ? -5 : 5), (floorY - 8) * (1 - t) + wy * t);
-        }
-        _lt(ctx, wx, wy); _st(ctx, wheel.compression > 15 ? '#ffba56' : '#c7ad88', 2.6);
+        _ln(ctx, x, mountY, wx, wy, ink, 11);
       }
       _sv(ctx);
       _tr(ctx, wx, wy);
       _ci(ctx, 0, 0, 16, skin.bodyBot, ink, 3.6);
-      _rt(ctx, world.trainX / 22);
+      _rt(ctx, onRoute ? this.wheelRoll[index] : world.trainX / 16);
+      if (index === 0 && world.boosting && this.fxTime < this.boostUntil) {
+        _sv(ctx); _rt(ctx, -0.35);
+        _ln(ctx, -10, 0, 10, 0, 'rgba(255,246,227,.50)', 2.5);
+        _ln(ctx, 0, -10, 0, 10, 'rgba(255,246,227,.50)', 2.5);
+        _r(ctx);
+      }
       _m2(ctx, -11, 0, 11, 0); _mt(ctx, 0, -11); _lt(ctx, 0, 11);
       _st(ctx, skin.stripe, 2.4);
       _ci(ctx, 0, 0, 4.2, ink);
       _r(ctx);
+      if (wheel && Number.isFinite(wheel.x)) {
+        const strutX = wx - 5, strutY = wy - 4;
+        _bp(ctx); _mt(ctx, x, mountY);
+        for (let turn = 1; turn <= 8; turn++) {
+          const t = turn / 9;
+          _lt(ctx, x + (strutX - x) * t + (turn % 2 ? -5 : 5), mountY + (strutY - mountY) * t);
+        }
+        _lt(ctx, strutX, strutY); _st(ctx, ink, 5.5);
+        _st(ctx, wheel.compression > 23 ? '#ffb84d' : '#ffe7ae', 2.8);
+      }
       if (skid && Math.sign(x) === loadedSide) {
         for (let k = 0; k < 6; k++) {
           const t = ((reduceMotion ? 0 : world.time * 11) + k * 0.19) % 1;
@@ -1738,6 +1835,9 @@ export class StageRenderer {
     }
 
     _sv(ctx);
+    if (shape) {
+      _tr(ctx, 0, roofY); _sc(ctx, 1 - shape * (2 / 3), 1 + shape); _tr(ctx, 0, -roofY);
+    }
     if (skid && !reduceMotion) _tr(ctx, _sn(world.time * 38) * skid * 1.6, 0);
     _rb(ctx, -halfW - tailW, tailY, tailW + 6, floorY - tailY, 5, skin.bodyBot, ink, 3);
     _rb(ctx, halfW - 4, noseY + 4, noseW + 4, floorY - noseY - 4, 8, skin.bodyTop, ink, 3);
@@ -2023,8 +2123,10 @@ export class StageRenderer {
 
     _sv(ctx);
     _ga(ctx,alpha);
-    if (!p.fallen && !p.grabbed && !taut && world?.crouchBlend > 0) {
-      _tr(ctx, p0.x, y0); _sc(ctx, 1 + world.crouchBlend * 0.14, 1); _tr(ctx, -p0.x, -y0);
+    const stance = p.stanceBlend ?? world?.crouchBlend ?? 0;
+    const shape = p.fallen || p.grabbed ? 0 : this.springShape(p.id);
+    if (!p.fallen && !p.grabbed && !taut && (stance > 0 || shape)) {
+      _tr(ctx, p0.x, y0); _sc(ctx, 1 + _mx(0, stance) * 0.14 - shape * (2 / 3), 1 + shape); _tr(ctx, -p0.x, -y0);
     }
     if (runningOnDeck && !this.reduceMotion) {
       for (let i = 1; i <= 3; i++) {
@@ -2606,7 +2708,7 @@ export class StageRenderer {
     for (const s of this.smoke) {
       const a = _mx(0, s.life / s.max);
       _bp(ctx); _ar(ctx,s.x, s.y, s.r, 0, PI2);
-      ctx.fillStyle = theme.isNight
+      ctx.fillStyle = s.white ? `rgba(255, 255, 255, ${(a * 0.80).toFixed(3)})` : theme.isNight
         ? `rgba(241, 245, 249, ${(a * 0.38).toFixed(3)})`
         : `rgba(255, 255, 255, ${(a * 0.65).toFixed(3)})`;
       _f0(ctx);

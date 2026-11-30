@@ -379,6 +379,7 @@ export class AudioEngine {
     this.playBuf(heavy ? 'landing_heavy' : 'landing', 0.22, (ch, sr) => {
       _mt(ch, sr, { type: _W1, f0: 105, f1: 38, dur: 0.20, vol: volume, decayK: 5 });
       _mn2(ch, sr, { delay: 0, dur: 0.10, vol: volume * 0.4, cutoff: 750, seed: 742 });
+      if (heavy) _mn2(ch, sr, { delay: 0.02, dur: 0.14, vol: 0.09, cutoff: 1450, seed: 743 });
     });
   }
 
@@ -399,9 +400,17 @@ export class AudioEngine {
 
   duck() {
     if (!this.allow('duck', 120)) return;
-    this.playBuf('duck', 0.12, (ch, sr) => {
-      _mn2(ch, sr, { dur: 0.09, vol: 0.13, cutoff: 2200, seed: 975 });
-      _mt(ch, sr, { type: _W0, f0: 410, f1: 150, dur: 0.08, vol: 0.08, decayK: 5 });
+    this.playBuf('duck', 0.20, (ch, sr) => {
+      _mn2(ch, sr, { dur: 0.16, vol: 0.13, cutoff: 2200, seed: 975 });
+      _mt(ch, sr, { type: _W0, f0: 410, f1: 145, dur: 0.16, vol: 0.08, decayK: 5 });
+    });
+  }
+
+  duckRelease() {
+    if (!this.allow('duckRelease', 150)) return;
+    this.playBuf('duckRelease', 0.27, (ch, sr) => {
+      _mt(ch, sr, { type: _W1, f0: 98, f1: 265, dur: 0.20, vol: 0.16, decayK: 3.8 });
+      _mt(ch, sr, { type: _W0, f0: 325, f1: 148, delay: 0.055, dur: 0.18, vol: 0.08, decayK: 4.9 });
     });
   }
 

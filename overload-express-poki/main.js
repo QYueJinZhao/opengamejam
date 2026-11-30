@@ -667,6 +667,7 @@ function handleEvents() {
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, trTag(ev.text), _C3, 18);
     } else if (ev.type === 'jump') {
       audio.jump();
+      stage.hop(ev.riderId);
       const cos = Math.cos(world.tilt), sin = Math.sin(world.tilt);
       _pop(ORIGIN_X + ev.x * cos - ev.y * sin, stage.trainBaseY(world) + ev.x * sin + ev.y * cos,
         L('JUMP!', '跳跃！'), _C0, 18);
@@ -706,13 +707,19 @@ function handleEvents() {
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK CLEAR!', '跑完黄桥！'), _C1, 21);
     } else if (ev.type === 'engineBoost') {
       audio.throttle();
+      stage.tractionBurst(world, false);
     } else if (ev.type === 'engineBrake') {
-      if (world.speed > world.level.maxSpeed * 0.48) audio.brakeScreech();
+      if (world.speed > world.level.maxSpeed * 0.48) {
+        audio.brakeScreech();
+        stage.tractionBurst(world, true);
+      }
     } else if (ev.type === 'duck') {
       audio.duck();
+    } else if (ev.type === 'duckRelease') {
+      audio.duckRelease();
     } else if (ev.type === 'rampLand') {
       audio.landing(ev.strength);
-      stage.land(ev.strength);
+      stage.land(ev.strength, world);
     } else if (ev.type === 'crateSmash') {
       if (uiMode === 'play' && !modal && !reducedMotion.matches) towerImpact.triggerCrate();
       audio.crateCrack();

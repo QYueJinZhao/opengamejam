@@ -1999,11 +1999,11 @@ test('Riders can skim a black bridge while ducked and land on top of a yellow de
   world.trainX = low.x + low.len / 2;
   const beam = world.tunnelClearY(low) + world.trackY(low.x) - world.trainBaseY();
   setPose(beam + 19, beam - 3);
-  world.crouchBlend = 1;
+  rider.stanceBlend = 1;
   world.solveSurfaces(1, 0);
   assert.ok(rider.grips.length && !rider.screamed, 'Holding duck gives room for a shallow scrape');
   setPose(beam + 19, beam - 3);
-  world.crouchBlend = 0;
+  rider.stanceBlend = 0;
   world.solveSurfaces(1, 0);
   assert.equal(rider.grips.length, 0);
   assert.ok(rider.screamed);
