@@ -414,6 +414,9 @@ export class World {
     this.jumpHeld = false;
     this.jumpRiderId = null;
     this.lastJumpAt = -Infinity;
+    this.lastRailSupportAt = -Infinity;
+    this.ollieUsed = false;
+    this.departureLayout = null;
     this.gripImpact = null;
     this.hardBraking = false;
     for (const rider of this.people || EMPTY_EVENTS) rider.gripImpact = null;
@@ -1277,9 +1280,10 @@ export class World {
     return '';
   }
 
-  /** Only an exposed Sprinter on the highest occupied layer can jump. */
+  /** The exposed Sprinter on the highest layer leads the ollie. */
   triggerJump() {
-    if (this.phase !== _S0 || this.jumpCooldown > 0) return false;
+    if (this.phase !== _S0 || this.jumpCooldown > 0 || this.ollieUsed ||
+        this.time - this.lastRailSupportAt > 0.12) return false;
     const crew = this.people.filter(p => onTrain(p) && !p.flying && !p.grabbed);
     const supports = new Set();
     for (const rider of crew) {
@@ -1306,6 +1310,9 @@ export class World {
     this.jumpAnimTimer = 0.32;
     this.jumpRiderId = runner.id;
     this.lastJumpAt = this.time;
+    this.ollieUsed = true;
+    this.suspension.ollie();
+    this.tiltV = _mn(this.tiltV, -1.31);
     runner.hopTime = 0;
     runner.hopOffset = 0;
     this._ep({ type: 'jump', count: 1, riderId: runner.id, x: runner.p1.x, y: runner.p1.y - 12 });
@@ -1513,11 +1520,32 @@ export class World {
     const st = this.massStats(this._stepStats);
     this.peakHeight = _mx(this.peakHeight, st.maxHeight);
     this.departSumoCount = this.people.filter(p => onTrain(p) && p.typeId === _T1).length;
+    this.departureLayout = structuredClone({
+      people: this.people.filter(onTrain), populationLeft: this.populationLeft,
+      nextPersonId: this.nextPersonId, activeSlotIdx: this.activeSlotIdx,
+      spawnedTotal: this.spawnedTotal, undoStack: this.undoStack,
+    });
     this.phase = 'running';
     this.undoStack.length = 0;
     this.lastLaunchTime = this.time || 0;
     this._ep({ type: 'depart', count: this.departCount, score: this.onBoardScore() });
     return true;
+  }
+
+  restoreDepartureLayout(layout) {
+    if (!this.isBoardingPhase() || !layout) return false;
+    const { people, populationLeft, nextPersonId, activeSlotIdx, spawnedTotal, undoStack } = structuredClone(layout);
+    for (const rider of people) {
+      rider.spec = TYPE_MAP[rider.typeId];
+      rider.p0.ox = rider.p0.x;
+      rider.p0.oy = rider.p0.y;
+      rider.p1.ox = rider.p1.x;
+      rider.p1.oy = rider.p1.y;
+    }
+    Object.assign(this, { people, populationLeft, nextPersonId, spawnedTotal, undoStack });
+    this.selectLoadoutSlot(activeSlotIdx);
+    this._indexDirty = true;
+    return this.depart();
   }
 
   finishFly(p) {
@@ -1950,6 +1978,12 @@ export class World {
       this.speed = 0; this.accelX = 0; this.braking = false;
       if (this.shopLvUpTimer > 0) this.shopLvUpTimer = _mx(0, this.shopLvUpTimer - dt);
     } else if (this.phase === _S0) {
+      if (this.jumpCooldown > 0) this.jumpCooldown = _mx(0, this.jumpCooldown - dt);
+      if (this.suspension.wheels.some(wheel => wheel.contact)) {
+        this.lastRailSupportAt = this.time;
+        this.ollieUsed = false;
+      }
+      this.stepJumpInput();
       if (this.flatSumoDeparture && !this.droveThisRun && (this.driveInput || this.crouching)) {
         this.drivingTime += dt;
         this.droveThisRun = this.drivingTime >= MIN_DRIVING_TIME;
@@ -1967,7 +2001,6 @@ export class World {
     }
 
     const activeCrouch = this.phase === _S0 && this.crouching;
-    if (this.jumpCooldown > 0) this.jumpCooldown = _mx(0, this.jumpCooldown - dt);
     if (this.jumpBoostTimer > 0) this.jumpBoostTimer = _mx(0, this.jumpBoostTimer - dt);
     if (this.jumpAnimTimer > 0) this.jumpAnimTimer = _mx(0, this.jumpAnimTimer - dt);
     for (let i = 0; i < this.people.length; i++) {
@@ -1976,7 +2009,6 @@ export class World {
     }
     this.advanceCrouch(dt, activeCrouch);
     const stats = this.massStats(this._stepStats);
-    this.stepJumpInput();
     const moving = this.phase === _S0;
     if (!running) {
       const pose = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
@@ -1997,9 +2029,10 @@ export class World {
     if (moving) this.stepTerrainFeatures();
     if (moving && this.suspension.landed) {
       this.rampFlight = null;
-      if (this.suspension.landingSpeed > 35) this._ep({ type: 'rampLand', x: 0, y: 0, strength: this.suspension.landingSpeed });
-      if (this.suspension.landingSpeed > 260) {
-        this.registerGripImpact('landing', this.suspension.landingSpeed);
+      const { landingKind: kind, landingSpeed: strength } = this.suspension;
+      if (kind || strength > 35) this._ep({ type: 'rampLand', x: 0, y: 0, kind, strength });
+      if (kind === 'hard' || (kind !== 'clean' && strength > 260) || strength > 500) {
+        this.registerGripImpact('landing', kind === 'hard' ? _mx(295, strength) : strength);
       }
     }
     this.stepPhysics(dt, activeCrouch);
@@ -2017,7 +2050,7 @@ export class World {
     const c = _cs(this.tilt), s = _sn(this.tilt);
     const frontX = this.trainX + nose * c - TRAIN.floorY * s;
     for (const feature of this.track.features) {
-      if (feature.kind === 'rock' && this.suspension.contactImpactSpeed > 210 &&
+      if (feature.kind === 'rock' && this.suspension.contactImpactSpeed > 170 &&
           this.suspension.contactImpactX >= feature.x && this.suspension.contactImpactX <= feature.x + feature.len) {
         this.registerGripImpact('rock', this.suspension.contactImpactSpeed);
         if (!feature.bumped) {
@@ -2029,11 +2062,6 @@ export class World {
       if (feature.kind === 'rock' && !feature.cleared && rear.x >= feature.x) {
         if (!feature.rearTouched && rear.x <= feature.x + feature.len && rear.contact) {
           feature.rearTouched = true;
-          if (!feature.bumped && this.suspension.landingSpeed > 210) {
-            feature.bumped = true;
-            this.registerGripImpact('rock', this.suspension.landingSpeed);
-            this._ep({ type: 'rockBump', x: rear.x - this.trainX, y: this.track.railAt(rear.x) - this.trackY(this.trainX) });
-          }
         }
         if (rear.x > feature.x + feature.len) {
           feature.cleared = true;
@@ -2260,6 +2288,7 @@ export class World {
     const motion = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
       gravity: gravityFor(lv), mass: stats, drive: this.driveInput, accelX: this.accelX,
       terminalBrake: this.terminalBrakeActive, speed: this.speed, motor: this.motorAccel, crawlSpeed: crawl ? CRAWL_SPEED : 0,
+      jumpHeld: this.jumpHeld,
     });
     this.trainX = motion.x; this.speed = motion.speed; this.accelX = motion.accelX;
     this.tilt = motion.tilt; this.tiltV = motion.tiltV;

@@ -916,7 +916,7 @@ export class PokiUI {
   drawResultActions(ctx, world, progress, meta, passed, left, right, y) {
     const { level } = world;
     let next = { id: 'next_level', label: L('NEXT STATION  ▶', '下一站  ▶') };
-    const restart = { id: 'retry', label: L('RESTART', '重来') };
+    const restart = { id: 'retry', label: world.phase === 'crashed' ? L('RETRY SAME CREW', '原阵重来') : L('RESTART', '重来') };
     let other = restart;
     if (!passed) {
       next = other;

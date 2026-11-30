@@ -177,7 +177,7 @@ function openMenu(name) {
   poki.gameplayStop();
 }
 
-function startLevelObj(levelObj, { showTitle = false } = {}) {
+function startLevelObj(levelObj, { showTitle = false, layout = null } = {}) {
 
   const detSeed = 1000 + (levelObj.index || 1) * 97 + (levelObj.wave || 0) * 31;
   world = new World(levelObj, detSeed, {
@@ -202,6 +202,7 @@ function startLevelObj(levelObj, { showTitle = false } = {}) {
     world.depart();
     poki.gameplayStop();
   } else {
+    world.restoreDepartureLayout(layout);
     resumeGameplay();
   }
 }
@@ -356,9 +357,12 @@ async function handleTapButton(box) {
       _toast(audio.bgmMuted ? L('MUSIC OFF', '背景音乐已关') : L('MUSIC ON', '背景音乐已开'), 1.2);
       break;
     case 'reset':
-    case 'retry':
       // Poki QA Rule: Mid-run reset NEVER fires an interstitial Commercial Break!
       restartStation();
+      break;
+    case 'retry':
+      if (world.phase === 'crashed') startLevelObj(world.level, { layout: world.departureLayout });
+      else restartStation();
       break;
     case 'next_level': {
       const index = box.idx ?? LEVELS.findIndex(level => level.id === world.level.id) + 1;
@@ -718,8 +722,8 @@ function handleEvents() {
     } else if (ev.type === 'duckRelease') {
       audio.duckRelease();
     } else if (ev.type === 'rampLand') {
-      audio.landing(ev.strength);
-      stage.land(ev.strength, world);
+      audio.landing(ev.strength, ev.kind);
+      stage.land(ev.strength, world, ev.kind);
     } else if (ev.type === 'crateSmash') {
       if (uiMode === 'play' && !modal && !reducedMotion.matches) towerImpact.triggerCrate();
       audio.crateCrack();
@@ -868,10 +872,8 @@ function tick(now) {
   computeViewport();
   let viewfinder = {};
 
-  audio.updateEngine(world.speed / world.level.maxSpeed, world.boosting,
-    !paused && !adPaused && uiMode === 'play' && !modal && world.phase === _S0);
   if (!paused && !adPaused) {
-    if (uiMode === 'play' && !modal && world.phase !== 'arrived') {
+    if (uiMode === 'play' && !modal && world.phase !== 'arrived' && !world.suspension.airborne) {
       const running = world.phase === _S0;
       const pace = _mn(1.28, _mx(0.65, world.speed / world.level.maxSpeed));
       const stepDur = running ? 0.175 / pace : 0.26;
@@ -958,6 +960,8 @@ function tick(now) {
     }
     stage.updateFx(rawDt, world);
   }
+  audio.updateMovement(world.speed / world.level.maxSpeed, world.suspension.wheels.some(wheel => wheel.contact),
+    !paused && !adPaused && uiMode === 'play' && !modal && world.phase === _S0);
 
   // Hover preview for physical placement on the roof.
   const grabbed = world.grabbedPerson;

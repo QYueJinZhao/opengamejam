@@ -4,7 +4,7 @@ import { DT, TRAIN, World } from '../src/core/physics.js';
 import { LEVELS } from '../src/core/levels.js';
 import { StageRenderer, VW, VH } from '../src/core/render.js';
 import { PokiUI } from '../src/platform/ui_poki.js';
-import { buildFormation } from './formation_balance.mjs';
+import { buildFormation, landingPedal } from './formation_balance.mjs';
 import { FORMATION_GUIDES } from './station_formations.mjs';
 
 const started = performance.now();
@@ -82,18 +82,20 @@ function checkInput() {
   assert.ok(jump.requestJump());
   let ticks = 0;
   const runner = jump.people[0];
-  while (!(runner.hopOffset < 0) && ticks < 12) {
+  while (!jump.suspension.airborne && ticks < 12) {
     jump.step(DT);
     ticks++;
   }
-  const delayMs = runner.hopOffset < 0 ? ticks * DT * 1000 : null;
+  const delayMs = jump.suspension.airborne ? ticks * DT * 1000 : null;
   let height = 0;
-  for (let tick = 0; tick < 48; tick++) {
+  let landed = false;
+  for (let tick = 0; tick < 90; tick++) {
     height = Math.max(height, -runner.hopOffset);
     jump.step(DT);
+    landed ||= jump.suspension.landed;
   }
-  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 18 && height <= 22 && !jump.suspension.airborne,
-    { delayMs, ticks, height });
+  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 18 && height <= 22 && landed,
+    { delayMs, ticks, height, landed });
 }
 
 function recordRide(world) {
@@ -145,11 +147,10 @@ function referenceDrive(world) {
   const manualStop = approachingStop && stoppingDistance > 130 && stoppingDistance < 390;
   const braking = passing || manualStop || (caution && world.speed > world.level.maxSpeed * 0.85) ||
     (downhill && world.speed > world.level.maxSpeed * 1.18);
-  world.setDriveInput(cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1)
+  world.setDriveInput(world.suspension.airborne ? landingPedal(world) : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1)
     : braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
   world.setCrouching(Boolean(low || passing || caution || approachingStop));
-  const jump = (bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182) ||
-    world.level.ramps.some(ramp => world.trainX >= ramp.x - 112 && world.trainX < ramp.x - 38);
+  const jump = bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182;
   world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
   if (jump && world.jumpCooldown <= 0) {
     world.setJumpHeld(true);

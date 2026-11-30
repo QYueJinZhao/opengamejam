@@ -155,7 +155,7 @@ test('only the exposed Sprinter on the highest layer hops, within one tick and u
   assert.ok(top.p0.y < initialFoot && top.hopOffset < 0);
   assert.equal(lower.hopOffset, undefined);
   assert.equal(otherTop.hopOffset, undefined);
-  assert.equal(world.suspension.airborne, false);
+  assert.equal(world.suspension.airborne, true);
   world.requestJump();
   let peak = 0;
   for (let i = 0; i < 72; i++) {
@@ -318,15 +318,73 @@ test('normal driving tension can bend and warn without silently snapping a grip'
   assert.ok(!world.drainEvents().some(e => e.type === 'towerBreak' || e.type === 'snap'));
 });
 
-test('a Sprinter hop leaves natural ramp flight on the suspension trajectory', () => {
+test('the launch buffer and coyote window accept one ollie just after losing rail contact', () => {
   const world = addRiders(track());
+  world.step(DT);
   world.suspension.y = -180;
   world.suspension.vy = -200;
   world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
+  for (let i = 0; i < 10; i++) world.step(DT);
   world.requestJump();
   world.step(DT);
   assert.ok(world.people[0].hopOffset < 0);
-  assert.ok(Math.abs(world.suspension.vy - (-200 + 760 * DT)) < 1e-6);
+  assert.ok(world.suspension.vy < -190 && world.tiltV < 0);
+  world.requestJump();
+  for (let i = 0; i < 31; i++) world.step(DT);
+  assert.equal(world.drainEvents().filter(event => event.type === 'jump').length, 1);
+
+  const late = addRiders(track());
+  late.suspension.y = -240;
+  late.suspension.sample(late.track, late.trainX, late.tilt, late.tiltV, false, late.speed);
+  late.requestJump();
+  for (let i = 0; i < 20; i++) late.step(DT);
+  assert.ok(!late.drainEvents().some(event => event.type === 'jump'));
+});
+
+test('holding jump raises the coach higher and a clean touchdown pays out once', () => {
+  const heights = [];
+  for (const hold of [false, true]) {
+    const world = addRiders(track());
+    world.speed = 300;
+    world.setJumpHeld(hold);
+    world.requestJump();
+    world.step(DT);
+    assert.ok(world.suspension.airborne);
+    let rise = 0, clean = 0;
+    for (let tick = 0; tick < 100; tick++) {
+      if (hold) world.setDriveInput(tick >= 39 && tick < 44 ? -1 : 0);
+      const before = world.speed;
+      world.step(DT);
+      rise = Math.max(rise, -world.suspension.y);
+      if (world.suspension.landingKind === 'clean') {
+        clean++;
+        assert.ok(Math.abs(world.speed / before - 1.12) < 0.01);
+      }
+    }
+    heights.push(rise);
+    assert.equal(clean, 1);
+  }
+  assert.ok(heights[1] > heights[0] + 18, heights);
+});
+
+test('landing angle separates speed preservation, hard hits and wrecks', () => {
+  const rail = trackProfile();
+  for (const [degrees, kind, crash] of [[25, 'normal', false], [45, 'hard', false], [87, null, true]]) {
+    const tilt = degrees * Math.PI / 180;
+    const suspension = new TrainSuspension(rail, 1000, TRAIN);
+    suspension.y = -Math.sin(tilt) * suspension.wheels[1].offset - Math.cos(tilt) * 26 - 1;
+    suspension.vy = 220;
+    suspension.airTime = 0.25;
+    suspension.airClearance = 22;
+    suspension.sample(rail, 1000, tilt, 0, false, 450);
+    const { speed } = suspension.advance(rail, DT, 1000, tilt, 0, {
+      gravity: 760, mass: { totalMass: 1, comX: 0, norm: 0 }, drive: 0, speed: 450, motor: 0,
+    });
+    assert.equal(suspension.landingKind, kind);
+    assert.equal(suspension.crashed, crash);
+    if (kind === 'normal') assert.equal(speed, 450);
+    if (kind === 'hard') assert.ok(speed < 400);
+  }
 });
 
 test('a detached rider sheds forward speed, lands upright and fades out on the track', () => {
@@ -366,7 +424,7 @@ test('neutral air controls never level the coach or change horizontal momentum',
   assert.equal(pose.tiltV, 0);
   assert.equal(pose.speed, 360);
   assert.equal(pose.x, 1003);
-  assert.ok(Math.abs(suspension.vy - (120 + 760 * DT)) < 1e-9);
+  assert.ok(Math.abs(suspension.vy - (120 + 760 * 1.20 * DT)) < 1e-9);
 });
 
 test('the S14 train can drive from the station, rotate fully and land under player countersteer', () => {
@@ -377,7 +435,10 @@ test('the S14 train can drive from the station, rotate fully and land under play
   for (let tick = 0; tick < 2000 && world.phase === 'running'; tick++) {
     let drive = world.rollWarning && world.tilt < 0 ? -1 : 1;
     if (world.trainX > gap.x + 85) {
-      if (rotation < -2 * Math.PI + world.tiltV ** 2 / 39 - 0.65) countering = true;
+      const spin = Math.max(0, -world.tiltV);
+      const counterRate = 14 / 0.85;
+      const counterDistance = (spin - counterRate * Math.log1p(spin / counterRate)) / 0.85;
+      if (rotation < -2 * Math.PI + counterDistance - 0.13) countering = true;
       if (countering && world.tiltV >= 0) levelled = true;
       drive = levelled ? 0 : countering ? -1 : 1;
     }
@@ -862,13 +923,14 @@ test('coasting drops a wheel at a gap and a boosted approach clears it', () => {
   const fixture = track({ ramps: [{ x: 1138, amp: 21 }], terrain: [gap] });
   for (const drive of [0, 1]) {
     const world = addRiders(fixture);
-    world.setDriveInput(drive);
     let hits = 0;
-    for (let tick = 0; tick < 2800 && world.trainX < gap.x + gap.len + 120; tick++) {
+    for (let tick = 0; tick < 2800 && world.phase === 'running' && world.trainX < gap.x + gap.len + 120; tick++) {
+      world.setDriveInput(world.suspension.airborne ? 0 : drive);
       world.step(DT);
       hits += world.drainEvents().filter(event => event.type === 'gapDrop').length;
     }
-    assert.ok(world.trainX >= gap.x + gap.len, 'the train clears the gap or recovers after hitting the lip');
+    if (drive) assert.ok(world.phase === 'running' && world.trainX >= gap.x + gap.len);
+    else assert.ok(world.phase === 'crashed' && world.trainX < gap.x + gap.len);
     assert.equal(hits, Number(drive === 0));
   }
 });
@@ -1027,7 +1089,7 @@ test('releasing throttle preserves momentum and drag slows the train progressive
 
 test('ramp contact creates continuous takeoff across nearby speeds with no pedal input', () => {
   const flights = [];
-  for (const speed of [250, 500, 505, 510, 580]) {
+  for (const speed of [250, 575, 580, 585, 610]) {
     const rail = trackProfile([], [{ x: 1300, amp: 22 }]);
     const suspension = new TrainSuspension(rail, 700, TRAIN);
     let tilt = 0, tiltV = 0, x = 700, lift = 0, airborneFrames = 0;

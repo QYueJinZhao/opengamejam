@@ -18,6 +18,13 @@ function holdHop(world, ready) {
   }
 }
 
+export function landingPedal(world) {
+  const contactX = world.trainX + world.speed * 0.16;
+  const pitch = world.tilt + Math.atan(world.track.gradeAt(contactX));
+  const error = Math.atan2(Math.sin(pitch), Math.cos(pitch)) + world.tiltV * 0.13;
+  return Math.abs(error) > 0.075 ? Math.sign(error) : 0;
+}
+
 export function driveRoute(world, timing = 0, rush = false) {
   const cue = world.drivingCue();
   const bridge = world.tunnelAlert;
@@ -26,11 +33,10 @@ export function driveRoute(world, timing = 0, rush = false) {
   const needsBrake = ['passing', 'counter', 'tension', 'tilt'].includes(cue?.kind) ||
     (!rush && ['wash', 'seesaw'].includes(cue?.kind));
   const brake = stationFinish || blackDist < (rush ? 96 : 145) + timing || needsBrake;
-  const correctInAir = world.suspension.airborne && world.tilt < -0.16 && world.suspension.vy > 15;
-  world.setDriveInput(brake ? -1 : correctInAir ? 0 : 1);
+  world.setDriveInput(world.suspension.airborne ? landingPedal(world)
+    : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1) : brake ? -1 : 1);
   world.setCrouching(brake);
-  const jump = (bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 180) ||
-    world.level.ramps.some(ramp => Math.abs(ramp.x - world.trainX) < 85);
+  const jump = bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 180;
   holdHop(world, jump);
 }
 

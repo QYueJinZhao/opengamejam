@@ -1876,9 +1876,8 @@ test('Authored black bridges and coin stairs stay on flat track and trains brake
       for (let x = bridge.x; x <= bridge.x + bridge.len; x += 12) assert.ok(Math.abs(world.track.gradeAt(x)) <= 0.04, level.id);
     }
     for (const coin of world.skyRings.filter(r => r.tier)) assert.ok(Math.abs(world.track.gradeAt(coin.x)) <= 0.04, level.id);
-    for (const slope of level.slopes) {
-      assert.ok(Math.abs(world.track.gradeAt(slope.x)) < 0.001, level.id);
-      assert.ok(Math.abs(world.track.gradeAt(slope.x + slope.len)) < 0.001, level.id);
+    for (const slope of level.slopes) for (const edge of [slope.x, slope.x + slope.len]) {
+      assert.ok(Math.abs(world.track.gradeAt(edge - 0.01) - world.track.gradeAt(edge + 0.01)) < 0.001, [level.id, edge]);
     }
   }
   const w = new World('s3');

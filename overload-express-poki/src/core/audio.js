@@ -1,8 +1,5 @@
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, exp: _ex } = Math;
-// 抖音小游戏零依赖程序化 PCM 音效 + 轻快循环 BGM + 触觉震动引擎。
-// 全量通过 AudioBuffer + AudioBufferSourceNode.start() 预合成缓存发声：
-// 不依赖 OscillatorNode / AudioParam.exponentialRampToValueAtTime / BiquadFilter / DynamicsCompressor / currentTime 调度，
-// 100% 兼容抖音安卓/iOS 真机 tt.getAudioContext()（含红米等低/中端机型 SDK 4.x）与桌面浏览器。
+// 音效和音乐使用缓存的 PCM。网页支持连续、随速度变化的轮轨和风声。
 
 const PI2 = _PI * 2, _rn = Math.random;
 const _W0='sine',_W1='triangle',_W2='square',_W3='sawtooth';
@@ -122,7 +119,8 @@ export class AudioEngine {
     this.paused = false;
     this.cache = new Map();
     this.lastPlayed = new Map();
-    this.engine = null;
+    this.movement = null;
+    this.musicBus = null;
   }
 
   /** 真机上 AudioContext 若支持 resume 且处于 suspended，在发声前自动恢复 */
@@ -157,6 +155,10 @@ export class AudioEngine {
       }
     } catch {
       this.master = null;
+    }
+    if (this.master) {
+      this.musicBus = ctx.createGain();
+      this.musicBus.connect(this.master);
     }
   }
 
@@ -193,7 +195,7 @@ export class AudioEngine {
   }
 
   /** 获取或预合成单个音效的 PCM AudioBuffer，并用最通用的 src.start() 零参数直接播放 */
-  playBuf(key, dur, renderFn) {
+  playBuf(key, dur, renderFn, bus = this.master) {
     if (!this.ctx || this.muted || this.paused) return;
     this.ensureRunning();
     try {
@@ -209,7 +211,7 @@ export class AudioEngine {
       }
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(this.master || this.ctx.destination);
+      src.connect(bus || this.ctx.destination);
       src.start();
     } catch { /* ignore */ }
   }
@@ -276,7 +278,7 @@ export class AudioEngine {
           decayK: 7.2,
         });
       }
-    });
+    }, this.musicBus || this.master);
   }
 
   launch(count = 1, perfect = false) {
@@ -353,31 +355,48 @@ export class AudioEngine {
     });
   }
 
-  updateEngine(speedRatio, throttle, running) {
+  updateMovement(speedRatio, onRail, running) {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
-    if (!this.engine) {
-      if (!running || this.muted || this.paused || !ctx.createOscillator) return;
-      const oscillator = ctx.createOscillator();
+    this.musicBus?.gain.setTargetAtTime(running && !onRail ? 0 : 1, ctx.currentTime, 0.006);
+    if (!this.movement) {
+      if (!running || this.muted || this.paused || !ctx.createBiquadFilter) return;
+      const noise = ctx.createBufferSource();
+      noise.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const samples = noise.buffer.getChannelData(0);
+      let seed = 8129;
+      for (let i = 0; i < samples.length; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        samples[i] = seed / 0x80000000 - 1;
+      }
+      noise.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.Q.value = 0.55;
       const volume = ctx.createGain();
-      oscillator.type = 'triangle';
       volume.gain.value = 0;
-      oscillator.connect(volume);
+      noise.connect(band);
+      band.connect(volume);
       volume.connect(this.master);
-      oscillator.start();
-      this.engine = { oscillator, volume };
+      noise.start();
+      this.movement = { band, volume };
     }
-    this.engine.oscillator.frequency.setTargetAtTime(48 + speedRatio * 85 + (throttle ? 28 : 0), ctx.currentTime, 0.09);
-    const level = running && !this.paused ? 0.022 + (throttle ? 0.028 : 0) : 0;
-    this.engine.volume.gain.setTargetAtTime(level, ctx.currentTime, 0.07);
+    const ratio = _mn(1.65, _ab(speedRatio));
+    const { band, volume } = this.movement;
+    band.frequency.setTargetAtTime(onRail ? 490 + ratio * 1040 : 260 + ratio * 185, ctx.currentTime, 0.006);
+    const level = running && !this.paused ? ratio * (onRail ? 0.20 : 0.10) : 0;
+    volume.gain.setTargetAtTime(level, ctx.currentTime, 0.006);
   }
 
-  landing(strength) {
+  landing(strength, kind) {
     if (!this.allow('landing', 180)) return;
-    const heavy = strength > 200;
-    const volume = heavy ? 0.24 : 0.14;
-    this.playBuf(heavy ? 'landing_heavy' : 'landing', 0.22, (ch, sr) => {
+    const clean = kind === 'clean';
+    const heavy = kind === 'hard' || (!clean && strength > 200);
+    const volume = heavy ? 0.24 : clean ? 0.105 : 0.14;
+    this.playBuf(clean ? 'landing_clean' : heavy ? 'landing_heavy' : 'landing', 0.22, (ch, sr) => {
       _mt(ch, sr, { type: _W1, f0: 105, f1: 38, dur: 0.20, vol: volume, decayK: 5 });
+      _mn2(ch, sr, { dur: 0.038, vol: 0.16, cutoff: 4500, seed: 741 });
+      if (clean) _mn2(ch, sr, { delay: 0.014, dur: 0.18, vol: 0.20, cutoff: 3100, seed: 748 });
       _mn2(ch, sr, { delay: 0, dur: 0.10, vol: volume * 0.4, cutoff: 750, seed: 742 });
       if (heavy) _mn2(ch, sr, { delay: 0.02, dur: 0.14, vol: 0.09, cutoff: 1450, seed: 743 });
     });

@@ -7,8 +7,10 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
   const gaps = features.filter(feature => feature.kind === 'gap');
   const seesaws = features.filter(feature => feature.kind === 'seesaw');
   const seesawAt = x => seesaws.find(feature => x >= feature.x && x <= feature.x + feature.len);
-  // The rising face stores vertical momentum. The short trailing face lets the wheels leave the lip.
-  const lips = ramps.map(({ x, amp = 23 }) => ({ x, height: amp * 2.5, approach: Math.max(360, amp * 5 / 0.28), exit: 130 }));
+  // A distinct lip launches the coach. A longer descending face catches the wheels farther down the arc.
+  const lips = ramps.map(({ x, amp = 23 }) => ({
+    x, height: amp * 2.5, approach: Math.max(360, amp * 5 / 0.28), exit: Math.max(290, amp * 13), drop: amp * 0.48,
+  }));
   for (const feature of features) {
     if (feature.kind === 'rock' || feature.kind === 'counter') {
       humps.push({ start: feature.x, span: feature.len, height: feature.height });
@@ -42,7 +44,7 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
       const t = (x - lip.x + lip.approach) / lip.approach;
       const u = (x - lip.x) / lip.exit;
       if (t > 0 && t <= 1) y -= lip.height * t * t;
-      else if (u > 0 && u < 1) y -= lip.height * (1 - u) ** 2;
+      else if (u > 0 && u < 1) y += -lip.height * (1 - u) ** 5 + 16 * lip.drop * (u * (1 - u)) ** 2;
     }
     return y;
   }
@@ -66,7 +68,7 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
       const t = (x - lip.x + lip.approach) / lip.approach;
       const u = (x - lip.x) / lip.exit;
       if (t > 0 && t <= 1) grade += 2 * lip.height * t / lip.approach;
-      else if (u > 0 && u < 1) grade -= 2 * lip.height * (1 - u) / lip.exit;
+      else if (u > 0 && u < 1) grade -= (5 * lip.height * (1 - u) ** 4 + 32 * lip.drop * u * (1 - u) * (1 - 2 * u)) / lip.exit;
     }
     const bridge = seesawAt(x);
     if (bridge) grade -= Math.sin(bridge.angle);

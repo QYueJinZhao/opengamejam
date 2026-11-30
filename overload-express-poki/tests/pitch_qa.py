@@ -332,15 +332,18 @@ def run(out):
             advance_until(page, '^A ◀$', 3500, 16)
             advance_until(page, '^TRAIN WRECK$', 2500, 16)
             page.keyboard.up('d')
-            label(page, '^RESTART$')
+            label(page, '^RETRY SAME CREW$')
             photos = page.evaluate('window.photoTelemetry')
             assert photos['captures'] and not any(photos['captures']), photos
             assert page.evaluate("!JSON.parse(localStorage.getItem('overload_express_poki_v2') || '{}').bestByLevel?.s1")
             shot(page, 'wreck-640')
-            press_label(page, '^RESTART$')
-            advance_until(page, '^CLICK THE ROOF$', 700)
-            assert seats(page) == '5'
-            checks.append('tail-loaded throttle can wreck, takes a clean crash photo and restarts with an empty roof')
+            press_label(page, '^RETRY SAME CREW$')
+            advance_until(page, '^D$', 850, 16)
+            assert not page.evaluate("frameLabels.some(a => /CLICK THE ROOF|TRAIN WRECK/.test(a.text))")
+            page.keyboard.down('d')
+            advance_until(page, '^TRAIN WRECK$', 5000, 16)
+            page.keyboard.up('d')
+            checks.append('tail-loaded throttle wrecks, captures a clean photo and retries the same crew immediately')
             ctx.close()
 
             for width, height in [(844, 390), (390, 844)]:

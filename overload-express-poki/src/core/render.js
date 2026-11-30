@@ -416,6 +416,7 @@ export class StageRenderer {
     this.driveLead = 0;
     this.driveZoom = 0;
     this.landingAge = 1;
+    this.cleanTrailUntil = -Infinity;
     this.landingDustWheels = 0;
     this.camDipY = 0;
     this.railAge = 1;
@@ -453,6 +454,7 @@ export class StageRenderer {
     this.wheelRoll.fill(0);
     this.wheelRollX = null;
     this.skidUntil = this.boostUntil = this.hopAt = -Infinity;
+    this.cleanTrailUntil = -Infinity;
     this.hopRider = null;
     this.landingDustWheels = 0;
     this.driveLead = 0;
@@ -760,10 +762,12 @@ export class StageRenderer {
     }
   }
 
-  land(strength, world) {
-    if (this.reduceMotion || strength <= 260) return;
+  land(strength, world, kind) {
+    if (this.reduceMotion) return;
+    if (kind === 'clean') this.cleanTrailUntil = this.fxTime + 0.42;
+    if (kind !== 'hard' && strength <= 260) return;
     this.landingAge = 0;
-    this.camDipY = Math.min(9, strength * 0.025);
+    this.camDipY = Math.min(9, (kind === 'hard' ? Math.max(295, strength) : strength) * 0.025);
     if (world) {
       this.landingDustWheels = 0b11;
       this.updateLandingDust(world);
@@ -1075,6 +1079,17 @@ export class StageRenderer {
     this.drawSkyRings(ctx, world, leftV, rightV);
     this.drawRouteBridges(ctx, world, leftV, rightV);
     this.drawForegroundVerge(ctx, world, leftV, rightV);
+    if (this.cleanTrailUntil > this.fxTime) {
+      const life = (this.cleanTrailUntil - this.fxTime) / 0.42;
+      const x = ORIGIN_X - TRAIN.halfW;
+      const y = this.trainBaseY(world);
+      _sv(ctx);
+      _ss(ctx, '#fff');
+      _lw(ctx, 2.5);
+      _ga(ctx, 0.85 * life);
+      for (let i = 0; i < 4; i++) _ln(ctx, x - i * 17, y - 12 - i * 17, x - 85 - i * 25, y - 11 - i * 17);
+      _r(ctx);
+    }
     if (this.motionLook > 0.04) this.drawSpeedLines(ctx, world, leftV, rightV);
     // Snowy biome falling snowflakes / Storm rain / Lava embers / Low-G violet motes!
     if (theme.isSnow) {

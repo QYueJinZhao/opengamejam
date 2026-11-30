@@ -53,7 +53,7 @@ export function campaignTrack(level) {
       const x = center + (longFlight ? 770 : beat === 'L' ? 282 : 147);
       const len = longFlight ? 148 : 248;
       if (longFlight) terrain.push({ kind: 'gap', x: center + 20, len: 750, drop: 340 });
-      slopes.push({ x, len, grade: 0.18 });
+      slopes.push({ x, len, grade: -0.18 });
       terrain.push({ kind: 'landing', x, len });
     }
     if (beat === 's') terrain.push({ kind: 'seesaw', x: center - 176, len: 352 });
