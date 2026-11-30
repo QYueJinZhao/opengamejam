@@ -198,7 +198,13 @@ def run(out):
                 shot(page, 'qa-platform-returned-' + str(width))
                 refund_hint = None
                 if not touch:
-                    tap(*screen(388, 348))
+                    tap(*screen(710, 348))
+                    page.wait_for_timeout(300)
+                    page.mouse.move(*screen(710, 330))
+                    page.mouse.down()
+                    page.mouse.move(*screen(264, 555), steps=8)
+                    page.mouse.up()
+                    page.mouse.move(3, 3)
                     refund_hint = label(page, 'LEAVE 1 WAITING')['text']
                     assert resources() == ['3', None, False]
                 press_label(page, '▶ 发车|GO!', touch)
@@ -256,10 +262,10 @@ def run(out):
             def speed_ratio():
                 return float(label(page, r'^\d+\.\d{2}×$')['text'][:-1])
 
-            page.clock.run_for(2450)
+            page.clock.run_for(500)
             label(page, '^COAST$')
             slope_speeds['flat'] = speed_ratio()
-            advance_until(page, '^STEEP CLIMB · HOLD D$', 19000, 150)
+            advance_until(page, '^STEEP CLIMB · HOLD D$', 70000, 500)
             page.clock.run_for(2100)
             slope_speeds['uphill'] = speed_ratio()
             shot(page, 'qa-coast-uphill-640')
@@ -268,7 +274,7 @@ def run(out):
             label(page, '^BOOSTING$')
             slope_speeds['throttle_310ms'] = speed_ratio()
             shot(page, 'qa-throttle-recovery-640')
-            assert 0.27 <= slope_speeds['flat'] <= 0.33, slope_speeds
+            assert 0.18 <= slope_speeds['flat'] <= 0.30, slope_speeds
             assert slope_speeds['uphill'] < 0.19, slope_speeds
             assert slope_speeds['throttle_310ms'] > slope_speeds['uphill'] + 0.19, slope_speeds
             advance_until(page, '^GRADE$', 32000)
@@ -349,7 +355,6 @@ def run(out):
             page.keyboard.press('Space')
             advance_until(page, '^5/5$', 1000)
             page.keyboard.down('d')
-            advance_until(page, '^GRIP STRAIN · HOLD A$', 5500, 33)
             advance_until(page, '^SNAP!$', 15500, 33)
             shot(page, 'qa-tower-snap-640')
             page.keyboard.down('a')
@@ -362,6 +367,17 @@ def run(out):
 
             ctx, page = make(1280, 720)
             page.goto(origin + '/?lang=en')
+            label(page, '^SPRINTER$')
+            locked_crew_visible = r"frameLabels.some(a => /\b(?:SUMO|ACROBAT|KINGS?)\b/i.test(a.text))"
+            assert not page.evaluate(locked_crew_visible)
+            press_label(page, '^GARAGE$')
+            label(page, '^Express Cap$')
+            page.keyboard.press('4')
+            page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+            assert not page.evaluate(locked_crew_visible)
+            assert page.evaluate("frameLabels.some(a => a.text === 'Express Cap')")
+            shot(page, 'qa-starter-crew-collection')
+            page.keyboard.press('Escape')
             board_first(page)
             page.goto(origin)
             label(page, '▶\\s*PLAY')
@@ -375,6 +391,8 @@ def run(out):
             label(page, '^PAUSED$')
             press_label(page, 'ROUTE MAP')
             label(page, 'DAILY EXPRESS')
+            label(page, 'Clear unlocks · New crew member')
+            assert not page.evaluate(locked_crew_visible)
             assert not page.evaluate("frameLabels.some(a => a.text === 'GO!' || a.text === '▶ GO!')")
             shot(page, 'qa-route-map')
             page.keyboard.press('Escape')
@@ -382,6 +400,7 @@ def run(out):
             press_label(page, 'RESUME')
             label(page, '^CLICK THE ROOF$')
             checks.append('returning menu, nested map, pause and resume')
+            checks.append('locked roles stay hidden at boarding, in the garage and on the map even after a garage hotkey')
 
             # Board, launch on the first crest and brake for the bridge and terminal.
             ctx.close()
@@ -533,7 +552,6 @@ def run(out):
             assert not page.evaluate("frameLabels.some(a => /choose slot|STAR UP/i.test(a.text))")
             press_label(page, '^GARAGE$')
             label(page, '^CAMPAIGN COLLECTION$')
-            shot(page, 'qa-campaign-collection')
             press_label(page, '^Train paint$')
             press_label(page, '^Steam Livery$')
             label(page, 'Clear station 6')
@@ -562,6 +580,13 @@ def run(out):
             page.goto(origin + '/?level=13&lang=en')
             press_label(page, '^GARAGE$')
             label(page, '^CAMPAIGN COLLECTION$')
+            for role in ('SPRINTER', 'SUMO', 'ACROBAT', 'KING'):
+                label(page, '^' + role + '$')
+            page.keyboard.press('4')
+            label(page, '^Night Cape$')
+            page.keyboard.press('1')
+            label(page, '^Express Cap$')
+            shot(page, 'qa-campaign-collection')
             press_label(page, r'^Buy · 160 G$')
             page.wait_for_function("JSON.parse(localStorage.getItem('overload_express_poki_v2')).tickets === 740")
             press_label(page, '^Endless paint$')

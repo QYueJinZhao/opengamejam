@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, DT, TRAIN, TYPE_MAP, LEVELS, DRIVE_SPEED } from '../src/core/physics.js';
-import { TRAIN_TILT_LIMIT } from '../src/core/suspension.js';
+import { TRAIN_TILT_LIMIT, TrainSuspension } from '../src/core/suspension.js';
 import { trackProfile } from '../src/core/terrain.js';
 import * as webInput from '../src/platform/input_web.js';
 import { ProgressStore } from '../src/core/progress.js';
@@ -31,8 +31,8 @@ test('driving input uses either key pair or pointer halves and braking wins simu
   assert.equal(webInput.readDriveInput(new Set(['KeyW', 'KeyS']), new Map()), 0);
 });
 
-test('holding either drive pedal establishes three distinct speeds and braking never exhausts the crew', () => {
-  const cases = [[0, 120], [1, 580], [-1, 72]];
+test('holding either drive pedal establishes its speed and braking never exhausts the crew', () => {
+  const cases = [[1, 580], [-1, 72]];
   for (const [drive, expectedSpeed] of cases) {
     const world = addRiders(track());
     world.setDriveInput(drive);
@@ -79,13 +79,15 @@ test('a throttle pulse visibly lifts the nose within 300 ms and a brake pulse di
   };
   tick(0, 200);
   const start = world.speed;
-  const [lift] = tick(1, 36);
-  assert.ok(world.speed - start >= 160 && lift <= -10, JSON.stringify({ gain: world.speed - start, lift }));
+  tick(1, 18);
+  assert.ok(world.speed - start >= 80, 'throttle supplies acceleration within 150 ms');
+  const [lift] = tick(1, 18);
+  assert.ok(world.speed - start >= 160 && lift <= -8, JSON.stringify({ gain: world.speed - start, lift }));
   const [heldLift] = tick(1, 90);
-  assert.ok(heldLift >= -18, heldLift);
+  assert.ok(heldLift >= -22, heldLift);
   const peak = world.speed;
   const [, dive] = tick(-1, 44);
-  assert.ok(peak - world.speed >= 130 && dive >= 6 && world.crouchBlend > 0.9,
+  assert.ok(peak - world.speed >= 130 && dive >= 2 && world.crouchBlend > 0.9,
     JSON.stringify({ loss: peak - world.speed, dive, crouch: world.crouchBlend }));
 });
 
@@ -117,7 +119,7 @@ test('a full row of Sumos accelerates and launches lower than a single Sprinter'
   assert.ok(results[0].lift >= results[1].lift * 1.28 && results[1].lift > 8, JSON.stringify(results));
 });
 
-test('a structural grip warns for a quarter second, can recover, and snaps with spin', () => {
+test('a structural grip warns, can recover, and releases while retaining its momentum', () => {
   const world = new World(track(), 27);
   assert.ok(world.launchAt(0, TRAIN.roofY - 12));
   for (let i = 0; i < 40; i++) world.step(DT);
@@ -148,7 +150,7 @@ test('a structural grip warns for a quarter second, can recover, and snaps with 
   const before = (top.p1.x - top.p1.ox) - (top.p0.x - top.p0.ox);
   assert.equal(apply(1, 3.6).filter(event => event.type === 'towerBreak').length, 1);
   const after = (top.p1.x - top.p1.ox) - (top.p0.x - top.p0.ox);
-  assert.ok(Math.abs(after - before) > 1);
+  assert.equal(after, before, 'disconnecting a joint does not invent a throw velocity');
 });
 
 test('tower hitstop consumes 55 ms, slows 120 ms, and never stacks in the cooldown', () => {
@@ -170,9 +172,11 @@ test('tower hitstop consumes 55 ms, slows 120 ms, and never stacks in the cooldo
 test('throttle and brake change pitch in opposite directions while the wheels are off the rail', () => {
   const result = [];
   for (const input of [1, -1]) {
-    const world = addRiders('s1');
-    world.setDriveInput(1);
-    for (let i = 0; i < 600 && !(world.airLift > 18); i++) world.step(DT);
+    const world = addRiders(track());
+    world.speed = 400;
+    world.suspension.y -= 180;
+    world.suspension.vy = -80;
+    world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
     assert.ok(world.suspension.wheels.every(wheel => !wheel.contact));
     const speed = world.speed;
     world.setDriveInput(input);
@@ -286,12 +290,12 @@ test('a crate needs speed even with a front Sumo and resets with the train', () 
     }
     world.setDriveInput(pedal);
     const impacts = [];
-    for (let i = 0; i < 2200 && world.trainX < 1080; i++) {
+    for (let i = 0; i < 12000 && world.trainX < 1080; i++) {
       world.step(DT);
       impacts.push(...world.drainEvents().filter(event => ['crateSmash', 'crateBump'].includes(event.type)));
     }
     assert.deepEqual(impacts.map(event => event.type), [expected], [pedal, frontSumo, entrySpeed]);
-    assert.equal(impacts[0].anchor, frontSumo);
+    assert.ok(world.trainX >= 1080, 'wheel contact provides a way over an intact crate');
     assert.equal(world.stationScore().crates, expected === 'crateSmash' ? 8 : 0);
     assert.ok(world.restoreDepartSnapshotToLoading());
     assert.equal(world.stationScore().crates, 0);
@@ -396,4 +400,93 @@ test('a prior campaign B and its paid gold survive the higher rating line', () =
   assert.equal(store.data.bestByLevel.s1, LEVELS[0].targets[0]);
   assert.equal(store.data.bestRewardByLevel.s1, 25);
   assert.equal(store.wallet(false), 47);
+});
+
+test('v7.2 records keep their grade and paid reward after the contact-physics rebalance', () => {
+  const raw = { scoreVersion: 14, unlockedIdx: 9, bestByLevel: { s3: 28 }, rankByLevel: { s3: 'B' },
+    bestRewardByLevel: { s3: 45 }, tickets: 180, ownedRiderSkins: ['express_cap'] };
+  const store = new ProgressStore({ get: () => raw, set() {} });
+  assert.equal(store.data.bestByLevel.s3, LEVELS[2].targets[0]);
+  assert.equal(store.data.rankByLevel.s3, 'B');
+  assert.equal(store.data.bestRewardByLevel.s3, 45);
+  assert.equal(store.wallet(false), 180);
+  assert.ok(store.isRoleUnlocked('king_vip') && store.data.ownedRiderSkins.includes('express_cap'));
+});
+
+test('releasing throttle preserves momentum and drag slows the train progressively', () => {
+  const world = addRiders(track());
+  world.setDriveInput(1);
+  for (let i = 0; i < 220; i++) world.step(DT);
+  const entry = world.speed;
+  world.setDriveInput(0);
+  for (let i = 0; i < 18; i++) world.step(DT);
+  assert.ok(world.speed > entry - 20 && world.speed < entry, [entry, world.speed]);
+  const afterRelease = world.speed;
+  for (let i = 0; i < 120; i++) world.step(DT);
+  assert.ok(world.speed < afterRelease && world.speed > entry * 0.70);
+});
+
+test('ramp contact creates continuous takeoff across nearby speeds with no pedal input', () => {
+  const flights = [];
+  for (const speed of [250, 500, 505, 510, 580]) {
+    const rail = trackProfile([], [{ x: 1300, amp: 22 }]);
+    const suspension = new TrainSuspension(rail, 700, TRAIN);
+    let tilt = 0, tiltV = 0, x = 700, lift = 0, airborneFrames = 0;
+    for (let i = 0; i < 1000 && x < 1900; i++) {
+      const beforeV = suspension.vy;
+      const wasAirborne = suspension.airborne;
+      x += speed * DT;
+      ({ tilt, tiltV } = suspension.advance(rail, DT, x, tilt, tiltV, {
+        gravity: 760, mass: { totalMass: 1, comX: 0, norm: 0 }, drive: 0, accelX: 0, speed,
+      }));
+      if (suspension.airborne) {
+        lift = Math.max(lift, rail.yAt(x) - suspension.y);
+        airborneFrames++;
+        if (wasAirborne && !suspension.landingSpeed) assert.ok(Math.abs(suspension.vy - beforeV - 760 * DT) < 1e-6);
+      }
+    }
+    flights.push({ lift, airborneFrames });
+  }
+  assert.equal(flights[0].airborneFrames, 0);
+  assert.ok(flights.slice(1).every(flight => flight.lift > 35 && flight.airborneFrames > 0));
+  assert.ok(Math.abs(flights[2].lift - flights[1].lift) < 3);
+  assert.ok(Math.abs(flights[3].lift - flights[2].lift) < 3);
+  assert.ok(flights[4].airborneFrames > flights[1].airborneFrames);
+});
+
+test('rock and gap contact reports leave velocity and pitch to the suspension', () => {
+  for (const feature of [{ kind: 'rock', x: 1000, len: 65, height: 16 }, { kind: 'gap', x: 1000, len: 160 }]) {
+    const world = addRiders(track({ terrain: [feature] }));
+    world.trainX = feature.kind === 'rock' ? 1128 : 960;
+    world.speed = 250;
+    world.tiltV = 0.3;
+    world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
+    const vy = world.suspension.vy;
+    world.stepTerrainFeatures();
+    assert.equal(world.speed, 250);
+    assert.equal(world.tiltV, 0.3);
+    assert.equal(world.suspension.vy, vy);
+  }
+});
+
+test('loaded suspension settles without contact chatter at several integration intervals', () => {
+  const outcomes = [];
+  for (const dt of [1 / 30, 1 / 60, DT]) {
+    const rail = trackProfile();
+    const suspension = new TrainSuspension(rail, 0, TRAIN);
+    suspension.y -= 80;
+    let tilt = 0, tiltV = 0;
+    const settled = [];
+    for (let i = 0; i < Math.round(8 / dt); i++) {
+      ({ tilt, tiltV } = suspension.advance(rail, dt, 0, tilt, tiltV, {
+        gravity: 760, mass: { totalMass: 20, comX: 12, norm: 0.075 }, drive: 0, accelX: 0,
+      }));
+      assert.ok(Number.isFinite(suspension.y) && Math.abs(tilt) <= TRAIN_TILT_LIMIT);
+      if (i * dt > 7) settled.push(suspension.y);
+    }
+    assert.ok(Math.max(...settled) - Math.min(...settled) < 0.02);
+    assert.ok(suspension.wheels.every(wheel => wheel.contact));
+    outcomes.push(suspension.y);
+  }
+  assert.ok(Math.max(...outcomes) - Math.min(...outcomes) < 0.02);
 });

@@ -182,7 +182,7 @@ export function stationChecks(level) {
   });
 }
 
-function verify(rows) {
+export function verify(rows) {
   for (const row of rows) {
     const level = LEVELS[row.station - 1];
     const key = level.id + ' at ' + row.timing;
@@ -194,7 +194,6 @@ function verify(rows) {
       key + ' an actively driven lineup passes the station');
     for (const passive of [row.idleFlat, row.idleSumos].filter(Boolean)) {
       assert.ok(passive.grade === 'C', key + ' a coasting flat roof misses B: ' + passive.score);
-      assert.equal(passive.crates, 0, key + ' a coasting flat roof cannot smash crates');
     }
     for (const passive of [row.idleFlat, row.idleSumos, row.idleTall].filter(Boolean)) {
       assert.ok(!passive.onTime && passive.schedule === 0, key + ' cruising misses the express schedule');

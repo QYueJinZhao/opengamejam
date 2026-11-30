@@ -352,6 +352,16 @@ export class AudioEngine {
     });
   }
 
+  landing(strength) {
+    if (!this.allow('landing', 180)) return;
+    const heavy = strength > 200;
+    const volume = heavy ? 0.24 : 0.14;
+    this.playBuf(heavy ? 'landing_heavy' : 'landing', 0.22, (ch, sr) => {
+      _mt(ch, sr, { type: _W1, f0: 105, f1: 38, dur: 0.20, vol: volume, decayK: 5 });
+      _mn2(ch, sr, { delay: 0, dur: 0.10, vol: volume * 0.4, cutoff: 750, seed: 742 });
+    });
+  }
+
   snap() {
     if (!this.allow('snap', 55)) return;
     this.playBuf('snap', 0.11, (ch, sr) => {

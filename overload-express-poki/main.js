@@ -204,7 +204,7 @@ function startLevelObj(levelObj, { showTitle = false } = {}) {
     // Live 3-second hook: runaway overloaded 3-layer train hurtling across the sunny background!
     const demoTypes = ['fat', 'thin', 'thin', 'thin', 'thin', 'acrobat', 'acrobat', 'vip', 'thin'];
     for (let i = 0; i < demoTypes.length; i++) {
-      const t = demoTypes[i];
+      const t = world.getRoleCard(demoTypes[i]) ? demoTypes[i] : 'thin';
       world.launchAt(-110 + (i % 5) * 52, TRAIN.roofY - 18 - _fl(i / 5) * 44, 0, { free: true, typeId: t });
     }
     world.depart();
@@ -369,7 +369,7 @@ async function handleTapButton(box) {
       launchNextEndlessWave(box.choice || null);
       break;
     case 'focus_crew':
-      ui.crewFocus = box.cardId;
+      if (progress.isRoleUnlocked(box.cardId)) ui.crewFocus = box.cardId;
       break;
     case 'focus_paint':
       ui.skinFocus = box.skinId;
@@ -623,9 +623,8 @@ platform.onKeyDown((code) => {
 
   if (world.phase === _S1 || world.phase === _S2) {
     if (code >= 'Digit1' && code <= 'Digit4') {
-      const card = SQUAD_CARD_LIST[Number(code.slice(5)) - 1];
-      const slotIdx = world.runCards.findIndex(slot => slot.cardId === card.id);
-      if (slotIdx >= 0) handleTapButton({ id: 'pick_loadout_slot', slotIdx });
+      const slotIdx = Number(code.slice(5)) - 1;
+      if (world.runCards[slotIdx]) handleTapButton({ id: 'pick_loadout_slot', slotIdx });
     } else if (code === 'KeyZ') {
       world.undoLastBatch();
     } else if (code === 'Space' || code === 'Enter') {
@@ -822,23 +821,19 @@ function handleEvents() {
       audio.throttle();
     } else if (ev.type === 'engineBrake') {
       if (world.speed > world.level.maxSpeed * 0.48) audio.brakeScreech();
-    } else if (ev.type === 'rampLaunch') {
-      if (!reducedMotion.matches) _shk(3);
     } else if (ev.type === 'rampLand') {
-      audio.snap();
-      if (!reducedMotion.matches) _shk(Math.min(5, ev.strength / 95));
+      audio.landing(ev.strength);
+      stage.land(ev.strength);
     } else if (ev.type === 'crateSmash') {
       audio.bonk();
       stage.burstCrate(ev.x, ev.y);
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 28, L('CRATE SMASH!', '木箱撞碎！'), '#ffc16f', 24);
     } else if (ev.type === 'crateBump') {
       audio.bonk();
-      if (!reducedMotion.matches) _shk(4);
     } else if (ev.type === 'rockClear') {
       queueSceneShot('rock-clear', L('CLEAN ROCK HOP!', '险跃暗石！'), 2, ev);
     } else if (ev.type === 'gapDrop' || ev.type === 'rockBump') {
       audio.bonk();
-      if (!reducedMotion.matches) _shk(6);
       _pop(ORIGIN_X + ev.x, GROUND_Y + TRAIN.roofY - 50,
         ev.type === 'gapDrop' ? L('SHORT JUMP!', '没跳过去！') : L('REAR WHEEL HIT!', '后轮磕石！'), '#ffc16f', 23);
     } else if (ev.type === 'royalRivals') {
@@ -849,14 +844,6 @@ function handleEvents() {
     } else if (ev.type === 'braking') {
       _shk(4);
       _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 88, L('⚠ BRAKE AHEAD', '⚠ 前方进站制动'), '#F59E0B', 20);
-    } else if (ev.type === 'tipWarning') {
-      audio.brakeScreech();
-    } else if (ev.type === 'tipSpill') {
-      if (!ev.snapped) {
-        audio.snap();
-        if (!reducedMotion.matches) _shk(4);
-        _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 27, L('TOWER TIPPED!', '翻塔啦！'), '#FB923C', 24);
-      }
     } else if (ev.type === 'towerTension') {
       audio.towerTension();
     } else if (ev.type === 'towerBreak') {

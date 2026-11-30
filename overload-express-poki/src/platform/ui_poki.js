@@ -1,5 +1,5 @@
 // Poki Polished Tactile UI — Clean Vector Craftsmanship + Ultra-Short Universal Hints (1-3 Words)
-import { LEVELS, WORLDS, PASSENGER_META, RARITY_META, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST, DECK_MAX, todayDateKey } from '../core/levels.js';
+import { LEVELS, WORLDS, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST, todayDateKey } from '../core/levels.js';
 import { LAYER_POINTS, layerPoints } from '../core/physics.js';
 import { COIN_TYPES } from '../core/coins.js';
 import { FORMATION_GUIDES, stationMechanics, counterForRole } from '../core/formations.js';
@@ -108,17 +108,18 @@ function drawCrewGlyph(ctx, x, y, r, color = _C12) {
   _r(ctx);
 }
 
-function arrivalTipText(reason) {
+function arrivalTipText(reason, hasSumo) {
+  const base = hasSumo ? L(' Use Sumo as the base.', ' · 可用胖叔打底') : '';
   switch (reason) {
-    case 'king_fell': return L('The King fell. Put Sumo beneath the tower.', '国王摔落 · 用胖叔托住塔底');
+    case 'king_fell': return L('The King fell. Seat him on a stable tower.', '国王摔落 · 让国王坐稳塔顶') + base;
     case 'king_clash': return L('Rival kings clashed. Seat them apart.', '王不见王 · 将两位国王分开');
-    case 'slope': return L('A tower shifted on the hill. Anchor it with Sumo.', '坡道甩散了人塔 · 用胖叔压住塔底');
+    case 'slope': return L('A tower shifted on the hill. Build a wider base.', '坡道甩散了人塔 · 加宽塔底') + base;
     case 'express': return L('The express shook the crew. Duck as it passes.', '会车甩落了乘客 · 两车交错时缩头');
     case 'brake': return L('Grip broke under braking. Duck into the stop.', '急刹时松手了 · 进站前按住缩头');
-    case 'downhill': return L('The tall stack tipped downhill. Try Sumo under it.', '下坡晃散了高塔 · 试试用胖叔打底');
-    case 'tip': return L('The tower tipped. Brake as it wobbles, or use a Sumo base.', '高塔翻散了 · 摇晃时刹车缩头，或用胖叔打底');
+    case 'downhill': return L('The stack tipped downhill. Brake before the descent.', '下坡晃散了高塔 · 下坡前刹车') + base;
+    case 'tip': return L('The tower tipped. Brake as it wobbles.', '高塔翻散了 · 摇晃时刹车缩头') + base;
     case 'bridge': return L('Brake as the low bridge reaches the roof.', '撞到限高桥 · 桥到车头前刹车缩头');
-    case 'accelerate': return L('The launch threw riders back. Lift off the throttle or add Sumo.', '起步甩落乘客 · 松开油门，或用胖叔打底');
+    case 'accelerate': return L('The launch threw riders back. Ease off the throttle.', '起步甩落乘客 · 适时松开油门') + base;
     case 'fall': return L('A rider fell. Try a wider base.', '有人跌落 · 把底层摆稳些');
     case 'board': return L('No riders arrived. Start with riders on the roof.', '没人到站 · 先把乘客放到车顶');
     case 'mail_ducked': return L('Passed under the mail. Stand up to catch it.', '缩头错过邮袋 · 接袋时先站起');
@@ -663,20 +664,18 @@ export class PokiUI {
 
   drawLoadingDock(ctx, world, lx, rx, isTouch, mechanics) {
     const slots = world.runCards;
-    const cards = SQUAD_CARD_LIST.map(card =>
-      slots.find(slot => slot.cardId === card.id) || { cardId: card.id, typeId: card.typeId, locked: true });
     const compact = rx - lx < 900;
     const h = 90;
     const gap = 10;
-    const cols = compact ? Math.min(3, cards.length) : cards.length;
-    const rows = Math.ceil(cards.length / cols);
+    const cols = compact ? Math.min(3, slots.length) : slots.length;
+    const rows = Math.ceil(slots.length / cols);
     const goW = compact ? 250 : 178;
     const undoW = compact ? 128 : 90;
     const goX = rx - goW;
     const undoX = goX - gap - undoW;
     const cardArea = (compact ? rx : undoX - gap * 2) - lx;
     const spacePerCard = (cardArea - (cols - 1) * gap) / cols;
-    const cardW = !compact && cards.length <= 2 ? Math.min(246, spacePerCard) : spacePerCard;
+    const cardW = slots.length <= 2 ? Math.min(246, spacePerCard) : spacePerCard;
     const actionH = compact ? 82 : h;
     const y = compact ? Math.max(VH - 114, this.visibleBottom - 14 - actionH - rows * (h + gap)) : VH - 114;
     const actionY = compact ? y + rows * (h + gap) : y;
@@ -685,23 +684,18 @@ export class PokiUI {
 
     _bx(ctx, lx - 16, y - 11, rx - lx + 32, actionY + actionH - y + 30, 2, INK);
     _bx(ctx, lx - 16, y - 11, rx - lx + 32, 4, 1, '#bb9f6c');
-    for (let i = 0; i < cards.length; i++) {
-      const slot = cards[i];
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
       const card = SQUAD_CARDS[slot.cardId];
-      const slotIdx = slots.indexOf(slot);
-      const available = world.canDeploySlot(slotIdx);
-      const selected = available && world.activeSlotIdx === slotIdx;
+      const available = world.canDeploySlot(i);
+      const selected = available && world.activeSlotIdx === i;
       const x = lx + (i % cols) * (cardW + gap);
       const top = y + Math.floor(i / cols) * (h + gap);
       const match = plan && plan.marks.find(mark => mark[0] === slot.typeId);
       const fill = selected ? PAPER : available ? PETROL : '#35434b';
       const fg = selected ? INK : available ? PAPER : '#c4c5bb';
       this.drawToyCard(ctx, x, top, cardW, h, { fill, border: selected || (match && world.formationGuideOpen) ? AMBER : '#648582', radius: 11, shadow: 3 });
-      drawPortrait(ctx, slot.typeId, x + cardW * (slot.locked ? 0.33 : 0.50), top + 38, 1.58);
-      if (slot.locked) {
-        drawIcon(ctx, 'lock', x + cardW * 0.61, top + 32, 18, fg);
-        _tx(ctx, 'S' + card.station, x + cardW * 0.68, top + 38, fg, F(17, 1), _AL);
-      }
+      drawPortrait(ctx, slot.typeId, x + cardW / 2, top + 38, 1.58);
       if (!isTouch) {
         _bx(ctx, x + 6, top + 6, 20, 21, 5, selected ? AMBER : PAPER);
         _tx(ctx, String(i + 1), x + 16, top + 22, INK, F(16, 1), _AC);
@@ -719,7 +713,7 @@ export class PokiUI {
       ctx.textAlign = _AC;
       ctx.fillStyle = selected ? INK : fg;
       ctx.fillText(trCardName(card), x + nameW / 2, top + 79, nameW - 13);
-      if (!slot.locked) this.addBox('pick_loadout_slot', x, top, cardW, h, { slotIdx });
+      this.addBox('pick_loadout_slot', x, top, cardW, h, { slotIdx: i });
     }
 
     const canUndo = !world.grabbedPerson && world.undoStack.length > 0;
@@ -960,7 +954,7 @@ export class PokiUI {
 
     const reason = world.arrivalTip();
     const tip = needsSchedule ? L('Boost between hazards to arrive on time.', '避开机关后加油，争取准点到站。')
-      : rank.idx < 3 || reason === 'king_fell' || reason === 'king_clash' ? arrivalTipText(reason) : '';
+      : rank.idx < 3 || reason === 'king_fell' || reason === 'king_clash' ? arrivalTipText(reason, world.getRoleCard('fat')) : '';
     if (tip) reveal(this.gradeAt, () => {
       _bx(ctx, left, y + 405, contentW, 29, 5, '#f5ddaf');
       ctx.fillStyle = '#784335'; ctx.font = F(17); ctx.textAlign = _AL;
@@ -1199,8 +1193,11 @@ export class PokiUI {
       ctx.font = F(12);
       const rewardCard = SQUAD_CARDS[STATION_CARD_REWARDS[lv.id]];
       const paint = TRAIN_SKINS.find(item => item.station === lv.index);
-      const unlock = rewardCard ? trCardName(rewardCard) : paint ? trSkinName(paint) : '';
-      ctx.fillText(unlock ? L('Clear unlocks · ', '首通解锁 · ') + unlock : L(...guide.hint), x + 12, y + 69, cardW - 24);
+      const reward = rewardCard
+        ? (progress.isRoleUnlocked(rewardCard.id) ? trCardName(rewardCard) : L('New crew member', '新角色'))
+        : paint ? trSkinName(paint) : '';
+      const hint = reward ? L('Clear unlocks · ', '首通解锁 · ') + reward : unlocked ? L(...guide.hint) : '';
+      ctx.fillText(hint, x + 12, y + 69, cardW - 24);
 
       _tx(ctx, L('HIGH ≈' + lv.referenceScore + '  ·  SS ' + lv.targets[3], '高分参考 ≈' + lv.referenceScore + '  ·  SS ' + lv.targets[3]), x + 12, y + 94, PETROL, F(15), _AL);
 
@@ -1295,13 +1292,13 @@ export class PokiUI {
   }
 
   drawRiderCollection(ctx, progress, x, y, w, level) {
-    const focus = SQUAD_CARDS[this.crewFocus] || SQUAD_CARD_LIST[0];
+    const cards = SQUAD_CARD_LIST.filter(card => progress.isRoleUnlocked(card.id));
+    const focus = cards.find(card => card.id === this.crewFocus) || cards[0];
     const mechanics = level ? stationMechanics(level) : [];
-    const cw = (w - 48) / SQUAD_CARD_LIST.length;
-    SQUAD_CARD_LIST.forEach((card, i) => {
-      const available = progress.isRoleUnlocked(card.id);
+    const cw = Math.min(218, (w - 48) / cards.length);
+    cards.forEach((card, i) => {
       const bx = x + 24 + i * cw;
-      _bx(ctx, bx, y + 153, cw - 8, 104, 10, card.id === focus.id ? AMBER : available ? WHITE : SLATE, INK, 2);
+      _bx(ctx, bx, y + 153, cw - 8, 104, 10, card.id === focus.id ? AMBER : WHITE, INK, 2);
       drawPortrait(ctx, card.typeId, bx + (cw - 8) / 2, y + 191, 1.62);
       _tx(ctx, trCardName(card), bx + (cw - 8) / 2, y + 238, INK, F(18), _AC);
       this.addBox('focus_crew', bx, y + 153, cw - 8, 104, { cardId: card.id });
@@ -1316,9 +1313,7 @@ export class PokiUI {
     drawPortrait(ctx, focus.typeId, x + 74, y + 428, 2.35, skin.color);
     _bx(ctx, x + 106, y + 384, 20, 20, 6, skin.color, INK, 1.5);
     _tx(ctx, L(...skin.name), x + 139, y + 405, INK, F(25), _AL);
-    const need = !state.unlockedRole ? L('Joins at station ', '角色登场站 ') + focus.station
-      : this.collectionPrice(skin, false);
-    _tx(ctx, state.owned ? L('Collected', '已收藏') : need, x + 139, y + 441, PETROL, F(19), _AL);
+    _tx(ctx, state.owned ? L('Collected', '已收藏') : this.collectionPrice(skin, false), x + 139, y + 441, PETROL, F(19), _AL);
     this.drawCosmeticAction(ctx, state, skin, x + w - 238, y + 448);
   }
 

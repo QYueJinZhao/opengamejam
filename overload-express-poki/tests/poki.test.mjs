@@ -49,6 +49,7 @@ test('Roster unlocks and chapter gates use only campaign S rankings', () => {
     if (n === 5) assert.equal(receipt.unlockedCard, 'gecko_pair');
   }
   assert.ok(!store.isLevelUnlocked(6) && store.isEndlessUnlocked());
+  assert.deepEqual(store.getActiveDeckForLevel(buildEndlessLevel(1)), SQUAD_CARD_LIST.slice(0, 3).map(card => card.id));
   assert.equal(store.chapterGate().missing, 1);
   assert.ok(play(3, 'S').unlockedNext);
   for (let n = 7; n <= 12; n++) play(n, n < 10 ? 'S' : 'B');
@@ -56,6 +57,7 @@ test('Roster unlocks and chapter gates use only campaign S rankings', () => {
   assert.ok(!store.isLevelUnlocked(12));
   assert.ok(play(10, 'S').unlockedNext);
   assert.deepEqual(store.getActiveDeckForLevel(LEVELS[12]), SQUAD_CARD_LIST.map(card => card.id));
+  assert.deepEqual(store.getActiveDeckForLevel(buildEndlessLevel(1)), SQUAD_CARD_LIST.map(card => card.id));
   assert.ok(store.isLevelUnlocked(12));
 });
 
@@ -699,7 +701,9 @@ test('Poki controls follow the painted screen, unlock progressively and fit the 
   const world = new World('s1', 14);
   const state = { world, uiMode: 'play', progress, modal: null, muted: false };
   const paint = (overrides = {}) => ui.draw(mockCtx(), { ...state, ...overrides });
-  paint();
+  const labels = [];
+  ui.draw({ ...mockCtx(), fillText: text => labels.push(text) }, state);
+  assert.deepEqual(labels.filter(text => /^(SPRINTER|SUMO|ACROBAT|KING)$/.test(text)), ['SPRINTER']);
   const go = ui.hitboxes.find(b => b.id === 'depart');
   assert.equal(ui.hitTest(go.x + go.w / 2, go.y + go.h / 2), null);
   assert.equal(ui.hitboxes.filter(b => b.id === 'pick_loadout_slot').length, 1);
@@ -792,15 +796,26 @@ test('Language-Independent Poki UI renders all modals (Title, HUD, crew and trai
     assert.equal(overlap, false, `${a.cardId} overlaps ${b.id}`);
   }
 
-  for (const tab of ['paint', 'chars']) {
-    ui.garageTab = tab;
-    ui.draw(c, { world: w, uiMode: 'play', modal: 'garage', muted: false, progress: store });
-    if (tab === 'chars') {
-      assert.equal(new Set(ui.hitboxes.filter((b) => b.id === 'focus_crew').map((b) => b.cardId)).size, 4);
-      assert.equal(ui.hitboxes.filter((b) => b.id === 'offer_star_upgrade').length, 0);
-      assert.equal(ui.hitboxes.filter((b) => b.id === 'buy_squad_card').length, 0);
-    }
-  }
+  const garage = { world: w, uiMode: 'play', modal: 'garage', muted: false, progress: store };
+  const crewOptions = () => ui.hitboxes.filter(b => b.id === 'focus_crew').map(b => b.cardId);
+  ui.garageTab = 'paint';
+  ui.draw(c, garage);
+  ui.garageTab = 'chars';
+  ui.crewFocus = 'king_vip';
+  const labels = [];
+  ui.draw({ ...c, fillText: text => labels.push(text) }, garage);
+  assert.deepEqual(crewOptions(), ['sprinter_trio']);
+  assert.ok(labels.includes('Express Cap'));
+  assert.ok(!labels.includes('KING'));
+
+  clearStation(store, 's1');
+  assert.equal(clearStation(store, 's2').unlockedCard, 'sumo_anchor');
+  ui.draw(c, garage);
+  assert.deepEqual(crewOptions(), ['sprinter_trio', 'sumo_anchor']);
+  const experienced = new ProgressStore({ get: () => ({ unlockedIdx: 9 }), set() {} });
+  ui.draw(c, { ...garage, world: new World('s1', 1), progress: experienced });
+  assert.deepEqual(crewOptions(), SQUAD_CARD_LIST.map(card => card.id));
+  assert.ok(!ui.hitboxes.some(b => ['offer_star_upgrade', 'buy_squad_card'].includes(b.id)));
   ui.draw(c, { world: w, uiMode: 'play', modal: 'stations', muted: false, progress: store });
   w.finalCount = 15; w.finalScore = w.level.targets[0];
   const result = { world: w, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedGold: 25, unlockedCard: 'king_vip' } };
@@ -1937,7 +1952,12 @@ test('a late campaign result keeps its three-part total and records an A at most
 test('Authored black bridges and coin stairs stay on flat track and trains brake below 25', () => {
   for (const level of LEVELS) {
     const world = new World(level);
-    for (let x = 0; x <= level.distance; x += 12) assert.ok(Math.abs(world.track.gradeAt(x)) <= 0.28, level.id);
+    for (const slope of level.slopes) assert.ok(Math.abs(slope.grade) <= 0.28, level.id);
+    for (let x = 0; x <= level.distance; x += 12) {
+      if (level.ramps.some(ramp => Math.abs(ramp.x - x) < 0.02)) continue;
+      const tangent = -(world.track.yAt(x + 0.01) - world.track.yAt(x - 0.01)) / 0.02;
+      assert.ok(Math.abs(world.track.gradeAt(x) - tangent) < 0.01, [level.id, x]);
+    }
     for (const bridge of level.tunnels.filter(t => !t.walkableDeck)) {
       for (let x = bridge.x; x <= bridge.x + bridge.len; x += 12) assert.ok(Math.abs(world.track.gradeAt(x)) <= 0.04, level.id);
     }
@@ -1969,7 +1989,7 @@ test('Campaign routes reserve low bridges for clearance challenges', () => {
   assert.equal(LEVELS[17].tunnels.filter(bridge => !bridge.walkableDeck).length, 2);
 });
 
-test('Train pitch stops at 28 degrees even when the suspension overshoots', () => {
+test('Train pitch stops at 26 degrees even when the suspension overshoots', () => {
   const limit = TRAIN_TILT_LIMIT;
   for (const side of [-1, 1]) {
     const world = new World('s3', 68);
@@ -1987,7 +2007,7 @@ test('Train pitch stops at 28 degrees even when the suspension overshoots', () =
     assert.ok(world.tiltV * side <= 0);
     world.suspension.place(world.track, world.trainX);
     world.tilt = side * limit;
-    world.step(DT);
+    stepSec(world, 0.3);
     const x = side > 0 ? TRAIN.halfW + TRAIN.noseW : -TRAIN.halfW - TRAIN.tailW;
     const c = Math.cos(world.tilt), s = Math.sin(world.tilt);
     const railX = world.trainX + x * c - TRAIN.floorY * s;
@@ -1995,63 +2015,29 @@ test('Train pitch stops at 28 degrees even when the suspension overshoots', () =
   }
 });
 
-test('A biased tower warns before it tips, and a low stance or a Sumo base saves it', () => {
-  function run({ duck = false, sumoBase = false, centered = false, icyRoof = false } = {}) {
-    const route = { ...LEVELS[2], slopes: [{ x: 1050, len: 1800, grade: -0.28 }],
-      ramps: [], terrain: [{ kind: 'counter', x: 1750, len: 146, height: 25 }],
-      tunnels: [], distance: 4750, icyRoof };
-    const world = new World(route, 76, { deck: ['sprinter_trio', 'sumo_anchor'] });
-    function board(slot, x, y) {
-      world.selectLoadoutSlot(slot);
-      assert.equal(world.launchAt(x, y), 1);
-      stepSec(world, 0.3);
-      return world.people.at(-1);
+test('Tower warnings follow joint strain and high pitch alone never spends a release countdown', () => {
+  const world = boardTower(4, staircaseTrack);
+  assert.ok(world.depart());
+  world.step(DT);
+  const top = world.people.at(-1);
+  const joint = top.grips.find(grip => grip.kind === 'shoulder');
+  assert.ok(joint);
+  world.tilt = 0;
+  joint.strain = 1.2;
+  assert.equal(world.tipWarning.riderId, top.id);
+  assert.ok(world.tipWarning.progress > 0);
+  for (const side of [-1, 1]) {
+    world.tilt = side * 0.45;
+    for (let tick = 0; tick < 180; tick++) {
+      joint.strain = 0.4;
+      world.finishPhysics(DT, false);
     }
-    if (!centered) {
-      board(1, 86, TRAIN.roofY - 12);
-      board(1, 51, TRAIN.roofY - 12);
-    }
-    let top = board(sumoBase ? 1 : 0, centered ? 0 : 133, TRAIN.roofY - 12);
-    for (let layer = 1; layer < 4; layer++) top = board(0, top.p1.x, top.p1.y - 48);
-    assert.ok(world.depart());
-    assert.equal(top.boardingLayer, 4);
-    let warnAt = null, warnAngle = null, spill = null, loss = 0;
-    for (let i = 0; i < 24000 && world.phase === 'running'; i++) {
-      world.setDriveInput(duck && world.tipWarning ? -1 : 0);
-      world.step(DT);
-      for (const event of world.drainEvents()) {
-        if (event.type === 'tipWarning' && warnAt === null) {
-          warnAt = world.runTime;
-          warnAngle = Math.abs(world.tilt) * 180 / Math.PI;
-        }
-        if (event.type === 'tipSpill') {
-          assert.equal(spill, null, 'one tower tip can only dislodge one rider');
-          spill = { time: world.runTime, angle: world.tilt, id: event.riderId };
-          assert.equal(top.grips.length, 0);
-          assert.ok(world.onBoardCount() >= world.departCount - 1);
-        }
-        if (event.type === 'fall') loss++;
-      }
-    }
-    assert.equal(world.phase, 'arrived');
-    assert.ok(world.people.filter(p => p.typeId === 'fat').every(p => !p.fallen));
-    assert.ok(world.restoreDepartSnapshotToLoading());
+    assert.ok(top.grips.includes(joint));
     assert.equal(world.tipWarning, null);
-    return { warnAt, warnAngle, spill, loss, topId: top.id };
+    assert.ok(!world.events.some(event => event.type === 'tipSpill'));
   }
-  const exposed = run();
-  assert.ok(exposed.warnAt !== null && exposed.spill);
-  assert.equal(exposed.spill.id, exposed.topId);
-  assert.ok(exposed.spill.time - exposed.warnAt >= 0.4);
-  assert.ok(exposed.spill.angle >= 20 * Math.PI / 180);
-  assert.equal(exposed.loss, 1);
-  const ducked = run({ duck: true });
-  assert.ok(ducked.warnAt !== null);
-  assert.equal(ducked.spill, null);
-  assert.equal(run({ sumoBase: true }).spill, null);
-  assert.equal(run({ centered: true }).spill, null);
-  const ice = run({ icyRoof: true });
-  assert.ok(ice.warnAngle >= 13 && ice.warnAngle < 14 && ice.warnAngle < exposed.warnAngle);
+  assert.ok(world.restoreDepartSnapshotToLoading());
+  assert.equal(world.tipWarning, null);
 });
 
 test('Only the first runner from a shoulder stack can leave for that skywalk', () => {

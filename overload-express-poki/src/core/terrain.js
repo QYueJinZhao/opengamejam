@@ -1,11 +1,14 @@
 // Heights grow downwards in Canvas. A positive grade means the track climbs.
 export function trackProfile(slopes = [], ramps = [], terrain = []) {
   const segments = slopes.map(({ x, len, grade }) => ({ x, len, grade, edge: Math.min(128, len / 3) }));
-  const humps = ramps.map(({ x, amp }) => ({ start: x - 130, span: 260, height: amp ?? 23 }));
+  const humps = [];
   const features = terrain.map(feature => ({ ...feature, angle: 0, angularSpeed: 0 }));
+  const crates = features.filter(feature => feature.kind === 'crate');
   const gaps = features.filter(feature => feature.kind === 'gap');
   const seesaws = features.filter(feature => feature.kind === 'seesaw');
   const seesawAt = x => seesaws.find(feature => x >= feature.x && x <= feature.x + feature.len);
+  // The rising face stores vertical momentum. The short trailing face lets the wheels leave the lip.
+  const lips = ramps.map(({ x, amp = 23 }) => ({ x, height: amp * 2.5, approach: Math.max(360, amp * 5 / 0.28), exit: 130 }));
   for (const feature of features) {
     if (feature.kind === 'rock' || feature.kind === 'counter') {
       humps.push({ start: feature.x, span: feature.len, height: feature.height });
@@ -30,6 +33,12 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
       const t = (x - ramp.start) / ramp.span;
       if (t > 0 && t < 1) y -= ramp.height * Math.sin(Math.PI * t) ** 2;
     }
+    for (const lip of lips) {
+      const t = (x - lip.x + lip.approach) / lip.approach;
+      const u = (x - lip.x) / lip.exit;
+      if (t > 0 && t <= 1) y -= lip.height * t * t;
+      else if (u > 0 && u < 1) y -= lip.height * (1 - u) ** 2;
+    }
     return y;
   }
 
@@ -44,15 +53,36 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
       const t = (x - ramp.start) / ramp.span;
       if (t > 0 && t < 1) grade += ramp.height * Math.PI / ramp.span * Math.sin(2 * Math.PI * t);
     }
+    for (const lip of lips) {
+      const t = (x - lip.x + lip.approach) / lip.approach;
+      const u = (x - lip.x) / lip.exit;
+      if (t > 0 && t <= 1) grade += 2 * lip.height * t / lip.approach;
+      else if (u > 0 && u < 1) grade -= 2 * lip.height * (1 - u) / lip.exit;
+    }
     const bridge = seesawAt(x);
     if (bridge) grade -= Math.sin(bridge.angle);
-    return Math.max(-0.28, Math.min(0.28, grade));
+    return grade;
   }
 
   function railAt(x) {
     if (gaps.some(gap => x > gap.x && x < gap.x + gap.len)) return null;
     const bridge = seesawAt(x);
-    return yAt(x) + (bridge ? Math.sin(bridge.angle) * (x - bridge.x - bridge.len / 2) : 0);
+    let y = yAt(x) + (bridge ? Math.sin(bridge.angle) * (x - bridge.x - bridge.len / 2) : 0);
+    for (const crate of crates) {
+      const t = (x - crate.x) / (crate.len + 64) + 0.5;
+      if (!crate.broken && t > 0 && t < 1) y -= crate.height * Math.sin(Math.PI * t) ** 2;
+    }
+    return y;
+  }
+
+  function contactGradeAt(x) {
+    let grade = gradeAt(x);
+    for (const crate of crates) {
+      const span = crate.len + 64;
+      const t = (x - crate.x) / span + 0.5;
+      if (!crate.broken && t > 0 && t < 1) grade += crate.height * Math.PI / span * Math.sin(2 * Math.PI * t);
+    }
+    return grade;
   }
 
   function advance(dt, wheels) {
@@ -70,5 +100,10 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
     }
   }
 
-  return { yAt, gradeAt, railAt, advance, features };
+  function velocityAt(x) {
+    const bridge = seesawAt(x);
+    return bridge ? Math.cos(bridge.angle) * bridge.angularSpeed * (x - bridge.x - bridge.len / 2) : 0;
+  }
+
+  return { yAt, gradeAt, railAt, contactGradeAt, velocityAt, advance, features };
 }

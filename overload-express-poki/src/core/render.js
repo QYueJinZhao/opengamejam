@@ -417,6 +417,10 @@ export class StageRenderer {
     this.railFocusY = 0;
     this.railFocusLevel = null;
     this.motionLook = 0;
+    this.driveSurge = 0;
+    this.driveZoom = 0;
+    this.landingAge = 1;
+    this.landingWeight = 0;
     this.riderSkins = {};
     this.viewTop = 0;
     this.viewWidth = VW;
@@ -443,6 +447,10 @@ export class StageRenderer {
   }
 
   resetImpact() {
+    this.driveSurge = 0;
+    this.driveZoom = 0;
+    this.landingAge = 1;
+    this.landingWeight = 0;
     this.camZoom = 1.0;
     this.camZoomTarget = 1.0;
     this.camFocusX = ORIGIN_X;
@@ -651,9 +659,15 @@ export class StageRenderer {
     }
 
     const wide = this.towerFrameScale < 1;
+    const driving = world.phase === _S0 && !this.reduceMotion;
+    const surge = driving && !wide ? Math.max(-1, Math.min(1, world.accelX / 900)) * 16 : 0;
+    this.driveSurge += (surge - this.driveSurge) * (1 - Math.exp(-18 * dt));
+    this.driveZoom += ((driving && !wide && world.boosting ? 0.018 : 0) - this.driveZoom) * (1 - Math.exp(-12 * dt));
+    this.landingAge += dt;
+    const landing = driving ? this.landingWeight * 2.1 * Math.sin(this.landingAge * 11) * Math.exp(-7 * this.landingAge) : 0;
     const chase = !wide && world.phase === _S0 && !this.reduceMotion ? _mx(0, _mn(1, (velocity - 1) / 0.22)) : 0;
     this.motionLook += (chase - this.motionLook) * (1 - Math.exp(-5 * dt));
-    const goal = _mn(this.towerFrameScale, 1 - this.motionLook * 0.075);
+    const goal = _mn(this.towerFrameScale, 1 - this.motionLook * 0.075 - this.driveZoom);
     this.towerZoom = this.reduceMotion ? goal : goal + (this.towerZoom - goal) * Math.exp(-8 * dt);
     if (wide) {
       this.camTimer = 0;
@@ -665,9 +679,15 @@ export class StageRenderer {
     const shakeY = shake ? (_rn() - 0.5) * shake : 0;
     this.camera = {
       scale: this.towerZoom * impact,
-      x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.motionLook * this.viewWidth * 0.10,
-      y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY),
+      x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.motionLook * this.viewWidth * 0.10 + this.driveSurge,
+      y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY) + landing,
     };
+  }
+
+  land(strength) {
+    if (this.reduceMotion || strength < 60) return;
+    this.landingAge = 0;
+    this.landingWeight = Math.min(8, 4 + (strength - 60) / 50);
   }
 
   updateFx(dt, world) {
@@ -741,6 +761,12 @@ export class StageRenderer {
           kind: 'dot', life: 0.32, max: 0.32,
         });
       }
+    }
+    if (running && world.braking && !world.suspension.airborne && !this.reduceMotion && world.accelX < -90 &&
+        _rn() < 1 - Math.exp(-32 * dt)) {
+      const wheel = world.suspension.wheels[world.time % 0.1 < 0.05 ? 0 : 1];
+      if (wheel.contact) this.sparks.push({ x: ORIGIN_X + wheel.x - world.trainX, y: ground + wheel.y - world.suspension.y + 13,
+        vx: -world.speed * 0.25, vy: -22, size: 6, kind: 'mist', life: 0.32, max: 0.32 });
     }
 
     for (let i = this.smoke.length - 1; i >= 0; i--) {
@@ -1866,8 +1892,7 @@ export class StageRenderer {
         if (feature.broken) continue;
         const floor = ground(x);
         _sv(ctx);
-        _tr(ctx, x + (feature.cleared ? 17 : 0), floor);
-        if (feature.cleared) _rt(ctx, 0.42);
+        _tr(ctx, x, floor);
         _rb(ctx, -len / 2, -feature.height, len, feature.height, 4, '#b96d35', '#402e26', 2.5);
         _ln(ctx, -len / 2 + 4, -feature.height + 7, len / 2 - 4, -6, '#f4bb66', 4.2);
         _ln(ctx, -len / 2 + 4, -5, len / 2 - 4, -feature.height + 7, '#e3a35c', 3.2);

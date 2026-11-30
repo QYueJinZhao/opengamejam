@@ -7,13 +7,16 @@ import {
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 14;
+const SCORE_VERSION = 15;
 const CAMPAIGN_REPLAY_GOLD = [0, 1, 2, 3, 4];
 const RETIRED_ROLE_PRICES = {
   sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
   stretchy_pair: [145, 315], king_vip: [160, 335],
 };
 const OLD_CAMPAIGN_TARGETS = {
+  14: [[26,38,68,82],[27,38,62,76],[28,49,79,104],[30,52,83,108],[32,43,74,91],[34,45,83,106],
+    [36,60,92,111],[42,55,96,116],[44,58,101,122],[58,71,113,133],[49,64,117,140],[46,65,122,145],
+    [48,66,126,150],[62,76,137,160],[73,86,140,162],[58,72,143,168],[59,73,154,173],[58,72,165,178]],
   13: [[15,38,68,82],[13,38,62,76],[16,49,79,104],[16,52,83,108],[16,43,74,91],[17,45,83,106],
     [17,60,92,111],[18,55,96,116],[18,58,101,122],[18,64,113,133],[19,64,117,140],[19,65,122,145],
     [20,66,126,150],[20,66,137,160],[21,67,140,162],[21,68,143,168],[22,70,154,173],[23,72,165,178]],
@@ -264,7 +267,7 @@ export class ProgressStore {
 
   getActiveDeckForLevel(level) {
     return SQUAD_CARD_LIST.filter(card => level.unlockedTypes.includes(card.typeId) &&
-      (!level.isDaily || this.isRoleUnlocked(card.id))).map(card => card.id);
+      (!(level.isDaily || level.isEndless) || this.isRoleUnlocked(card.id))).map(card => card.id);
   }
 
   isRoleUnlocked(id) { return (SQUAD_CARDS[id]?.station ?? Infinity) <= this.data.unlockedIdx + 1; }

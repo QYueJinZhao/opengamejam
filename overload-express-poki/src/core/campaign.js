@@ -76,6 +76,6 @@ export function campaignTrack(level) {
     trackDecisions: decisions,
     coinStairsX: Math.round(starts + spacing * 1.4),
     coinRuns: [2.6, 4.7, 6.6].map(beat => Math.round(starts + spacing * beat)),
-    onTimeTarget: 21.5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65,
+    onTimeTarget: index === 2 || index === 5 ? 26 : 21.5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65,
   };
 }
