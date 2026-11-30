@@ -9,7 +9,7 @@ import { ProgressStore } from './src/core/progress.js';
 import { ImpactDirector } from './src/core/director.js';
 import { FORMATION_GUIDES } from './src/core/formations.js';
 import { PokiBridge } from './src/platform/poki_sdk.js';
-import { WebPlatform } from './src/platform/input_web.js';
+import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, readDriveInput } from './src/platform/input_web.js';
 import { PokiUI } from './src/platform/ui_poki.js';
 const _S0='running',_S1='loading',_S2='waystation';
 const _C0='#FACC15',_C1='#38BDF8',_C2='#22C55E',_C3='#FB7185';
@@ -121,16 +121,20 @@ let sprayTimer = 0;
 let lastSprayX = 0;
 let lastSprayY = 0;
 
-function isDuckHeld() {
-  if (platform.keys.has('KeyS') || platform.keys.has('ArrowDown')) return true;
-  for (const v of heldButtons.values()) if (v === 'crouch') return true;
-  return false;
-}
+const drivingKeys = new Set([...BRAKE_KEYS, ...BOOST_KEYS]);
+const pedalAt = x => x < (leftV + rightV) / 2 ? 'brake' : 'boost';
+const heldDrive = () => readDriveInput(platform.keys, heldButtons);
 
-function releaseDuck(cancelled = false) {
-  if (uiMode !== 'play' || modal || paused || adPaused || isDuckHeld()) return;
+function releaseBrake(cancelled = false) {
+  if (uiMode !== 'play' || modal || paused || adPaused || heldDrive() < 0) return;
   if (cancelled) world.bridgeBank = null;
   else world.releaseBridgeBank();
+}
+
+function clearDriveInput() {
+  heldButtons.clear();
+  for (const key of drivingKeys) platform.keys.delete(key);
+  world.setDriveInput(0);
 }
 
 function resumeGameplay() {
@@ -164,7 +168,7 @@ function cancelBoardingInput() {
 function openMenu(name) {
   if (modal === name) return;
   if (modal) menuHistory.push(modal);
-  heldButtons.clear();
+  clearDriveInput();
   world.bridgeBank = null;
   cancelBoardingInput();
   modal = name;
@@ -177,10 +181,11 @@ function startLevelObj(levelObj, { showTitle = false } = {}) {
   world = new World(levelObj, detSeed, {
       deck: progress.getActiveDeckForLevel(levelObj),
   });
+  world.formationGuideOpen = !showTitle && progress.shouldShowFormation(levelObj.id);
   uiMode = showTitle ? 'title' : 'play';
   modal = null;
   menuHistory.length = 0;
-  heldButtons.clear();
+  clearDriveInput();
   cancelBoardingInput();
 
   resultMeta = {};
@@ -404,19 +409,17 @@ async function handleTapButton(box) {
       break;
     case 'adjust_formation':
     case 'retry': {
-      const suggestFormation = world.rankOf(world.finalScore).idx < 3;
+      const showFormation = progress.shouldShowFormation(world.level.id);
       if (world.restoreDepartSnapshotToLoading()) {
-        world.formationGuideOpen = false;
-        world.formationGuideSuggested = suggestFormation;
-        heldButtons.clear();
+        world.formationGuideOpen = showFormation;
+        clearDriveInput();
         modal = null;
         resultMeta = {};
         resetTripEffects();
         resumeGameplay();
-        if (box.id === 'retry') world.depart();
+        if (box.id === 'retry' && !showFormation) world.depart();
       } else {
         startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level);
-        world.formationGuideSuggested = suggestFormation;
       }
       break;
     }
@@ -444,15 +447,6 @@ async function handleTapButton(box) {
     case 'depart':
       world.depart();
       break;
-    case 'jump':
-      world.triggerJump();
-      break;
-    case 'request_stop':
-      if (world.requestSupplyStop()) {
-        audio.whistle();
-        _toast(L('STOP REQUESTED', '已申请停靠'), 1.1);
-      }
-      break;
     default:
       break;
   }
@@ -473,7 +467,6 @@ platform.onPointerDown((pts) => {
     if (!pt.isTouch && pt.button === 2) {
       if (uiMode === 'play' && !modal) {
         if (world.phase === _S1 || world.phase === _S2) world.undoLastBatch();
-        else if (world.phase === _S0 && world.level.showCrouch !== false) heldButtons.set(pt.id, 'crouch');
       }
       continue;
     }
@@ -518,10 +511,8 @@ platform.onPointerDown((pts) => {
         lastSprayY = local.y;
         world.launchAt(local.x, local.y);
       }
-    } else if (uiMode === 'play' && world.phase === _S0 && ui.isInPlayArea(vx, vy)) {
-      if (vx < VW / 2) {
-        if (world.canJump()) world.triggerJump();
-      } else if (world.level.showCrouch !== false) heldButtons.set(pt.id, 'crouch');
+    } else if (uiMode === 'play' && world.phase === _S0) {
+      heldButtons.set(pt.id, pedalAt(vx));
     }
   }
 });
@@ -529,7 +520,12 @@ platform.onPointerDown((pts) => {
 platform.onPointerMove((pts) => {
   if (modal || paused || adPaused) return;
   for (const pt of pts) {
-    if (pt.id === grabPtrId && (world.phase === _S1 || world.phase === _S2)) {
+    if (world.phase === _S0 && heldButtons.has(pt.id)) {
+      const old = heldButtons.get(pt.id);
+      const next = pedalAt(screenToVirtual(pt.x, pt.y).vx);
+      heldButtons.set(pt.id, next);
+      if (old === 'brake' && next !== old) releaseBrake();
+    } else if (pt.id === grabPtrId && (world.phase === _S1 || world.phase === _S2)) {
       const { vx, vy } = screenToVirtual(pt.x, pt.y);
       const loc = stage.virtualToTrain(vx, vy, world);
       world.moveGrabCrew(loc.x, loc.y, stage.virtualToScene(vx, vy).y - GROUND_Y);
@@ -544,9 +540,9 @@ platform.onPointerMove((pts) => {
 
 platform.onPointerUp((pts) => {
   for (const pt of pts) {
-    const wasDuck = heldButtons.get(pt.id) === 'crouch';
+    const wasBraking = heldButtons.get(pt.id) === 'brake';
     heldButtons.delete(pt.id);
-    if (wasDuck) releaseDuck(pt.cancelled);
+    if (wasBraking) releaseBrake(pt.cancelled);
     if (pt.id === grabPtrId) {
       grabPtrId = null;
       if (pt.cancelled || _hy(pt.x - grabScreenStart.x, pt.y - grabScreenStart.y) < 4) {
@@ -608,7 +604,7 @@ platform.onKeyDown((code) => {
     return;
   }
   if (modal || uiMode !== 'play') return;
-  if (/^Digit[1-4]$/.test(code) || ['Space', 'Enter', 'KeyS', 'KeyW', 'ArrowUp', 'ArrowDown'].includes(code)) playerAction();
+  if (/^Digit[1-4]$/.test(code) || code === 'Space' || code === 'Enter' || drivingKeys.has(code)) playerAction();
 
   if (world.phase === _S1 || world.phase === _S2) {
     if (code >= 'Digit1' && code <= 'Digit4') {
@@ -620,14 +616,11 @@ platform.onKeyDown((code) => {
     } else if (code === 'Space' || code === 'Enter') {
       world.depart();
     }
-  } else if (world.phase === _S0) {
-    if (code === 'KeyE') handleTapButton({ id: 'request_stop' });
-    if (['KeyW', 'ArrowUp', 'Space'].includes(code) && world.canJump()) world.triggerJump();
   }
 });
 
 platform.onKeyUp((code) => {
-  if (code === 'KeyS' || code === 'ArrowDown') releaseDuck();
+  if (BRAKE_KEYS.includes(code)) releaseBrake();
 });
 
 // Mouse Wheel to cycle equipped loadout slots cleanly
@@ -659,7 +652,7 @@ platform.onWheel((dir) => {
 
 platform.onHide(() => {
   paused = true;
-  heldButtons.clear();
+  clearDriveInput();
   cancelBoardingInput();
   world.bridgeBank = null;
   audio.setPaused(true);
@@ -728,7 +721,7 @@ function handleEvents() {
     } else if (ev.type === 'legoSnap') {
       audio.legoSnap(true);
       _bg(ev.x, ev.y);
-      if (ev.tag !== 'PARKOUR READY!' || world.level.showJump) {
+      if (ev.tag !== 'PARKOUR READY!') {
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, trTag(ev.tag), _C0, 18);
       }
     } else if (ev.type === 'legoTaboo') {
@@ -762,7 +755,7 @@ function handleEvents() {
     } else if (ev.type === 'cliffhanger') {
       audio.snap();
       _shk(4);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 36, L('HOLD ON! TAP JUMP!', '拉住啦! 快点起跳!'), '#EF4444', 22);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 36, L('BOOST TO PULL UP!', '踩油门拉回乘客！'), '#EF4444', 22);
     } else if (ev.type === 'clutchSave') {
       audio.skillChime();
       stage.pulseZoom(1.06, 0.30, ev.x, ev.y);
@@ -789,7 +782,8 @@ function handleEvents() {
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 52, text, good ? '#ffe29e' : '#ffb4a0', 25);
       }
     } else if (ev.type === 'skyRing') {
-      audio.skyRing(ev.tier || ev.combo);
+      if (ev.toy) audio.toyPop(ev.toy, ev.toyStreak);
+      else audio.skyRing(ev.tier || ev.combo);
       if (ev.tier) {
         if (ev.count === 1 && world.level.id === 's1') {
           _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('BRING COINS HOME TO SCORE', '带金币到站就加分'), '#ffcf62', 22);
@@ -798,13 +792,26 @@ function handleEvents() {
         continue;
       }
       _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L('COIN CAUGHT', '捡到金币'), _C0, 22);
+      if (ev.toyStreak > 1) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, '×' + ev.toyStreak, _C0, 25);
+      else if (!ev.toy) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L('COIN CAUGHT', '捡到金币'), _C0, 22);
     } else if (ev.type === 'bridgeRun') {
       audio.launch(1, true);
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK!', '跃上天桥！'), _C1, 21);
     } else if (ev.type === 'skywalkScore') {
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK +', '完成天桥 +') + ev.points, _C1, 21);
+    } else if (ev.type === 'engineBoost') {
+      audio.throttle();
+    } else if (ev.type === 'engineBrake') {
+      if (world.speed > world.level.maxSpeed * 0.48) audio.brakeScreech();
+    } else if (ev.type === 'rampLaunch') {
+      if (!reducedMotion.matches) _shk(3);
+    } else if (ev.type === 'rampLand') {
+      audio.snap();
+      if (!reducedMotion.matches) _shk(2.2);
+    } else if (ev.type === 'onTime') {
+      audio.skillChime();
+      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 110, L('ON TIME +', '准点 +') + ev.bonus, _C2, 25);
     } else if (ev.type === 'braking') {
       _shk(4);
       _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 88, L('⚠ BRAKE AHEAD', '⚠ 前方进站制动'), '#F59E0B', 20);
@@ -972,7 +979,7 @@ function tick(now) {
 
     director.advance(rawDt);
     if (uiMode === 'play' && !modal) {
-      viewfinder = sceneCamera.advance(rawDt, world.blackBridgeDanger(), reducedMotion.matches);
+      viewfinder = sceneCamera.advance(rawDt, world.blackBridgeDanger(), reducedMotion.matches || world.phase === _S0);
       if (viewfinder.shot?.first) {
         const shot = viewfinder.shot;
         announcedStamps.add(shot.id);
@@ -992,14 +999,13 @@ function tick(now) {
     }
     const simDt = rawDt * (viewfinder.scale ?? 1);
     if (!modal) {
+      if (uiMode === 'title' && world.phase === 'arrived' && world.settleTime >= 0.7) {
+        startLevelObj(world.level, { showTitle: true });
+      }
       if (uiMode === 'title' && world.phase === _S0) {
-        // Seamless looping live background showcase with smart auto-duck / auto-jump
-        if (world.trainX > (world.level.distance || 2400) - 420) world.trainX = 220;
-        const ta = world.tunnelAlert;
-        world.crouching = Boolean(world.tipWarning || (ta && !ta.walkableDeck && ta.dist < 180 && ta.dist > -(ta.len || 200)));
-        if (ta && ta.walkableDeck && ta.dist > 40 && ta.dist < 130 && !world.crouching) world.triggerJump();
+        world.setDriveInput(world.drivingCue()?.pedal === 'brake' ? -1 : 1);
       } else {
-        world.crouching = uiMode === 'play' && world.phase === _S0 && isDuckHeld();
+        world.setDriveInput(uiMode === 'play' ? heldDrive() : 0);
       }
       director.beginFrame();
       acc += simDt;
@@ -1077,7 +1083,6 @@ function tick(now) {
     leftV,
     rightV,
     isTouch: platform.isTouchDevice,
-    duckHeld: isDuckHeld(),
     perkChoices,
     perkRerolled,
 

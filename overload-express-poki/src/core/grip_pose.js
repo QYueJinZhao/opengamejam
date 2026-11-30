@@ -1,3 +1,5 @@
+import { RIDER_SCALE } from './physics.js';
+
 // 渲染侧两只手独立于物理约束的两个粒子。一名乘客可以有超过两条约束。
 export function cheerOffset(person, time) {
   return person.mood === 'cheer' && !person.fallen
@@ -5,11 +7,11 @@ export function cheerOffset(person, time) {
 }
 
 export function shoulderSpan(spec) {
-  return spec.id === 'fat' ? 18.5 : spec.id === 'thin' ? 6.8 : spec.r1 * 0.78;
+  return spec.id === 'fat' ? 18.5 * RIDER_SCALE : spec.id === 'thin' ? 6.8 * RIDER_SCALE : spec.r1 * 0.78;
 }
 
 export function armReach(spec) {
-  return spec.id === 'fat' ? 18 : 15;
+  return (spec.id === 'fat' ? 18 : 15) * RIDER_SCALE;
 }
 
 function solveArm(hand, link, pose, side) {

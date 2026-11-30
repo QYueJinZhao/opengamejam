@@ -199,6 +199,15 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       _s0(ctx);
       break;
     }
+    case 'bulb': {
+      _bp(ctx);
+      _ar(ctx,0, -2.5, 5.4, 0.75, _PI - 0.75, true);
+      _lt(ctx,-2.8, 5.5); _lt(ctx,2.8, 5.5); _cp(ctx);
+      _s0(ctx);
+      _bp(ctx);
+      _mt(ctx,-2, 8); _lt(ctx,2, 8); _s0(ctx);
+      break;
+    }
     case 'bolt': {
       _bp(ctx);
       _mt(ctx,1.5, -9);

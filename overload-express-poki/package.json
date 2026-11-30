@@ -9,7 +9,7 @@
     "build:pitch": "node build.mjs --pitch",
     "pack:pitch": "node build.mjs --pitch && node tools/pack_pitch.mjs",
     "qa:pitch": "python tests/pitch_qa.py",
-    "test": "node tests/poki.test.mjs"
+    "test": "node --test tests/poki.test.mjs tests/driving.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

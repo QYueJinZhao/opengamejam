@@ -39,6 +39,25 @@ proto.fillText = function(text, x, y, ...rest) {
 };
 """
 
+# The first canvas scale maps the viewport and the second applies the stage camera.
+FRAME_CAMERA = """
+(() => {
+  const ctx = CanvasRenderingContext2D.prototype;
+  const startFrame = ctx.setTransform;
+  const scale = ctx.scale;
+  let scalesInFrame = 0;
+  window.cameraScales = [];
+  ctx.setTransform = function(...args) {
+    if (this.canvas.id === 'game') scalesInFrame = 0;
+    return startFrame.apply(this, args);
+  };
+  ctx.scale = function(x, y) {
+    if (this.canvas.id === 'game' && ++scalesInFrame === 2) cameraScales.push(x);
+    return scale.call(this, x, y);
+  };
+})();
+"""
+
 
 def label(page, pattern, timeout=6000):
     try:
@@ -66,12 +85,28 @@ def board_first(page, touch=False):
     return point
 
 
+def enable_clock(page):
+    page.clock.install(time='2026-11-29T01:00:00Z')
+    page.clock.pause_at('2026-11-29T01:00:02Z')
+
+
+def advance_until(page, pattern, duration=26000, step=100):
+    for _ in range(duration // step):
+        result = page.evaluate('p => frameLabels.findLast(a => new RegExp(p).test(a.text))', pattern)
+        if result:
+            return result
+        page.clock.run_for(step)
+    raise AssertionError(f'Missing {pattern!r} in {page.evaluate("frameLabels.map(a => a.text)")}')
+
+
 def run(out):
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         raise ValueError(f'Output directory must be empty to preserve captures: {out}')
     errors, external, checks, pictures = [], [], [], {}
     platform_pickups = []
+    slope_speeds = {}
+    tower_camera = {}
     child = subprocess.Popen(['node', 'serve.mjs', '--pitch'], cwd=ROOT,
                              env={**os.environ, 'PORT': '0'}, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding='utf-8')
@@ -130,7 +165,7 @@ def run(out):
                 tap(*body)
                 label(page, 'DRAG TO ROOF|拖回车顶')
                 on_floor = resources()
-                assert on_floor == ['9', None, False], on_floor
+                assert on_floor == ['4', None, False], on_floor
                 if not touch:
                     page.wait_for_function("document.getElementById('game').style.cursor === 'grab'")
                 shot(page, 'qa-platform-floor-' + str(width))
@@ -146,7 +181,7 @@ def run(out):
                     touch_event('touchCancel')
                     again = label(page, '拖回车顶')
                     assert abs(again['x'] - hint['x']) < 1 and abs(again['y'] - hint['y']) < 1
-                    assert resources() == ['9', None, False]
+                    assert resources() == ['4', None, False]
                     touch_event('touchStart', body)
                     touch_event('touchMove', roof)
                     touch_event('touchEnd')
@@ -159,13 +194,13 @@ def run(out):
                     page.mouse.move(3, 3)
                 label(page, 'STACK HERE|点这里叠人')
                 on_roof = resources()
-                assert on_roof == ['9', None, False], on_roof
+                assert on_roof == ['4', None, False], on_roof
                 shot(page, 'qa-platform-returned-' + str(width))
                 refund_hint = None
                 if not touch:
                     tap(*screen(388, 348))
-                    refund_hint = label(page, 'REFUND 1 WAITING')['text']
-                    assert resources() == ['8', None, False]
+                    refund_hint = label(page, 'LEAVE 1 WAITING')['text']
+                    assert resources() == ['3', None, False]
                 press_label(page, '▶ 发车|GO!', touch)
                 crew = label(page, '^1/1$')['text']
                 platform_pickups.append(dict(input='touch' if touch else 'mouse', viewport=[width, height],
@@ -177,31 +212,118 @@ def run(out):
             # All three Poki embeds must allow a first meaningful action without a menu.
             for width, height in [(640, 360), (836, 470), (1031, 580)]:
                 ctx, page = make(width, height)
+                enable_clock(page)
                 page.goto(origin + '/?lang=en')
-                label(page, '^CLICK THE ROOF$')
+                roof = advance_until(page, '^CLICK THE ROOF$', 1000)
                 assert not page.evaluate("frameLabels.some(a => /▶\\s*PLAY/.test(a.text))")
+                label(page, '^Formation$')
+                assert not page.evaluate("frameLabels.some(a => a.text === 'Hide marks')")
                 if width == 640:
                     shot(page, 'qa-first-visit-640')
-                board_first(page)
+                page.mouse.click(roof['x'], roof['y'] + 43 * min(width / 1280, height / 720))
+                page.clock.run_for(450)
                 press_label(page, 'GO!')
-                label(page, '^1/1$')
-                label(page, '^DUCK$')
-                assert not page.evaluate("frameLabels.some(a => a.text === 'JUMP')")
+                advance_until(page, '^1/1$', 600)
+                label(page, '^BRAKE \\+ DUCK$')
+                label(page, '^THROTTLE$')
                 if width == 640:
-                    label(page, '^ADJUST CREW$', timeout=30000)
-                    label(page, r'Stack a rider on another rider.s shoulders')
-                    shot(page, 'qa-retry-640')
+                    advance_until(page, '^SAME CREW AGAIN$')
+                    press_label(page, '^SAME CREW AGAIN$')
+                    advance_until(page, '^1/1$', 700)
+                    advance_until(page, '^ADJUST CREW$')
                     press_label(page, '^ADJUST CREW$')
-                    label(page, '^CREW SPOTS LEFT$')
-                    label(page, '^See where each rider fits$')
-                    assert page.evaluate("frameLabels.some(a => a.text === '9') && !frameLabels.some(a => a.text === 'Hide marks')")
+                    advance_until(page, '^Hide marks$', 600)
+                    assert page.evaluate("frameLabels.some(a => a.text === '4')")
+                    shot(page, 'qa-second-failure-formation-640')
                     press_label(page, r'^S \d+\s+·\s+SS \d+.*COINS')
-                    label(page, '^HOW TO SCORE$')
+                    advance_until(page, '^HOW TO SCORE$', 600)
                     page.keyboard.press('Escape')
-                    label(page, '^CREW SPOTS LEFT$')
-                    checks.append('failed arrival, one-tap formation retry, and score strip opens and closes')
+                    advance_until(page, '^CREW SPOTS LEFT$', 600)
+                    checks.append('formation opens automatically after two actual failed trips and the score strip still works')
                 checks.append(f'{width}x{height} direct boarding, GO and first-station controls')
                 ctx.close()
+
+            # Coast through the first long climb and descent of Station 3 without either pedal.
+            ctx, page = make(640, 360)
+            enable_clock(page)
+            page.goto(origin + '/?level=3&lang=en')
+            advance_until(page, '^CREW SPOTS LEFT$', 700)
+            page.keyboard.press('1')
+            page.mouse.click(300, 181)
+            page.clock.run_for(420)
+            press_label(page, 'GO!')
+            advance_until(page, '^1/1$', 700)
+            for section, elapsed in [('flat', 3750), ('uphill', 1200), ('downhill', 2370)]:
+                page.clock.run_for(elapsed)
+                label(page, '^CRUISE$')
+                speed = label(page, r'^\d+\.\d{2}×$')['text']
+                slope_speeds[section] = float(speed[:-1])
+                if section != 'flat':
+                    label(page, '^' + section.upper() + '$')
+                    shot(page, 'qa-coast-' + section + '-640')
+            assert 0.73 <= slope_speeds['flat'] <= 0.77, slope_speeds
+            assert 0.55 <= slope_speeds['uphill'] < 0.71, slope_speeds
+            assert 0.83 < slope_speeds['downhill'] < 1, slope_speeds
+            advance_until(page, '^GRADE$', 23000)
+            checks.append('unattended cruise slows uphill, speeds up downhill and reaches the station')
+            ctx.close()
+
+            ctx, page = make(640, 360)
+            page.add_init_script(FRAME_CAMERA)
+            enable_clock(page)
+            page.goto(origin + '/?level=3&lang=en')
+            advance_until(page, '^CREW SPOTS LEFT$', 700)
+            page.keyboard.press('1')
+            page.mouse.click(300, 181)
+            page.clock.run_for(400)
+            stack_point = r'^(STACK HERE|MAIL IN REACH ↑|TOP ROW · 5 COINS|↑ \d+ HIGH · \d+ COINS)$'
+            for layer in range(2, 5):
+                point = advance_until(page, stack_point, 600, 50)
+                x, y = point['x'], point['y'] - 2
+                page.mouse.move(x, y)
+                advance_until(page, f'^LAYER {layer}$', 350, 50)
+                page.mouse.click(x, y)
+                page.clock.run_for(400)
+
+            page.clock.run_for(650)
+            wide = page.evaluate('cameraScales.at(-1)')
+            assert abs(wide - 0.9) < 0.002, wide
+
+            def sample_camera(name, duration):
+                page.evaluate('cameraScales.length = 0')
+                page.clock.run_for(duration)
+                scales = page.evaluate('cameraScales.splice(0)')
+                assert len(scales) >= 5, scales
+                assert max(abs(scale - wide) for scale in scales) < 0.002, (name, min(scales), max(scales))
+                tower_camera[name] = [round(min(scales), 4), round(max(scales), 4)]
+
+            point = advance_until(page, stack_point, 600, 50)
+            page.mouse.move(point['x'], point['y'] + 19)
+            page.clock.run_for(50)
+            canvas = page.locator('#game')
+            assert canvas.evaluate('(node) => node.style.cursor') == 'grab'
+            page.mouse.down()
+            sample_camera('grab', 625)
+            assert canvas.evaluate('(node) => node.style.cursor') == 'grabbing'
+            shot(page, 'qa-tower-camera-grab-640')
+            page.mouse.up()
+            sample_camera('release', 350)
+            page.keyboard.press('Space')
+            advance_until(page, '^4/4$', 700)
+            sample_camera('cruise', 750)
+            for turn in range(2):
+                page.keyboard.down('a')
+                sample_camera(f'brake_{turn + 1}', 670)
+                label(page, '^BRAKING$')
+                if turn == 0:
+                    shot(page, 'qa-tower-camera-braking-640')
+                page.keyboard.up('a')
+                sample_camera(f'stand_{turn + 1}', 740)
+                label(page, '^CRUISE$')
+            label(page, '^4/4$')
+            shot(page, 'qa-tower-camera-standing-640')
+            checks.append('four-layer tower holds a single camera through a grab and repeated brake release')
+            ctx.close()
 
             ctx, page = make(1280, 720)
             page.goto(origin + '/?lang=en')
@@ -226,30 +348,53 @@ def run(out):
             label(page, '^CLICK THE ROOF$')
             checks.append('returning menu, nested map, pause and resume')
 
-            # Spread the first station's Sprinters over the roof and hold duck during braking.
-            for key, x, y in [('2', 711, 350), ('2', 510, 350), ('4', 611, 350),
-                              ('1', 555, 339), ('1', 661, 339), ('1', 585, 304),
-                              ('3', 491, 395), ('1', 645, 300)]:
-                page.keyboard.press(key)
-                page.mouse.click(x, y)
-                page.wait_for_timeout(175)
+            # Board, launch on the first crest and brake for the bridge and terminal.
+            ctx.close()
+            ctx, page = make(640, 360)
+            enable_clock(page)
+            page.goto(origin + '/?lang=en')
+            advance_until(page, '^CLICK THE ROOF$', 700)
+            for x in (249, 276, 300, 326, 350):
+                page.mouse.click(x, 181)
+                page.clock.run_for(310)
             page.mouse.move(4, 4)
-            label(page, '^▶ GO!$')
             page.keyboard.press('Space')
-            label(page, '^CREW$')
-            label(page, 'HOLD.*BRAKE!', timeout=25000)
-            page.keyboard.down('s')
-            label(page, 'NEXT STATION', timeout=22000)
-            page.keyboard.up('s')
+            advance_until(page, '^5/5$', 700)
+            page.keyboard.down('d')
+            advance_until(page, '^AIRBORNE$', 2200, 50)
+            label(page, '^BOOSTING$')
+            shot(page, 'shot-3-action')
+            advance_until(page, '^×[234]$', 1100, 50)
+            page.keyboard.down('ArrowLeft')
+            advance_until(page, '^BRAKING$', 300, 50)
+            page.evaluate("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
+            page.keyboard.up('d')
+            page.keyboard.up('ArrowLeft')
+            advance_until(page, '^CRUISE$', 500, 50)
+            page.keyboard.down('ArrowRight')
+            advance_until(page, '^LOW BRIDGE · HOLD A$', 9500)
+            page.keyboard.up('ArrowRight')
+            page.keyboard.down('a')
+            advance_until(page, 'PERFECT DUCK', 6000)
+            shot(page, 'qa-low-bridge-keyboard')
+            page.keyboard.up('a')
+            page.keyboard.down('d')
+            advance_until(page, '^STATION AHEAD · HOLD A$', 11000)
+            page.keyboard.up('d')
+            page.keyboard.down('a')
+            advance_until(page, 'NEXT STATION', 9600)
+            page.keyboard.up('a')
             label(page, '^GRADE$')
             label(page, '^LOOKS GOLD ')
             assert not page.evaluate("frameLabels.some(a => /pick a card|mystery card/i.test(a.text))")
             shot(page, 'qa-arrival-ticket')
             press_label(page, 'NEXT STATION')
-            label(page, '^CREW SPOTS LEFT$')
+            advance_until(page, '^CREW SPOTS LEFT$', 1200)
             assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).unlockedIdx") == 1
-            checks.append('boarding, keyboard departure, terminal brake, single-role introduction and direct next station')
+            checks.append('keyboard launch, toy chain, opposite keys, blur release, braking and direct next station')
+            ctx.close()
 
+            ctx, page = make(1280, 720)
             page.goto(origin + '/?level=4&lang=en')
             label(page, '^CREW SPOTS LEFT$')
             for key, x, y in [('2', 540, 352), ('2', 695, 352), ('1', 600, 325), ('3', 483, 405)]:
@@ -263,39 +408,42 @@ def run(out):
             page.goto(origin + '/?level=2&lang=en')
             board_first(page)
             press_label(page, 'GO!')
-            label(page, '^JUMP$')
-            page.mouse.click(620, 205)
-            label(page, '^JUMP!$')
-            page.mouse.move(860, 215)
+            label(page, '^THROTTLE$')
+            page.mouse.move(880, 210)
             page.mouse.down()
-            label(page, '^DUCKING$')
+            label(page, '^BOOSTING$')
+            page.mouse.move(360, 210)
+            label(page, '^BRAKING$')
             page.mouse.up()
+            label(page, '^CRUISE$')
             page.keyboard.press('r')
+            page.wait_for_timeout(160)
             label(page, '^1/1$')
-            label(page, 'JUMP NOW!', timeout=25000)
-            shot(page, 'shot-3-action')
-            page.keyboard.press('w')
             press_label(page, '^Ⅱ$')
             label(page, '^PAUSED$')
             press_label(page, 'RESUME')
             label(page, '^CREW$')
-            checks.append('split pointer controls, immediate R restart, skywalk warning and mid-run pause')
+            checks.append('split pointer controls, crossing the screen midpoint, immediate R restart and mid-run pause')
 
             page.goto(origin + '/?level=10&lang=en')
             label(page, '^CREW SPOTS LEFT$')
+            page.keyboard.press('1')
+            for x in (549, 651):
+                page.mouse.click(x, 362)
+                page.wait_for_timeout(330)
             page.keyboard.press('4')
-            page.mouse.click(549, 364)
+            page.mouse.click(549, 283)
             page.wait_for_timeout(330)
-            page.mouse.click(651, 364)
+            page.mouse.click(651, 283)
             label(page, '^RIVAL KINGS!$')
             shot(page, 'qa-rival-kings')
             page.keyboard.press('1')
-            page.mouse.move(548, 307)
+            page.mouse.move(548, 225)
             label(page, '^CROWN!$')
             shot(page, 'qa-crown-block')
-            page.mouse.click(548, 307)
+            page.mouse.click(548, 225)
             page.wait_for_timeout(330)
-            assert page.evaluate("frameLabels[frameLabels.findIndex(a => a.text === 'CREW SPOTS LEFT') + 1].text") == '14'
+            assert page.evaluate("frameLabels[frameLabels.findIndex(a => a.text === 'CREW SPOTS LEFT') + 1].text") == '3'
             checks.append('fourth hotkey, royal conflict line, crown warning and sideways placement')
 
             page.goto(origin + '/?level=6&lang=en')
@@ -315,7 +463,7 @@ def run(out):
             shot(page, 'qa-acrobat-roof-only')
             page.mouse.click(476, 426)
             page.wait_for_timeout(330)
-            assert page.evaluate("frameLabels[frameLabels.findIndex(a => a.text === 'CREW SPOTS LEFT') + 1].text") == '12'
+            assert page.evaluate("frameLabels[frameLabels.findIndex(a => a.text === 'CREW SPOTS LEFT') + 1].text") == '4'
 
             page.goto(origin + '/?level=7&lang=en')
             label(page, '^CREW SPOTS LEFT$')
@@ -402,58 +550,73 @@ def run(out):
                     rotate.tap()
                     page.wait_for_function("!document.body.classList.contains('force-landscape') && !window.renderedRotation")
                 if width > height:
-                    page.goto(origin + '/?level=2')
-                    x, y = board_first(page, True)
-                    page.touchscreen.tap(x - 48, y)
+                    enable_clock(page)
+                    page.goto(origin + '/?level=2&lang=en')
+                    roof = advance_until(page, '^TAP THE ROOF$', 1000)
+                    scale = min(width / 1280, height / 720)
+                    for dx in (0, -82):
+                        page.touchscreen.tap(roof['x'] + dx * scale, roof['y'] + 46 * scale)
+                        page.clock.run_for(330)
                     press_label(page, 'GO!', True)
-                    label(page, '^2/2$')
-                    label(page, 'DUCK NOW!', timeout=20000)
+                    advance_until(page, '^2/2$', 500)
                     finger = ctx.new_cdp_session(page)
-                    finger.send('Input.dispatchTouchEvent', {
-                        'type': 'touchStart', 'touchPoints': [{'x': 580, 'y': 160}],
-                    })
+
+                    def pedal(kind, x=None, y=160):
+                        points = [{'x': x, 'y': y}] if x is not None else []
+                        finger.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+
                     try:
-                        label(page, '^DUCKING$')
+                        pedal('touchStart', 700)
+                        advance_until(page, '^AIRBORNE$', 2400, 50)
+                        label(page, '^BOOSTING$')
+                        shot(page, 'qa-boost-touch')
+                        pedal('touchMove', 170)
+                        advance_until(page, '^BRAKING$', 400, 50)
+                        pedal('touchCancel')
+                        advance_until(page, '^CRUISE$', 400, 50)
+                        advance_until(page, '^LOW BRIDGE · HOLD LEFT$', 15000)
+                        pedal('touchStart', 170)
+                        advance_until(page, '^LOW BRIDGE · KEEP HOLDING$', 500)
                         shot(page, 'qa-low-bridge-touch')
-                        label(page, 'PERFECT DUCK', timeout=3500)
+                        advance_until(page, 'PERFECT DUCK', 6000)
                     finally:
-                        finger.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                        pedal('touchEnd')
                         finger.detach()
-                    label(page, '^DUCK$')
-                    checks.append('low bridge touch hold, perfect duck and release')
+                    advance_until(page, '^CRUISE$', 400)
+                    checks.append('touch launch on the right, slide left, cancel to cruise and crouch under a bridge')
                 checks.append(f'{width}x{height} touch boarding, GO, pause and resume')
                 ctx.close()
 
             ctx, page = make(844, 390, touch=True)
             page.goto(origin + '/?lang=zh')
             label(page, '^剩余人口$')
-            press_label(page, '^查看阵型$', True)
+            press_label(page, '^阵型提示$', True)
             label(page, '^收起站位$')
-            label(page, '^跑酷仔 · 第 1/5 层$')
+            label(page, '^跑酷仔 · 第 1/3 层$')
             shot(page, 'qa-touch-formation')
             press_label(page, '^收起站位$', True)
-            label(page, '^查看阵型$')
+            label(page, '^阵型提示$')
             checks.append('landscape Chinese touch can reveal and hide the station formation')
             ctx.close()
 
             # Reduced motion keeps the same sequence with stationary rows and stamp.
             ctx, page = make(640, 360)
             page.emulate_media(reduced_motion='reduce')
-            page.clock.install(time='2026-11-29T01:00:00Z')
-            page.clock.pause_at('2026-11-29T01:00:02Z')
+            enable_clock(page)
             page.goto(origin + '/?lang=en')
             page.clock.run_for(350)
             for x in (251, 277, 306, 337, 361):
                 page.mouse.click(x, 183)
                 page.clock.run_for(270)
             page.keyboard.press('Space')
+            advance_until(page, '^ARRIVED LAYERS$', 31000)
             saw_total_before_grade = False
-            for _ in range(160):
-                page.clock.run_for(110)
+            for _ in range(44):
+                page.clock.run_for(16)
                 words = page.evaluate('frameLabels.map(a => a.text)')
                 assert not any(text.startswith('LOOKS GOLD +') for text in words)
                 if 'GRADE' in words:
-                    assert saw_total_before_grade and 'Garage' not in words
+                    assert saw_total_before_grade and 'Garage' not in words, words
                     break
                 saw_total_before_grade |= 'TOTAL SCORE' in words
             else:
@@ -498,7 +661,8 @@ def run(out):
             child.kill()
             child.wait(timeout=4)
     assert not errors and not external, (errors, external)
-    report = dict(checks=checks, platform_pickups=platform_pickups, screenshots=pictures, page_errors=errors, external_requests=external,
+    report = dict(checks=checks, platform_pickups=platform_pickups, slope_speeds=slope_speeds, tower_camera=tower_camera,
+                  screenshots=pictures, page_errors=errors, external_requests=external,
                   server={'origin': origin, 'pid': child.pid, 'exited': child.poll() is not None},
                   pitch_bytes=sum((ROOT / 'dist-pitch' / n).stat().st_size for n in ('index.html', 'game.bundle.js')))
     (out / 'results.json').write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding='utf-8')

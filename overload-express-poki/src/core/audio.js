@@ -344,6 +344,14 @@ export class AudioEngine {
     });
   }
 
+  throttle() {
+    if (!this.allow('throttle', 240)) return;
+    this.playBuf('throttle', 0.33, (ch, sr) => {
+      _mt(ch, sr, { type: _W1, f0: 78, f1: 165, dur: 0.31, vol: 0.18, decayK: 2.7 });
+      _mn2(ch, sr, { delay: 0, dur: 0.20, vol: 0.12, cutoff: 1380, seed: 610 });
+    });
+  }
+
   snap() {
     if (!this.allow('snap', 55)) return;
     this.playBuf('snap', 0.11, (ch, sr) => {
@@ -409,6 +417,18 @@ export class AudioEngine {
     this.playBuf(`ring_${step}`, 0.22, (ch, sr) => {
       _mt(ch, sr, { type: _W1, f0: f, f1: f * 1.25, dur: 0.14, vol: 0.20, decayK: 5.0 });
       _mt(ch, sr, { type: _W0, f0: f * 1.5, f1: f * 1.5, delay: 0.045, dur: 0.16, vol: 0.15, decayK: 4.8 });
+    });
+  }
+
+  toyPop(kind, streak) {
+    if (!this.allow('toy', 32)) return;
+    const step = _mx(0, _mn(6, streak - 1));
+    const pitch = [523.25, 587.33, 659.25, 783.99, 880, 1046.50, 1174.66][step];
+    const bell = kind === 'bell', gem = kind === 'gem';
+    this.playBuf(`toy_${kind}_${step}`, 0.22, (ch, sr) => {
+      if (!bell) _mn2(ch, sr, { delay: 0, dur: 0.042, vol: 0.28, cutoff: 3600, seed: 771 });
+      _mt(ch, sr, { type: bell ? _W0 : _W1, f0: pitch, f1: pitch * 1.06, dur: 0.17, vol: 0.23, decayK: 4.8 });
+      if (bell || gem) _mt(ch, sr, { type: _W0, f0: pitch * 2, f1: pitch * 2, delay: 0.028, dur: 0.16, vol: 0.12, decayK: 5.5 });
     });
   }
 

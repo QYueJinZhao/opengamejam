@@ -8,13 +8,18 @@ import {
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 11;
+const SCORE_VERSION = 12;
 const CAMPAIGN_REPLAY_GOLD = [0, 1, 2, 3, 4];
 const RETIRED_ROLE_PRICES = {
   sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
   stretchy_pair: [145, 315], king_vip: [160, 335],
 };
 const OLD_CAMPAIGN_TARGETS = {
+  11: [
+    [15,35,72,87], [19,48,96,120], [17,45,96,125], [18,49,102,128], [24,59,110,147], [25,55,116,150],
+    [20,56,126,155], [25,57,137,174], [20,59,132,168], [22,65,140,166], [24,60,161,216], [24,68,154,183],
+    [27,65,150,196], [25,67,170,211], [28,67,163,197], [29,66,175,221], [39,96,188,242], [30,78,188,259],
+  ],
   10: [
     [15,35,72,87], [19,48,96,120], [20,45,96,129], [20,49,102,134], [24,59,110,147], [25,55,116,150],
     [24,56,126,162], [25,57,137,174], [20,59,132,173], [24,68,140,173], [24,60,161,216], [30,68,154,193],
@@ -102,7 +107,7 @@ function retiredPurchaseRefund(raw) {
 
 function defaultSave() {
   return { scoreVersion: SCORE_VERSION, unlockedIdx: 0, hasPlayed: false, totalDelivered: 0, tickets: 0,
-    bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {},
+    bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {}, formationFailures: {},
     equippedSkin: 'classic', ownedSkins: ['classic'], ownedRiderSkins: [], equippedRiderSkins: {},
     sceneStamps: [], openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
     bestEndlessWave: 0, lastPlayDate: '', streakDays: 0, dailyCompletedDate: '' };
@@ -213,6 +218,10 @@ export class ProgressStore {
       bestByLevel,
       rankByLevel: hasScoreScale ? { ...raw.rankByLevel } : {},
       milestonesClaimed: (raw.milestonesClaimed && typeof raw.milestonesClaimed === 'object') ? { ...raw.milestonesClaimed } : {},
+      formationFailures: Object.fromEntries(LEVELS.flatMap(level => {
+        const failures = integer(raw.formationFailures?.[level.id]);
+        return failures ? [[level.id, Math.min(2, failures)]] : [];
+      })),
 
       bestEndlessWave,
       lastPlayDate: typeof raw.lastPlayDate === 'string' ? raw.lastPlayDate : '',
@@ -225,6 +234,8 @@ export class ProgressStore {
   save() { this._writeRaw(this.data); }
 
   hasSceneStamp(id) { return this.data.sceneStamps.includes(id); }
+
+  shouldShowFormation(id) { return (this.data.formationFailures[id] || 0) >= 2; }
 
   isLevelUnlocked(idx) { return idx <= this.data.unlockedIdx; }
   isEndlessUnlocked() { return this.data.unlockedIdx >= ENDLESS_UNLOCK_STATION || clearedStation(this.data, 's' + ENDLESS_UNLOCK_STATION); }
@@ -356,6 +367,10 @@ export class ProgressStore {
     const rankName = ['C', 'B', 'A', 'S', 'SS'][grade];
     const passed = grade > 0;
     const campaign = !level.isDaily && !level.isEndless;
+    if (campaign) {
+      if (passed) delete this.data.formationFailures[level.id];
+      else this.data.formationFailures[level.id] = Math.min(2, (this.data.formationFailures[level.id] || 0) + 1);
+    }
     const endlessOpened = campaign && passed && level.index === ENDLESS_UNLOCK_STATION && !this.isEndlessUnlocked();
     const hasHistory = Object.hasOwn(this.data.bestRewardByLevel, level.id);
     const previousReward = this.data.bestRewardByLevel[level.id] || 0;

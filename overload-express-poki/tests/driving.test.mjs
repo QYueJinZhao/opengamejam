@@ -1,0 +1,173 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World, DT, TRAIN, TYPE_MAP, LEVELS, DRIVE_SPEED } from '../src/core/physics.js';
+import * as webInput from '../src/platform/input_web.js';
+import { ProgressStore } from '../src/core/progress.js';
+
+function track(overrides = {}) {
+  return {
+    ...LEVELS[0], id: 'driving_fixture', distance: 5200, maxSpeed: 400,
+    slopes: [], ramps: [], tunnels: [], mailX: 0, mailStops: [], coinStairsX: 900,
+    onTimeTarget: 16, ...overrides,
+  };
+}
+
+function addRiders(level, xs = [0]) {
+  const world = new World(level, 21);
+  for (const x of xs) assert.equal(world.launchAt(x, TRAIN.roofY - 12), 1);
+  for (let i = 0; i < 47; i++) world.step(DT);
+  assert.ok(world.depart());
+  return world;
+}
+
+test('driving input uses either key pair or pointer halves and braking wins simultaneous input', () => {
+  assert.equal(webInput.readDriveInput(new Set(['KeyD']), new Map()), 1);
+  assert.equal(webInput.readDriveInput(new Set(['ArrowLeft']), new Map()), -1);
+  assert.equal(webInput.readDriveInput(new Set(), new Map([['touch', 'boost']])), 1);
+  assert.equal(webInput.readDriveInput(new Set(['ArrowRight']), new Map([['touch', 'brake']])), -1);
+  assert.equal(webInput.readDriveInput(new Set(['KeyW', 'KeyS']), new Map()), 0);
+});
+
+test('holding either drive pedal establishes three distinct speeds and braking never exhausts the crew', () => {
+  const cases = [[0, 300], [1, 580], [-1, 168]];
+  for (const [drive, expectedSpeed] of cases) {
+    const world = addRiders(track());
+    world.setDriveInput(drive);
+    for (let i = 0; i < 550; i++) world.step(DT);
+    assert.ok(Math.abs(world.speed - expectedSpeed) < 4, [drive, world.speed]);
+    assert.ok(world.trainX > 300);
+    assert.equal(world.crouchBlend > 0.9, drive < 0);
+    assert.ok(!('stamina' in world));
+    if (drive < 0) {
+      world.setDriveInput(0);
+      for (let i = 0; i < 90; i++) world.step(DT);
+      assert.equal(world.crouchBlend, 0);
+      assert.ok(world.speed > expectedSpeed);
+    }
+  }
+});
+
+test('matching entry speeds lose momentum uphill and gain momentum downhill in cruise and under braking', () => {
+  for (const [input, ratio] of [[0, DRIVE_SPEED.cruise], [-1, DRIVE_SPEED.brake]]) {
+    const speeds = [0.28, 0, -0.28].map(grade => {
+      const world = addRiders(track({ slopes: [{ x: 900, len: 2200, grade }] }));
+      world.trainX = 1600;
+      world.speed = world.level.maxSpeed * ratio;
+      world.accelX = 0;
+      world.setDriveInput(input);
+      for (let i = 0; i < 48; i++) world.step(DT);
+      return world.speed;
+    });
+    const margin = input ? 20 : 25;
+    assert.ok(speeds[0] < speeds[1] - margin && speeds[2] > speeds[1] + margin, [input, speeds]);
+  }
+});
+
+test('releasing the brake on a steep slope keeps moving from a near stop even with a weak engine', () => {
+  for (const grade of [0.28, -0.28]) {
+    const world = addRiders(track({ accel: 70, slopes: [{ x: 800, len: 2500, grade }] }));
+    world.trainX = 1600;
+    world.speed = 0.5;
+    world.accelX = -200;
+    world.setDriveInput(-1);
+    for (let i = 0; i < 100; i++) world.step(DT);
+    world.setDriveInput(0);
+    const position = world.trainX;
+    for (let i = 0; i < 240; i++) {
+      const previous = world.trainX;
+      world.step(DT);
+      assert.ok(world.trainX > previous && world.speed > 0, [grade, i]);
+    }
+    assert.ok(world.trainX > position + 80, [grade, world.trainX - position]);
+  }
+});
+
+test('campaign slopes finish before the marked station braking zone', () => {
+  for (const level of LEVELS) {
+    const { track } = new World(level, 21);
+    const brakeStart = level.distance - level.terminalBrake.dist;
+    for (let x = brakeStart; x <= level.distance; x += 8) {
+      assert.ok(Math.abs(track.gradeAt(x)) < 0.005, [level.id, x, track.gradeAt(x)]);
+    }
+  }
+});
+
+test('the schedule rewards a faster arrival and every pedal position can finish the track', () => {
+  const rides = [-1, 0, 1].map(drive => {
+    const world = addRiders(track(), [-80, 0, 80]);
+    world.setDriveInput(drive);
+    let minAdvance = Infinity;
+    for (let i = 0; i < 8000 && world.phase === 'running'; i++) {
+      const x = world.trainX;
+      world.step(DT);
+      if (world.phase === 'running' && world.trainX < world.level.distance - 20) {
+        minAdvance = Math.min(minAdvance, world.trainX - x);
+      }
+      assert.ok(Math.abs(world.tilt) <= 26 * Math.PI / 180 + 1e-9);
+    }
+    assert.equal(world.phase, 'arrived');
+    assert.equal(world.speed, 0);
+    assert.ok(minAdvance > 0);
+    return world;
+  });
+  assert.deepEqual(rides.map(world => world.onTime), [false, false, true]);
+  assert.ok(rides[2].runTime < rides[1].runTime && rides[1].runTime < rides[0].runTime);
+  assert.ok(rides[2].scoreReceipt.onTimeBonus > 0);
+});
+
+test('a boosted crest sends the train off the rails into the air and braking takes the ground path', () => {
+  for (const drive of [1, -1]) {
+    const world = addRiders('s1');
+    world.setDriveInput(drive);
+    let lift = 0, launches = 0, firstToy = Infinity, touches = 0;
+    for (let i = 0; i < 1200 && world.trainX < world.level.ramps[0].x + 700; i++) {
+      world.step(DT);
+      lift = Math.max(lift, world.airLift);
+      for (const event of world.drainEvents()) {
+        if (event.type === 'rampLaunch') launches++;
+        if (event.type === 'skyRing' && event.toy) {
+          touches++;
+          firstToy = Math.min(firstToy, world.runTime);
+        }
+      }
+    }
+    assert.equal(launches, drive > 0 ? 1 : 0);
+    if (drive > 0) {
+      assert.ok(lift > 32, lift);
+      assert.ok(touches >= 2 && firstToy < 3, [touches, firstToy]);
+    } else {
+      assert.equal(lift, 0);
+      assert.equal(touches, 0);
+    }
+    assert.ok(world.restoreDepartSnapshotToLoading());
+    assert.equal(world.airLift, 0);
+  }
+});
+
+test('campaign populations, first launch opportunities, and black-bridge variety follow the driving layout', () => {
+  const limits = [[5, 7], [7, 9], [8, 10]];
+  for (const level of LEVELS) {
+    const [low, high] = limits[level.world - 1];
+    assert.ok(level.maxPop >= low && level.maxPop <= high, level.id);
+    assert.ok(level.ramps[0].x <= level.maxSpeed * 1.65, level.id);
+    const gap = Math.max(...level.trackDecisions.slice(1).map((x, i) => x - level.trackDecisions[i]));
+    assert.ok(gap / (level.maxSpeed * 0.75) <= 2.55, [level.id, gap]);
+  }
+  assert.equal(LEVELS.filter(level => !level.tunnels.some(t => !t.walkableDeck)).length, 9);
+  assert.ok(Math.abs(TYPE_MAP.thin.r0 / 9.5 - 1.3) < 0.015);
+  assert.ok(Math.abs(TYPE_MAP.fat.r0 / 21 - 1.3) < 0.015);
+});
+
+test('the formation hint unlocks on the second consecutive failed ride and resets on a pass', () => {
+  let saved = null;
+  const store = new ProgressStore({ get: () => saved, set: (_, value) => { saved = structuredClone(value); } });
+  const level = LEVELS[0];
+  assert.equal(store.shouldShowFormation(level.id), false);
+  store.recordRunResult(level, 0, 'C', 0);
+  assert.equal(store.shouldShowFormation(level.id), false);
+  store.recordRunResult(level, 0, 'C', 0);
+  const reload = new ProgressStore({ get: () => saved, set: (_, value) => { saved = structuredClone(value); } });
+  assert.equal(reload.shouldShowFormation(level.id), true);
+  reload.recordRunResult(level, level.targets[0], 'B', 2);
+  assert.equal(reload.shouldShowFormation(level.id), false);
+});

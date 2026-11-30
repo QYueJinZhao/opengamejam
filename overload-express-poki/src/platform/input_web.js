@@ -1,4 +1,17 @@
 // Poki Web Platform & Input Layer: Desktop Mouse/Keyboard FIRST + Touch Adaptive
+export const BRAKE_KEYS = ['KeyA', 'ArrowLeft'];
+export const BOOST_KEYS = ['KeyD', 'ArrowRight'];
+
+export function readDriveInput(keys, heldPointers) {
+  let boost = BOOST_KEYS.some(key => keys.has(key));
+  if (BRAKE_KEYS.some(key => keys.has(key))) return -1;
+  for (const pedal of heldPointers.values()) {
+    if (pedal === 'brake') return -1;
+    if (pedal === 'boost') boost = true;
+  }
+  return boost ? 1 : 0;
+}
+
 export class WebPlatform {
   constructor() {
     this.canvas = null;

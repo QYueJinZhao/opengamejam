@@ -1,7 +1,7 @@
 // Heights grow downwards in Canvas. A positive grade means the track climbs.
 export function trackProfile(slopes = [], ramps = []) {
   const segments = slopes.map(({ x, len, grade }) => ({ x, len, grade, edge: Math.min(128, len / 3) }));
-  const humps = ramps.map(({ x, amp }) => ({ start: x - 72, span: 260, height: amp ?? 24 }));
+  const humps = ramps.map(({ x, amp }) => ({ start: x - 130, span: 260, height: amp ?? 23 }));
 
   function yAt(x) {
     let y = 0;

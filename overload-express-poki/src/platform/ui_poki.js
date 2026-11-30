@@ -117,13 +117,13 @@ function arrivalTipText(reason) {
     case 'express': return L('The express shook the crew. Duck as it passes.', '会车甩落了乘客 · 两车交错时缩头');
     case 'brake': return L('Grip broke under braking. Duck into the stop.', '急刹时松手了 · 进站前按住缩头');
     case 'downhill': return L('The tall stack tipped downhill. Try Sumo under it.', '下坡晃散了高塔 · 试试用胖叔打底');
-    case 'tip': return L('The tower tipped. Hold Duck as it wobbles, or use a Sumo base.', '高塔翻散了 · 摇晃时按住缩头，或用胖叔打底');
-    case 'bridge': return L('Hit a low bridge. Duck as it comes in.', '撞到限高桥 · 桥到车头前按住缩头');
-    case 'stamina': return L('Out of stamina. Release Duck when the danger passes.', '体力见底 · 危险过后松开缩头');
+    case 'tip': return L('The tower tipped. Brake as it wobbles, or use a Sumo base.', '高塔翻散了 · 摇晃时刹车缩头，或用胖叔打底');
+    case 'bridge': return L('Brake as the low bridge reaches the roof.', '撞到限高桥 · 桥到车头前刹车缩头');
+    case 'accelerate': return L('The launch threw riders back. Lift off the throttle or add Sumo.', '起步甩落乘客 · 松开油门，或用胖叔打底');
     case 'fall': return L('A rider fell. Try a wider base.', '有人跌落 · 把底层摆稳些');
     case 'board': return L('No riders arrived. Start with riders on the roof.', '没人到站 · 先把乘客放到车顶');
     case 'mail_ducked': return L('Passed under the mail. Stand up to catch it.', '缩头错过邮袋 · 接袋时先站起');
-    case 'coins': return L('Stack higher and release Duck to reach the coins.', '错过了高处金币 · 叠高一点，松开缩头再接金币');
+    case 'coins': return L('Stack higher or boost over a ramp to reach the toys.', '错过高处玩具 · 叠高一点，或加油飞坡');
     case 'stack_two': return L('Stack a rider on another rider’s shoulders.', '把一名乘客放到另一名乘客肩上');
     case 'stack_three': return L('Try a third layer for more points.', '试着把乘客叠到第三层');
     default: return L('Keep a taller stack intact to the station.', '试着把更高的塔完整送到站');
@@ -372,12 +372,14 @@ export class PokiUI {
     const {
       world, uiMode, modal, muted, bgmMuted = false, progress,
       leftV = 0, rightV = VW, isTouch = false,
-      duckHeld = false, perkChoices = [], perkRerolled = false,
+      perkChoices = [], perkRerolled = false,
       resultMeta = {},
     } = state;
 
     this.visibleTop = state.topV ?? 0;
     this.visibleBottom = state.bottomV ?? VH;
+    this.visibleLeft = leftV;
+    this.visibleRight = rightV;
     const panelWidth = modal === 'result' && rightV - leftV >= 1144 ? 1120 : 716;
     const panelHeight = modal === 'result' ? 594 : 1;
     this.panelScale = modal ? Math.max(1, Math.min(1.30, 0.85 / (state.viewScale || 1),
@@ -389,7 +391,7 @@ export class PokiUI {
     if (!modal && uiMode === 'title') {
       this.drawTitle(ctx, world, progress, muted, leftV, rightV, isTouch);
     } else if (!modal) {
-      this.drawPlayHUD(ctx, world, progress, muted, bgmMuted, leftV, rightV, isTouch, duckHeld);
+      this.drawPlayHUD(ctx, world, progress, muted, bgmMuted, leftV, rightV, isTouch);
     }
 
     if (this.panelScale > 1) {
@@ -443,7 +445,7 @@ export class PokiUI {
   }
 
   // Keep the roof clear between the station instruments and the boarding dock.
-  drawPlayHUD(ctx, world, progress, muted, bgmMuted, leftV, rightV, isTouch, duckHeld) {
+  drawPlayHUD(ctx, world, progress, muted, bgmMuted, leftV, rightV, isTouch) {
     const lv = world.level;
     const mechanics = world.isBoardingPhase() ? stationMechanics(lv) : [];
     const lx = leftV + 16;
@@ -563,73 +565,12 @@ export class PokiUI {
       }
     }
 
-    // 4) Running Action Warning Cue + golden timing bar (teaches players WHEN to Duck / Jump!)
-    if (world.phase === _S0) {
-      const ramp = lv.ramps?.find(r => r.x - world.trainX >= -22 && r.x - world.trainX <= 340);
-      const bridge = world.tunnelAlert;
-      const underBridge = bridge && !bridge.walkableDeck && bridge.dist <= 175;
-      const tip = world.tipWarning;
-      const mustDuck = underBridge || world.passingAlert || world.terminalBrakeActive || tip;
-      const mailDistance = (world.nextMail?.x ?? Infinity) - world.trainX;
-      let cue = null;
-      if (underBridge && bridge.dist <= -60) {
-        cue = { text: L('▼ STAY LOW!', '▼ 继续缩头！'), fill: '#a6392a', fg: PAPER };
-      } else if (!underBridge && world.passingAlert) {
-        cue = { text: isTouch ? L('⚡ EXPRESS PASSING · DUCK!', '⚡ 对向高铁会车 · 缩头!') : L('⚡ EXPRESS PASSING · HOLD [S]!', '⚡ 对向高铁会车 · 按住 [S]!'), fill: '#DC2626', fg: WHITE };
-      } else if (!underBridge && tip) {
-        const braced = world.crouchBlend >= 0.55;
-        const urgent = tip.progress > 0.3;
-        cue = {
-          text: braced ? L('▼ STEADY · KEEP DUCKING', '▼ 稳住了 · 继续缩头')
-            : isTouch ? L('▼ TOWER TIPPING · HOLD DUCK!', '▼ 高塔要翻 · 按住缩头！')
-              : L('▼ TOWER TIPPING · HOLD [S]!', '▼ 高塔要翻 · 按住 [S]！'),
-          fill: braced ? PETROL : urgent ? '#a6392a' : _C5,
-          fg: braced || urgent ? PAPER : INK,
-          prox: tip.progress,
-        };
-      } else if (!underBridge && (world.terminalBrakeActive || (world.braking && world.speed > 140))) {
-        cue = { text: isTouch ? L('▼ HOLD DUCK — BRAKE!', '▼ 急刹·按住缩头!') : L('▼ HOLD [S] — BRAKE!', '▼ 终点急刹·按住 [S]!'), fill: _C5, fg: INK };
-      } else if (!mustDuck && world.hasCliffhanger()) {
-        cue = { text: isTouch ? L('▲ TAP JUMP — PULL UP!', '▲ 点起跳极限拉回!') : L('▲ PRESS [W] — SAVE CREW!', '▲ 按 [W] 极限拉回队友!'), fill: '#DC2626', fg: WHITE };
-      } else if (bridge && bridge.dist < 420 && bridge.dist > -60 && (!bridge.walkableDeck || !mustDuck)) {
-        const prox = _mx(0, _mn(1, 1 - world.tunnelAlert.dist / 420));
-        const actNow = world.tunnelAlert.dist <= (world.tunnelAlert.walkableDeck ? (world.tunnelAlert.jumpAt ?? 125) : 175);
-        cue = world.tunnelAlert.walkableDeck
-          ? {
-              text: actNow ? L('▲ JUMP NOW!', '▲ 立刻起跳!') : L('▲ SKYWALK AHEAD · GET READY', '▲ 黄桥在前 · 准备跳'),
-              fill: PETROL, fg: PAPER, prox,
-            }
-          : {
-              text: actNow ? L('▼ DUCK NOW!', '▼ 立刻缩头!') : (isTouch ? L('▼ HOLD DUCK!', '▼ 按住缩头!') : L('▼ HOLD [S] TO DUCK!', '▼ 按住 [S] 缩头避障!')),
-              fill: '#a6392a', fg: PAPER, prox,
-            };
-      } else if (mailDistance < 500 && mailDistance > -95) {
-        cue = { text: world.crouching ? L('RELEASE DUCK FOR MAIL', '松开缩头，接邮袋') : L('STAND TALL FOR MAIL', '站高接邮袋'), fill: '#a6392a', fg: PAPER };
-      }
-      if (!cue && ramp) {
-        const distance = ramp.x - world.trainX;
-        const text = distance <= 125 ? L('▲ JUMP NOW! · RAMP', '▲ 跳台 · 现在跳')
-          : isTouch ? L('▲ RAMP AHEAD · GET READY', '▲ 前方跳台 · 准备起跳') : L('▲ RAMP AHEAD · W TO JUMP', '▲ 前方跳台 · 按 W 起跳');
-        cue = { text, fill: PETROL, fg: PAPER, prox: Math.min(1, 1 - distance / 340) };
-      }
-      if (cue) {
-        const pulse = 1 + 0.04 * _sn((world.time || 0) * 14);
-        _sv(ctx);
-        _tr(ctx,VW / 2, compact ? 168 : 99);
-        _sc(ctx,pulse, pulse);
-        _fn(ctx,F(22));
-        const cw = _mt2(ctx,cue.text).width + 44;
-        const ch = cue.prox !== undefined ? 46 : 40;
-        this._tc(ctx, -cw / 2, -20, cw, ch, { fill: cue.fill, radius: 20, shadow: 4 });
-        _tx(ctx, cue.text, 0, 5, cue.fg, 0, _AC);
-        if (cue.prox !== undefined) {
-          const bw = cw - 34;
-          _bx(ctx, -bw / 2, 13, bw, 6, 3, 'rgba(15, 23, 42, 0.38)');
-          _fs(ctx,_C1);
-          rrect(ctx, -bw / 2, 13, _mx(8, _rd(bw * cue.prox)), 6, 3); _f0(ctx);
-        }
-        _r(ctx);
-      }
+    const cue = world.drivingCue();
+    if (cue) this.drawDrivingCue(ctx, world, cue, isTouch, compact ? 168 : 99);
+    else if (world.airLift > 12) {
+      const y = compact ? 168 : 99;
+      this._tc(ctx, VW / 2 - 77, y - 22, 154, 40, { fill: PETROL, radius: 16, shadow: 3 });
+      _tx(ctx, L('AIRBORNE', '腾空中'), VW / 2, y + 4, PAPER, F(22, true), _AC);
     }
 
     ctx.restore();
@@ -645,7 +586,7 @@ export class PokiUI {
       }
       this.drawLoadingDock(ctx, world, lx, rx, isTouch, mechanics);
     } else if (world.phase === _S0) {
-      this.drawRunningControls(ctx, world, lx, rx, isTouch, duckHeld);
+      this.drawRunningControls(ctx, world, lx, rx, isTouch, cue);
     }
   }
 
@@ -703,21 +644,22 @@ export class PokiUI {
   drawFormationSign(ctx, world, left, right) {
     const plan = FORMATION_GUIDES[world.level.id];
     if (!plan) return;
-    const width = Math.min(724, right - left - 12);
+    const open = world.formationGuideOpen;
+    const width = open ? Math.min(724, right - left - 12) : 154;
     const x = (VW - width) / 2;
     const y = VH - 172;
-    const buttonWidth = Math.min(180, width / 3);
-    const label = world.formationGuideOpen ? L('Hide marks', '收起站位') : L('Formation', '查看阵型');
-    _bx(ctx, x, y, width, 45, 9, PETROL, INK, 3);
-    _bx(ctx, x + 3, y + 3, buttonWidth - 4, 39, 7, world.formationGuideOpen ? PAPER : AMBER);
-    _tx(ctx, world.formationGuideOpen ? '▾' : '▸', x + 22, y + 29, INK, F(19), _AC);
-    _tx(ctx, label, x + 36, y + 29, INK, F(20), _AL);
-    ctx.font = F(20);
-    ctx.textAlign = _AL;
-    ctx.fillStyle = PAPER;
-    const hint = world.formationGuideOpen ? L(...plan.hint) : world.formationGuideSuggested
-      ? L('See where each rider fits', '看看乘客适合放哪里') : '';
-    if (hint) ctx.fillText(hint, x + buttonWidth + 14, y + 29, width - buttonWidth - 26);
+    const buttonWidth = open ? Math.min(180, width / 3) : width;
+    const label = open ? L('Hide marks', '收起站位') : L('Formation', '阵型提示');
+    if (open) _bx(ctx, x, y, width, 45, 9, PETROL, INK, 3);
+    _bx(ctx, x, y, buttonWidth, 45, 9, open ? PAPER : AMBER, INK, 2);
+    drawIcon(ctx, 'bulb', x + 24, y + 22, 22, INK);
+    _tx(ctx, label, x + 45, y + 29, INK, F(20), _AL);
+    if (open) {
+      ctx.font = F(20);
+      ctx.textAlign = _AL;
+      ctx.fillStyle = PAPER;
+      ctx.fillText(L(...plan.hint), x + buttonWidth + 14, y + 29, width - buttonWidth - 26);
+    }
     this.addBox('formation_guide', x, y, buttonWidth, 45);
   }
 
@@ -798,75 +740,65 @@ export class PokiUI {
     }
   }
 
-  drawRunningControls(ctx, world, lx, rx, isTouch, duckHeld) {
-    if (world.supplyOffer()) {
-      const x = VW / 2 - 103, y = Math.max(VH, this.visibleBottom) - 111;
-      this.drawToyBtn(ctx, x, y, 206, 72, { fill: PAPER, radius: 12, shadow: 4 });
-      _tx(ctx, L('STOP TO STACK', '停靠补员'), VW / 2, y + 32, INK, F(22), _AC);
-      _tx(ctx, isTouch ? L('TAP TO STOP', '点此停车') : L('PRESS E', '按 E 停车'), VW / 2, y + 57, PETROL, F(16), _AC);
-      this._ab('request_stop', x, y, 206, 72);
-    }
-    const lv = world.level;
-    const hasCliff = world.hasCliffhanger();
-    const showJump = world.canJump();
-    const showDuck = lv.showCrouch !== false;
-    const stamina = _mx(0, _mn(1, world.stamina ?? 1));
-    const cd = world.jumpCooldown || 0;
-    const needJump = Boolean(hasCliff || (world.tunnelAlert && world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 460));
-    const needDuck = Boolean((world.tunnelAlert && !world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 480) ||
-      world.terminalBrakeActive || world.tipWarning);
+  drawDrivingCue(ctx, world, cue, isTouch, y) {
+    const braking = cue.pedal === 'brake';
+    const held = braking ? world.driveInput < 0 : world.boosting;
+    const messages = {
+      bridge: L('LOW BRIDGE', '前方矮桥'),
+      passing: L('ONCOMING EXPRESS', '对向会车'),
+      station: L('STATION AHEAD', '进站稳停'),
+      tilt: L('TOWER TIPPING', '高塔要翻'),
+      descent: L('STEEP DESCENT', '陡坡控速'),
+      supply: L('SUPPLY STOP', '补给站'),
+      rescue: L('PULL RIDER UP', '把乘客拉回来'),
+      skywalk: L('YELLOW SKYWALK', '黄桥跑酷'),
+      ramp: L('CREST AHEAD', '坡顶飞跃'),
+    };
+    const action = braking
+      ? isTouch ? L('HOLD LEFT', '按住左半屏') : L('HOLD A', '按住 A')
+      : isTouch ? L('HOLD RIGHT', '按住右半屏') : L('HOLD D', '按住 D');
+    const text = messages[cue.kind] + ' · ' + (held && cue.kind !== 'rescue' ? L('KEEP HOLDING', '继续按住') : action);
+    const font = F(22, true);
+    ctx.font = font;
+    const width = Math.min(this.visibleRight - this.visibleLeft - 16 || 610, ctx.measureText(text).width + 44);
+    const fill = braking ? held ? '#265b54' : '#95392a' : PETROL;
+    this._tc(ctx, VW / 2 - width / 2, y - 22, width, 40, { fill, radius: 16, shadow: 3 });
+    _tx(ctx, text, VW / 2, y + 4, PAPER, font, _AC);
+  }
 
-    if (showJump) {
-      const cx = lx + 68; const cy = Math.max(VH, this.visibleBottom) - 86; const r = 46;
-      const pScale = (needJump && cd <= 0.02) ? 1 + 0.08 * _sn((world.time || 0) * 14) : 1;
-      _sv(ctx);
-      _tr(ctx,cx, cy); _sc(ctx,pScale, pScale); _tr(ctx,-cx, -cy);
-      const coilReady = (world.duckCharge || 0) >= 0.95 || (world.coilWindow || 0) > 0;
-      if (coilReady && cd <= 0.02) {
-        _ss(ctx,_C1);
-        _lw(ctx,5);
-        _bp(ctx); _ar(ctx,cx, cy, r + 9, 0, _PI * 2); _s0(ctx);
-      } else if (needJump && cd <= 0.02) {
-        _ss(ctx,'rgba(186, 230, 253, 0.85)');
-        _lw(ctx,4);
-        _bp(ctx); _ar(ctx,cx, cy, r + 9, 0, _PI * 2); _s0(ctx);
-      }
-      if (cd > 0.02) _ga(ctx,0.68);
-      this.drawCircleBtn(ctx, 'jump', cx, cy, r, null, { fill: coilReady ? PETROL : '#24686e', iconColor: WHITE, sub: coilReady ? L('COIL!', '蓄力跳!') : (isTouch ? L('TAP', '点按') : L('W / ↑', 'W / ↑')) });
-      // Keep the control readable while a jump can be buffered.
-      _ga(ctx,1);
-      _fs(ctx,WHITE); _ss(ctx,INK); _lw(ctx,3);
-      _fn(ctx,F(22)); _ta(ctx,_AC);
-      _stx(ctx,'▲', cx, cy - 6); _ft(ctx,'▲', cx, cy - 6);
-      _fn(ctx,F(16));
-      _stx(ctx,L('JUMP', '起跳'), cx, cy + 18); _ft(ctx,L('JUMP', '起跳'), cx, cy + 18);
-      _r(ctx);
+  drawRunningControls(ctx, world, lx, rx, isTouch, cue) {
+    const bottom = Math.max(VH, this.visibleBottom);
+    const y = bottom - 112;
+    const width = Math.min(178, (rx - lx) * 0.30);
+    const controls = [
+      { id: 'brake', label: L('BRAKE + DUCK', '刹车缩头'), icon: 'crouch', x: lx, active: world.driveInput < 0,
+        key: isTouch ? L('LEFT HALF', '左半屏') : 'A / ←', color: '#a54432', activeColor: '#f0884d' },
+      { id: 'boost', label: L('THROTTLE', '油门'), icon: 'bolt', x: rx - width, active: world.boosting,
+        key: isTouch ? L('RIGHT HALF', '右半屏') : 'D / →', color: '#215d67', activeColor: '#54c7bf' },
+    ];
+    for (const pedal of controls) {
+      const use = cue?.pedal === pedal.id;
+      const color = pedal.active ? INK : PAPER;
+      this.drawToyBtn(ctx, pedal.x, y, width, 79, {
+        fill: pedal.active ? pedal.activeColor : pedal.color, border: use ? '#fff0ad' : INK, radius: 13, shadow: 4,
+      });
+      drawIcon(ctx, pedal.icon, pedal.x + 23, y + 27, 25, color);
+      _tx(ctx, pedal.label, pedal.x + width / 2 + 11, y + 32, color, F(19, true), _AC);
+      _tx(ctx, pedal.key, pedal.x + width / 2, y + 61, color, F(17), _AC);
+      this.addBox(pedal.id, pedal.x, y, width, 79, { hold: true });
     }
-    if (showDuck) {
-      const cx = rx - 68; const cy = Math.max(VH, this.visibleBottom) - 86; const r = 46;
-      const pScale = needDuck && !duckHeld ? 1 + 0.08 * _sn((world.time || 0) * 14) : 1;
-      _sv(ctx);
-      _tr(ctx,cx, cy); _sc(ctx,pScale, pScale); _tr(ctx,-cx, -cy);
-      if (needDuck && !duckHeld) {
-        _ss(ctx,'rgba(254, 240, 138, 0.90)');
-        _lw(ctx,4);
-        _bp(ctx); _ar(ctx,cx, cy, r + 13, 0, _PI * 2); _s0(ctx);
-      }
-      // Draw radial stamina ring first so the HOLD S badge sits cleanly on top
-      _ss(ctx,stamina > 0.3 ? _C3 : _C6);
-      _lw(ctx,6); ctx.lineCap = _RD;
-      _bp(ctx);
-      _ar(ctx,cx, cy, r + 7, -_PI / 2, -_PI / 2 + _PI * 2 * stamina);
-      _s0(ctx);
-      this.drawCircleBtn(ctx, 'crouch', cx, cy, r, null, { fill: duckHeld ? '#e38d29' : AMBER, iconColor: INK, sub: isTouch ? L('HOLD', '按住') : L('HOLD S', '按住 S') });
-      const box = this.hitboxes[this.hitboxes.length - 1];
-      if (box) box.hold = true;
-      // Crisp arrow + DUCK word always visible!
-      _tx(ctx, '▼', cx, cy - 6, INK, F(22), _AC);
-      _fn(ctx,F(16));
-      _ft(ctx, duckHeld ? L('DUCKING', '已缩头') : L('DUCK', '缩头'), cx, cy + 18);
-      _r(ctx);
-    }
+
+    const middle = (lx + rx) / 2;
+    const gaugeW = Math.min(230, rx - lx - width * 2 - 16);
+    if (gaugeW < 130) return;
+    const mode = world.driveInput < 0 ? L('BRAKING', '刹车中') :
+      world.boosting ? L('BOOSTING', '加速中') : L('CRUISE', '巡航');
+    const remaining = world.arrivalDeadline - world.runTime;
+    const status = remaining > 0 ? L('ON TIME IN ', '准点剩 ') + Math.ceil(remaining) + L('s', ' 秒') : L('LATE', '已晚点');
+    _bx(ctx, middle - gaugeW / 2, y + 2, gaugeW, 74, 12, INK, '#cbb98e', 2);
+    _tx(ctx, mode, middle - gaugeW / 2 + 13, y + 29, PAPER, F(18, true), _AL);
+    _tx(ctx, (world.speed / world.level.maxSpeed).toFixed(2) + '×', middle + gaugeW / 2 - 13, y + 31, AMBER, F(25, true), _AR);
+    _tx(ctx, status, middle, y + 59, remaining > 0 ? '#b6e8c4' : '#ffb19a', F(17, true), _AC);
   }
 
   moveResultFocus(direction) {
@@ -990,7 +922,8 @@ export class PokiUI {
         sheet.routeCoins + ' / ' + sheet.routeMax + (sheet.bonusCoins ? '  +' + sheet.bonusCoins : '')],
       ['star', L('ROLE TRICKS', '角色特技'), sheet.roleBonus],
       ['ticket', L('EXPRESS MAIL', '快递邮袋'), sheet.mail],
-      ['bolt', L('DRIVING SKILL', '驾驶技巧'), sheet.skill],
+      ['bolt', L('DRIVING SKILL', '驾驶技巧'), sheet.skill,
+        sheet.onTimeBonus ? L('ON TIME +', '准点 +') + sheet.onTimeBonus : ''],
     ];
     rows.forEach(([icon, label, score, count], i) => reveal(0.23 + i * 0.062, () => {
       const ry = y + 177 + i * 36;
@@ -1115,8 +1048,10 @@ export class PokiUI {
     let next = { id: 'next_level', label: L('NEXT STATION  ▶', '下一站  ▶') };
     let other = { id: 'retry', label: rank.idx < 3 ? L('REPLAY FOR S', '原阵冲 S') : L('BEAT RECORD', '再刷纪录') };
     if (!passed) {
-      next = { id: 'retry', label: L('SAME CREW AGAIN', '原阵再来') };
-      other = { id: 'adjust_formation', label: L('ADJUST CREW', '调整阵型') };
+      const adjust = { id: 'adjust_formation', label: L('ADJUST CREW', '调整阵型') };
+      const showGuide = progress.shouldShowFormation(level.id);
+      next = showGuide ? adjust : { id: 'retry', label: L('SAME CREW AGAIN', '原阵再来') };
+      other = showGuide ? null : adjust;
     } else if (meta.gate) {
       next = { id: 'open_gate_map', label: L('FIND S MEDALS', '去补 S 勋章') };
       if (meta.gateAdAvailable) other = { id: 'ad_chapter_gate', label: L('AD · OPEN CHAPTER', '看广告提前解锁'), station: meta.gate.station };
@@ -1142,9 +1077,9 @@ export class PokiUI {
       _bx(ctx, left, y + 434, right - left, 22, 4, '#f3dda9');
       _tx(ctx, notice, (left + right) / 2, y + 451, PETROL, F(16), _AC);
     }
-    const width = right - left, primaryW = width * 0.58;
+    const width = right - left, primaryW = other ? width * 0.58 : width;
     this.resultAction(ctx, next.id, next.label, left, y + 466, primaryW, 55, 'ticket', { primary: true, idx: next.idx });
-    this.resultAction(ctx, other.id, other.label, left + primaryW + 10, y + 466, width - primaryW - 10, 55, 'outline', { station: other.station });
+    if (other) this.resultAction(ctx, other.id, other.label, left + primaryW + 10, y + 466, width - primaryW - 10, 55, 'outline', { station: other.station });
     if (next.id !== 'open_stations') this.resultAction(ctx, 'open_stations', L('Map', '选关'), left, y + 524, 132, 45);
     if (meta.endlessOpened) this.resultAction(ctx, 'start_endless', L('Try Endless', '试试无尽'), left + 138, y + 524, 154, 45);
     this.resultAction(ctx, 'open_garage', L('Garage', '车库'), right - 136, y + 524, 136, 45);
