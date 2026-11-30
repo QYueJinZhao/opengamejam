@@ -359,6 +359,22 @@ export class AudioEngine {
     });
   }
 
+  towerTension() {
+    if (!this.allow('tower_tension', 280)) return;
+    this.playBuf('tower_tension', 0.24, (ch, sr) => {
+      _mt(ch, sr, { type: _W3, f0: 165, f1: 370, dur: 0.22, vol: 0.09, decayK: 1.4 });
+      _mn2(ch, sr, { delay: 0.03, dur: 0.16, vol: 0.058, cutoff: 1200, seed: 602 });
+    });
+  }
+
+  towerSnap() {
+    if (!this.allow('tower_snap', 95)) return;
+    this.playBuf('tower_snap', 0.16, (ch, sr) => {
+      _mn2(ch, sr, { delay: 0, dur: 0.085, vol: 0.21, cutoff: 4300, seed: 927 });
+      _mt(ch, sr, { type: _W2, f0: 620, f1: 117, dur: 0.13, vol: 0.17, decayK: 7 });
+    });
+  }
+
   bonk() {
     this.platform.vibrate('medium');
     if (!this.allow('bonk', 55)) return;

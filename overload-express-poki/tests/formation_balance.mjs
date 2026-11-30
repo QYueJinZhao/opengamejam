@@ -16,34 +16,28 @@ export function driveRoute(world, timing = 0, rush = false) {
   const bridge = world.tunnelAlert;
   const blackDist = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
   const stationFinish = world.terminalBrakeActive && world.level.distance - world.trainX <= 145 + timing;
-  const brake = stationFinish || blackDist < 130 + timing || (cue?.pedal === 'brake' && cue.kind !== 'station');
-  const accelerate = rush && blackDist > 310 + timing && !world.passingAlert;
-  const launch = world.trainX < (world.level.ramps[0]?.x ?? 0) - 280;
-  const boost = !world.terminalBrakeActive && (cue?.pedal === 'boost' || launch || accelerate);
-  world.setDriveInput(brake ? -1 : boost ? 1 : 0);
+  const needsBrake = ['passing', 'counter', 'tension', 'tilt'].includes(cue?.kind) ||
+    (!rush && ['wash', 'seesaw'].includes(cue?.kind));
+  const brake = stationFinish || blackDist < (rush ? 96 : 145) + timing || needsBrake;
+  const correctInAir = world.suspension.airborne && world.tilt < -0.16 && world.suspension.vy > 15;
+  world.setDriveInput(brake ? -1 : correctInAir ? 0 : 1);
 }
 
 function expertDrive(world, profile, timing) {
   if (profile === 0) return driveRoute(world, timing, true);
-  const [limit, brakeLead] = [[1.24, 125], [1.39, 210], [1.28, 161]][profile - 1];
+  const brakeLead = [0, 85, 122, 68][profile];
   const bridge = world.tunnelAlert;
   const low = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
   const slowForBridge = low < brakeLead + timing;
   const passing = world.passingAlert?.dist ?? Infinity;
   const finish = world.terminalBrakeActive && world.level.distance - world.trainX < 110;
-  const rescueTower = world.tipWarning?.progress > 0.24 && (!world.rampFlight || world.tilt > -0.29);
-  const ratio = world.speed / world.level.maxSpeed;
+  const rescueTower = world.tipWarning?.progress > (profile === 3 ? 0.62 : 0.33);
   const cue = world.drivingCue();
-  const frontAnchor = world.people.some(rider => rider.typeId === 'fat' && !rider.fallen && rider.p0.x >= 66);
-  const crate = world.track.features.some(feature => feature.kind === 'crate' && !feature.cleared &&
-    feature.x > world.trainX + 210 && feature.x < world.trainX + 540);
-  const ease = profile === 3 && ((crate && frontAnchor && (world.accelX < -50 || world.airLift > 3)) ||
-    (cue?.kind === 'wash' && ratio > 1.06));
-  const throttle = world.suspension.airborne ? world.tilt > (world.suspension.vy > 30 ? -0.16 : -0.30) :
-    !world.terminalBrakeActive && ((cue?.pedal === 'boost' && low > brakeLead + timing + 45) ||
-      world.trainX < world.level.ramps[0].x || (ratio < limit && low > brakeLead + timing + 120));
-  const brake = finish || slowForBridge || (passing < 215 && passing > -250) || rescueTower || ease;
-  world.setDriveInput(brake ? -1 : throttle ? 1 : 0);
+  const technical = (passing < (profile === 3 ? 120 : 205) && passing > -235) ||
+    (profile === 2 && cue?.kind === 'wash' && world.speed > world.level.maxSpeed * 0.58);
+  const ease = (profile === 2 && cue?.kind === 'tension' && world.accelX > 175) ||
+    (world.suspension.airborne && world.tilt < -0.14 && world.suspension.vy > 25);
+  world.setDriveInput(finish || slowForBridge || technical || rescueTower ? -1 : ease ? 0 : 1);
 }
 
 export function buildFormation(world, shape, guided) {
@@ -78,7 +72,7 @@ export function buildFormation(world, shape, guided) {
     }
   }
 
-  const { first = [], fillHeight = 4, fillCap, fillFrom = 0 } = shape;
+  const { first = [], fillHeight = 4, fillBase = 'thin', fillCap, fillFrom = 0 } = shape;
   if (guided) {
     for (let i = 0; i < world.maxPopulation() && world.remainingPopulation(); i++) {
       const point = formationPoint(world, shape, TRAIN.roofY);
@@ -87,15 +81,16 @@ export function buildFormation(world, shape, guided) {
   } else {
     for (const [x, height, base = 'thin', cap, halfWidth] of first) tower(x, height, base, cap, roof, halfWidth);
   }
-  for (let i = 0; i < 5 * fillPositions.length && world.remainingPopulation(); i++) {
-    const x = (shape.flatX || fillPositions)[(i + fillFrom) % fillPositions.length];
-    tower(x, fillHeight, 'thin', fillCap, roof);
+  const positions = shape.flatX || fillPositions;
+  for (let i = 0; i < 5 * positions.length && world.remainingPopulation(); i++) {
+    const x = positions[(i + fillFrom) % positions.length];
+    tower(x, fillHeight, fillBase, fillCap, roof);
   }
 }
 
 export function runFormation(level, shape, timing = 0, drive = true, useGuide = false) {
   const towers = (shape.first || []).flatMap(tower => [tower[2], tower[3]]);
-  const roles = [...new Set(['thin', ...towers, shape.fillCap, ...(shape.ties?.length ? ['acrobat'] : []), ...(shape.ties?.some(tie => tie[2]) ? ['vip'] : [])].filter(Boolean))];
+  const roles = [...new Set(['thin', ...towers, shape.fillBase, shape.fillCap, ...(shape.ties?.length ? ['acrobat'] : []), ...(shape.ties?.some(tie => tie[2]) ? ['vip'] : [])].filter(Boolean))];
   assert.ok(roles.every(role => level.unlockedTypes.includes(role)), level.id + ' roster');
   const world = new World(level, 1000 + level.index * 97, { deck: level.unlockedTypes.map(role => cards[role]) });
   world.formationGuideOpen = useGuide;
@@ -113,7 +108,8 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
   const events = {};
   let firstToy = null;
   let maxTilt = 0;
-  for (let tick = 0; tick < 6500 && world.phase !== 'arrived'; tick++) {
+  const maxTicks = Math.ceil((drive ? 150 : 420) / DT);
+  for (let tick = 0; tick < maxTicks && world.phase !== 'arrived'; tick++) {
     if (typeof drive === 'function') drive(world);
     else if (drive) driveRoute(world, timing, drive === 'rush');
     world.step(DT);
@@ -143,19 +139,21 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
 export const flat = {
   fillHeight: 1, flatX: [-134, 134, -100, 100, -65, 65, -33, 33, 0, -160, 160],
 };
+const flatSumos = { fillHeight: 1, fillBase: 'fat', flatX: [-122, -61, 0, 61, 122] };
 export const twoLayer = { first: [[-113, 2], [108, 2]], fillHeight: 2 };
 
 // Repeatable examples using normal boarding and the two pedals.
-const tower = (x, height, base, cap) => ({ first: [[x, height, base, cap], [115, 1, base]], fillHeight: 2 });
-const twin = (x, y, rear, front, base, cap) => ({ first: [[x, rear, base, cap], [y, front, base, cap]], fillHeight: 2 });
+const tower = (x, height, base, cap) => ({
+  first: [[x, height, base, cap], [x > 0 ? -124 : 120, 1, base === 'acrobat' ? 'fat' : base]], fillHeight: 2,
+});
 const expertLineups = [
-  [twin(-87, 94, 3, 3, 'thin'), 1], [tower(108, 4, 'thin'), 2], [tower(-112, 5, 'fat'), 3],
-  [tower(0, 5, 'fat'), 0], [tower(108, 5, 'fat'), 3], [twin(-142, 94, 4, 3, 'fat'), 0],
-  [twin(-142, 94, 5, 2, 'fat'), 3], [tower(108, 5, 'fat'), 0], [twin(-142, 94, 4, 4, 'fat'), 3],
-  [twin(-142, 94, 4, 4, 'fat', 'vip'), 3], [twin(-142, 94, 4, 4, 'fat', 'vip'), 1],
-  [tower(108, 5, 'fat', 'vip'), 1], [tower(108, 5, 'fat', 'vip'), 3], [tower(104, 6, 'fat', 'vip'), 3],
-  [twin(-142, 94, 4, 4, 'fat', 'vip'), 2], [tower(0, 5, 'fat', 'vip'), 1],
-  [tower(108, 5, 'fat', 'vip'), 3], [tower(108, 5, 'fat', 'vip'), 3],
+  [tower(88, 5, 'thin'), 0], [tower(125, 5, 'thin'), 2], [tower(0, 6, 'fat'), 0],
+  [tower(-120, 6, 'fat'), 2], [tower(88, 7, 'fat'), 2], [tower(88, 7, 'fat'), 2],
+  [tower(88, 7, 'fat'), 0], [tower(88, 7, 'fat'), 1], [tower(0, 7, 'acrobat'), 0],
+  [tower(0, 7, 'fat', 'vip'), 0], [tower(0, 7, 'acrobat', 'vip'), 2],
+  [tower(0, 7, 'fat', 'vip'), 1], [tower(88, 7, 'fat', 'vip'), 2], [tower(-75, 7, 'fat', 'vip'), 1],
+  [tower(-120, 7, 'fat', 'vip'), 3], [tower(-120, 7, 'fat', 'vip'), 1],
+  [tower(0, 6, 'acrobat', 'vip'), 0], [tower(0, 7, 'fat', 'vip'), 1],
 ];
 
 export function runExpert(level, timing = 0, placementTicks = 32, drive = true) {
@@ -172,15 +170,12 @@ export function stationChecks(level) {
     return {
       station: level.index, timing, placementTicks, population: level.maxPop,
       thresholds: level.targets, reference: level.referenceScore,
-      casual: run(flat),
       twoLayer: run(twoLayer),
       fit: run(recipe, true, true),
-      idleFit: run(recipe, false, true),
       rush: run(recipe, 'rush', true),
       activeExpert: runExpert(level, timing, placementTicks),
-      idleExpert: runExpert(level, timing, placementTicks, false),
-      idleTwoLayer: run(twoLayer, false),
       idleFlat: run(flat, false),
+      idleSumos: level.unlockedTypes.includes('fat') ? run(flatSumos, false) : null,
       idleTall: run(tower(110, Math.min(8, level.maxPop),
         level.unlockedTypes.includes('fat') ? 'fat' : 'thin', level.unlockedTypes.includes('vip') ? 'vip' : undefined), false),
     };
@@ -194,10 +189,14 @@ function verify(rows) {
     const ss = level.targets[3];
     assert.ok(level.referenceScore - ss >= 8 && level.referenceScore - ss <= 14, key + ' SS allowance');
     assert.equal(row.fit.spent, row.population, key + ' whole recommended lineup boards');
-    assert.ok(row.fit.firstToy !== null && row.fit.firstToy < 2.5 && row.fit.events.rampLaunch >= 1,
-      key + ' the opening crest pays off');
-    assert.ok(row.idleFit.seconds >= 20 && row.idleFit.seconds <= 25, key + ' auto-cruise always arrives');
-    for (const passive of [row.idleFit, row.idleExpert, row.idleTwoLayer, row.idleFlat, row.idleTall]) {
+    const [b] = level.targets;
+    assert.ok(Math.max(row.fit.score, row.rush.score, row.twoLayer.score, row.activeExpert.score) >= b,
+      key + ' an actively driven lineup passes the station');
+    for (const passive of [row.idleFlat, row.idleSumos].filter(Boolean)) {
+      assert.ok(passive.grade === 'C', key + ' a coasting flat roof misses B: ' + passive.score);
+      assert.equal(passive.crates, 0, key + ' a coasting flat roof cannot smash crates');
+    }
+    for (const passive of [row.idleFlat, row.idleSumos, row.idleTall].filter(Boolean)) {
       assert.ok(!passive.onTime && passive.schedule === 0, key + ' cruising misses the express schedule');
       assert.ok(['C', 'B', 'A'].includes(passive.grade), key + ' cruising ranks below S, got ' + passive.grade);
     }
@@ -217,6 +216,8 @@ function verify(rows) {
     const best = Math.max(...drives.filter(trip => trip.grade === 'SS').map(trip => trip.score));
     assert.ok(best >= level.referenceScore,
       level.id + ' the published high-score reference is attainable: ' + best + ' / ' + level.referenceScore);
+    assert.ok(drives.some(trip => trip.firstToy !== null && trip.firstToy < 2.8 && trip.events.rampLaunch >= 1),
+      level.id + ' an opening throttle burst reaches the toys');
     assert.ok(trials.some(row => row.rush.onTime || row.activeExpert.onTime), level.id + ' the pedals can make the schedule');
     if (level.tunnels.some(bridge => bridge.walkableDeck)) {
       assert.ok(trials.some(row => row.fit.skywalk || row.rush.skywalk || row.activeExpert.skywalk), level.id + ' a Sprinter reaches a skywalk');

@@ -746,7 +746,9 @@ export class PokiUI {
       passing: L('ONCOMING EXPRESS', '对向会车'),
       station: L('STATION AHEAD', '进站稳停'),
       tilt: L('TOWER TIPPING', '高塔要翻'),
+      tension: L('GRIP STRAIN', '抓握绷紧'),
       descent: L('STEEP DESCENT', '陡坡控速'),
+      climb: L('STEEP CLIMB', '陡坡加油'),
       supply: L('SUPPLY STOP', '补给站'),
       rescue: L('PULL RIDER UP', '把乘客拉回来'),
       skywalk: L('YELLOW SKYWALK', '黄桥跑酷'),
@@ -796,7 +798,7 @@ export class PokiUI {
     const gaugeW = Math.min(230, rx - lx - width * 2 - 16);
     if (gaugeW < 130) return;
     const mode = world.driveInput < 0 ? L('BRAKING', '刹车中') :
-      world.boosting ? L('BOOSTING', '加速中') : L('CRUISE', '巡航');
+      world.boosting ? L('BOOSTING', '加速中') : L('COAST', '滑行');
     const remaining = world.arrivalDeadline - world.runTime;
     const status = remaining > 0 ? L('ON TIME IN ', '准点剩 ') + Math.ceil(remaining) + L('s', ' 秒') : L('LATE', '已晚点');
     _bx(ctx, middle - gaugeW / 2, y + 2, gaugeW, 74, 12, INK, '#cbb98e', 2);

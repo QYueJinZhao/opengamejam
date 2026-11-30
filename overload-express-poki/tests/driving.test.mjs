@@ -5,6 +5,7 @@ import { TRAIN_TILT_LIMIT } from '../src/core/suspension.js';
 import { trackProfile } from '../src/core/terrain.js';
 import * as webInput from '../src/platform/input_web.js';
 import { ProgressStore } from '../src/core/progress.js';
+import { TowerImpactClock } from '../src/core/director.js';
 
 function track(overrides = {}) {
   return {
@@ -31,13 +32,13 @@ test('driving input uses either key pair or pointer halves and braking wins simu
 });
 
 test('holding either drive pedal establishes three distinct speeds and braking never exhausts the crew', () => {
-  const cases = [[0, 300], [1, 580], [-1, 168]];
+  const cases = [[0, 120], [1, 580], [-1, 72]];
   for (const [drive, expectedSpeed] of cases) {
     const world = addRiders(track());
     world.setDriveInput(drive);
     for (let i = 0; i < 550; i++) world.step(DT);
     assert.ok(Math.abs(world.speed - expectedSpeed) < 4, [drive, world.speed]);
-    assert.ok(world.trainX > 300);
+    assert.ok(world.trainX > 220);
     assert.equal(world.crouchBlend > 0.9, drive < 0);
     assert.ok(!('stamina' in world));
     if (drive < 0) {
@@ -62,6 +63,108 @@ test('loading a Sumo visibly shifts compression to the wheel under their seat', 
   const rear = compression(-119), front = compression(119);
   assert.ok(rear.difference < -3 && front.difference > 3, [rear, front]);
   assert.ok(rear.tilt < 0 && front.tilt > 0);
+});
+
+test('a throttle pulse visibly lifts the nose within 300 ms and a brake pulse dips it', () => {
+  const world = addRiders(track());
+  const tick = (input, frames) => {
+    world.setDriveInput(input);
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < frames; i++) {
+      world.step(DT);
+      low = Math.min(low, world.tilt);
+      high = Math.max(high, world.tilt);
+    }
+    return [low * 180 / Math.PI, high * 180 / Math.PI];
+  };
+  tick(0, 200);
+  const start = world.speed;
+  const [lift] = tick(1, 36);
+  assert.ok(world.speed - start >= 160 && lift <= -10, JSON.stringify({ gain: world.speed - start, lift }));
+  const [heldLift] = tick(1, 90);
+  assert.ok(heldLift >= -18, heldLift);
+  const peak = world.speed;
+  const [, dive] = tick(-1, 44);
+  assert.ok(peak - world.speed >= 130 && dive >= 6 && world.crouchBlend > 0.9,
+    JSON.stringify({ loss: peak - world.speed, dive, crouch: world.crouchBlend }));
+});
+
+test('a full row of Sumos accelerates and launches lower than a single Sprinter', () => {
+  const fixture = track({ ...LEVELS[2], distance: 4800, slopes: [], tunnels: [], terrain: [],
+    ramps: [{ x: 1300, amp: 21 }], mailStops: [] });
+  const results = [];
+  for (const role of ['thin', 'fat']) {
+    const world = new World(fixture, 24);
+    world.selectSquad(role);
+    for (const x of role === 'fat' ? [-124, -62, 0, 62, 124] : [0]) {
+      assert.equal(world.launchAt(x, TRAIN.roofY - 10), 1);
+      for (let i = 0; i < 37; i++) world.step(DT);
+    }
+    assert.ok(world.depart());
+    world.setDriveInput(1);
+    for (let i = 0; i < 36; i++) world.step(DT);
+    const initial = world.speed;
+    let lift = 0, launched = false;
+    for (let i = 0; i < 1000 && world.trainX < 1870; i++) {
+      world.step(DT);
+      if (world.rampFlight) lift = Math.max(lift, world.trackY(world.trainX) - world.trainBaseY());
+      if (world.drainEvents().some(event => event.type === 'rampLaunch')) launched = true;
+    }
+    assert.ok(launched);
+    results.push({ initial, lift });
+  }
+  assert.ok(results[0].initial >= results[1].initial * 1.55, JSON.stringify(results));
+  assert.ok(results[0].lift >= results[1].lift * 1.28 && results[1].lift > 8, JSON.stringify(results));
+});
+
+test('a structural grip warns for a quarter second, can recover, and snaps with spin', () => {
+  const world = new World(track(), 27);
+  assert.ok(world.launchAt(0, TRAIN.roofY - 12));
+  for (let i = 0; i < 40; i++) world.step(DT);
+  const base = world.people[0];
+  assert.ok(world.launchAt(base.p1.x, base.p1.y - 48));
+  for (let i = 0; i < 40; i++) world.step(DT);
+  assert.ok(world.depart());
+  world.step(DT);
+  world.drainEvents();
+  const top = world.people[1];
+  const joint = top.grips.find(grip => grip.kind === 'shoulder');
+  assert.equal(top.boardingLayer, 2);
+  const apply = (steps, strain, crouch = false) => {
+    for (let i = 0; i < steps; i++) {
+      joint.strain = strain;
+      world.finishPhysics(DT, crouch);
+    }
+    return world.drainEvents();
+  };
+  const warn = apply(29, 3.6);
+  assert.equal(warn.filter(event => event.type === 'towerTension').length, 1);
+  assert.ok(!warn.some(event => event.type === 'towerBreak') && top.grips.includes(joint));
+  world.setDriveInput(-1);
+  assert.ok(!apply(14, 0.6, true).some(event => event.type === 'towerBreak'));
+  assert.equal(joint.tensionTime, 0);
+  world.setDriveInput(1);
+  assert.ok(!apply(29, 3.6).some(event => event.type === 'towerBreak'));
+  const before = (top.p1.x - top.p1.ox) - (top.p0.x - top.p0.ox);
+  assert.equal(apply(1, 3.6).filter(event => event.type === 'towerBreak').length, 1);
+  const after = (top.p1.x - top.p1.ox) - (top.p0.x - top.p0.ox);
+  assert.ok(Math.abs(after - before) > 1);
+});
+
+test('tower hitstop consumes 55 ms, slows 120 ms, and never stacks in the cooldown', () => {
+  for (const fps of [30, 60, 144]) {
+    const clock = new TowerImpactClock();
+    assert.ok(clock.trigger() && clock.active);
+    assert.equal(clock.advance(0.05), 0);
+    assert.ok(!clock.trigger());
+    let simulated = 0;
+    const steps = Math.ceil(0.20 * fps);
+    for (let i = 0; i < steps; i++) simulated += clock.advance(0.20 / steps);
+    assert.ok(Math.abs(simulated - (0.25 - 0.055 - 0.12 * 0.65)) < 1e-9);
+    assert.ok(!clock.active && !clock.trigger());
+    clock.advance(0.951);
+    assert.ok(clock.trigger());
+  }
 });
 
 test('throttle and brake change pitch in opposite directions while the wheels are off the rail', () => {
@@ -111,7 +214,12 @@ test('releasing the brake on a steep slope keeps moving from a near stop even wi
       world.step(DT);
       assert.ok(world.trainX > previous && world.speed > 0, [grade, i]);
     }
-    assert.ok(world.trainX > position + 80, [grade, world.trainX - position]);
+    assert.ok(world.trainX > position + 20, [grade, world.trainX - position]);
+    if (grade > 0) assert.ok(world.speed < 35, 'The weak engine crawls uphill without throttle');
+    const crawlSpeed = world.speed;
+    world.setDriveInput(1);
+    for (let i = 0; i < 80; i++) world.step(DT);
+    assert.ok(world.speed > crawlSpeed + 100, [grade, world.speed]);
   }
 });
 
@@ -144,22 +252,45 @@ test('broken rails have no wheel support and the seesaw responds to axle positio
   assert.ok(rail.gradeAt(1440) < 0);
 });
 
-test('a crate pays loot for a fast hit or front Sumo and resets with the train', () => {
+test('coasting drops a wheel at a gap and a boosted approach clears it', () => {
+  const gap = { kind: 'gap', x: 1240, len: 160 };
+  const fixture = track({ ramps: [{ x: 1138, amp: 21 }], terrain: [gap] });
+  for (const drive of [0, 1]) {
+    const world = addRiders(fixture);
+    world.setDriveInput(drive);
+    let hits = 0;
+    for (let tick = 0; tick < 2800 && world.trainX < gap.x + gap.len + 120; tick++) {
+      world.step(DT);
+      hits += world.drainEvents().filter(event => event.type === 'gapDrop').length;
+    }
+    assert.ok(world.trainX >= gap.x + gap.len, 'the train clears the gap or recovers after hitting the lip');
+    assert.equal(hits, Number(drive === 0));
+  }
+});
+
+test('a crate needs speed even with a front Sumo and resets with the train', () => {
   const level = track({ ...LEVELS[2], slopes: [], ramps: [], tunnels: [],
     terrain: [{ kind: 'crate', x: 850, len: 32, height: 46 }], distance: 4800 });
-  for (const [pedal, frontSumo, expected] of [[-1, false, 'crateBump'], [1, false, 'crateSmash'], [-1, true, 'crateSmash']]) {
+  const cases = [[-1, false, 'crateBump'], [1, false, 'crateSmash'], [-1, true, 'crateBump'],
+    [0, false, 'crateBump', 0.92], [0, true, 'crateSmash', 0.92]];
+  for (const [pedal, frontSumo, expected, entrySpeed] of cases) {
     const world = new World(level, 78);
     world.selectSquad(frontSumo ? 'fat' : 'thin');
     assert.equal(world.launchAt(103, TRAIN.roofY - 12), 1);
     for (let i = 0; i < 40; i++) world.step(DT);
     assert.ok(world.depart());
+    if (entrySpeed) {
+      world.trainX = 650;
+      world.suspension.place(world.track, world.trainX);
+      world.speed = world.level.maxSpeed * entrySpeed;
+    }
     world.setDriveInput(pedal);
     const impacts = [];
-    for (let i = 0; i < 1000 && world.trainX < 1080; i++) {
+    for (let i = 0; i < 2200 && world.trainX < 1080; i++) {
       world.step(DT);
       impacts.push(...world.drainEvents().filter(event => ['crateSmash', 'crateBump'].includes(event.type)));
     }
-    assert.deepEqual(impacts.map(event => event.type), [expected]);
+    assert.deepEqual(impacts.map(event => event.type), [expected], [pedal, frontSumo, entrySpeed]);
     assert.equal(impacts[0].anchor, frontSumo);
     assert.equal(world.stationScore().crates, expected === 'crateSmash' ? 8 : 0);
     assert.ok(world.restoreDepartSnapshotToLoading());
@@ -184,7 +315,7 @@ test('the schedule rewards a faster arrival and every pedal position can finish 
     const world = addRiders(track(), [-80, 0, 80]);
     world.setDriveInput(drive);
     let minAdvance = Infinity;
-    for (let i = 0; i < 8000 && world.phase === 'running'; i++) {
+    for (let i = 0; i < 12000 && world.phase === 'running'; i++) {
       const x = world.trainX;
       world.step(DT);
       if (world.phase === 'running' && world.trainX < world.level.distance - 20) {
@@ -257,4 +388,12 @@ test('the formation hint unlocks on the second consecutive failed ride and reset
   assert.equal(reload.shouldShowFormation(level.id), true);
   reload.recordRunResult(level, level.targets[0], 'B', 2);
   assert.equal(reload.shouldShowFormation(level.id), false);
+});
+
+test('a prior campaign B and its paid gold survive the higher rating line', () => {
+  const old = { scoreVersion: 13, bestByLevel: {s1:15}, bestRewardByLevel: {s1:25}, tickets:47 };
+  const store = new ProgressStore({ get: () => old });
+  assert.equal(store.data.bestByLevel.s1, LEVELS[0].targets[0]);
+  assert.equal(store.data.bestRewardByLevel.s1, 25);
+  assert.equal(store.wallet(false), 47);
 });

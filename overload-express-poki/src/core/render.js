@@ -421,6 +421,7 @@ export class StageRenderer {
     this.viewTop = 0;
     this.viewWidth = VW;
     this.reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    this.fxTime = 0;
     this.smoke = [];
     this.sparks = [];
     this.confetti = [];
@@ -436,6 +437,7 @@ export class StageRenderer {
     this.camDur = 0.7;
     this.banner = null;
     this.crownDrops = [];
+    this.detachedCrowns = new Set();
     this.crownWarnings = new Map();
     this.previewPaints = new Map();
   }
@@ -487,7 +489,14 @@ export class StageRenderer {
   }
 
   releaseCrown(king, world) {
-    this.crownDrops.push({ x: world.trainX + king.p1.x, y: king.p1.y, size: king.spec.r1 * .9, age: 0 });
+    if (this.detachedCrowns.has(king.id)) return;
+    this.detachedCrowns.add(king.id);
+    const c = _cs(world.tilt), s = _sn(world.tilt), head = king.p1.y - 6;
+    this.crownDrops.push({
+      x: world.trainX + king.p1.x * c - head * s,
+      y: world.trainBaseY() + king.p1.x * s + head * c,
+      size: king.spec.r1 * 0.9, age: 0,
+    });
   }
 
   capturePolaroid(srcCanvas, world, subject) {
@@ -520,6 +529,7 @@ export class StageRenderer {
     this.sparks.length = 0;
     this.confetti.length = 0;
     this.crownDrops.length = 0;
+    this.detachedCrowns.clear();
     this.crownWarnings.clear();
     this.banner = null;
     this.camTimer = 0;
@@ -569,6 +579,21 @@ export class StageRenderer {
         kind: 'wood', life: 0.52, max: 0.52,
       });
     }
+  }
+
+  burstTowerSnap(world, localX, localY) {
+    const c = _cs(world.tilt), s = _sn(world.tilt);
+    const x = ORIGIN_X + localX * c - localY * s;
+    const y = this.trainBaseY(world) + localX * s + localY * c;
+    this.sparks.push({ x, y, vx: 0, vy: 0, kind: 'fracture', angle: _rn() * PI2, life: 0.31, max: 0.31 });
+    if (!this.reduceMotion) {
+      for (let i = 0; i < 6; i++) {
+        const angle = i * PI2 / 6;
+        this.sparks.push({ x, y, vx: _cs(angle) * 85, vy: _sn(angle) * 55 - 35,
+          kind: 'mist', size: 7 + _rn() * 3, life: 0.37, max: 0.37 });
+      }
+    }
+    this.addPop(x, y - 32, L('SNAP!', '咔嚓！'), '#fff6e5', 28);
   }
 
   burstConfetti() {
@@ -646,6 +671,7 @@ export class StageRenderer {
   }
 
   updateFx(dt, world) {
+    this.fxTime += dt;
     for (const crown of this.crownDrops) crown.age += dt;
     if (this.crownDrops.some(crown => crown.age >= 0.85)) this.crownDrops = this.crownDrops.filter(crown => crown.age < 0.85);
     for (const [id, age] of this.crownWarnings) {
@@ -2141,11 +2167,14 @@ export class StageRenderer {
   }
 
   drawLooseCrowns(ctx, world) {
+    const c = _cs(world.tilt), s = _sn(world.tilt);
     for (const crown of this.crownDrops) {
       const elapsed = Math.max(0, crown.age - 0.2);
+      const x = crown.x - world.trainX - elapsed * 125;
+      const y = crown.y - world.trainBaseY() + elapsed ** 2 * 770;
       _sv(ctx);
-      _tr(ctx, crown.x - world.trainX - elapsed * 125, crown.y - 6 + elapsed ** 2 * 770);
-      _rt(ctx, crown.age * 8.5);
+      _tr(ctx, x * c + y * s, y * c - x * s);
+      _rt(ctx, (this.reduceMotion ? 0 : crown.age * 8.5) - world.tilt);
       drawCrown(ctx, crown.size);
       _r(ctx);
     }
@@ -2159,6 +2188,20 @@ export class StageRenderer {
       for (let i = 0; i < pose.linkCount; i++) {
         const { grip: g, x, y, tx, ty, target, contact } = pose.links[i];
         const braced = g.kind === 'tie' || p.geckoMode === 'span';
+        if (g.tensionTime > 0) {
+          const sx = contact && !braced ? p.p0.x : x;
+          const sy = contact && !braced ? p.p0.y - 7 : y;
+          const lateral = this.reduceMotion ? 7 : 7 + _sn(this.fxTime * 48 + p.id) * 3;
+          const mx = (sx + tx) * 0.5;
+          const my = (sy + ty) * 0.5;
+          _sv(ctx);
+          _m2(ctx, sx, sy, mx + lateral, my - 4);
+          _lt(ctx, mx - lateral, my + 4); _lt(ctx, tx, ty);
+          _st(ctx, '#581d29', 8); _st(ctx, '#ff4d59', 4.2);
+          _el(ctx, mx + 13, my - 10 - lateral, 4, 7, 0.48, '#bbedff', CHAR_INK, 1.6);
+          _r(ctx);
+          continue;
+        }
         if (contact && !braced) continue;
         const pedalLoad = braced && world.driveInput ? _mn(0.8, _ab(world.accelX) / 650) : 0;
         const s = _mn(1.2, g.strain + pedalLoad);
@@ -2502,7 +2545,7 @@ export class StageRenderer {
     if (mood === 'brace') _sc(ctx, 1.07, 0.88);
     drawCharacterHead(ctx, spec, hr, mood, {
       time, id: p.id, speed: headSpeed, outfit,
-      alarm: rival || this.crownWarnings.has(p.id), detached: spec.id === _T3 && p.fallen,
+      alarm: rival || this.crownWarnings.has(p.id), detached: spec.id === _T3 && (p.fallen || this.detachedCrowns.has(p.id)),
     });
     if (strained && (taut || spec.id === _T1)) {
       for (const side of [-1, 1]) {
@@ -2897,7 +2940,23 @@ export class StageRenderer {
     for (const p of this.sparks) {
       const a = _mx(0, p.life / p.max);
       _sv(ctx); _ga(ctx,a); _fs(ctx,p.color);
-      if (p.kind === 'star') {
+      if (p.kind === 'fracture') {
+        _tr(ctx, p.x, p.y); _rt(ctx, p.angle);
+        const reach = 32 + (this.reduceMotion ? 0 : (1 - a) * 12);
+        _bp(ctx);
+        for (let i = 0; i < 7; i++) {
+          const angle = i * PI2 / 7;
+          const c = _cs(angle), s = _sn(angle), length = reach * (i % 2 ? 0.72 : 1);
+          _mt(ctx, c * 3, s * 3);
+          _lt(ctx, c * length * 0.40 - s * 6, s * length * 0.40 + c * 6);
+          _lt(ctx, c * length * 0.61 + s * 5, s * length * 0.61 - c * 5);
+          _lt(ctx, c * length, s * length);
+        }
+        _st(ctx, '#4f3545', 7); _st(ctx, '#fffcf2', 3.6);
+      } else if (p.kind === 'mist') {
+        _ga(ctx, a * 0.86);
+        _ci(ctx, p.x, p.y, p.size + (1 - a) * 8, '#fffef6', '#e6e0d6', 1.2);
+      } else if (p.kind === 'star') {
         _tr(ctx,p.x, p.y); _rt(ctx,p.life * 8);
         _bp(ctx);
         for (let i = 0; i < 8; i++) {

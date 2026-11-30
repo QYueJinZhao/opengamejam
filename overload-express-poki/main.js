@@ -6,7 +6,7 @@ import { RUN_MOMENT_BY_ID, SceneCamera, runMomentsAtArrival } from './src/core/h
 import { StageRenderer, VW, VH, ORIGIN_X, GROUND_Y } from './src/core/render.js';
 import { AudioEngine } from './src/core/audio.js';
 import { ProgressStore } from './src/core/progress.js';
-import { ImpactDirector } from './src/core/director.js';
+import { ImpactDirector, TowerImpactClock } from './src/core/director.js';
 import { FORMATION_GUIDES } from './src/core/formations.js';
 import { PokiBridge } from './src/platform/poki_sdk.js';
 import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, readDriveInput } from './src/platform/input_web.js';
@@ -52,6 +52,7 @@ const _pop=(x,y,t,c,sz)=>stage.addPop(x,y,t,c,sz);
 const _bg=(x,y)=>stage.burstGold(x,y);
 const _shk=(v)=>stage.addShake(v);
 const director = new ImpactDirector(stage);
+const towerImpact = new TowerImpactClock();
 const sceneCamera = new SceneCamera();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const scenePhotos = new Map();
@@ -127,7 +128,7 @@ const pedalAt = x => x < (leftV + rightV) / 2 ? 'brake' : 'boost';
 const heldDrive = () => readDriveInput(platform.keys, heldButtons);
 
 function retainDriveEdge() {
-  if (!sceneCamera.active || uiMode !== 'play' || modal || world.phase !== _S0) return;
+  if ((!sceneCamera.active && !towerImpact.active) || uiMode !== 'play' || modal || world.phase !== _S0) return;
   const next = heldDrive();
   if (next !== (bufferedDrive.at(-1) ?? world.driveInput)) bufferedDrive.push(next);
 }
@@ -681,6 +682,7 @@ platform.onShow(() => {
 
 function resetTripEffects() {
   sceneCamera.reset();
+  towerImpact.reset();
   director.reset();
   scenePhotos.clear();
   announcedMoments.clear();
@@ -834,6 +836,11 @@ function handleEvents() {
       if (!reducedMotion.matches) _shk(4);
     } else if (ev.type === 'rockClear') {
       queueSceneShot('rock-clear', L('CLEAN ROCK HOP!', '险跃暗石！'), 2, ev);
+    } else if (ev.type === 'gapDrop' || ev.type === 'rockBump') {
+      audio.bonk();
+      if (!reducedMotion.matches) _shk(6);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + TRAIN.roofY - 50,
+        ev.type === 'gapDrop' ? L('SHORT JUMP!', '没跳过去！') : L('REAR WHEEL HIT!', '后轮磕石！'), '#ffc16f', 23);
     } else if (ev.type === 'royalRivals') {
       queueSceneShot('royal-rivals', L('ROYAL TUSSLE!', '双王互推！'), 2, ev);
     } else if (ev.type === 'onTime') {
@@ -845,9 +852,24 @@ function handleEvents() {
     } else if (ev.type === 'tipWarning') {
       audio.brakeScreech();
     } else if (ev.type === 'tipSpill') {
+      if (!ev.snapped) {
+        audio.snap();
+        if (!reducedMotion.matches) _shk(4);
+        _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 27, L('TOWER TIPPED!', '翻塔啦！'), '#FB923C', 24);
+      }
+    } else if (ev.type === 'towerTension') {
+      audio.towerTension();
+    } else if (ev.type === 'towerBreak') {
+      if (uiMode === 'play' && !modal && !reducedMotion.matches) towerImpact.trigger();
+      audio.towerSnap();
+      stage.burstTowerSnap(world, ev.x, ev.y);
+      if (!reducedMotion.matches) _shk(8);
+      if (ev.typeId === 'vip') {
+        const king = world.people.find(p => p.id === ev.riderId);
+        if (king) stage.releaseCrown(king, world);
+      }
+    } else if (ev.type === 'snap') {
       audio.snap();
-      if (!reducedMotion.matches) _shk(4);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 27, L('TOWER TIPPED!', '翻塔啦！'), '#FB923C', 24);
     } else if (ev.type === 'bonk') {
       audio.bonk();
       _shk(7);
@@ -962,7 +984,8 @@ let bgmStep = 0;
 
 function tick(now) {
   requestAnimationFrame(tick);
-  const rawDt = _mn(0.05, _mx(0, (now - lastMs) / 1000));
+  const elapsed = _mx(0, (now - lastMs) / 1000);
+  const rawDt = _mn(0.05, elapsed);
   lastMs = now;
   computeViewport();
   let viewfinder = {};
@@ -1002,8 +1025,10 @@ function tick(now) {
     }
 
     director.advance(rawDt);
+    const duringTowerImpact = towerImpact.active;
+    const impactDt = towerImpact.advance(elapsed);
     if (uiMode === 'play' && !modal) {
-      viewfinder = sceneCamera.advance(rawDt, world.blackBridgeDanger(), reducedMotion.matches);
+      viewfinder = sceneCamera.advance(rawDt, duringTowerImpact || world.blackBridgeDanger(), reducedMotion.matches);
       if (viewfinder.shot?.first) {
         const shot = viewfinder.shot;
         announcedMoments.add(shot.id);
@@ -1021,7 +1046,7 @@ function tick(now) {
         }
       }
     }
-    const simDt = rawDt * (viewfinder.scale ?? 1);
+    const simDt = duringTowerImpact ? _mn(rawDt, impactDt) : rawDt * (viewfinder.scale ?? 1);
     if (!modal) {
       if (uiMode === 'title' && world.phase === 'arrived' && world.settleTime >= 0.7) {
         startLevelObj(world.level, { showTitle: true });
@@ -1035,6 +1060,12 @@ function tick(now) {
         world.setDriveInput(bufferedDrive.shift() ?? pedal);
         world.step(DT);
         acc -= DT;
+        if (uiMode === 'play' && !reducedMotion.matches && towerImpact.cooldown <= 0 &&
+            world.events.some(event => event.type === 'towerBreak')) {
+          handleEvents();
+          acc = 0;
+          break;
+        }
       }
       handleEvents();
       director.endFrame();

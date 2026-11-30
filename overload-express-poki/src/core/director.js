@@ -12,6 +12,35 @@ const BONK_ZH = {
   vip_fail: ['国王跌落!', '快保护国王!'],
 };
 
+export class TowerImpactClock {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.hold = 0;
+    this.slow = 0;
+    this.cooldown = 0;
+  }
+
+  get active() { return this.hold + this.slow > 1e-9; }
+
+  trigger() {
+    if (this.cooldown > 0) return false;
+    this.hold = 0.055;
+    this.slow = 0.12;
+    this.cooldown = 1.2;
+    return true;
+  }
+
+  advance(dt) {
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    const hold = Math.min(this.hold, dt);
+    const slow = Math.min(this.slow, dt - hold);
+    this.hold -= hold;
+    this.slow -= slow;
+    return dt - hold - slow * 0.65;
+  }
+}
+
 export class ImpactDirector {
   constructor(stage) {
     this.stage = stage;
@@ -20,21 +49,13 @@ export class ImpactDirector {
   }
 
   reset() {
-    this.hitstop = 0;
     this.cooldown = 0;
-    this.bannerLock = 0;
     this.beginFrame();
     this.stage.resetImpact();
   }
 
-  get frozen() { return this.hitstop > 1e-9; }
-
   advance(dt) {
     this.cooldown = Math.max(0, this.cooldown - dt);
-    this.bannerLock = Math.max(0, this.bannerLock - dt);
-    const frozenTime = Math.min(this.hitstop, dt);
-    this.hitstop = Math.max(0, this.hitstop - frozenTime);
-    return dt - frozenTime;
   }
 
   beginFrame() { this.falls = 0; this.fallX = 0; this.fallY = 0; }
@@ -72,19 +93,9 @@ export class ImpactDirector {
 
   trigger(x, y, text) {
     if (this.cooldown > 0) return false;
-    this.hitstop = 0.12;
     this.cooldown = 0.90;
-    this.bannerLock = 1.15;
     this.stage.triggerImpactZoom(x, y, text, '#FB7185');
     return true;
   }
 
-  /** 热梗成就解锁瞬间的高光定格特写（0.18s 欢庆微顿 + 轻柔镜头拉近，让玩家一眼看清为什么得奖！） */
-  triggerAchievementSpotlight(x, y) {
-    this.hitstop = Math.max(this.hitstop, 0.18);
-    this.bannerLock = Math.max(this.bannerLock, 1.8);
-    this.stage.triggerImpactZoom(x, y, '', '#FACC15');
-    this.stage.camZoomTarget = 1.12;
-    this.stage.camHold = 0.55;
-  }
 }

@@ -227,10 +227,10 @@ def run(out):
                 label(page, '^BRAKE \\+ DUCK$')
                 label(page, '^THROTTLE$')
                 if width == 640:
-                    advance_until(page, '^SAME CREW AGAIN$')
+                    advance_until(page, '^SAME CREW AGAIN$', 174000, 600)
                     press_label(page, '^SAME CREW AGAIN$')
                     advance_until(page, '^1/1$', 700)
-                    advance_until(page, '^ADJUST CREW$')
+                    advance_until(page, '^ADJUST CREW$', 174000, 600)
                     press_label(page, '^ADJUST CREW$')
                     advance_until(page, '^Hide marks$', 600)
                     assert page.evaluate("frameLabels.some(a => a.text === '4')")
@@ -243,7 +243,7 @@ def run(out):
                 checks.append(f'{width}x{height} direct boarding, GO and first-station controls')
                 ctx.close()
 
-            # Coast through the first long climb and descent of Station 3 without either pedal.
+            # Sample low coasting speed, a real uphill stall and immediate throttle recovery.
             ctx, page = make(640, 360)
             enable_clock(page)
             page.goto(origin + '/?level=3&lang=en')
@@ -253,19 +253,27 @@ def run(out):
             page.clock.run_for(420)
             press_label(page, 'GO!')
             advance_until(page, '^1/1$', 700)
-            for section, elapsed in [('flat', 3750), ('uphill', 1200), ('downhill', 2370)]:
-                page.clock.run_for(elapsed)
-                label(page, '^CRUISE$')
-                speed = label(page, r'^\d+\.\d{2}×$')['text']
-                slope_speeds[section] = float(speed[:-1])
-                if section != 'flat':
-                    label(page, '^' + section.upper() + '$')
-                    shot(page, 'qa-coast-' + section + '-640')
-            assert 0.73 <= slope_speeds['flat'] <= 0.77, slope_speeds
-            assert 0.55 <= slope_speeds['uphill'] < 0.71, slope_speeds
-            assert 0.83 < slope_speeds['downhill'] < 1, slope_speeds
-            advance_until(page, '^GRADE$', 23000)
-            checks.append('unattended cruise slows uphill, speeds up downhill and reaches the station')
+            def speed_ratio():
+                return float(label(page, r'^\d+\.\d{2}×$')['text'][:-1])
+
+            page.clock.run_for(2450)
+            label(page, '^COAST$')
+            slope_speeds['flat'] = speed_ratio()
+            advance_until(page, '^STEEP CLIMB · HOLD D$', 19000, 150)
+            page.clock.run_for(2100)
+            slope_speeds['uphill'] = speed_ratio()
+            shot(page, 'qa-coast-uphill-640')
+            page.keyboard.down('d')
+            page.clock.run_for(310)
+            label(page, '^BOOSTING$')
+            slope_speeds['throttle_310ms'] = speed_ratio()
+            shot(page, 'qa-throttle-recovery-640')
+            assert 0.27 <= slope_speeds['flat'] <= 0.33, slope_speeds
+            assert slope_speeds['uphill'] < 0.19, slope_speeds
+            assert slope_speeds['throttle_310ms'] > slope_speeds['uphill'] + 0.19, slope_speeds
+            advance_until(page, '^GRADE$', 32000)
+            page.keyboard.up('d')
+            checks.append('low coast stalls below its flat pace uphill and throttle recovers within 310 ms')
             ctx.close()
 
             ctx, page = make(640, 360)
@@ -319,10 +327,37 @@ def run(out):
                     shot(page, 'qa-tower-camera-braking-640')
                 page.keyboard.up('a')
                 sample_camera(f'stand_{turn + 1}', 740)
-                label(page, '^CRUISE$')
+                label(page, '^COAST$')
             label(page, '^4/4$')
             shot(page, 'qa-tower-camera-standing-640')
             checks.append('four-layer tower holds a single camera through a grab and repeated brake release')
+            ctx.close()
+
+            ctx, page = make(640, 360)
+            enable_clock(page)
+            page.goto(origin + '/?level=1&lang=en')
+            advance_until(page, '^CLICK THE ROOF$', 1000)
+            page.mouse.click(300, 181)
+            page.clock.run_for(400)
+            for layer in range(2, 6):
+                point = advance_until(page, stack_point, 700, 50)
+                x, y = point['x'], point['y'] - 2
+                page.mouse.move(x, y)
+                advance_until(page, f'^LAYER {layer}$', 400, 50)
+                page.mouse.click(x, y)
+                page.clock.run_for(420)
+            page.keyboard.press('Space')
+            advance_until(page, '^5/5$', 1000)
+            page.keyboard.down('d')
+            advance_until(page, '^GRIP STRAIN · HOLD A$', 5500, 33)
+            advance_until(page, '^SNAP!$', 15500, 33)
+            shot(page, 'qa-tower-snap-640')
+            page.keyboard.down('a')
+            page.keyboard.up('d')
+            advance_until(page, '^BRAKING$', 500, 33)
+            page.keyboard.up('a')
+            advance_until(page, '^COAST$', 450, 50)
+            checks.append('a real tower break shows SNAP and accepts the opposite pedal during the impact')
             ctx.close()
 
             ctx, page = make(1280, 720)
@@ -370,18 +405,25 @@ def run(out):
             page.evaluate("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
             page.keyboard.up('d')
             page.keyboard.up('ArrowLeft')
-            advance_until(page, '^CRUISE$', 500, 50)
+            advance_until(page, '^COAST$', 500, 50)
+            def advance_boost(pattern, duration):
+                if 'qa-crate-smash' not in pictures:
+                    matched = advance_until(page, '(?:^CRATE SMASH!$|' + pattern + ')', duration, 50)
+                    if matched['text'] != 'CRATE SMASH!':
+                        return
+                    shot(page, 'qa-crate-smash')
+                advance_until(page, pattern, duration, 50)
+
             page.keyboard.down('ArrowRight')
-            advance_until(page, '^CRATE SMASH!$', 6000, 50)
-            shot(page, 'qa-crate-smash')
-            advance_until(page, '^LOW BRIDGE · HOLD A$', 9500)
+            advance_boost('^LOW BRIDGE · HOLD A$', 9500)
             page.keyboard.up('ArrowRight')
             page.keyboard.down('a')
-            advance_until(page, 'PERFECT DUCK', 6000)
+            advance_until(page, 'PERFECT DUCK', 9500)
             shot(page, 'qa-low-bridge-keyboard')
             page.keyboard.up('a')
             page.keyboard.down('d')
-            advance_until(page, '^STATION AHEAD · HOLD A$', 11000)
+            advance_boost('^STATION AHEAD · HOLD A$', 13000)
+            assert 'qa-crate-smash' in pictures
             page.keyboard.up('d')
             page.keyboard.down('a')
             advance_until(page, 'NEXT STATION', 9600)
@@ -421,7 +463,7 @@ def run(out):
             page.mouse.move(360, 210)
             label(page, '^BRAKING$')
             page.mouse.up()
-            label(page, '^CRUISE$')
+            label(page, '^COAST$')
             page.keyboard.press('r')
             page.wait_for_timeout(160)
             label(page, '^1/1$')
@@ -579,16 +621,16 @@ def run(out):
                         pedal('touchMove', 170)
                         advance_until(page, '^BRAKING$', 400, 50)
                         pedal('touchCancel')
-                        advance_until(page, '^CRUISE$', 400, 50)
+                        advance_until(page, '^COAST$', 400, 50)
                         advance_until(page, '^LOW BRIDGE · HOLD LEFT$', 15000)
                         pedal('touchStart', 170)
                         advance_until(page, '^LOW BRIDGE · KEEP HOLDING$', 500)
                         shot(page, 'qa-low-bridge-touch')
-                        advance_until(page, 'PERFECT DUCK', 6000)
+                        advance_until(page, 'PERFECT DUCK', 10500)
                     finally:
                         pedal('touchEnd')
                         finger.detach()
-                    advance_until(page, '^CRUISE$', 400)
+                    advance_until(page, '^COAST$', 400)
                     checks.append('touch launch on the right, slide left, cancel to cruise and crouch under a bridge')
                 checks.append(f'{width}x{height} touch boarding, GO, pause and resume')
                 ctx.close()
@@ -615,7 +657,15 @@ def run(out):
                 page.mouse.click(x, 183)
                 page.clock.run_for(270)
             page.keyboard.press('Space')
+            page.keyboard.down('d')
+            advance_until(page, '^LOW BRIDGE · HOLD A$', 18000, 50)
+            page.keyboard.up('d')
+            page.keyboard.down('a')
+            advance_until(page, 'PERFECT DUCK', 9500, 50)
+            page.keyboard.up('a')
+            page.keyboard.down('d')
             advance_until(page, '^ARRIVED LAYERS$', 31000)
+            page.keyboard.up('d')
             saw_total_before_grade = False
             for _ in range(44):
                 page.clock.run_for(16)

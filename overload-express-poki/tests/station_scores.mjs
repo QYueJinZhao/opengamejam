@@ -43,7 +43,7 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
   assert.ok(w.depart(),level.id + ' must have a legal formation');
   const spent = level.maxPop - w.remainingPopulation();
   const timing = seed === 31 ? 18 : seed === 97 ? -16 : 0;
-  for (let t = 0; t < 8000 && w.phase !== 'arrived'; t++) {
+  for (let t = 0; t < Math.ceil(420 / DT) && w.phase !== 'arrived'; t++) {
     if (drive) driveRoute(w, timing);
     w.step(DT);
     w.drainEvents();
@@ -108,7 +108,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (verify) for (const r of rows) {
     const cruiseGrades = ['C','B','A'];
     assert.ok([r.flat,r.crowded,r.passiveTwin].every(ride=>cruiseGrades.includes(ride.rank)), 'Cruising remains below S at ' + r.station);
-    if (r.station <= 2) assert.ok(r.flat.score >= r.thresholds[0], 'Five flat riders pass the tutorial');
+    assert.equal(r.flat.rank, 'C', 'A coasting flat crew misses B at ' + r.station);
     assert.ok(r.two.score < r.best.score, 'A short tower has room to improve at ' + r.station);
   }
   if (verify) for (const level of LEVELS) {

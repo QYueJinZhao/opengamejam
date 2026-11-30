@@ -1,7 +1,7 @@
 const WHEEL_X = 118;
-const WHEEL_RADIUS = 16;
-const SPRING = 46;
-const FREE_TRAVEL = 18.3;
+export const WHEEL_RADIUS = 16;
+const SPRING = 28;
+const FREE_TRAVEL = 26;
 export const RIDE_HEIGHT = 10;
 const MAX_COMPRESSION = 40;
 const COACH_MASS = 12;
@@ -27,6 +27,7 @@ export class TrainSuspension {
     this.vy = 0;
     this.accelY = 0;
     this.landingSpeed = 0;
+    this.bottomedOut = false;
   }
 
   baseY(track, trainX) {
@@ -34,11 +35,12 @@ export class TrainSuspension {
   }
 
   get airborne() {
-    return !this.wheels[0].contact && !this.wheels[1].contact;
+    return !this.bottomedOut && !this.wheels[0].contact && !this.wheels[1].contact;
   }
 
-  launch(strength) {
-    this.vy = Math.min(this.vy, -265 - 65 * strength);
+  launch(strength, cargoMass) {
+    const loadedLift = (245 + 95 * strength) / Math.sqrt(1 + cargoMass / 10);
+    this.vy = Math.min(this.vy, -loadedLift);
   }
 
   sample(track, trainX, tilt, tiltV, braking) {
@@ -59,6 +61,7 @@ export class TrainSuspension {
   }
 
   clearUnderbody(track, trainX, tilt, tiltV) {
+    this.bottomedOut = false;
     for (const offset of this.underbody) {
       const c = Math.cos(tilt), s = Math.sin(tilt);
       const arm = offset * c - this.floorY * s;
@@ -66,6 +69,7 @@ export class TrainSuspension {
       if (railY === null) continue;
       const depth = this.y + offset * s + this.floorY * c - railY + 2;
       if (depth <= 0) continue;
+      this.bottomedOut = true;
       const angularResponse = arm / COACH_INERTIA;
       const inverseMass = 1 + arm * angularResponse;
       const correction = depth / inverseMass;
@@ -89,8 +93,11 @@ export class TrainSuspension {
     const weight = 1 + mass.totalMass / COACH_MASS;
     const gravityMoment = 1.75 * gravity * mass.totalMass * mass.comX / COACH_MASS;
     const springMoment = (rear.force - front.force) * WHEEL_X * Math.cos(tilt);
-    const torque = drive > 0 ? -(supported ? 2.5 + 0.020 * Math.max(0, accelX) : 9.2) * throttleLeverage(mass.norm)
-      : drive < 0 ? (supported ? 2 + 0.018 * Math.max(0, -accelX) : 9.8)
+    // Wheel travel consumes the pedal's leverage once the chassis leans against the loaded end.
+    const lean = drive && supported ? -drive * (tilt + Math.atan(track.gradeAt(trainX))) : 0;
+    const travel = Math.max(0, Math.min(1, (0.30 - lean) / 0.10));
+    const torque = drive > 0 ? -(supported ? (9.5 + 0.006 * Math.max(0, accelX)) * travel : 9.2) * throttleLeverage(mass.norm)
+      : drive < 0 ? (supported ? (8.5 + 0.009 * Math.max(0, -accelX)) * travel : 9.8)
       : supported ? -0.013 * accelX + (terminalBrake ? 2.6 : 0) : 0;
     const pitchAcc = (springMoment + gravityMoment) / (COACH_INERTIA * weight) + torque;
     tiltV += (pitchAcc - tiltV * (supported ? 3.5 : 2.8)) * dt;
