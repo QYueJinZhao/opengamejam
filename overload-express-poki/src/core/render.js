@@ -5,20 +5,19 @@
 // - 导出 drawPortrait() 供底部立体角色卡绘制真实迷你头像
 // - 短视频爆点导演：撞洞 1.18x 动态镜头特写 + 夸张厚描边大字吐槽横幅
 
-import { TRAIN, TRAIN_ANCHORS, TRAIN_TILT_WARNING, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength, jumpAssist } from './physics.js';
+import { TRAIN, TRAIN_ANCHORS, TRAIN_TILT_WARNING, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength } from './physics.js';
 import { COIN_TYPES } from './coins.js';
 import { BRIDGE_DEPTH } from './bridge_run.js';
 import { TRAIN_SKINS } from './levels.js';
-import { L, trRole, trTag, trStationTitle, trSkinName } from './i18n.js';
+import { L, trTag, trStationTitle, trSkinName } from './i18n.js';
 import { armReach, cheerOffset, GripPoses, shoulderSpan } from './grip_pose.js';
-import { formationPoint } from './formations.js';
 const TRAIN_DOORS = [-Math.round(TRAIN.halfW * 0.47), Math.round(TRAIN.halfW * 0.47)];
 const _X0='rgba(255, 255, 255, 0.88)',_X1='rgba(250, 204, 21, 0.45)',_X2='rgba(254, 240, 138, 0.22)',_X3='rgba(30, 41, 59, 0.45)',_X4='rgba(255,255,255,0.22)';
 const _T0='thin',_T1='fat',_T3='vip';
-const _S0='running',_S1='loading',_S2='waystation',_S4='acrobat';
+const _S0='running',_S1='loading',_S4='acrobat';
 const _AC='center',_AL='left',_AR='right',_RD='round';
 const _C0='#0F172A',_C1='#FFFFFF',_C2='#FACC15',_C3='#38BDF8',_C4='#22C55E',_C5='#FEF08A',_C6='#F59E0B',_C7='#EF4444',_C8='#1E293B',_C9='#E2E8F0',_C10='#CBD5E1',_C11='#64748B',_C12='#475569',_C13='#334155',_C14='#94A3B8',_C15='#0EA5E9',_C16='#F97316',_C17='#E0F2FE';
-const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
+const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
 
 export const VW = 1280;
 export const VH = 720;
@@ -396,12 +395,9 @@ export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0, outfit) {
   _r(ctx);
 }
 
-function drawPalm(ctx, spec, x, y, glue) {
-  if (glue) {
-    _ci(ctx, x, y, 6.4, 'rgba(250, 204, 21, 0.55)');
-  }
+function drawPalm(ctx, spec, x, y) {
   const radius = spec.id === _T1 ? 5.2 : spec.id === _S4 ? 6.1 : 3.8;
-  _fs(ctx,glue ? '#FDE047' : spec.id === _S4 ? '#FFF7E8' : spec.skin);
+  _fs(ctx,spec.id === _S4 ? '#FFF7E8' : spec.skin);
   _ss(ctx,CHAR_INK); _lw(ctx,1.9);
   _bp(ctx); _el(ctx,x, y, radius * (spec.id === _T1 ? 1.17 : 1), radius * 0.91, 0, 0, PI2);
   _f0(ctx); _s0(ctx);
@@ -417,14 +413,13 @@ export class StageRenderer {
     this.railFocusY = 0;
     this.railFocusLevel = null;
     this.motionLook = 0;
-    this.driveSurge = 0;
+    this.driveLead = 0;
     this.driveZoom = 0;
     this.landingAge = 1;
-    this.landingWeight = 0;
+    this.camDipY = 0;
     this.railAge = 1;
     this.riderSkins = {};
     this.viewTop = 0;
-    this.viewWidth = VW;
     this.reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     this.fxTime = 0;
     this.smoke = [];
@@ -448,10 +443,10 @@ export class StageRenderer {
   }
 
   resetImpact() {
-    this.driveSurge = 0;
+    this.driveLead = 0;
     this.driveZoom = 0;
     this.landingAge = 1;
-    this.landingWeight = 0;
+    this.camDipY = 0;
     this.railAge = 1;
     this.camZoom = 1.0;
     this.camZoomTarget = 1.0;
@@ -547,6 +542,8 @@ export class StageRenderer {
     this.shake = 0;
     this.motionLook = 0;
     this.towerFrameScale = 1;
+    this.landingAge = 1;
+    this.camDipY = 0;
     this.railAge = 1;
     this.towerMissingTime = 0;
   }
@@ -582,7 +579,7 @@ export class StageRenderer {
   }
 
   burstCrate(localX, localY, world) {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 6; i++) {
       this.sparks.push({
         x: ORIGIN_X + localX, y: GROUND_Y + localY + (world ? world.trackY(world.trainX) - this.railFocusY : 0),
         vx: (_rn() - 0.35) * 340, vy: -55 - _rn() * 150,
@@ -672,16 +669,20 @@ export class StageRenderer {
 
     const wide = this.towerFrameScale < 1;
     const driving = world.phase === _S0 && !this.reduceMotion;
-    const surge = driving && !wide ? Math.max(-1, Math.min(1, world.accelX / 900)) * 16 : 0;
-    this.driveSurge += (surge - this.driveSurge) * (1 - Math.exp(-18 * dt));
-    this.driveZoom += ((driving && !wide && world.boosting ? 0.018 : 0) - this.driveZoom) * (1 - Math.exp(-12 * dt));
+    const throttle = driving && world.driveInput > 0;
+    const airborne = driving && world.airLift > 15;
+    const lead = throttle ? 38 : 0;
+    this.driveLead += (lead - this.driveLead) * (1 - Math.exp(-12 * dt));
+    const zoomOut = (throttle ? 0.04 : 0) + (airborne ? 0.05 : 0);
+    this.driveZoom += (zoomOut - this.driveZoom) * (1 - Math.exp(-12 * dt));
     this.landingAge += dt;
     this.railAge += dt;
-    const landing = driving ? this.landingWeight * 2.1 * Math.sin(this.landingAge * 11) * Math.exp(-7 * this.landingAge) : 0;
+    const rebound = Math.max(0, 1 - this.landingAge / 0.22);
+    const landing = driving ? this.camDipY * rebound ** 2 : 0;
     const railKick = driving ? 3 * Math.sin(this.railAge * 44) * Math.exp(-22 * this.railAge) : 0;
-    const chase = !wide && world.phase === _S0 && !this.reduceMotion ? _mx(0, _mn(1, (velocity - 1) / 0.22)) : 0;
+    const chase = driving ? _mx(0, _mn(1, (velocity - 1) / 0.22)) : 0;
     this.motionLook += (chase - this.motionLook) * (1 - Math.exp(-5 * dt));
-    const goal = _mn(this.towerFrameScale, 1 - this.motionLook * 0.075 - this.driveZoom);
+    const goal = this.towerFrameScale * (1 - this.driveZoom);
     this.towerZoom = this.reduceMotion ? goal : goal + (this.towerZoom - goal) * Math.exp(-8 * dt);
     if (wide) {
       this.camTimer = 0;
@@ -693,15 +694,15 @@ export class StageRenderer {
     const shakeY = shake ? (_rn() - 0.5) * shake : 0;
     this.camera = {
       scale: this.towerZoom * impact,
-      x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.motionLook * this.viewWidth * 0.10 + this.driveSurge,
-      y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY) + Math.max(-8, Math.min(8, landing + railKick)),
+      x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.driveLead,
+      y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY) + landing + railKick,
     };
   }
 
   land(strength) {
-    if (this.reduceMotion || strength < 60) return;
+    if (this.reduceMotion || strength <= 260) return;
     this.landingAge = 0;
-    this.landingWeight = Math.min(8, 4 + (strength - 60) / 50);
+    this.camDipY = Math.min(9, strength * 0.025);
   }
 
   updateFx(dt, world) {
@@ -831,14 +832,12 @@ export class StageRenderer {
   }
 
   draw(ctx, world, previewPt, opts = {}) {
-    this.recommendedPoint = null;
     this.riderSkins = opts.riderSkins || {};
     const showPlayHud = Boolean(opts.showPlayHud);
     const skin = opts.skin || TRAIN_SKINS[0];
     const { x, y, scale } = this.camera;
     const viewLeft = opts.leftV ?? 0;
     const viewRight = opts.rightV ?? VW;
-    this.viewWidth = viewRight - viewLeft;
     this.viewTop = opts.topV ?? 0;
     const leftV = (viewLeft - x) / scale;
     const rightV = (viewRight - x) / scale;
@@ -853,7 +852,6 @@ export class StageRenderer {
     this.drawRailPoles(ctx, world, leftV, rightV, theme);
     this.drawTracksAndStation(ctx, world, theme, leftV, rightV, showPlayHud, bottomV);
     this.drawPassingExpress(ctx, world, leftV, rightV);
-    this.drawMidStopSignals(ctx, world, leftV, rightV);
     this.drawRouteBridges(ctx, world, leftV, rightV, true);
     for (const mail of world.mailbags) {
       if (world.phase !== _S0 || mail.state !== 'waiting') continue;
@@ -872,32 +870,12 @@ export class StageRenderer {
     _tr(ctx,ORIGIN_X, this.trainBaseY(world));
     _rt(ctx,world.tilt);
     this.drawTrainBody(ctx, world, skin);
-    this.drawAnchors(ctx, world, showPlayHud);
+    this.drawAnchors(ctx, world);
     const royalRivals = world.kingRivals();
     const rivalIds = new Set(royalRivals.flatMap(({ a, b }) => [a.id, b.id]));
     this.drawPeople(ctx, world, rivalIds);
     if (showPlayHud) this.drawRoyalRivals(ctx, world, royalRivals, rivalIds);
     this.drawLooseCrowns(ctx, world);
-    const hasRoyalRivalry = royalRivals.length > 0;
-    const formation = showPlayHud && world.phase === _S1 && opts.formationGuide;
-    if (formation && !world.grabbedPerson) this.drawRoutePlacement(ctx, world, formation.recipe);
-    // Keep the rescue connection visible; omit its prompt in a clean photo.
-    if (world.phase === _S0) {
-      const byId = world.syncPeopleIndex();
-      for (const p of world.people) {
-        if (p.fallen || !p.cliffhanger) continue;
-        const ally = byId.get(p.cliffhanger.allyId);
-        if (ally && !ally.fallen) {
-          _ln(ctx, ally.p0.x, ally.p0.y, p.p1.x, p.p1.y, _C0, 6);
-          _ln(ctx, ally.p0.x, ally.p0.y, p.p1.x, p.p1.y, _C2, 3);
-        }
-        if (showPlayHud) {
-          _rb(ctx, p.p1.x - 33, p.p1.y - 30, 66, 16, 7, _H8, _C5, 1.6);
-          _fs(ctx,_C1); _fn(ctx,`900 9px ${MONO}`); _ta(ctx,_AC);
-          _ft(ctx,L('JUMP TO SAVE', '起跳拉回'), p.p1.x, p.p1.y - 19);
-        }
-      }
-    }
     if (world.grabbedPerson) {
       const gp = world.grabbedPerson;
       _sv(ctx);
@@ -912,7 +890,7 @@ export class StageRenderer {
       }
       _r(ctx);
     }
-    if (showPlayHud && (world.phase === _S1 || world.phase === _S2)) {
+    if (showPlayHud && world.isBoardingPhase()) {
       // Subtle cyan sweat-drop warning on fragile high-stack crew with <= 1 grip
       for (const p of world.people) {
         if (p.fallen || p.flying || p.grips.length > 1) continue;
@@ -928,41 +906,8 @@ export class StageRenderer {
         _r(ctx);
       }
     }
-    const hasActionPreview = showPlayHud && world.isBoardingPhase() && previewPt &&
+    const hasPreview = showPlayHud && world.isBoardingPhase() && previewPt &&
       this.drawPlacementPreview(ctx, world, previewPt);
-    // The optional formation overlay can also show the tightest loading clearance.
-    if (showPlayHud && world.formationGuideOpen && (world.phase === _S1 || world.phase === _S2)) {
-      const lowBlack = (world.level.tunnels || []).filter((t) => !t.walkableDeck);
-      if (lowBlack.length > 0) {
-        const minClear = _mx(...lowBlack.map((t) => t.clearY));
-        _sv(ctx);
-        _ss(ctx,'rgba(239, 68, 68, 0.72)');
-        _lw(ctx,2.4);
-        _ld(ctx,[8, 6]);
-        _m2(ctx,-TRAIN.halfW + 6, minClear,TRAIN.halfW - 6, minClear);
-        _s0(ctx);
-        _ld(ctx,[]);
-        // Crisp red clearance pill anchored outside right roof edge (single unified count badge, zero roof clutter!)
-        let overCount = 0;
-        for (const p of world.people) {
-          if (!p.fallen && !p.flying && p.p1.y - 10 < minClear) {
-          overCount++;
-          const wy = p.p1.y - 26 + _sn((world.time || 0) * 12) * 3;
-          _fs(ctx,'#EF4444'); _bp(ctx); _mt(ctx,p.p1.x, wy + 7); _lt(ctx,p.p1.x - 6, wy - 3); _lt(ctx,p.p1.x + 6, wy - 3); _cp(ctx); _f0(ctx);
-        }
-        }
-        const tag = overCount > 0
-          ? L(`▼ ${overCount} OVER · DUCK`, `▼ ${overCount}人超高 · 缩头`)
-          : L('▼ LOW BRIDGE', '▼ 限高矮桥');
-        _fn(ctx,`900 10px ${FONT}`);
-        const tw = _mt2(ctx,tag).width + 16;
-        _rb(ctx, TRAIN.halfW + 6, minClear - 11, tw, 22, 11, overCount > 0 ? _H8 : 'rgba(15, 23, 42, 0.78)', overCount > 0 ? _C5 : _C7, 1.8);
-        _fs(ctx,_C1); _ta(ctx,_AC);
-        _ft(ctx,tag, TRAIN.halfW + 6 + tw / 2, minClear + 3.5);
-        _r(ctx);
-      }
-    }
-
     // Running cues for ducking and bracing.
     if (showPlayHud && world.phase === _S0) {
       const t = world.time || 0;
@@ -999,21 +944,8 @@ export class StageRenderer {
           _bp(ctx);
           _ar(ctx,sx - 2, sy, 22, -_PI * 0.34, _PI * 0.34);
           _s0(ctx);
-          _rb(ctx, p.p0.x - 24, p.p1.y - 34, 48, 15, 6, _C0);
-          _fs(ctx,'#FDBA74'); _fn(ctx,`900 9px ${MONO}`); _ta(ctx,_AC);
-          _ft(ctx,L('ANCHOR', '压舱'), p.p0.x, p.p1.y - 23.5);
           _r(ctx);
         }
-      }
-      if ((world.comboCount || 0) >= 3) {
-        const hot = world.comboCount >= 5;
-        _sv(ctx);
-        _ga(ctx,0.28 + 0.16 * _sn(t * 16));
-        _ss(ctx,hot ? '#E879F9' : _C2);
-        _lw(ctx,hot ? 5 : 3.5);
-        _m2(ctx,-TRAIN.halfW + 6, TRAIN.roofY - 2,TRAIN.halfW - 6, TRAIN.roofY - 2);
-        _s0(ctx);
-        _r(ctx);
       }
       // 4) Terminal Brake OR Overload Crush Hot Wheel Sparks + L3/L4 Spire Flame Badge
       const cntNow = world.onBoardCount();
@@ -1029,76 +961,18 @@ export class StageRenderer {
       }
 
     }
-    const isEarlyLevel = !world.level.isEndless && !world.level.isDaily && !world.level.strictQueue && (world.level.index || 1) <= 3;
-    const idleSec = _mx(0, (world.time || 0) - (world.lastLaunchTime || 0));
-    const onBoardScore = world.onBoardScore();
-    const targetB = (world.level.targets && world.level.targets[0]) || 6;
-    const hasWaiting = world.remainingPopulation() > 0;
-    // 前 3 关智能空等引导（左右分流专列禁点车顶，不弹出车顶引导）：
-    // - 0 人上车时立刻显示；
-    // - 放了人但还没达 B 级过关线，只要玩家停手发呆 >= 3.2 秒，立刻在车顶弹出「上车标记 + 动态点击小手」，不打扰顺手连点、卡壳立刻救场！
-    const showRoofGuide = showPlayHud && !formation && world.phase === _S1 && !world.stationLine.length && !world.level.strictQueue && hasWaiting && (
-      (world.onBoardCount() === 0 && (isEarlyLevel || idleSec >= 1.2)) ||
-      (isEarlyLevel && world.squadFilter !== 'thin' && onBoardScore < targetB && idleSec >= 3.2)
-    );
-    if (showRoofGuide) {
-      const cnt = world.onBoardCount();
-      const t = world.time || 0;
-      const bounce = _sn(t * 7.5) * 6;
-      const ripple = (t * 1.35) % 1;
-      const tapCycle = (t * 1.6) % 1; // 模拟手指“按下-抬起”节拍
-      const tapPress = tapCycle < 0.28 ? _sn((tapCycle / 0.28) * _PI) : 0;
-      _sv(ctx);
-
-      const role = world.squadFilter;
-      const contactX = role === 'fat' ? 108 : role === 'acrobat' ? -124 : 0;
-      const contactY = role === 'acrobat' ? -96 : TRAIN.roofY - 9;
-      const gHalf = role === 'thin' ? _mx(96, _mn(206, TRAIN.halfW - 14)) : 44;
-      _tr(ctx, contactX, contactY - (TRAIN.roofY - 9));
-      _rb(ctx, -gHalf, TRAIN.roofY - 40, gHalf * 2, 37, 8, 'rgba(255,187,66,0.15)');
-      _ss(ctx, '#fcc66a'); _lw(ctx, 3); _ld(ctx, [9, 6]);
-      _rr(ctx, -gHalf, TRAIN.roofY - 40, gHalf * 2, 37, 8); _s0(ctx); _ld(ctx, []);
-      _sv(ctx);
-      _ga(ctx, (1 - ripple) * 0.85);
-      _ss(ctx, '#ffd57a'); _lw(ctx, 3);
-      _bp(ctx); _el(ctx, 0, TRAIN.roofY - 9, 12 + ripple * 24, 5 + ripple * 10, 0, 0, PI2); _s0(ctx);
-      _r(ctx);
-      const roleHint = {
-        fat: L('ANCHOR THE FRONT', '放车头稳住全车'), acrobat: L('TIE TWO STACKS', '把两座塔拉在一起'),
-        vip: L('STACK THE KING', '先叠塔，再托国王'),
-      }[role];
-      const guide = roleHint || (cnt ? L('STACK MORE', '继续叠放') : (opts.isTouch ? L('TAP THE ROOF', '轻点车顶上客') : L('CLICK THE ROOF', '点击车顶上客')));
-      _fn(ctx, '900 21px ' + FONT);
-      const tagW = ctx.measureText(guide).width + 32;
-      const tagY = TRAIN.roofY - 85 + bounce * 0.3;
-      _rb(ctx, -tagW / 2, tagY, tagW, 34, 8, '#ffbb42', '#192b38', 2.5);
-      _fs(ctx, '#192b38'); _ta(ctx, _AC); _ft(ctx, guide, 0, tagY + 24);
-
-      // 2) 动态卡通点击小手（在车顶中央反复做点击下压动作，不看字 0.5 秒秒懂！）
-      const handX = _mn(26, _rd(gHalf * 0.18));
-      const handY = TRAIN.roofY - 10 + tapPress * 9;
-      _sv(ctx);
-      _tr(ctx,handX, handY);
-      _rt(ctx,-0.35 + tapPress * 0.14);
-      _sc(ctx,1 - tapPress * 0.08, 1 - tapPress * 0.08);
-      // 卡通白手套食指点击图标
-      _fs(ctx,_C1);
-      _ss(ctx,_C8);
-      _lw(ctx,2.4);
-      // 手掌
-      _rr(ctx, -11, 2, 24, 20, 8); _f0(ctx); _s0(ctx);
-      // 伸出的食指
-      _rr(ctx, -9, -18, 9, 24, 4.5); _f0(ctx); _s0(ctx);
-      // 握起的其余三指
-      _rr(ctx, 0, -4, 7, 11, 3); _f0(ctx); _s0(ctx);
-      _rr(ctx, 6, -1, 7, 10, 3); _f0(ctx); _s0(ctx);
-      // 腕口蓝袖边
-      _rb(ctx, -10, 19, 22, 6, 3, _C3); _s0(ctx);
-      _r(ctx);
-
-      _r(ctx);
+    if (showPlayHud && !hasPreview && world.isBoardingPhase() && !world.grabbedPerson &&
+        world.onBoardCount() === 0 && world.stationLine.length === 0) {
+      const hint = opts.isTouch ? L('TAP THE ROOF', '轻点车顶上客') : L('CLICK THE ROOF', '点击车顶上客');
+      _fn(ctx, '900 19px ' + FONT);
+      const width = _mt2(ctx, hint).width + 26;
+      const hintY = TRAIN.roofY - 41;
+      _rb(ctx, -width / 2, hintY, width, 28, 10, '#FFF6E3', '#163F47', 2);
+      _fs(ctx, '#163F47'); _ta(ctx, _AC); _ft(ctx, hint, 0, hintY + 20);
+      _m2(ctx, -6, hintY + 27, 0, hintY + 34); _lt(ctx, 6, hintY + 27);
+      _st(ctx, '#163F47', 2);
     }
-    if (showPlayHud && !hasActionPreview && !formation?.recipe) this.drawTowerCrew(ctx, world);
+    this.drawCarriedMail(ctx, world);
     _r(ctx);
 
     if (world.isBoardingPhase() && world.stationLine.length) {
@@ -1125,25 +999,6 @@ export class StageRenderer {
     this.drawRouteBridges(ctx, world, leftV, rightV);
     this.drawForegroundVerge(ctx, world, leftV, rightV);
     if (this.motionLook > 0.04) this.drawSpeedLines(ctx, world, leftV, rightV);
-    // Canyon Updraft rising warm air ribbons!
-    if (world.level && world.level.canyonUpdraft) {
-      _sv(ctx);
-      _ss(ctx,'rgba(253, 186, 116, 0.48)');
-      _lw(ctx,2.6);
-      _lc(ctx,_RD);
-      const t = world.time || 0;
-      const span = rightV - leftV + 160;
-      for (let i = 0; i < 12; i++) {
-        const ux = leftV + ((i * 137 + 40) % span);
-        const uy = GROUND_Y - ((t * 140 + i * 73) % 340);
-        const wave = _sn(t * 5 + i) * 7;
-        _bp(ctx);
-        _mt(ctx,ux + wave, uy + 28);
-        _qc(ctx,ux - wave, uy + 14, ux + wave * 0.5, uy);
-        _s0(ctx);
-      }
-      _r(ctx);
-    }
     // Snowy biome falling snowflakes / Storm rain / Lava embers / Low-G violet motes!
     if (theme.isSnow) {
       _sv(ctx);
@@ -1192,42 +1047,8 @@ export class StageRenderer {
       }
       _r(ctx);
     }
-    if (world.phase === _S0 && (world.boosting || world.feverTimer > 0) && !this.reduceMotion) {
-      const isFev = world.feverTimer > 0;
-      const spdAlpha = isFev ? 0.46 : 0.12 + 0.23 * _mn(1, world.speed / world.level.maxSpeed);
-      const t = world.time || 0;
-      const span = rightV - leftV + 220;
-      _sv(ctx);
-      _ss(ctx,isFev ? `rgba(251, 146, 60, ${spdAlpha.toFixed(2)})` : `rgba(255, 255, 255, ${spdAlpha.toFixed(3)})`);
-      _lw(ctx,isFev ? 3.2 : 2.2);
-      _lc(ctx,_RD);
-      for (let i = 0; i < (isFev ? 12 : 9); i++) {
-        const sx = rightV + 110 - (((i * 211 + t * (world.speed * 2.1 + i * 35)) % span) + span) % span;
-        const sy = 118 + ((i * 79) % _mx(120, GROUND_Y - 190));
-        const len = (isFev ? 82 : 54) + (i % 3) * 28;
-        _m2(ctx,sx, sy,sx + len, sy);
-        _s0(ctx);
-      }
-
-      _r(ctx);
-    }
-    // One-time gentle tactile micro-hints (auto-dismiss forever once player uses the mechanic!)
-    if (showPlayHud && !hasActionPreview && !hasRoyalRivalry && world.phase === _S1 &&
-        world.squadFilter !== 'thin' && world.people.length >= 2 && !world.hasDraggedCrew && world.time < 9) {
-      const topP = world.people[world.people.length - 1];
-      if (topP && !topP.fallen && !topP.flying) {
-        const hx = ORIGIN_X + topP.p1.x; const hy = GROUND_Y + topP.p1.y - 46 + _sn(world.time * 5) * 4;
-        _sv(ctx);
-        _rb(ctx, hx - 58, hy - 14, 116, 22, 11, 'rgba(15,23,42,0.82)', _C2, 1.5);
-        _fs(ctx,_C5); _fn(ctx,`900 10.5px ${FONT}`); _ta(ctx,_AC);
-        _ft(ctx,L('✋ DRAG TO MOVE', '✋ 可拖拽微调'), hx, hy + 1);
-        _r(ctx);
-      }
-    }
     this.drawSparksAndConfetti(ctx);
-    if (showPlayHud) {
-      this.drawPops(ctx, Boolean(formation?.recipe && this.recommendedPoint));
-    }
+    if (showPlayHud) this.drawPops(ctx);
     _r(ctx);
 
   }
@@ -1770,64 +1591,6 @@ export class StageRenderer {
     }
   }
 
-  drawMidStopSignals(ctx, world, leftV, rightV) {
-    for (const ms of world.midStopStates) {
-      const sx = ORIGIN_X + ms.x - world.trainX;
-      if (sx < leftV - 340 || sx > rightV + 340) continue;
-      _sv(ctx);
-      _tr(ctx,sx, GROUND_Y);
-      const isGreen = ms.autoBank || ms.state === 'done' || (ms.boarding && !ms.requested);
-
-      if (ms.boarding || ms.autoBank) {
-        // Midway Waystation Platform Canopy & Sign behind train!
-        _rf(ctx, -190, -296, 10, 296, _C12);
-        _fr(ctx,140, -296, 10, 296);
-        _rb(ctx, -230, -312, 420, 22, 8, _C0);
-        _rb(ctx, -226, -309, 412, 12, 5, _C15);
-        _fs(ctx,_C5);
-        for (let ax = -212; ax < 170; ax += 52) _fr(ctx,ax, -309, 24, 12);
-        _rb(ctx, -108, -286, 180, 30, 9, '#0284C7', _C5, 2.2);
-        _fs(ctx,_C1); _fn(ctx,`900 13px ${FONT}`); _ta(ctx,_AC);
-        _ft(ctx,ms.autoBank ? L('CARGO CHECKPOINT', '货物存放点') : L('★ WAYSTATION ★', '★ 中途补给站 ★'), -18, -266);
-      }
-
-      // 铁道道口红白条纹起落栏杆（红灯时放下拦路，放行后自动抬起！）
-      _sv(ctx);
-      _tr(ctx,0, -56);
-      _rt(ctx,isGreen ? -1.25 : 0);
-      _fs(ctx,_C1); _ss(ctx,_C8); _lw(ctx,2.2);
-      _rr(ctx, -124, -6, 130, 12, 5); _f0(ctx);
-      _sv(ctx); _cl(ctx);
-      _fs(ctx,ms.boarding ? _C15 : _C7);
-      for (let gx = -124; gx < 10; gx += 26) _fr(ctx,gx, -6, 13, 12);
-      _r(ctx);
-      _rr(ctx, -124, -6, 130, 12, 5); _s0(ctx);
-      _r(ctx);
-
-      // 信号灯立柱 + 灯箱
-      _rf(ctx, -5, -245, 10, 245, _C13);
-      _ci(ctx, 0, -56, 9, _C2, _C8, 2);
-      _rb(ctx, -18, -280, 36, 68, 9, _C8, _C0, 2.5);
-
-      const flashOn = _sn(world.time * 16) > 0;
-      if (!isGreen && flashOn) {
-        _ci(ctx, 0, -260, 24, ms.boarding ? 'rgba(14, 165, 233, 0.35)' : 'rgba(239, 68, 68, 0.35)');
-      }
-      _bp(ctx); _ar(ctx,0, -260, 10, 0, PI2);
-      _fi(ctx,isGreen ? _C13 : (ms.boarding ? _C3 : (flashOn ? '#FF3B4E' : _H8)));
-      _ci(ctx,0,-230,10,isGreen ? _C4 : _C13);
-
-      if (!isGreen) {
-        _fn(ctx,`900 15px ${FONT}`); _ta(ctx,_AC);
-        _lw(ctx,4); _ss(ctx,_C8);
-        const sigTxt = ms.boarding ? L('STOP · BOARD!', '停靠补给!') : 'STOP!';
-        _stx(ctx,sigTxt, 0, -292);
-        _fs(ctx,_C5); _ft(ctx,sigTxt, 0, -292);
-      }
-      _r(ctx);
-    }
-  }
-
   drawRailPoles(ctx, world, left, right, theme) {
     const spacing = 350, shift = -(world.trainX * 0.90) % spacing;
     const from = Math.floor((left - shift) / spacing) * spacing + shift;
@@ -1915,7 +1678,7 @@ export class StageRenderer {
     canvas.height = 246;
     const ctx = canvas.getContext('2d');
     ctx.translate(TRAIN.halfW + TRAIN.tailW + 21, 224);
-    this.drawTrainBody(ctx, { trainX: 0, gear: {} }, skin);
+    this.drawTrainBody(ctx, { trainX: 0 }, skin);
     this.previewPaints.set(skin.id, canvas);
     return canvas;
   }
@@ -2003,11 +1766,6 @@ export class StageRenderer {
 
     const roofPaint = world.level?.icyRoof ? '#bae6fd' : skin.roof;
     _rb(ctx, -halfW + 6, roofY - 5, halfW * 2 - 12, 8, 3, roofPaint, ink, 2.2);
-    if (world.gear?.superGrip) {
-      for (let x = -halfW + 14; x < halfW - 14; x += 22) {
-        _ln(ctx, x, roofY + 1, x + 5, roofY - 3, skin.stripe, 2);
-      }
-    }
     const winW = 48, winH = 38, winY = roofY + 40, gap = 14;
     const windows = Math.floor((halfW * 2 - 44) / (winW + gap));
     const start = -(windows * (winW + gap) - gap) / 2;
@@ -2045,13 +1803,34 @@ export class StageRenderer {
     _fn(ctx, '800 10px ' + FONT);
     _ta(ctx, _AC);
     _ft(ctx, trSkinName(skin), 0, floorY - 11);
+    this.drawBridgeShadow(ctx, world);
     _r(ctx);
   }
 
-  drawAnchors(ctx, world, showPlayHud = true) {
+  drawBridgeShadow(ctx, world) {
+    if (world.phase !== _S0) return;
+    const { halfW, roofY, floorY } = TRAIN;
+    const width = halfW * 2;
+    const edge = Math.max(24, world.speed * 0.18);
+    const tunnel = world.level.tunnels.find(({ walkableDeck, x, len }) =>
+      !walkableDeck && x < world.trainX + halfW + edge && x + len > world.trainX - halfW - edge);
+    if (!tunnel) return;
+    const left = tunnel.x - world.trainX;
+    const right = left + tunnel.len;
+    const fade = Math.min(edge, tunnel.len * 0.45);
+    const shade = ctx.createLinearGradient(left - fade, 0, right + fade, 0);
+    const fadeStop = 2 * fade / (tunnel.len + 2 * fade);
+    shade.addColorStop(0, 'rgba(22,63,71,0)');
+    shade.addColorStop(fadeStop, 'rgba(22,63,71,0.38)');
+    shade.addColorStop(1 - fadeStop, 'rgba(22,63,71,0.38)');
+    shade.addColorStop(1, 'rgba(22,63,71,0)');
+    _rb(ctx, -halfW + 2, roofY + 2, width - 4, floorY - roofY - 4, 10, shade);
+  }
+
+  drawAnchors(ctx, world) {
     const pulse = 0.5 + 0.5 * _sn(world.beatPhase * PI2);
     const gap = world.level && world.level.roofGap;
-    const isBoarding = world.phase === _S1 || world.phase === _S2;
+    const isBoarding = world.isBoardingPhase();
 
     // 1) 若本关存在「车顶通风天窗断口」，在车顶中央绘制百叶并提示杂技娃搭桥
     if (gap) {
@@ -2091,51 +1870,6 @@ export class StageRenderer {
       _st(ctx, '#B45309', 1.2);
     }
 
-    const selId = world.squadFilter;
-    const canPlaceSel = world.canDeploy(selId);
-    if (showPlayHud && isBoarding && canPlaceSel && selId !== 'thin' && typeof world.getLegoSlots === 'function') {
-      const slots = world.getLegoSlots(selId);
-      if (slots && slots.length) {
-        const t = world.time || 0;
-        const breathe = 0.58 + 0.32 * _sn(t * 7);
-        const hideSlotTags = world.onBoardCount() === 0 && !world.level.isEndless && !world.level.isDaily && (world.level.index || 1) <= 3;
-        for (let i = 0; i < slots.length; i++) {
-          const sl = slots[i];
-          const occupied = world.people && world.people.some(
-            (p) => !p.fallen && _hy(p.p0.x - sl.x, p.p0.y - sl.y) < 42
-          );
-          if (occupied) continue;
-          _sv(ctx);
-          _ga(ctx,hideSlotTags ? breathe * 0.65 : breathe);
-          _fs(ctx,'rgba(15, 23, 42, 0.24)');
-          _rr(ctx, sl.x - sl.w / 2, sl.y - sl.h / 2, sl.w, sl.h, 8);
-          _f0(ctx);
-          _ss(ctx,sl.color || _C2);
-          _lw(ctx,2.0);
-          _ld(ctx,[5, 3]);
-          _rr(ctx, sl.x - sl.w / 2, sl.y - sl.h / 2, sl.w, sl.h, 8);
-          _s0(ctx);
-          _ld(ctx,[]);
-
-          _rb(ctx, sl.x - 13, sl.y + sl.h / 2 - 4, 9, 4, 1.5, sl.color || _C2);
-          _rr(ctx, sl.x + 4, sl.y + sl.h / 2 - 4, 9, 4, 1.5); _f0(ctx);
-
-          if (sl.tag && !hideSlotTags) {
-            const slotLabel = trTag(sl.tag);
-            _fn(ctx,`900 9.5px ${FONT}`);
-            const tw = _mt2(ctx,slotLabel).width + 10;
-            _fs(ctx,'rgba(15, 23, 42, 0.85)');
-            _rr(ctx, sl.x - tw / 2, sl.y - sl.h / 2 - 14, tw, 14, 5);
-            _f0(ctx);
-            _st(ctx,sl.color || _C2,1.2);
-            _fs(ctx,_C5);
-            _ta(ctx,_AC);
-            _ft(ctx,slotLabel, sl.x, sl.y - sl.h / 2 - 3.5);
-          }
-          _r(ctx);
-        }
-      }
-    }
   }
 
   drawRoyalRivals(ctx, world, pairs, rivals) {
@@ -2247,12 +1981,11 @@ export class StageRenderer {
       }
     }
 
-    const glue = Boolean(world.hasPerk && world.hasPerk('glue502'));
     _sv(ctx);
     for (const p of world.people) {
       const pose = byPerson.get(p);
       this.drawSinglePerson(ctx, p, 1.0, world.time, world.speed, world, pose.supporting, pose, rivalIds.has(p.id));
-      for (const hand of pose.palms) drawPalm(ctx, hand.owner.spec, hand.x, hand.y, glue);
+      for (const hand of pose.palms) drawPalm(ctx, hand.owner.spec, hand.x, hand.y);
     }
     _r(ctx);
   }
@@ -2260,10 +1993,6 @@ export class StageRenderer {
   drawSinglePerson(ctx, p, alpha = 1.0, time = 0, speed = 0, world = null, supporting = false, pose = null, rival = false) {
     const { spec } = p;
     const { p0, p1 } = pose || p;
-    const hasIronFat = spec.id === _T1 && Boolean(world?.level?.icyRoof || world?.hasPerk?.('ironFat'));
-    const hasGlue502 = Boolean(world && world.hasPerk && world.hasPerk('glue502'));
-    const hasGripBrakes = Boolean(world?.driveInput < 0 && world.hasPerk('brakePads'));
-    const perkLv = hasIronFat ? world.getPerkLevel('ironFat') : 0;
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;
     const bodyLen = _mx(8, _hy(dx, dy));
@@ -2277,10 +2006,6 @@ export class StageRenderer {
       : p.mood === 'panic' ? 'panic' : 'calm';
     const cheering = mood === 'victory';
     const runningOnDeck = p.bridgeRun?.phase === 'run';
-    const launchAge = (world?.runTime ?? Infinity) - p.bellyLaunchAt;
-    const bounceAge = time - p.bellyBounceAt;
-    const launchStretch = launchAge >= 0 && launchAge < 0.24 ? Math.sin(launchAge / 0.24 * Math.PI) : 0;
-    const bounceStretch = bounceAge >= 0 && bounceAge < 0.32 ? Math.sin(bounceAge / 0.32 * Math.PI * 2) * (1 - bounceAge / 0.32) : 0;
     const isWaiter = Boolean(p.waiting);
     // 胜利欢呼原地快乐蹦跳！
     const cheerJump = cheerOffset(p, time);
@@ -2300,12 +2025,6 @@ export class StageRenderer {
       }
       _tr(ctx, p0.x, y0); _rt(ctx, Math.PI / 4); _tr(ctx, -p0.x, -y0);
     }
-    if ((launchStretch || bounceStretch) && !this.reduceMotion) {
-      _tr(ctx, p0.x, y0);
-      _sc(ctx, 1 - 0.20 * launchStretch + 0.19 * bounceStretch, 1 + 0.31 * launchStretch - 0.20 * bounceStretch);
-      _tr(ctx, -p0.x, -y0);
-    }
-
     // 0) 乐高积木卡扣落座回弹（1.18x -> 0.90x -> 1.0x）+ 金色铆钉锁死扩散光环！
     if (p.snapTimer > 0 && !p.fallen) {
       const u = 1 - _mn(1, p.snapTimer / 0.38);
@@ -2364,18 +2083,7 @@ export class StageRenderer {
       }
     }
 
-    // 局内满本 LV.4 HYPER 光环：全员 +15% 抓力暖金强力边环
-    if (p.hyperShop && !p.fallen && !isWaiter) {
-      _sv(ctx);
-      _ss(ctx,'rgba(250, 204, 21, 0.56)');
-      _lw(ctx,2.0);
-      _bp(ctx);
-      _ar(ctx,mx, my - 2, spec.r0 * 1.38, 0, PI2);
-      _s0(ctx);
-      _r(ctx);
-    }
-
-    // 1) 清晰比例双腿 + 特色鞋袜（肉鸽【铁鞋胖叔】进化为银灰铆钉磁力钢铁重靴！）
+    // 随速度和姿态变化的腿部动作。
     const kickFreq = p.fallen ? 24 : cheering ? 11 : isWaiter ? (speed > 40 ? 14 : 3) : (speed > 80 ? 15 : 5);
     const kickAmp = p.fallen ? 10 : cheering ? 4 : isWaiter ? (speed > 40 ? 6 : 0.6) : (p.grips && p.grips.length === 0 ? 7 : speed > 120 ? 5 : 1.5);
     const legLen = legLength(spec);
@@ -2394,24 +2102,14 @@ export class StageRenderer {
         : hipY + legLen - (cycle ? 5 + 5 * _cs(phase + side * Math.PI / 2) : 0);
       _ln(ctx, hipX, hipY, footX, footY, CHAR_INK, spec.id === _T1 ? 11.4 : 6);
       _ln(ctx, hipX, hipY, footX, footY, spec.pants, spec.id === _T1 ? 7.2 : 3.2);
-      if (hasIronFat) {
-        // 铁鞋胖叔：脚底蓝色磁力吸盘光圈 + 银白重装甲铁靴
-        _el(ctx, footX + 2.5, footY + 3.5, 11.0, 3.6, 0, 'rgba(56, 189, 248, 0.45)');
-        _fs(ctx,_C9);
-        _ss(ctx,CHAR_INK); _lw(ctx,2.2);
-        _bp(ctx); _el(ctx,footX + 2.5, footY + 1, 9.0, 5.0, 0, 0, PI2); _f0(ctx); _s0(ctx);
-        _ln(ctx, footX - 3, footY - 1, footX + 7, footY - 1, '#f7f8f2', 2);
-        _ci(ctx, footX + 2.5, footY + 1.5, 1.8, '#617388');
-      } else {
-        // 统一暖复古绘本厚底圆头鞋
-        _fs(ctx,spec.id === _T0 ? '#D9534F' : spec.id === _S4 ? '#FFF7E8' : spec.id === _T1 ? (spec.shoe || '#3F322D') : '#232738');
-        _ss(ctx,CHAR_INK); _lw(ctx,2.1);
-        _bp(ctx); _el(ctx,footX + side * 1.8, footY + 1.2, spec.id === _T1 ? 8.2 : spec.id === _S4 ? 7 : 5.6, spec.id === _T1 ? 4.4 : 3.8, 0, 0, PI2); _f0(ctx); _s0(ctx);
-        if (spec.id === _S4) _ln(ctx, footX - 4, footY + 3, footX + 4, footY + 3, '#4cba73', 1.7);
-      }
+      // 统一暖复古绘本厚底圆头鞋
+      _fs(ctx,spec.id === _T0 ? '#D9534F' : spec.id === _S4 ? '#FFF7E8' : spec.id === _T1 ? (spec.shoe || '#3F322D') : '#232738');
+      _ss(ctx,CHAR_INK); _lw(ctx,2.1);
+      _bp(ctx); _el(ctx,footX + side * 1.8, footY + 1.2, spec.id === _T1 ? 8.2 : spec.id === _S4 ? 7 : 5.6, spec.id === _T1 ? 4.4 : 3.8, 0, 0, PI2); _f0(ctx); _s0(ctx);
+      if (spec.id === _S4) _ln(ctx, footX - 4, footY + 3, footX + 4, footY + 3, '#4cba73', 1.7);
     }
 
-    // 2) 全员统一厚实绘本摆动手臂（胖叔托举队友/欢呼时双臂高举，502胶双手泛金光！）
+    // 2) 全员统一厚实绘本摆动手臂（胖叔托举队友/欢呼时双臂高举）
     const fatLifting = spec.id === _T1 && !p.fallen && (supporting || cheering);
     const waving = cheering || fatLifting || p.fallen || (!isWaiter && p.grips && p.grips.length === 0) || mood === 'panic';
     const armLen = pose ? pose.reach : armReach(spec);
@@ -2470,7 +2168,7 @@ export class StageRenderer {
         _lw(ctx,armInnerW);
         _m2(ctx,shX, shY,elbowX, elbowY); _lt(ctx,handX, handY); _s0(ctx);
       }
-      if (!attached) drawPalm(ctx, spec, handX, handY, hasGlue502);
+      if (!attached) drawPalm(ctx, spec, handX, handY);
     }
 
     // 3) 统一暖复古粗描边绘本躯干与职业服装（四位角色各用不同剪影）
@@ -2578,33 +2276,6 @@ export class StageRenderer {
       }
     }
 
-    // 肉鸽专属角色进化星级徽章（铁鞋胖叔头顶亮起星级徽章！）
-    if (perkLv > 0 && alpha > 0.7 && !isWaiter) {
-      const nStars = _mn(3, perkLv);
-      _fs(ctx,_C7);
-      _rr(ctx, -14, -hr - 25, 28, 13, 6);
-      _f0(ctx);
-      _st(ctx, _C5, 1.4);
-      _fs(ctx,_C5);
-      const spacing = 7.5;
-      const sx0 = -((nStars - 1) * spacing) / 2;
-      for (let si = 0; si < nStars; si++) {
-        const sx = sx0 + si * spacing;
-        const sy = -hr - 18.5;
-        _bp(ctx);
-        for (let k = 0; k < 10; k++) {
-          const ang = -_PI / 2 + (k * _PI) / 5;
-          const sr = k % 2 === 0 ? 3.3 : 1.45;
-          const px = sx + _cs(ang) * sr;
-          const py = sy + _sn(ang) * sr;
-          if (k === 0) _mt(ctx,px, py);
-          else _lt(ctx,px, py);
-        }
-        _cp(ctx);
-        _f0(ctx);
-      }
-    }
-
     // 胜利欢呼时头顶冒出跃动小金星！
     if (cheering && alpha > 0.7) {
       const starY = -hr - 14 - _ab(_sn(time * 9 + (p.id || 0))) * 7;
@@ -2620,28 +2291,6 @@ export class StageRenderer {
     _r(ctx);
   }
 
-  drawRoutePlacement(ctx, world, recipe) {
-    const point = formationPoint(world, recipe, TRAIN.roofY);
-    if (!point) return;
-    const labels = { pyramid: L('PYRAMID', '三角底座'), iron: L('IRON SEAT', '双胖铁轿'),
-      soft: L('CABLE SEAT', '高空软轿'), tie: L('TIE', '拉索') };
-    const note = point.note ? labels[point.note] : L('L' + point.layer + '/' + point.height,
-      '第 ' + point.layer + '/' + point.height + ' 层');
-
-    this.recommendedPoint = point;
-    _sv(ctx);
-    const text = trRole(point.role) + ' · ' + note;
-    _fn(ctx, '800 19px ' + FONT);
-    const w = _mt2(ctx,text).width + 24;
-    const labelY = Math.max(-398, point.y - 29);
-    _ln(ctx, point.x, point.y, point.x, labelY + 10, '#866127', 2);
-    _ci(ctx, point.x, point.y, 10, '#ffe3a1', '#263b44', 2.5);
-    _ci(ctx, point.x, point.y, 3, '#263b44');
-    _rb(ctx, point.x - w / 2, labelY - 12, w, 26, 7, '#fff1ce', '#263b44', 2);
-    _fs(ctx,'#263b44'); _ta(ctx,_AC); _ft(ctx,text, point.x, labelY + 6);
-    _r(ctx);
-  }
-
   drawPlacementPreview(ctx, world, pt) {
     const cx = _mx(-TRAIN.halfW - 55, _mn(TRAIN.halfW + 65, pt.x));
     const cy = _mx(-440, _mn(-42, pt.y));
@@ -2654,7 +2303,6 @@ export class StageRenderer {
     const support = world.syncPeopleIndex().get(first.support);
     const layer = first.shoulderPair ? 2 : support ? world.passengerLayer(support) + 1 : 1;
     const taboo = first.warning || world.checkPlacementTaboo(first.x, first.y, first.typeId);
-    const assist = !taboo && jumpAssist(first.typeId, support);
     const spansGap = first.geckoMode === 'span';
     const wobblySumo = !taboo && first.typeId === 'fat' && Boolean(support);
     if (first.shoulderPair) {
@@ -2676,14 +2324,10 @@ export class StageRenderer {
       _ln(ctx, first.x, first.y, link.x, link.y, '#74f3a9', 4);
       _ci(ctx, link.x, link.y, 5, '#c9ffe2', '#18654d', 2);
     }
-    const color = taboo ? '#ff887a' : assist || layer > 1 ? '#ffe089' : '#9de8cf';
+    const color = taboo ? '#ff887a' : layer > 1 ? '#ffe089' : '#9de8cf';
     let label = L('LAYER ' + layer, '第 ' + layer + ' 层');
     if (taboo) label = trTag(taboo);
-    else if (assist) {
-      const boost = ' +' + Math.round((assist.multiplier - 1) * 100) + '%';
-      label = L('BELLY LAUNCH', '肚皮弹射') + boost;
-      _ln(ctx, first.x, first.y, support.p1.x, support.p1.y, color, 3);
-    } else if (spansGap) label = L('SPAN GAP · BUILD ABOVE', '搭桥跨断口 · 可在桥上叠塔');
+    else if (spansGap) label = L('SPAN GAP · BUILD ABOVE', '搭桥跨断口 · 可在桥上叠塔');
     else if (first.geckoMode === 'tie') label = L('TIE BOTH SIDES', '双端拉索 · 稳住两侧');
     else if (first.shoulderPair) label = first.typeId === 'vip' ? L('IRON PALANQUIN', '双胖铁轿') : L('STEADY PYRAMID', '稳固三角');
     else if (first.cableSeat) label = L('CABLE PALANQUIN', '高空软轿');
@@ -2693,7 +2337,7 @@ export class StageRenderer {
 
     _fn(ctx, '900 14px ' + FONT);
     const width = _mt2(ctx,label).width + 20;
-    const action = Boolean(assist || first.cableSeat || spansGap || first.geckoMode === 'tie' || first.warning || first.shoulderPair || wobblySumo);
+    const action = Boolean(first.cableSeat || spansGap || first.geckoMode === 'tie' || first.warning || first.shoulderPair || wobblySumo);
     let labelY = first.y - 53;
     // Action cues have their own space above the station nameplate.
     if (action && world.phase === _S1 && Math.abs(first.x) < 169 + width / 2 &&
@@ -2726,7 +2370,7 @@ export class StageRenderer {
       }, 0.52, world.time, 0);
     }
     _r(ctx);
-    return action;
+    return true;
   }
 
   drawMailBag(ctx, x, y) {
@@ -2736,38 +2380,18 @@ export class StageRenderer {
     _rb(ctx, x - 3, y + 1, 6, 6, 2, '#ffc353');
   }
 
-  drawTowerCrew(ctx, world) {
-    const m = world.mail;
-    if (world.isBoardingPhase() && !world.level.strictQueue && world.canDeploy('thin') && world.squadFilter === 'thin') {
-      let top = null;
-      for (const p of world.people) {
-        if (!p.flying && !p.fallen && !p.grabbed && (!top || p.p1.y < top.p1.y)) top = p;
-      }
-      if (!top) return;
-      const tier = _mn(5, _mx(1, 1 + _rd((TRAIN.roofY - top.p1.y - 24) / 34)));
-      const next = _mn(5, tier + 1);
-      const ready = tier >= 2;
-      const x = top.p1.x, y = top.p1.y - 48;
-      const tag = !ready ? L('STACK HERE', '点这里叠人') : tier === 2 && m ? L('MAIL IN REACH ↑', '够得到邮袋 ↑')
-        : tier === 5 ? L('TOP ROW · 5 COINS', '顶排 · 五枚金币') : L('↑ ' + next + ' HIGH · ' + next + ' COINS', '↑ 第' + next + '层 · ' + next + '枚金币');
-      _fn(ctx, '900 18px ' + FONT); _ta(ctx, _AC);
-      const w = ctx.measureText(tag).width + 23;
-      _ln(ctx, x, y, x, top.p1.y - 9, '#a6392a', 2);
-      _rb(ctx, x - w / 2, y - 15, w, 28, 8, ready ? '#21615b' : '#a6392a', '#263a40', 2);
-      _fs(ctx, '#fff4dc'); _ft(ctx, tag, x, y + 5);
-    } else {
-      const byId = world.syncPeopleIndex();
-      const carried = new Map();
-      for (const mail of world.mailbags) {
-        if (mail.state !== 'aboard') continue;
-        const p = byId.get(mail.carrier);
-        if (!p || p.fallen) continue;
-        const offset = carried.get(p.id) || 0;
-        carried.set(p.id, offset + 1);
-        const x = p.p1.x + 12 + offset * 9, y = p.p1.y - 31 + 25 * world.crouchBlend;
-        _ln(ctx, p.p1.x, p.p1.y + 5, x, y, '#66332c', 3);
-        this.drawMailBag(ctx, x, y);
-      }
+  drawCarriedMail(ctx, world) {
+    const byId = world.syncPeopleIndex();
+    const carried = new Map();
+    for (const mail of world.mailbags) {
+      if (mail.state !== 'aboard') continue;
+      const p = byId.get(mail.carrier);
+      if (!p || p.fallen) continue;
+      const offset = carried.get(p.id) || 0;
+      carried.set(p.id, offset + 1);
+      const x = p.p1.x + 12 + offset * 9, y = p.p1.y - 31 + 25 * world.crouchBlend;
+      _ln(ctx, p.p1.x, p.p1.y + 5, x, y, '#66332c', 3);
+      this.drawMailBag(ctx, x, y);
     }
   }
 
@@ -2922,18 +2546,6 @@ export class StageRenderer {
       _rf(ctx, left, beamBottom, 16, ground - beamBottom, _X3);
       _fr(ctx,right - 16, beamBottom, 16, ground - beamBottom);
 
-      if (!isWalkable) {
-        const lit = world.bridgeBank?.gate === tun;
-        const sx = right + 18, sy = beamBottom + 30;
-        _ln(ctx, right - 6, sy, sx, sy, '#3a4846', 5);
-        _rb(ctx, sx - 14, sy - 18, 28, 36, 9, '#213642', '#eddfb7', 2);
-        _ci(ctx, sx, sy, 10, lit ? '#89f0b0' : '#58716b');
-        if (lit) {
-          _ln(ctx, sx - 5, sy + 2, sx, sy - 4, '#134841', 3);
-          _ln(ctx, sx, sy - 4, sx + 5, sy + 2, '#134841', 3);
-        }
-      }
-
       // 醒目限高与操作口诀牌（黄顶桥提示“▲起跳跑桥”，黑梁桥提示“▼按住缩头”）
       const badgeTxt = isWalkable ? L('JUMP ONTO BRIDGE', '起跳跃上黄桥') : L('DUCK UNDER', '缩头钻桥');
       _fn(ctx,`900 12.5px ${FONT}`);
@@ -3004,11 +2616,10 @@ export class StageRenderer {
     }
   }
 
-  drawPops(ctx, guiding = false) {
+  drawPops(ctx) {
     _sv(ctx);
     _ta(ctx,_AC);
     for (const p of this.pops) {
-      if (guiding && p.text === trTag('PARKOUR READY!')) continue;
       const a = _mn(1, (p.life / p.max) * 1.4);
       _ga(ctx,a);
       _fn(ctx,`900 ${p.size}px ${FONT}`);

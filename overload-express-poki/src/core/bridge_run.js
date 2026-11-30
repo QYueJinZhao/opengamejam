@@ -95,7 +95,6 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
       (p.skywalks ??= new Set()).add(run.bridgeX);
       if (!world.skywalkClears.has(run.bridgeX)) {
         world.skywalkClears.add(run.bridgeX);
-        world.bumpCombo(1);
         world.events?.push({ type: 'skywalkClear', x: p.p0.x, y: p.p0.y });
       }
     }

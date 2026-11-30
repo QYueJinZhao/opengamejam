@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { DT, TRAIN, World } from '../src/core/physics.js';
 import { LEVELS, SQUAD_CARD_LIST } from '../src/core/levels.js';
 import { COIN_TYPES } from '../src/core/coins.js';
-import { FORMATION_GUIDES, formationPoint } from '../src/core/formations.js';
+import { FORMATION_GUIDES, formationPoint } from './station_formations.mjs';
 import { TRAIN_TILT_LIMIT } from '../src/core/suspension.js';
 
 const cards = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
@@ -119,7 +119,6 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
   const roles = [...new Set(['thin', ...towers, shape.fillBase, shape.fillCap, ...(shape.ties?.length ? ['acrobat'] : []), ...(shape.ties?.some(tie => tie[2]) ? ['vip'] : [])].filter(Boolean))];
   assert.ok(roles.every(role => level.unlockedTypes.includes(role)), level.id + ' roster');
   const world = new World(level, 1000 + level.index * 97, { deck: level.unlockedTypes.map(role => cards[role]) });
-  world.formationGuideOpen = useGuide;
   buildFormation(world, shape, useGuide);
   const spent = level.maxPop - world.remainingPopulation();
   const booked = {};
@@ -147,8 +146,8 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
   }
   assert.equal(world.phase, 'arrived', level.id + ' completed ride');
   const receipt = world.scoreReceipt;
-  const coinsHome = world.skyRings.filter(coin => coin.collected && !coin.carrier && !coin.lost);
-  assert.equal(receipt.gold, coinsHome.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' every coin brought home scores');
+  const pickups = world.skyRings.filter(coin => coin.collected);
+  assert.equal(receipt.gold, pickups.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' every pickup scores');
   return {
     score: receipt.total, grade: world.rankOf(receipt.total).name, spent, departureSpend: level.maxPop - world.remainingPopulation(), timed: timing,
     sent: world.departCount, arrived: world.finalCount, layers: receipt.layers, deck: roles, booked, events,

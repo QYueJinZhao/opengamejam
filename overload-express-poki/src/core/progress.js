@@ -7,13 +7,16 @@ import {
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 16;
+const SCORE_VERSION = 17;
 const CAMPAIGN_REPLAY_GOLD = [0, 1, 2, 3, 4];
 const RETIRED_ROLE_PRICES = {
   sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
   stretchy_pair: [145, 315], king_vip: [160, 335],
 };
 const OLD_CAMPAIGN_TARGETS = {
+  16: [[26,38,68,82],[27,38,62,76],[32,49,79,104],[30,52,83,108],[32,43,74,91],[34,45,83,106],
+    [36,60,92,111],[50,55,96,116],[60,72,101,122],[62,71,113,133],[58,64,117,140],[59,65,122,145],
+    [48,66,126,150],[66,76,137,160],[78,86,140,162],[90,110,143,168],[77,96,154,173],[58,72,165,178]],
   15: [[26,38,68,82],[27,38,62,76],[32,49,79,104],[30,52,83,108],[32,43,74,91],[34,45,83,106],
     [36,60,92,111],[47,55,96,116],[45,58,101,122],[62,71,113,133],[49,64,117,140],[59,65,122,145],
     [48,66,126,150],[62,76,137,160],[78,86,140,162],[58,72,143,168],[69,73,154,173],[58,72,165,178]],
@@ -89,6 +92,7 @@ function scoreForPaidReward(level, reward) {
 const integer = value => Math.max(0, Math.floor(Number(value) || 0));
 const clearedStation = (save, id) => Boolean(save.milestonesClaimed?.[id + '_B'] ||
   ['B', 'A', 'S', 'SS'].includes(save.rankByLevel?.[id] || save.earlierScoreRecords?.ranks?.[id]));
+const hasSMedal = (save, id) => ['S', 'SS'].includes(save.rankByLevel[id]) || save.milestonesClaimed[id + '_S'];
 const isEndlessPaint = skin => Boolean(skin.wave || skin.mode === 'endless');
 const earnedPaint = (skin, save) => skin.id === 'classic' ||
   (skin.station && clearedStation(save, 's' + skin.station)) ||
@@ -118,7 +122,7 @@ function retiredPurchaseRefund(raw) {
 
 function defaultSave() {
   return { scoreVersion: SCORE_VERSION, unlockedIdx: 0, hasPlayed: false, totalDelivered: 0, tickets: 0,
-    bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {}, formationFailures: {},
+    bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {},
     equippedSkin: 'classic', ownedSkins: ['classic'], ownedRiderSkins: [], equippedRiderSkins: {},
     openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
     bestEndlessWave: 0, lastPlayDate: '', streakDays: 0, dailyCompletedDate: '' };
@@ -211,7 +215,8 @@ export class ProgressStore {
         }
         bestRewardByLevel[id] = stationReward(level, convert(earnedAt));
       } else {
-        bestRewardByLevel[id] = _mx(paid, level ? stationReward(level, score) : score);
+        bestRewardByLevel[id] = raw.scoreVersion === 16 && Number.isFinite(value)
+          ? paid : _mx(paid, level ? stationReward(level, score) : score);
       }
     }
     return {
@@ -228,10 +233,6 @@ export class ProgressStore {
       bestByLevel,
       rankByLevel: hasScoreScale ? { ...raw.rankByLevel } : {},
       milestonesClaimed: (raw.milestonesClaimed && typeof raw.milestonesClaimed === 'object') ? { ...raw.milestonesClaimed } : {},
-      formationFailures: Object.fromEntries(LEVELS.flatMap(level => {
-        const failures = integer(raw.formationFailures?.[level.id]);
-        return failures ? [[level.id, Math.min(2, failures)]] : [];
-      })),
 
       bestEndlessWave,
       lastPlayDate: typeof raw.lastPlayDate === 'string' ? raw.lastPlayDate : '',
@@ -242,8 +243,6 @@ export class ProgressStore {
 
   _sv(){this.save();}
   save() { this._writeRaw(this.data); }
-
-  shouldShowFormation(id) { return (this.data.formationFailures[id] || 0) >= 2; }
 
   isLevelUnlocked(idx) { return idx <= this.data.unlockedIdx; }
   isEndlessUnlocked() { return this.data.unlockedIdx >= ENDLESS_UNLOCK_STATION || clearedStation(this.data, 's' + ENDLESS_UNLOCK_STATION); }
@@ -276,8 +275,7 @@ export class ProgressStore {
   isRoleUnlocked(id) { return (SQUAD_CARDS[id]?.station ?? Infinity) <= this.data.unlockedIdx + 1; }
 
   medalCount(beforeStation = LEVELS.length + 1) {
-    return LEVELS.slice(0, beforeStation - 1).filter(level => ['S', 'SS'].includes(this.data.rankByLevel[level.id]) ||
-      this.data.milestonesClaimed[level.id + '_S']).length;
+    return LEVELS.slice(0, beforeStation - 1).filter(level => hasSMedal(this.data, level.id)).length;
   }
 
   masteryCount() {
@@ -289,6 +287,25 @@ export class ProgressStore {
     if (!gate || station <= this.data.unlockedIdx + 1 || this.data.openedGates.includes(station)) return null;
     const medals = this.medalCount(station);
     return medals < gate.required ? { ...gate, medals, missing: gate.required - medals } : null;
+  }
+
+  easiestMissingS(station) {
+    if (!CHAPTER_GATES.some(gate => gate.station === station)) return null;
+    let candidate = null;
+    let smallestShortfall = Infinity;
+    let candidatePlayed = false;
+    for (const level of LEVELS.slice(0, station - 1)) {
+      const index = level.index - 1;
+      if (!this.isLevelUnlocked(index) || hasSMedal(this.data, level.id)) continue;
+      const best = this.data.bestByLevel[level.id];
+      const played = Number.isFinite(best) || Object.hasOwn(this.data.bestRewardByLevel, level.id);
+      const shortfall = Math.max(0, level.targets[2] - integer(best));
+      if (shortfall > smallestShortfall || (shortfall === smallestShortfall && (candidatePlayed || !played))) continue;
+      candidate = index;
+      smallestShortfall = shortfall;
+      candidatePlayed = played;
+    }
+    return candidate;
   }
 
   advanceCampaign() {
@@ -375,10 +392,6 @@ export class ProgressStore {
     const rankName = ['C', 'B', 'A', 'S', 'SS'][grade];
     const passed = grade > 0;
     const campaign = !level.isDaily && !level.isEndless;
-    if (campaign) {
-      if (passed) delete this.data.formationFailures[level.id];
-      else this.data.formationFailures[level.id] = Math.min(2, (this.data.formationFailures[level.id] || 0) + 1);
-    }
     const endlessOpened = campaign && passed && level.index === ENDLESS_UNLOCK_STATION && !this.isEndlessUnlocked();
     const hasHistory = Object.hasOwn(this.data.bestRewardByLevel, level.id);
     const previousReward = this.data.bestRewardByLevel[level.id] || 0;

@@ -5,7 +5,16 @@ const FREE_TRAVEL = 26;
 export const RIDE_HEIGHT = 10;
 const COACH_MASS = 12;
 const COACH_INERTIA = 11900;
-export const TRAIN_TILT_LIMIT = 26 * Math.PI / 180;
+export const TRAIN_TILT_LIMIT = 30 * Math.PI / 180;
+const GROUND_THROTTLE_TORQUE = 8.8;
+const GROUND_BRAKE_TORQUE = 8.2;
+
+function limitRiderAngularAccel(accel) {
+  const softLimit = 8;
+  const magnitude = Math.abs(accel);
+  if (magnitude <= softLimit) return accel;
+  return Math.sign(accel) * (softLimit + 4 * -Math.expm1((softLimit - magnitude) / 4));
+}
 
 export function throttleLeverage(bias) {
   return Math.max(0.45, Math.min(1.55, 1 - bias * 0.55));
@@ -124,8 +133,10 @@ export class TrainSuspension {
       const body = this.bodyForces(track, x, tilt, tiltV, speed);
       const supported = !this.airborne;
       const springMoment = (rear.force - front.force) * WHEEL_X * Math.cos(tilt);
-      const torque = drive > 0 ? -(supported ? 3.6 + 0.009 * Math.max(0, accelX) : 6.8) * throttleLeverage(mass.norm)
-        : drive < 0 ? (supported ? 3.6 + 0.009 * Math.max(0, -accelX) : 7.2)
+      const traction = Math.max(0, Math.min(1, accelX / 400));
+      const noseLift = 3.4 + (GROUND_THROTTLE_TORQUE - 3.4) * traction;
+      const torque = drive > 0 ? -(supported ? noseLift : 6.8) * throttleLeverage(mass.norm)
+        : drive < 0 ? (supported ? GROUND_BRAKE_TORQUE : 7.2)
         : supported ? -0.013 * accelX + (terminalBrake ? 2.6 : 0) : 0;
       const rearRail = track.railAt(rear.x), frontRail = track.railAt(front.x);
       const assist = !supported && rearRail !== null && frontRail !== null
@@ -149,8 +160,9 @@ export class TrainSuspension {
       }
     }
     this.trainX = trainX;
-    this.accelY = (this.vy - beforeV) / dt;
-    this.angularAccel = (tiltV - beforeAngularV) / dt;
+    // Limit the whole-step signal for the riders, leaving suspension and landing velocities intact.
+    this.accelY = Math.max(-1800, Math.min(1800, (this.vy - beforeV) / dt));
+    this.angularAccel = limitRiderAngularAccel((tiltV - beforeAngularV) / dt);
     return { tilt, tiltV };
   }
 }

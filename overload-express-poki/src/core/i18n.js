@@ -46,14 +46,6 @@ const CARD_ZH = {
 const SKIN_ZH = { classic: '原木', mint: '蒸汽涂装', sky: '磁浮涂装', gold: '地铁涂装',
   cyber: '霓虹紫', cherry: '樱桃特快', aurora: '极光限量' };
 
-const PERK_ZH = {
-  glue502: ['强力502胶', '抓力+30%', '全员抗滑抗急刹'],
-  ironFat: ['铁靴胖叔', '绝对底座', '坡道与急刹中稳住底座'],
-  brakePads: ['高抓力刹车片', '稳塔 +50%', '本波刹车时乘客抓得更牢'],
-  tieCrew: ['杂技增援', '+2 杂技娃', '本波新增两名杂技娃'],
-  vipDrop: ['皇室空降', '+2 国王', '本波新增两名国王'],
-};
-
 const BIOME_ZH = {
   sun: '晴空草地', viaduct: '钢铁高架', city: '天桥都市', canyon: '赤岩峡谷',
   snow: '暴雪冰原', sunset: '落日大桥', lava: '熔岩火山', storm: '雷暴风暴', cyber: '赛博天路',
@@ -108,9 +100,6 @@ export function trCardName(c) { return isZh() ? (CARD_ZH[c?.id]?.[0] || c?.name 
 export function trCardBadge(c) { return isZh() ? (CARD_ZH[c?.id]?.[1] || c?.badge || '') : (c?.badge || ''); }
 export function trCardDesc(c) { return isZh() ? (CARD_ZH[c?.id]?.[2] || c?.desc || '') : (c?.desc || ''); }
 export function trSkinName(skin) { return isZh() ? SKIN_ZH[skin.id] : skin.name; }
-export function trPerkName(p) { return isZh() ? (PERK_ZH[p?.id]?.[0] || p?.name || '') : (p?.name || ''); }
-export function trPerkBadge(p) { return isZh() ? (PERK_ZH[p?.id]?.[1] || p?.badge || '') : (p?.badge || ''); }
-export function trPerkDesc(p) { return isZh() ? (PERK_ZH[p?.id]?.[2] || p?.desc || '') : (p?.desc || ''); }
 export function trBiome(b, en) { return isZh() ? (BIOME_ZH[b] || en) : en; }
 export function trWorldName(idx, en) { return isZh() ? (WORLD_ZH[idx] || en) : en; }
 export function trStationTitle(lv) {

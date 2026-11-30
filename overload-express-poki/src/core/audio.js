@@ -122,6 +122,7 @@ export class AudioEngine {
     this.paused = false;
     this.cache = new Map();
     this.lastPlayed = new Map();
+    this.engine = null;
   }
 
   /** 真机上 AudioContext 若支持 resume 且处于 suspended，在发声前自动恢复 */
@@ -352,6 +353,25 @@ export class AudioEngine {
     });
   }
 
+  updateEngine(speedRatio, throttle, running) {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    if (!this.engine) {
+      if (!running || this.muted || this.paused || !ctx.createOscillator) return;
+      const oscillator = ctx.createOscillator();
+      const volume = ctx.createGain();
+      oscillator.type = 'triangle';
+      volume.gain.value = 0;
+      oscillator.connect(volume);
+      volume.connect(this.master);
+      oscillator.start();
+      this.engine = { oscillator, volume };
+    }
+    this.engine.oscillator.frequency.setTargetAtTime(48 + speedRatio * 85 + (throttle ? 28 : 0), ctx.currentTime, 0.09);
+    const level = running && !this.paused ? 0.022 + (throttle ? 0.028 : 0) : 0;
+    this.engine.volume.gain.setTargetAtTime(level, ctx.currentTime, 0.07);
+  }
+
   landing(strength) {
     if (!this.allow('landing', 180)) return;
     const heavy = strength > 200;
@@ -452,9 +472,9 @@ export class AudioEngine {
     });
   }
 
-  skyRing(combo = 1) {
+  skyRing(tier = 1) {
     if (!this.allow('skyRing', 45)) return;
-    const step = _mx(0, _mn(5, (combo || 1) - 1));
+    const step = _mx(0, _mn(5, tier - 1));
     const notes = [880, 987.77, 1108.73, 1318.5, 1479.98, 1760];
     const f = notes[step];
     this.playBuf(`ring_${step}`, 0.22, (ch, sr) => {
@@ -465,8 +485,8 @@ export class AudioEngine {
 
   toyPop(kind, streak) {
     if (!this.allow('toy', 32)) return;
-    const step = _mx(0, _mn(6, streak - 1));
-    const pitch = [523.25, 587.33, 659.25, 783.99, 880, 1046.50, 1174.66][step];
+    const step = _mx(0, _mn(5, streak - 1));
+    const pitch = [523.25, 587.33, 659.25, 783.99, 880, 1046.50][step];
     const bell = kind === 'bell', gem = kind === 'gem';
     this.playBuf(`toy_${kind}_${step}`, 0.22, (ch, sr) => {
       if (!bell) _mn2(ch, sr, { delay: 0, dur: 0.042, vol: 0.28, cutoff: 3600, seed: 771 });
@@ -475,11 +495,11 @@ export class AudioEngine {
     });
   }
 
-  bellyBounce() {
-    if (!this.allow('boing', 80)) return;
-    this.playBuf('boing', 0.26, (ch, sr) => {
-      _mt(ch, sr, { type: _W0, f0: 150, f1: 520, dur: 0.14, vol: 0.26, decayK: 3.5 });
-      _mt(ch, sr, { type: _W1, f0: 520, f1: 360, delay: 0.10, dur: 0.14, vol: 0.16, decayK: 5.0 });
+  kingFall() {
+    if (!this.allow('king_fall', 140)) return;
+    this.playBuf('king_fall', 0.34, (ch, sr) => {
+      _mt(ch, sr, { type: _W0, f0: 890, f1: 115, dur: 0.31, vol: 0.22, decayK: 2.2 });
+      _mt(ch, sr, { type: _W1, f0: 165, f1: 94, delay: 0.17, dur: 0.13, vol: 0.085, decayK: 3.5 });
     });
   }
 
@@ -647,14 +667,4 @@ export class AudioEngine {
     });
   }
 
-  /** 超载狂热爆发音效 */
-  feverBurst() {
-    this.platform.vibrate('heavy');
-    if (!this.allow('fever', 250)) return;
-    this.playBuf('fever', 0.44, (ch, sr) => {
-      [523, 659, 784, 1046, 1318].forEach((f, i) => {
-        _mt(ch, sr, { type: _W1, f0: f, f1: f * 1.06, delay: i * 0.045, dur: 0.22, vol: 0.16, decayK: 4.0 });
-      });
-    });
-  }
 }

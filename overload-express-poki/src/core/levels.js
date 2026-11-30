@@ -59,13 +59,11 @@ export function pickRunTitle(world) {
   for (const p of (world.people || [])) {
     if (!p.fallen && typeof world.getPassengerStackTier === 'function' && world.getPassengerStackTier(p) >= 3) l3Cnt++;
   }
-  if ((world.bellyBounceCount || 0) >= 1) return { en: 'HUMAN CANNONBALL', zh: '人体弹射王', color: '#FB923C' };
   if (world.people?.filter(rider => world.isRoofTie(rider)).length >= 2) return { en: 'CABLE CREW', zh: '双索工程师', color: _C1 };
   if (world.onTime) return { en: 'RUSH HOUR EXPRESS', zh: '早高峰准点王', color: '#22D3EE' };
   if ((world.skyRings?.length || 0) > 0 && (world.skyRingsCollected || 0) >= world.skyRings.length) return { en: 'SKY PIRATE', zh: '空中捞金王', color: _C0 };
   if (fallenKing && passed) return { en: 'SORRY, YOUR MAJESTY!', zh: '陛下走好!', color: _C4 };
   if (l3Cnt >= 2 && world.flawless) return { en: 'SKYLINE ARCHITECT', zh: '摩天楼总工', color: _C5 };
-  if ((world.clutchSaveCount || 0) >= 2) return { en: 'MIRACLE RESCUE', zh: '极限救人王', color: _C2 };
   if (world.flawless) return { en: 'ZERO-DROP ACE', zh: '零损王牌', color: '#4ADE80' };
   return passed ? { en: 'OVERLOAD EXPRESS', zh: '超载达人', color: _C1 } : null;
 }
@@ -95,7 +93,6 @@ const mkLv = (lv) => ({
   newType: SQUAD_CARD_LIST.find(card => card.station === lv.index)?.typeId || null,
   tunnels: (lv.tunnels || []).map((t) => ({ label: t.walkableDeck ? '▲ SKYWALK' : '▼ LOW BRIDGE', ...t })),
   ramps: (lv.ramps || []).map((r) => ({ label: '▲ BOOST RAMP', ...r })),
-  midStops: (lv.midStops || []).map((m) => ({ label: 'WAYSTATION', ...m })),
   terminalBrake: lv.terminalBrake ? { label: '⚠ BRAKE', ...lv.terminalBrake } : lv.terminalBrake,
 });
 
@@ -106,7 +103,7 @@ const CAMPAIGN_COIN_LIMITS = [32, 31, 33, 34, 36, 42, 42, 44, 46, 49, 50, 52, 55
 export const LEVELS = [
   { id: 's1', index: 1, title: 'SUNNY MEADOW', biome: 'sun', maxPop: 5,
     maxSpeed: 355, accel: 185, bumpAmp: 18,
-    terminalBrake: { dist: 440, decel: 325, noseDive: 0.11 }, targets: [26, 38, 68, 82], referenceScore: 92,
+    terminalBrake: { dist: 440, decel: 325, noseDive: 0.11 }, targets: [15, 38, 68, 82], referenceScore: 92,
     sGold: 68, masteryGold: 44 },
   { id: 's2', index: 2, title: 'SUNSHINE SKYWALK', biome: _B0, maxPop: 5,
     maxSpeed: 390, accel: 195, bumpAmp: 26,
@@ -128,7 +125,7 @@ export const LEVELS = [
     maxSpeed: 450, accel: 240, bumpAmp: 43,
     terminalBrake: { dist: 520, decel: 455, noseDive: 0.15 }, targets: [34, 45, 83, 106], referenceScore: 118,
     sGold: 76, masteryGold: 54 },
-  { id: 's7', index: 7, title: 'LAVA ROOF GAP', biome: _B6, canyonUpdraft: true, maxPop: 7,
+  { id: 's7', index: 7, title: 'LAVA ROOF GAP', biome: _B6, maxPop: 7,
     maxSpeed: 455, accel: 245, bumpAmp: 34, roofGap: { minX: -59, maxX: 63, label: 'ROOF GAP' },
     terminalBrake: { dist: 520, decel: 400, noseDive: 0.14 }, targets: [36, 60, 92, 111], referenceScore: 123,
     sGold: 77, masteryGold: 56 },
@@ -140,7 +137,7 @@ export const LEVELS = [
     maxSpeed: 468, accel: 252, bumpAmp: 43, roofGap: { minX: -73, maxX: 73, label: 'ROOF GAP' },
     terminalBrake: { dist: 540, decel: 435, noseDive: 0.15 }, targets: [60, 72, 101, 122], referenceScore: 134,
     sGold: 79, masteryGold: 60 },
-  { id: 's10', index: 10, title: 'ROYAL CANYON', biome: _B6, canyonUpdraft: true, royalBonus: true, maxPop: 8,
+  { id: 's10', index: 10, title: 'ROYAL CANYON', biome: _B6, royalBonus: true, maxPop: 8,
     maxSpeed: 472, accel: 255, bumpAmp: 39,
     terminalBrake: { dist: 540, decel: 445, noseDive: 0.17 }, targets: [62, 71, 113, 133], referenceScore: 145,
     sGold: 80, masteryGold: 60 },
@@ -148,7 +145,7 @@ export const LEVELS = [
     maxSpeed: 480, accel: 260, bumpAmp: 38, roofGap: { minX: -48, maxX: 64, label: 'ROOF GAP' },
     terminalBrake: { dist: 540, decel: 415, noseDive: 0.14 }, targets: [58, 64, 117, 140], referenceScore: 152,
     sGold: 81, masteryGold: 62 },
-  { id: 's12', index: 12, title: 'VOLCANO SUMMIT', biome: _B6, canyonUpdraft: true, royalBonus: true, maxPop: 9,
+  { id: 's12', index: 12, title: 'VOLCANO SUMMIT', biome: _B6, royalBonus: true, maxPop: 9,
     maxSpeed: 488, accel: 265, bumpAmp: 40,
     terminalBrake: { dist: 580, decel: 450, noseDive: 0.15 }, targets: [59, 65, 122, 145], referenceScore: 157,
     sGold: 82, masteryGold: 62 },
@@ -222,15 +219,6 @@ export const RIDER_SKINS = [
   { id: 'night_cape', typeId: 'vip', name: ['Night Cape', '星夜披风'], price: 520, medals: 9, mastery: 3, color: '#c084fc' },
 ];
 
-export const ENDLESS_PERKS = [
-  { id: 'glue502', name: 'SUPER GRIP', badge: '+30% GRIP', desc: 'All crew resist sliding & brakes', color: _C1, stackable: true },
-  { id: 'ironFat', name: 'IRON SUMO', badge: 'MAX ANCHOR', desc: 'Sumo holds through slopes and braking', color: _C6, stackable: true },
-  { id: 'brakePads', name: 'GRIP BRAKES', badge: '+50% BRACE', desc: 'Crew grip harder while braking this wave', color: _C2, stackable: false },
-  { id: 'tieCrew', name: 'ACROBAT CREW', badge: '+2 ACROBATS', desc: 'Two extra Acrobats this wave', color: '#4ADE80', stackable: false },
-
-  { id: 'vipDrop', name: 'ROYAL DROP', badge: '+2 KINGS', desc: 'Two extra Kings this wave', color: _C4, stackable: false },
-];
-
 // Generated tracks also leave a flat approach and a flat deck under every bridge.
 function openTrackSpan(distance, obstacles, preferred, length) {
   const clear = x => x >= 620 && x + length <= distance - 700 &&
@@ -289,7 +277,6 @@ export function buildEndlessLevel(wave = 1) {
     bursts: [1],
     showReinforce: true,
     tunnels,
-    midStops: [],
     slopes,
     ramps,
     terminalBrake: { dist: 500, decel: _mn(500, 360 + w * 20), noseDive: _mn(0.22, 0.14 + w * 0.01), label: '!' },
@@ -322,7 +309,6 @@ export function buildDailyLevel(dateKey = todayDateKey()) {
   const biome = biomes[_fl(rng() * biomes.length)];
   const lowGravity = biome === _B3 || rng() < 0.25;
   const icyRoof = biome === _B5;
-  const canyonUpdraft = biome === _B1 || biome === _B6;
   const royalBonus = biome === _B2;
 
   const unlockedTypes = CORE_ROLE_IDS;
@@ -350,7 +336,6 @@ export function buildDailyLevel(dateKey = todayDateKey()) {
     title: 'DAILY EXPRESS',
     biome,
     icyRoof,
-    canyonUpdraft,
     royalBonus,
     lowGravity,
     maxPop: 22,
@@ -366,7 +351,6 @@ export function buildDailyLevel(dateKey = todayDateKey()) {
     bursts: [1],
     showReinforce: true,
     tunnels: dailyTunnels,
-    midStops: [],
     slopes, ramps,
     terminalBrake: { dist: 520, decel: 440, noseDive: 0.18, label: '⚠ BRAKE' },
     targets: [9, 16, 31, 75],

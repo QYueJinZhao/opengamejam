@@ -1,5 +1,5 @@
 // Overload Express — Poki Web Edition Entry Point
-import { LEVELS, ENDLESS_PERKS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, buildEndlessLevel, buildDailyLevel } from './src/core/levels.js';
+import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, buildEndlessLevel } from './src/core/levels.js';
 import { toggleLang, setLang, L, trRole, trCardName, trSkinName, trTag } from './src/core/i18n.js';
 import { World, DT, TRAIN } from './src/core/physics.js';
 import { RUN_MOMENT_BY_ID, SceneCamera, runMomentsAtArrival } from './src/core/highlights.js';
@@ -7,20 +7,18 @@ import { StageRenderer, VW, VH, ORIGIN_X, GROUND_Y } from './src/core/render.js'
 import { AudioEngine } from './src/core/audio.js';
 import { ProgressStore } from './src/core/progress.js';
 import { ImpactDirector, TowerImpactClock } from './src/core/director.js';
-import { FORMATION_GUIDES } from './src/core/formations.js';
 import { PokiBridge } from './src/platform/poki_sdk.js';
 import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS, readDriveInput, readDuckInput, readJumpInput } from './src/platform/input_web.js';
 import { PokiUI } from './src/platform/ui_poki.js';
-const _S0='running',_S1='loading',_S2='waystation';
+const _S0='running',_S1='loading';
 const _C0='#FACC15',_C1='#38BDF8',_C2='#22C55E',_C3='#FB7185';
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
 
 const platform = new WebPlatform().init();
 const poki = new PokiBridge();
 const progress = new ProgressStore();
-// Optional preview/reset params (?reset=1, ?level=1..18, ?daily=1)
+// Optional preview/reset params (?reset=1, ?level=1..18)
 let previewLevelIdx = null;
-let previewDaily = false;
 try {
   const qs = new URLSearchParams(window.location.search);
   const localPreview = ['127.0.0.1','localhost','[::1]'].includes(window.location.hostname);
@@ -32,7 +30,6 @@ try {
     const requested = _mx(0, _mn(LEVELS.length - 1, (parseInt(qs.get('level'), 10) || 1) - 1));
     if (localPreview || progress.isLevelUnlocked(requested)) previewLevelIdx = requested;
   }
-  if (qs.get('daily') === '1') previewDaily = true;
   if (qs.get('lang') === 'zh' || qs.get('lang') === 'en') setLang(qs.get('lang'));
 } catch (_) {}
 
@@ -72,9 +69,6 @@ let queuedPhoto = null;
 let photoPriority = 0;
 let grabPtrId = null;
 let grabScreenStart = null;
-let perkChoices = [];
-let perkRerolled = false;
-
 
 let resultMeta = {};
 
@@ -128,19 +122,15 @@ const heldDrive = () => readDriveInput(platform.keys, heldButtons);
 const heldDuck = () => readDuckInput(platform.keys, heldButtons);
 const heldJump = () => readJumpInput(platform.keys, heldButtons);
 
-function retainDriveEdge() {
+function retainDriveEdge(jumpPressed = false) {
   if (uiMode !== 'play' || modal || paused || adPaused || world.phase !== _S0) return;
   const next = heldDrive();
   if ((sceneCamera.active || towerImpact.active) && next !== (bufferedDrive.at(-1) ?? world.driveInput)) bufferedDrive.push(next);
   world.setDriveInput(next);
   world.setCrouching(heldDuck());
-  world.setJumpHeld(heldJump());
-}
-
-function releaseDuck(cancelled = false) {
-  if (uiMode !== 'play' || modal || paused || adPaused || heldDuck()) return;
-  if (cancelled) world.bridgeBank = null;
-  else world.releaseBridgeBank();
+  const jumpHeld = heldJump();
+  if (jumpPressed && jumpHeld && !world.jumpHeld) world.requestJump();
+  world.setJumpHeld(jumpHeld);
 }
 
 function clearDriveInput() {
@@ -182,7 +172,6 @@ function openMenu(name) {
   if (modal === name) return;
   if (modal) menuHistory.push(modal);
   clearDriveInput();
-  world.bridgeBank = null;
   cancelBoardingInput();
   modal = name;
   poki.gameplayStop();
@@ -194,7 +183,6 @@ function startLevelObj(levelObj, { showTitle = false } = {}) {
   world = new World(levelObj, detSeed, {
       deck: progress.getActiveDeckForLevel(levelObj),
   });
-  world.formationGuideOpen = !showTitle && progress.shouldShowFormation(levelObj.id);
   uiMode = showTitle ? 'title' : 'play';
   modal = null;
   menuHistory.length = 0;
@@ -218,15 +206,9 @@ function startLevelObj(levelObj, { showTitle = false } = {}) {
   }
 }
 
-function rollWaystationChoices() {
-  const [first, second, third] = rollPerkChoices();
-  return [second, first, third].map(perk => ({ kind: 'perk', perkId: perk.id, perk }));
-}
-
-function launchNextEndlessWave(choice = null) {
+function launchNextEndlessWave() {
   const nextWave = (world.level.wave || 1) + 1;
-  const perkId = choice?.perkId || choice?.perk?.id || null;
-  world.continueEndlessWave(buildEndlessLevel(nextWave), perkId);
+  world.continueEndlessWave(buildEndlessLevel(nextWave));
 
   resultMeta = {};
 
@@ -254,20 +236,13 @@ function restartStation() {
   }
 }
 
-function rollPerkChoices() {
-  const requiredRole = { ironFat: 'fat', tieCrew: 'acrobat', vipDrop: 'vip' };
-  const pool = ENDLESS_PERKS.filter(perk => !requiredRole[perk.id] || world.getRoleCard(requiredRole[perk.id]));
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = _fl(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, 3);
-}
-
 function pauseForAd() {
   adPaused = true;
+  clearDriveInput();
+  cancelBoardingInput();
   audio.setPaused(true);
 }
+
 function resumeAfterAd() {
   adPaused = false;
   audio.setPaused(paused);
@@ -276,16 +251,10 @@ function resumeAfterAd() {
 
 async function handleTapButton(box) {
   audio.init();
-  if (['pick_loadout_slot', 'pick_level', 'depart', 'start_daily', 'start_endless', 'reset', 'undo', 'jump'].includes(box.id)) playerAction();
+  if (['pick_loadout_slot', 'pick_level', 'depart', 'start_endless', 'reset', 'undo', 'jump'].includes(box.id)) playerAction();
   switch (box.id) {
     case 'pause':
       openMenu('pause');
-      break;
-    case 'formation_guide':
-      if (!modal && world.phase === 'loading') {
-        world.formationGuideOpen = !world.formationGuideOpen;
-        audio.legoSnap(true);
-      }
       break;
     case 'score_guide':
       if (uiMode === 'play') openMenu('score_guide');
@@ -305,11 +274,6 @@ async function handleTapButton(box) {
     }
     case 'station_world_tab':
       ui.stationWorld = box.worldIdx;
-      break;
-    case 'start_daily':
-      progress.claimDailyBonus();
-      startLevelObj(buildDailyLevel(), { showTitle: false });
-      _toast(L('★ DAILY EXPRESS — CLEAR FOR +60 GOLD!', '★ 每日特快 — 通关赢取 +60 金币！'), 2.6);
       break;
     case 'toggle_lang':
       toggleLang();
@@ -353,24 +317,7 @@ async function handleTapButton(box) {
       startLevelObj(buildEndlessLevel(1), { showTitle: false });
       break;
     case 'endless_next_wave':
-
-      perkChoices = rollWaystationChoices();
-      perkRerolled = false;
-      modal = 'perks';
-      poki.gameplayStop();
-      break;
-    case 'ad_reroll_perks':
-      if (perkRerolled) break;
-      poki.rewardedBreak(pauseForAd, resumeAfterAd).then((ok) => {
-        if (!ok) return;
-        perkRerolled = true;
-        perkChoices = rollWaystationChoices();
-        audio.fanfare();
-        _toast(L('NEW CHOICES ROLLED!', '已刷新 3 选 1 方案！'));
-      });
-      break;
-    case 'pick_waystation':
-      launchNextEndlessWave(box.choice || null);
+      launchNextEndlessWave();
       break;
     case 'focus_crew':
       if (progress.isRoleUnlocked(box.cardId)) ui.crewFocus = box.cardId;
@@ -419,15 +366,13 @@ async function handleTapButton(box) {
       break;
     case 'adjust_formation':
     case 'retry': {
-      const showFormation = progress.shouldShowFormation(world.level.id);
       if (world.restoreDepartSnapshotToLoading()) {
-        world.formationGuideOpen = showFormation;
         clearDriveInput();
         modal = null;
         resultMeta = {};
         resetTripEffects();
         resumeGameplay();
-        if (box.id === 'retry' && !showFormation) world.depart();
+        if (box.id === 'retry') world.depart();
       } else {
         startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level);
       }
@@ -476,7 +421,7 @@ platform.onPointerDown((pts) => {
     }
     if (!pt.isTouch && pt.button === 2) {
       if (uiMode === 'play' && !modal) {
-        if (world.phase === _S1 || world.phase === _S2) world.undoLastBatch();
+        if (world.phase === _S1) world.undoLastBatch();
       }
       continue;
     }
@@ -485,19 +430,11 @@ platform.onPointerDown((pts) => {
     const boarding = !modal && uiMode === 'play' && world.isBoardingPhase() && ui.isInPlayArea(vx, vy);
     const local = boarding && grabPtrId === null && sprayPtrId === null && (!hit || hit.id === 'score_guide')
       ? stage.virtualToTrain(vx, vy, world) : null;
-    const target = local && world.formationGuideOpen && stage.recommendedPoint;
-    // The score strip can share screen space with the top of a guided stack.
-    if (target && target.role === world.squadFilter && _hy(target.x - local.x, target.y - local.y) < 15) {
-      playerAction();
-      world.launchAt(target.x, target.y);
-      continue;
-    }
     if (modal === 'result') ui.resultFocus = -1;
     if (hit) {
       if (hit.hold) {
         heldButtons.set(pt.id, hit.id);
-        if (hit.id === 'jump') world.requestJump();
-        retainDriveEdge();
+        retainDriveEdge(hit.id === 'jump');
       }
       else handleTapButton(hit);
       continue;
@@ -540,14 +477,12 @@ platform.onPointerMove((pts) => {
       const target = ui.hitTest(point.vx, point.vy);
       const next = target?.hold ? target.id : null;
       heldButtons.set(pt.id, next);
-      if (next === 'jump' && old !== next) world.requestJump();
-      if (old !== next) retainDriveEdge();
-      if (old === 'crouch' && next !== old) releaseDuck();
-    } else if (pt.id === grabPtrId && (world.phase === _S1 || world.phase === _S2)) {
+      if (old !== next) retainDriveEdge(next === 'jump');
+    } else if (pt.id === grabPtrId && world.phase === _S1) {
       const { vx, vy } = screenToVirtual(pt.x, pt.y);
       const loc = stage.virtualToTrain(vx, vy, world);
       world.moveGrabCrew(loc.x, loc.y, stage.virtualToScene(vx, vy).y - GROUND_Y);
-    } else if (pt.id === sprayPtrId && (world.phase === _S1 || world.phase === _S2)) {
+    } else if (pt.id === sprayPtrId && world.phase === _S1) {
       const { vx, vy } = screenToVirtual(pt.x, pt.y);
       const loc = stage.virtualToTrain(vx, vy, world);
       const groundY = stage.virtualToScene(vx, vy).y - GROUND_Y;
@@ -558,12 +493,10 @@ platform.onPointerMove((pts) => {
 
 platform.onPointerUp((pts) => {
   for (const pt of pts) {
-    const wasDucking = heldButtons.get(pt.id) === 'crouch';
     if (heldButtons.delete(pt.id)) {
       if (pt.cancelled) bufferedDrive.length = 0;
       else retainDriveEdge();
     }
-    if (wasDucking) releaseDuck(pt.cancelled);
     if (pt.id === grabPtrId) {
       grabPtrId = null;
       if (pt.cancelled || _hy(pt.x - grabScreenStart.x, pt.y - grabScreenStart.y) < 4) {
@@ -626,9 +559,9 @@ platform.onKeyDown((code) => {
   }
   if (modal || uiMode !== 'play') return;
   if (/^Digit[1-4]$/.test(code) || code === 'Enter' || actionKeys.has(code)) playerAction();
-  if (actionKeys.has(code)) retainDriveEdge();
+  if (actionKeys.has(code)) retainDriveEdge(JUMP_KEYS.includes(code));
 
-  if (world.phase === _S1 || world.phase === _S2) {
+  if (world.phase === _S1) {
     if (code >= 'Digit1' && code <= 'Digit4') {
       const slotIdx = Number(code.slice(5)) - 1;
       if (world.runCards[slotIdx]) handleTapButton({ id: 'pick_loadout_slot', slotIdx });
@@ -637,19 +570,16 @@ platform.onKeyDown((code) => {
     } else if (code === 'Space' || code === 'Enter') {
       world.depart();
     }
-  } else if (world.phase === _S0 && JUMP_KEYS.includes(code)) {
-    world.requestJump();
   }
 });
 
 platform.onKeyUp((code) => {
-  if (DUCK_KEYS.includes(code)) releaseDuck();
   if (actionKeys.has(code)) retainDriveEdge();
 });
 
 // Mouse Wheel to cycle equipped loadout slots cleanly
 platform.onWheel((dir) => {
-  if (uiMode !== 'play' || modal || (world.phase !== _S1 && world.phase !== _S2)) return;
+  if (uiMode !== 'play' || modal || (world.phase !== _S1)) return;
   const slots = Array.isArray(world.runCards) && world.runCards.length ? world.runCards : null;
   if (slots && slots.length > 1) {
     const curIdx = _mx(0, world.activeSlotIdx || 0);
@@ -678,7 +608,6 @@ platform.onHide(() => {
   paused = true;
   clearDriveInput();
   cancelBoardingInput();
-  world.bridgeBank = null;
   audio.setPaused(true);
   poki.gameplayStop();
 });
@@ -761,36 +690,17 @@ function handleEvents() {
         stage.pulseZoom(1.05, 0.26, 0, TRAIN.roofY - 56);
         _bg(0, TRAIN.roofY - 12);
       }
-      if (!ev.physicalCombo) {
-        const txt = ev.perfectJump ? L('PERFECT JUMP!', '完美起跳！') : ev.superJump ? L('MEGA JUMP!', '超级跳跃！') : L('JUMP!', '跳跃！');
-        _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 78, txt, _C0, 22);
-      }
+      const txt = ev.perfectJump ? L('PERFECT JUMP!', '完美起跳！') : ev.superJump ? L('MEGA JUMP!', '超级跳跃！') : L('JUMP!', '跳跃！');
+      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 78, txt, _C0, 22);
     } else if (ev.type === 'closeCall') {
       audio.skillChime();
       stage.pulseZoom(1.055, 0.28, ev.x, ev.y);
       _shk(5.5);
       _bg(ev.x, ev.y);
-      const cTxt = ev.combo >= 2
-        ? L(`⚡ PERFECT DUCK! · ${ev.combo} HITS`, `⚡ 极限缩头 · 连续 ${ev.combo} 次`)
-        : L('⚡ PERFECT DUCK!', '⚡ 极限缩头！');
-      if (!world.bridgeBank) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y, cTxt, _C2, 23);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y, L('PERFECT DUCK!', '极限缩头！'), _C2, 23);
     } else if (ev.type === 'crewDismiss') {
       audio.undo();
       if (ev.refund) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 20, L('CREW SPOT +1', '人口 +1'), '#94A3B8', 18);
-    } else if (ev.type === 'cliffhanger') {
-      audio.snap();
-      _shk(4);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 36, L('JUMP TO PULL UP!', '按跳跃拉回乘客！'), '#EF4444', 22);
-    } else if (ev.type === 'clutchSave') {
-      audio.skillChime();
-      stage.pulseZoom(1.06, 0.30, ev.x, ev.y);
-      _shk(6);
-      _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L(`CLUTCH SAVE!!`, `绝命拉回!!`), _C2, 24);
-    } else if (ev.type === 'bellyBounce') {
-      audio.bellyBounce();
-      _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 37, L('BELLY LAUNCH', '肚皮弹射') + ' +' + ev.boost + '%', '#FB923C', 24);
     } else if (ev.type === 'passingWarn') {
       audio.passingHorn();
       _shk(4);
@@ -803,22 +713,12 @@ function handleEvents() {
       audio.legoSnap(good);
       const text = ev.type === 'mailCatch' ? L('MAIL ABOARD!', '接到邮袋！') : ev.type === 'mailClear'
         ? L('MAIL SAFE!', '邮袋过桥！') : ev.type === 'mailMiss' ? L('MAIL MISSED', '错过邮袋') : L('MAIL DROPPED!', '邮袋掉了！');
-      if (ev.type !== 'mailClear' || !world.carriedTowerCoins()) {
-        _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 52, text, good ? '#ffe29e' : '#ffb4a0', 25);
-      }
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 52, text, good ? '#ffe29e' : '#ffb4a0', 25);
     } else if (ev.type === 'skyRing') {
       if (ev.toy) audio.toyPop(ev.toy, ev.toyStreak);
-      else audio.skyRing(ev.tier || ev.combo);
-      if (ev.tier) {
-        if (ev.count === 1 && world.level.id === 's1') {
-          _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('BRING COINS HOME TO SCORE', '带金币到站就加分'), '#ffcf62', 22);
-        } else if (ev.firstHeld) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, L('CARRY TO STATION!', '护送金币到站！'), '#ffcf62', 21);
-        if (ev.last && ev.tier === 5) _bg(ev.x, ev.y);
-        continue;
-      }
+      else audio.skyRing(ev.tier);
       _bg(ev.x, ev.y);
-      if (ev.toyStreak > 1) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, '×' + ev.toyStreak, _C0, 25);
-      else if (!ev.toy) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L('COIN CAUGHT', '捡到金币'), _C0, 22);
+      if (ev.gain > 1) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, '+' + ev.gain, _C0, 22);
       if (ev.toyStreak === 3 && world.rampFlight) queueSceneShot('air-loot', L('AIR TOY CHAIN!', '空中连爆！'), 2, ev);
     } else if (ev.type === 'bridgeRun') {
       audio.launch(1, true);
@@ -879,11 +779,6 @@ function handleEvents() {
       audio.trainHorn();
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X + ev.x - 20, GROUND_Y + ev.y - 20, L('HONK! 🚂', '呜呜—！🚂'), '#FEF08A', 22);
-    } else if (ev.type === 'feverStart') {
-      audio.feverBurst();
-      stage.burstConfetti();
-      _shk(7);
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 96, L('🔥 OVERLOAD FEVER!!', '🔥 超载狂热冲刺!!'), '#FB923C', 28);
     } else if (ev.type === 'strike') {
       audio.bowlingStrike();
       stage.triggerImpactZoom(ev.x, ev.y, L('STRIKE!', '保龄球全倒！'), '#FB7185');
@@ -893,7 +788,7 @@ function handleEvents() {
       const first = !announcedMoments.has(moment.id);
       queueSceneShot(moment.id, L(...moment.name), 3, { first, x: ev.x, y: ev.y });
     } else if (ev.type === 'perfectStop') {
-      audio.scoreTick(_mn(7, (world.comboCount || 1) + 2));
+      audio.scoreTick(3);
       _bg(0, TRAIN.roofY - 50);
       _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 90, L('★ PERFECT STOP!', '★ 完美稳停！') + (ev.bonus ? ' +' + ev.bonus : ''), _C2, 24);
     } else if (ev.type === 'hairline') {
@@ -901,31 +796,18 @@ function handleEvents() {
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X, GROUND_Y + ev.y - 16, L('HAIRLINE!', '剃头擦边！') + (ev.bonus ? ' +' + ev.bonus : ''), '#FEF08A', 25);
       queueSceneShot('hairline_triple', L('HAIRLINE!', '贴脸过桥！'), 2, ev);
-    } else if (ev.type === 'bridgeBank') {
-      audio.skyRing(5);
-      _bg(0, TRAIN.roofY - 47);
-      _pop(ORIGIN_X + 85, GROUND_Y + TRAIN.roofY - 122, L(ev.count + ' COINS SAFE', ev.count + ' 枚金币已存'), '#a8ffe1', 26);
-    } else if (ev.type === 'coinSpill') {
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 48, L('-' + ev.count + ' HELD COINS', '掉了 ' + ev.count + ' 枚金币'), '#ffb591', 22);
     } else if (ev.type === 'fall') {
       audio.fall();
       director.observe(ev);
       if (ev.typeId === 'vip') {
+        audio.kingFall();
         const king = world.people.find(p => p.id === ev.riderId);
         if (king) stage.releaseCrown(king, world);
         queueSceneShot('fallen_king', L('FAREWELL, MAJESTY', '陛下走好！'), 3, ev);
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L(`KING FELL!`, `国王跌落！`), '#F59E0B', 22);
-      } else if (ev.comboBroken >= 2) {
-        _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 22, L(`COMBO LOST!`, `连击中断！`), _C3, 19);
       } else if (ev.scoreWeight >= 3) {
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 22, L('RIDER LOST', '乘客跌落'), _C3, 18);
       }
-    } else if (ev.type === 'waystationArrive' || ev.type === 'waystationPass') {
-      audio.legoSnap(true);
-      _pop(ORIGIN_X, GROUND_Y - 225, ev.banked ? L('CARGO SECURED', '货物已存妥') : L('PLATFORM PASSED', '经过补给站'), '#ffdc82', 22);
-    } else if (ev.type === 'waystationDepart') {
-      audio.whistle();
-      _shk(6);
     } else if (ev.type === 'depart') {
       audio.whistle();
       _shk(7);
@@ -966,15 +848,11 @@ window.addEventListener('storage', event => {
 });
 
 // New players board immediately. Returning players can continue or choose another route.
-if (previewDaily) {
-  startLevelObj(buildDailyLevel(), { showTitle: false });
-} else {
-  startMainLevel(
-    previewLevelIdx !== null ? previewLevelIdx : _mn(progress.data.unlockedIdx, LEVELS.length - 1),
-    previewLevelIdx === null && progress.data.hasPlayed,
-    previewLevelIdx !== null
-  );
-}
+startMainLevel(
+  previewLevelIdx !== null ? previewLevelIdx : _mn(progress.data.unlockedIdx, LEVELS.length - 1),
+  previewLevelIdx === null && progress.data.hasPlayed,
+  previewLevelIdx !== null
+);
 poki.init().then(resumeGameplay);
 
 let lastMs = performance.now();
@@ -990,6 +868,8 @@ function tick(now) {
   computeViewport();
   let viewfinder = {};
 
+  audio.updateEngine(world.speed / world.level.maxSpeed, world.boosting,
+    !paused && !adPaused && uiMode === 'play' && !modal && world.phase === _S0);
   if (!paused && !adPaused) {
     if (uiMode === 'play' && !modal && world.phase !== 'arrived') {
       const running = world.phase === _S0;
@@ -1013,7 +893,7 @@ function tick(now) {
 
 
     // Spray drag launch (guarded against accidental double-spend on quick clicks)
-    if (sprayPtrId !== null && sprayPt && (world.phase === _S1 || world.phase === _S2) && !modal) {
+    if (sprayPtrId !== null && sprayPt && world.phase === _S1 && !modal) {
       sprayTimer += rawDt;
       const moved = _hy(sprayPt.x - lastSprayX, sprayPt.y - lastSprayY);
       if (sprayTimer >= 0.28 || moved >= 56) {
@@ -1078,11 +958,11 @@ function tick(now) {
     stage.updateFx(rawDt, world);
   }
 
-  // Hover preview point (Desktop mouse hover during loading or waystation!)
+  // Hover preview for physical placement on the roof.
   const grabbed = world.grabbedPerson;
   let previewPt = grabbed ? { x: grabbed.p0.x, y: grabbed.p0.y + grabbed.spec.bone / 2 } : sprayPt;
   let cursor = grabbed ? 'grabbing' : '';
-  if (!previewPt && uiMode === 'play' && !modal && (world.phase === _S1 || world.phase === _S2) && platform.hover.active) {
+  if (!previewPt && uiMode === 'play' && !modal && world.phase === _S1 && platform.hover.active) {
     const { vx, vy } = screenToVirtual(platform.hover.x, platform.hover.y);
     if (!world.grabbedPerson && ui.isInPlayArea(vx, vy)) {
       const loc = stage.virtualToTrain(vx, vy, world);
@@ -1115,7 +995,6 @@ function tick(now) {
     riderSkins: world.level.isEndless ? {} : progress.getRiderSkins(),
     leftV,
     rightV,
-    formationGuide: world.formationGuideOpen && FORMATION_GUIDES[world.level.id],
   });
   if (!modal && queuedPhoto) {
     rememberPhoto(queuedPhoto);
@@ -1143,10 +1022,6 @@ function tick(now) {
     leftV,
     rightV,
     isTouch: platform.isTouchDevice,
-    perkChoices,
-    perkRerolled,
-
-
     resultMeta,
   });
   drawnMetrics = platform.metricsVersion;

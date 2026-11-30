@@ -1,15 +1,12 @@
 // Poki Polished Tactile UI — Clean Vector Craftsmanship + Ultra-Short Universal Hints (1-3 Words)
-import { LEVELS, WORLDS, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST, todayDateKey } from '../core/levels.js';
+import { LEVELS, WORLDS, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST } from '../core/levels.js';
 import { LAYER_POINTS, layerPoints } from '../core/physics.js';
 import { COIN_TYPES } from '../core/coins.js';
-import { FORMATION_GUIDES, stationMechanics, counterForRole } from '../core/formations.js';
+import { stationMechanics, counterForRole } from '../core/formations.js';
 import { VW, VH, FONT, MONO, rrect, drawCollectibleCoin, drawPortrait } from '../core/render.js';
 import { drawIcon } from '../core/icons.js';
 import {
-  isZh, L, trRole, trRarity, trCardName, trCardBadge, trCardDesc,
-  trSkinName,
-  trPerkName, trPerkBadge, trPerkDesc, trBiome,
-  trWorldName, trStationTitle,
+  isZh, L, trCardName, trSkinName, trBiome, trWorldName, trStationTitle,
 } from '../core/i18n.js';
 const _X6='rgba(22,63,71, 0.86)',_X7='rgba(22,63,71, 0.88)',_X8='rgba(22,63,71, 0.90)',_X9='rgba(255,255,255,0.24)',_X10='rgba(255, 255, 255, 0.22)',_X11='rgba(255,255,255,0.16)';
 const _X0='rgba(22,63,71, 0.22)',_X1='rgba(255, 255, 255, 0.24)',_X2='rgba(255, 255, 255, 0.26)',_X3='rgba(22,63,71, 0.56)',_X4='rgba(255, 255, 255, 0.12)',_X5='rgba(255,255,255,0.22)';
@@ -31,13 +28,13 @@ function drawCoinGlyph(ctx, cx, cy, r = 6) {
   _r(ctx);
 }
 
-const routeCoinCount = world => world.skyRings.filter(coin => coin.kind !== 'gold').length;
 const F = (n, m) => `900 ${n}px ${m ? MONO : FONT}`;
-function _tx(c, s, x, y, fill, f, al) {
+function _tx(c, s, x, y, fill, f, al, maxWidth) {
   if (fill) c.fillStyle = fill;
   if (f) c.font = f;
   if (al) c.textAlign = al;
-  c.fillText(s, x, y);
+  if (maxWidth) c.fillText(s, x, y, maxWidth);
+  else c.fillText(s, x, y);
 }
 function _fi(c,f){c.fillStyle=f;c.fill();}
 function _r(c){c.restore();}
@@ -372,7 +369,6 @@ export class PokiUI {
     const {
       world, uiMode, modal, muted, bgmMuted = false, progress,
       leftV = 0, rightV = VW, isTouch = false,
-      perkChoices = [], perkRerolled = false,
       resultMeta = {},
     } = state;
 
@@ -392,7 +388,7 @@ export class PokiUI {
     if (!modal && uiMode === 'title') {
       this.drawTitle(ctx, world, progress, muted, leftV, rightV, isTouch);
     } else if (!modal) {
-      this.drawPlayHUD(ctx, world, progress, muted, bgmMuted, leftV, rightV, isTouch);
+      this.drawPlayHUD(ctx, world, leftV, rightV, isTouch);
     }
 
     if (this.panelScale > 1) {
@@ -405,11 +401,10 @@ export class PokiUI {
     else if (modal === 'score_guide') this.drawScoreGuide(ctx, leftV, rightV, Boolean(world.level.trackDecisions));
     else if (modal === 'garage') this.drawGarageModal(ctx, progress, leftV, rightV, world.level);
     else if (modal === 'result') this.drawResultModal(ctx, world, progress, resultMeta, leftV, rightV);
-    else if (modal === 'perks') this.drawPerksModal(ctx, world, perkChoices, perkRerolled, leftV, rightV);
     else if (modal === 'pause') this.drawPauseModal(ctx, muted, bgmMuted, leftV, rightV, world);
     if (this.panelScale > 1) ctx.restore();
 
-    if (this.toast && modal !== 'result' && (modal || world.phase !== 'running' || !(world.tunnelAlert || world.terminalBrakeActive || world.passingAlert || world.tipWarning))) {
+    if (this.toast && modal !== 'result' && (modal || world.phase !== 'running')) {
       const a = _mn(1, this.toast.life / 0.25);
       _sv(ctx);
       _ga(ctx,a);
@@ -455,54 +450,62 @@ export class PokiUI {
     this.addBox('play_now', x - 164, bottom, 328, 96);
   }
 
-  drawPlayHUD(ctx, world, progress, muted, bgmMuted, leftV, rightV, isTouch) {
+  drawPlayHUD(ctx, world, leftV, rightV, isTouch) {
     const loading = world.isBoardingPhase();
     const left = leftV + 16, right = rightV - 16;
     const size = isTouch ? 44 / this.viewScale : Math.min(64, 44 / this.viewScale);
     const y = this.visibleTop + Math.min(4, 4 / this.viewScale);
-    const cardW = 194;
+    const cardW = 158;
     this.drawToyCard(ctx, left, y, cardW, size, { radius: 16, shadow: 3 });
     if (loading) {
       drawCrewGlyph(ctx, left + 24, y + size / 2, 22, INK);
-      _tx(ctx, L('SEATS', '余位'), left + 48, y + size / 2 + 8, INK, F(21), _AL);
-      _tx(ctx, String(world.remainingPopulation()), left + cardW - 18, y + size / 2 + 10, INK, F(31, 1), _AR);
+      _tx(ctx, L('SEATS', '余位'), left + 46, y + size / 2 + 7, INK, F(19), _AL, 58);
+      _tx(ctx, String(world.remainingPopulation()), left + cardW - 16, y + size / 2 + 9, INK, F(29, 1), _AR);
     } else {
       const score = world.phase === 'arrived' ? world.finalScore : world.stationScore().total;
       drawIcon(ctx, 'star', left + 24, y + size / 2, 28, AMBER);
-      _tx(ctx, String(score), left + 48, y + size / 2 + 11, INK, F(34, 1), _AL);
-      const cx = left + cardW - 28, cy = y + size / 2;
-      ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); _st(ctx, 'rgba(22,63,71,.18)', 4);
-      ctx.beginPath(); ctx.arc(cx, cy, 19, -Math.PI / 2, -Math.PI / 2 + Math.min(1, score / world.level.targets[2]) * Math.PI * 2);
-      _st(ctx, AMBER, 4);
-      _tx(ctx, 'S', cx, cy + 6, INK, F(17), _AC);
+      _tx(ctx, String(score), left + 48, y + size / 2 + 11, INK, F(34, 1), _AL, cardW - 90);
+      const cx = left + cardW - 25, cy = y + size / 2;
+      ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); _st(ctx, 'rgba(22,63,71,.18)', 3);
+      ctx.beginPath(); ctx.arc(cx, cy, 15, -Math.PI / 2, -Math.PI / 2 + Math.min(1, score / world.level.targets[2]) * Math.PI * 2);
+      _st(ctx, AMBER, 3);
+      _tx(ctx, 'S', cx, cy + 5, INK, F(15), _AC);
     }
     const toolbar = loading ? [
       ['pause', null, 'Ⅱ'], ['open_garage', 'paint', L('Garage', '车库')], ['open_stations', 'map', L('Map', '选关')],
     ] : [['pause', null, 'Ⅱ']];
     toolbar.forEach(([id, icon, label], i) =>
       this.drawHudIcon(ctx, id, right - size - i * (size + 10), y, size, icon, label));
-    const progressLeft = left + cardW + 24;
+    const progressLeft = left + cardW + 22;
     const progressRight = right - toolbar.length * (size + 10) - 14;
     const width = Math.min(278, progressRight - progressLeft);
     if (width > 55) {
-      const x = (progressLeft + progressRight - width) / 2;
       const cy = y + size / 2;
-      _bx(ctx, x, cy - 8, width, 16, 8, 'rgba(255,246,227,.72)');
-      const ratio = loading ? 0 : Math.max(0, Math.min(1, world.trainX / world.level.distance));
-      ctx.beginPath(); ctx.moveTo(x + 8, cy); ctx.lineTo(x + width - 8, cy); _st(ctx, INK, 3);
-      for (const bridge of world.level.tunnels || []) {
-        drawIcon(ctx, bridge.walkableDeck ? 'skywalk' : 'crouch', x + bridge.x / world.level.distance * width, cy - 15, 13, INK);
+      const x = Math.max(progressLeft, Math.min((VW - width) / 2, progressRight - width));
+      const ratio = Math.max(0, Math.min(1, world.trainX / world.level.distance));
+      const trainX = x + 8 + (width - 16) * ratio;
+      _bx(ctx, x, cy - 6, width, 12, 6, 'rgba(255,246,227,.62)');
+      ctx.beginPath();
+      for (let tie = x + 11; tie < x + width - 8; tie += 13) {
+        ctx.moveTo(tie, cy - 5);
+        ctx.lineTo(tie, cy + 5);
       }
-      drawIcon(ctx, 'train', x + 8 + (width - 16) * ratio, cy, 28, AMBER);
-      drawIcon(ctx, 'check', x + width + 8, cy, 16, INK);
+      _st(ctx, 'rgba(22,63,71,.42)', 2);
+      ctx.beginPath();
+      ctx.moveTo(x + 8, cy - 2);
+      ctx.lineTo(x + width - 8, cy - 2);
+      ctx.moveTo(x + 8, cy + 2);
+      ctx.lineTo(x + width - 8, cy + 2);
+      _st(ctx, 'rgba(22,63,71,.68)', 1.4);
+      _bx(ctx, trainX - 11, cy - 8, 22, 16, 6, AMBER, INK, 1.4);
+      drawIcon(ctx, 'train', trainX, cy, 16, INK);
     }
     if (loading) {
       this.drawLoadingDock(ctx, world, left, right, isTouch);
-      if (world.phase === 'loading') this.drawFormationSign(ctx, world, left, right);
     } else if (world.phase === 'running') {
       this.drawRunningControls(ctx, world, left, right, isTouch);
       const cue = world.drivingCue();
-      if (cue) this.drawDrivingCue(ctx, world, cue, isTouch);
+      if (cue) this.drawDrivingCue(ctx, world, cue);
     }
   }
 
@@ -518,25 +521,12 @@ export class PokiUI {
     return width;
   }
 
-  drawFormationSign(ctx, world, left, right) {
-    const plan = FORMATION_GUIDES[world.level.id];
-    if (!plan) return;
-    const x = right - 54, y = this.dockTop - 68;
-    this.drawCircleBtn(ctx, 'formation_guide', x + 24, y + 24, 24, 'bulb', { fill: world.formationGuideOpen ? AMBER : PAPER });
-    if (world.formationGuideOpen) {
-      const width = Math.min(724, right - left - 76);
-      _bx(ctx, left, y + 2, width, 44, 16, PAPER, INK, 2.5);
-      ctx.font = F(19); ctx.fillStyle = INK; ctx.textAlign = _AL;
-      ctx.fillText(L(...plan.hint), left + 15, y + 29, width - 30);
-    }
-  }
-
   drawLoadingDock(ctx, world, left, right, isTouch) {
-    const slots = world.runCards;
+    const slots = SQUAD_CARD_LIST.map(card => ({ ...card, slotIdx: world.runCards.findIndex(slot => slot.cardId === card.id) }));
     const width = right - left;
     const compact = width < 820;
     const gap = compact ? 8 : 12;
-    const h = 106;
+    const h = 92;
     const bottom = this.visibleBottom - 16;
     const y = bottom - h;
     this.dockTop = y;
@@ -548,106 +538,121 @@ export class PokiUI {
     const actualCardW = Math.min(128, (areaRight - areaLeft - gap * (slots.length - 1)) / slots.length);
     const trayW = slots.length * actualCardW + gap * (slots.length - 1);
     const trayLeft = (areaLeft + areaRight - trayW) / 2;
-    const active = slots[world.activeSlotIdx];
+    const active = world.runCards[world.activeSlotIdx];
     const chants = {
-      thin: ['Sprinter · stack high', '跑酷仔 · 叠高起跳'],
-      fat: ['Sumo · balance the base', '胖叔 · 压底调配重'],
-      acrobat: ['Acrobat · tie two towers', '杂技娃 · 拉索稳塔'],
-      vip: ['King · ride on shoulders', '国王 · 坐稳人肩'],
+      thin: ['Stack high, jump', '轻身叠高起跳'],
+      fat: ['Weight the base', '压住塔底配重'],
+      acrobat: ['Tie two towers', '拉紧双塔稳住'],
+      vip: ['Ride on shoulders', '稳坐乘客肩头'],
     };
-    const chant = L(...chants[active.typeId]), chantX = (areaLeft + areaRight) / 2;
-    ctx.font = F(21);
-    const chantW = Math.min(areaRight - areaLeft, ctx.measureText(chant).width + 30);
-    _bx(ctx, chantX - chantW / 2, y - 49, chantW, 34, 14, PAPER);
-    _tx(ctx, chant, chantX, y - 25, INK, F(21), _AC);
-    slots.forEach((slot, i) => {
-      const selected = world.activeSlotIdx === i;
+    if (active) {
+      const chant = L(...chants[active.typeId]), chantX = (areaLeft + areaRight) / 2;
+      ctx.font = F(19);
+      const chantW = Math.min(areaRight - areaLeft, ctx.measureText(chant).width + 28);
+      _bx(ctx, chantX - chantW / 2, y - 44, chantW, 28, 12, PAPER);
+      _tx(ctx, chant, chantX, y - 24, INK, F(19), _AC, chantW - 12);
+    }
+    slots.forEach((card, i) => {
+      const available = card.slotIdx >= 0;
+      const selected = available && world.activeSlotIdx === card.slotIdx;
       const x = trayLeft + i * (actualCardW + gap), top = y - (selected ? 10 : 0);
-      this.drawToyCard(ctx, x, top, actualCardW, h, { fill: selected ? AMBER : PAPER, border: INK, radius: 16, shadow: 3 });
-      drawPortrait(ctx, slot.typeId, x + actualCardW / 2, top + 47, 1.82);
-      _tx(ctx, trCardName(SQUAD_CARDS[slot.cardId]), x + actualCardW / 2, top + 92, INK, F(17), _AC);
-      _tx(ctx, String(i + 1), x + 13, top + 21, INK, F(17, 1), _AC);
-      this.addBox('pick_loadout_slot', x, top, actualCardW, h, { slotIdx: i });
+      this.drawToyCard(ctx, x, top, actualCardW, h,
+        { fill: available ? PAPER : SLATE, border: selected ? AMBER : INK, radius: 16, shadow: 3 });
+      ctx.save();
+      if (!available) ctx.globalAlpha = 0.38;
+      drawPortrait(ctx, card.typeId, x + actualCardW / 2, top + 38, Math.min(1.62, actualCardW / 47));
+      ctx.restore();
+      _tx(ctx, trCardName(card), x + actualCardW / 2, top + 80, INK, F(17), _AC, actualCardW - 8);
+      if (available) {
+        if (!isTouch) _tx(ctx, String(card.slotIdx + 1), x + 13, top + 21, INK, F(17, 1), _AC);
+        this.addBox('pick_loadout_slot', x, top, actualCardW, h, { slotIdx: card.slotIdx, label: trCardName(card) });
+      } else {
+        drawIcon(ctx, 'lock', x + 13, top + 15, 15, INK);
+      }
     });
-    const canLeave = !world.grabbedPerson && (world.onBoardCount() > 0 || world.phase === 'waystation');
+    const canLeave = !world.grabbedPerson && world.onBoardCount() > 0;
     const pulse = canLeave && !this.stage?.reduceMotion ? Math.sin(world.time * 3) * 1.5 : 0;
     this.drawTicket(ctx, right - goW, y - pulse, goW, h, L('▶ GO!', '▶ 发车'), isTouch ? '' : 'SPACE', canLeave);
     this.addBox('depart', right - goW, y - pulse, goW, h, { disabled: !canLeave });
   }
 
-  drawDrivingCue(ctx, world, cue, isTouch) {
-    const danger = ['bridge', 'passing', 'tilt', 'tension', 'descent', 'counter', 'wash', 'station'].includes(cue.kind);
-    const icon = ['ramp', 'gap', 'skywalk', 'rock'].includes(cue.kind) ? 'jump'
-      : ['tilt', 'tension'].includes(cue.kind) ? 'crouch' : danger ? 'chevronDown' : 'bolt';
-    const reduced = this.stage?.reduceMotion;
-    const bob = reduced ? 0 : Math.sin(world.time * 6) * 4;
-    const size = 66, x = this.visibleRight - size - 14;
+  drawDrivingCue(ctx, world, cue) {
+    const jump = ['ramp', 'gap', 'skywalk', 'rock', 'rattle', 'seesaw'].includes(cue.kind);
+    const bob = this.stage?.reduceMotion ? 0 : Math.sin(world.time * 6) * 4;
+    const size = 54, x = this.visibleRight - size - 14;
     const y = this.visibleTop + Math.min(225, (this.visibleBottom - this.visibleTop) * 0.27) + bob;
-    this.drawToyCard(ctx, x, y, size, size, { fill: danger ? '#EF4444' : AMBER, radius: 18, shadow: 3 });
-    drawIcon(ctx, icon, x + size / 2, y + size / 2, 39, danger ? PAPER : INK);
-  }
-
-  drawSpeedometer(ctx, world, x, y, radius) {
-    const ratio = Math.min(1.5, world.speed / world.level.maxSpeed);
-    const start = Math.PI * 0.84, end = Math.PI * 2.16;
-    ctx.save();
-    ctx.globalAlpha = 0.86;
-    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); _fi(ctx, PAPER); _st(ctx, INK, 2.5);
-    ctx.beginPath(); ctx.arc(x, y, radius - 8, start, end); _st(ctx, INK, 3);
-    ctx.beginPath(); ctx.arc(x, y, radius - 8, start + (end - start) * 0.79, end); _st(ctx, '#EF4444', 4);
-    for (let i = 0; i < 7; i++) {
-      const angle = start + (end - start) * i / 6;
-      ctx.beginPath(); ctx.moveTo(x + Math.cos(angle) * (radius - 8), y + Math.sin(angle) * (radius - 8));
-      ctx.lineTo(x + Math.cos(angle) * (radius - 13), y + Math.sin(angle) * (radius - 13)); _st(ctx, INK, 2);
-    }
-    const vibration = ratio > 1.2 && world.boosting && !this.stage?.reduceMotion ? Math.sin(world.time * 33) * 0.012 : 0;
-    const angle = start + (end - start) * ratio / 1.5 + vibration;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(angle) * (radius - 16), y + Math.sin(angle) * (radius - 16)); _st(ctx, '#EF4444', 3);
-    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); _fi(ctx, INK);
-    _tx(ctx, ratio.toFixed(2) + '×', x, y + radius * 0.55, INK, F(16, 1), _AC);
-    ctx.restore();
+    this.drawToyCard(ctx, x, y, size, size, { fill: jump ? AMBER : '#EF4444', radius: 18, shadow: 3 });
+    const cx = x + size / 2, cy = y + size / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + (jump ? -14 : 14));
+    ctx.lineTo(cx - 13, cy + (jump ? 9 : -9));
+    ctx.lineTo(cx + 13, cy + (jump ? 9 : -9));
+    ctx.closePath();
+    _fi(ctx, jump ? INK : PAPER);
   }
 
   drawRunningControls(ctx, world, left, right, isTouch) {
     const scale = this.viewScale;
     const specs = [
-      { id: 'brake', key: 'A / ←', label: L('Brake', '刹车'), icon: 'arrowLeft', color: '#EF4444', active: world.driveInput < 0 },
-      { id: 'crouch', key: 'S / ↓', label: L('Duck', '缩头'), icon: 'crouch', color: PETROL, active: world.crouching },
-      { id: 'jump', key: 'SPACE / W', label: L('Jump', '跳跃'), icon: 'jump', color: '#22C55E', active: world.jumpHeld || world.jumpAnimTimer > 0 },
-      { id: 'boost', key: 'D / →', label: L('Throttle', '油门'), icon: 'arrowRight', color: AMBER, active: world.boosting },
+      { id: 'brake', key: 'A', label: L('Brake', '刹车'), icon: 'arrowLeft', color: '#EF4444', active: world.driveInput < 0 },
+      { id: 'crouch', key: 'S', label: L('Duck', '缩头'), icon: 'chevronDown', color: PETROL, active: world.crouching },
+      { id: 'jump', key: 'W / Space', label: L('Jump', '跳跃'), icon: 'jump', color: '#22C55E', active: world.jumpHeld || world.jumpAnimTimer > 0 },
+      { id: 'boost', key: 'D', label: L('Throttle', '油门'), icon: 'arrowRight', color: AMBER, active: world.driveInput > 0 },
     ];
     if (isTouch) {
-      const size = Math.max(92, 48 / scale);
-      const gap = Math.max(16, 8 / scale);
-      const y = this.visibleBottom - size - 18;
+      const size = Math.max(88, 48 / scale);
+      const gap = Math.max(12, 7 / scale);
+      const bottom = this.visibleBottom - size - 16;
       specs.forEach((control, i) => {
-        const x = i < 2 ? left + i * (size + gap) : right - (4 - i) * size - (3 - i) * gap;
-        const down = control.active ? 3 : 0;
-        if (i === 1 || i === 2) this.drawCircleBtn(ctx, control.id, x + size / 2, y + size / 2 + down, size / 2 - 2,
-          control.icon, { fill: control.active ? PAPER : control.color, iconColor: control.active ? INK : PAPER });
-        else {
-          this.drawToyBtn(ctx, x, y + down, size, size, { fill: control.active ? PAPER : control.color, radius: 18, shadow: 3 });
-          drawIcon(ctx, control.icon, x + size / 2, y + size * 0.35 + down, 33, INK);
-          _tx(ctx, control.label, x + size / 2, y + size * 0.76 + down, INK, F(20), _AC);
-        }
-        this.hitboxes = this.hitboxes.filter(box => box.id !== control.id);
+        const x = i < 2 ? left : right - size;
+        const y = i === 0 || i === 3 ? bottom : bottom - size - gap;
+        const lift = control.active ? 3 : 0;
+        const foreground = !control.active && i === 1 ? PAPER : INK;
+        this.drawToyBtn(ctx, x, y + lift, size, size, { fill: control.active ? PAPER : control.color, radius: 18, shadow: 3 });
+        drawIcon(ctx, control.icon, x + size / 2, y + size * 0.36 + lift, size * 0.32, foreground);
+        _tx(ctx, control.label, x + size / 2, y + size * 0.76 + lift, foreground, F(20), _AC, size - 12);
         this.addBox(control.id, x, y, size, size, { hold: true, label: control.label });
       });
-      this.drawSpeedometer(ctx, world, (left + right) / 2, y + size / 2, 39);
-    } else {
-      const y = this.visibleBottom - 60;
-      const keyWidths = [88, 88, 130, 76], gap = 10;
-      let x = left;
-      [specs[0], specs[3], specs[2], specs[1]].forEach((control, i) => {
-        if (i === 2) x = right - 110 - keyWidths[2] - keyWidths[3] - gap * 2;
-        const width = keyWidths[i], down = control.active ? 3 : 0;
-        _bx(ctx, x, y + down, width, 38, 12, control.active ? control.color : 'rgba(255,246,227,.64)', INK, 2);
-        _tx(ctx, control.key, x + width / 2, y + 26 + down, control.active && control.id === 'crouch' ? PAPER : INK, F(17, 1), _AC);
-        this.addBox(control.id, x, y, width, 38, { hold: true, label: control.label });
-        x += width + gap;
-      });
-      this.drawSpeedometer(ctx, world, right - 43, this.visibleBottom - 47, 41);
+      return;
     }
+    const y = this.visibleBottom - 48;
+    const keyWidths = [76, 86, 68, 123], gap = 8;
+    let x = (left + right - keyWidths.reduce((total, width) => total + width, 0) - 3 * gap) / 2;
+    [specs[0], specs[3], specs[1], specs[2]].forEach((control, i) => {
+      const width = keyWidths[i];
+      _bx(ctx, x, y, width, 32, 10, control.active ? control.color : 'rgba(255,246,227,.70)');
+      _tx(ctx, control.key, x + width / 2, y + 22,
+        control.active && control.id === 'crouch' ? PAPER : INK, F(19), _AC, width - 16);
+      this.addBox(control.id, x, y, width, 32, { hold: true, label: control.label });
+      x += width + gap;
+    });
+    this.drawSpeedometer(ctx, world, right - 40, this.visibleBottom - 49);
+  }
+
+  drawSpeedometer(ctx, world, x, y) {
+    const minAngle = Math.PI * 0.82, sweep = Math.PI * 1.36;
+    const ratio = Math.max(0, Math.min(1, world.speed / (1.45 * world.level.maxSpeed)));
+    const angle = minAngle + sweep * ratio;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath(); ctx.arc(0, 3, 36, 0, Math.PI * 2); _fi(ctx, INK);
+    ctx.beginPath(); ctx.arc(0, 0, 36, 0, Math.PI * 2); _fi(ctx, PAPER); _st(ctx, INK, 2.5);
+    ctx.beginPath(); ctx.arc(0, 0, 26, minAngle + sweep * 0.73, minAngle + sweep); _st(ctx, AMBER, 4);
+    ctx.beginPath();
+    for (let i = 0; i <= 8; i++) {
+      const tick = minAngle + sweep * i / 8;
+      const r = i % 2 === 0 ? 20 : 23;
+      ctx.moveTo(Math.cos(tick) * r, Math.sin(tick) * r);
+      ctx.lineTo(Math.cos(tick) * 28, Math.sin(tick) * 28);
+    }
+    _st(ctx, INK, 1.8);
+    ctx.beginPath();
+    ctx.moveTo(-5 * Math.cos(angle), -5 * Math.sin(angle));
+    ctx.lineTo(24 * Math.cos(angle), 24 * Math.sin(angle));
+    _st(ctx, '#EF4444', 3);
+    ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); _fi(ctx, INK);
+    _tx(ctx, (world.speed / world.level.maxSpeed).toFixed(2) + '×', 0, 21, INK, F(13, 1), _AC);
+    ctx.restore();
   }
 
   moveResultFocus(direction) {
@@ -660,7 +665,7 @@ export class PokiUI {
     if (style === 'ticket') {
       this.drawTicket(ctx, x, y, w, h, label);
     } else {
-      if (style === 'outline') _bx(ctx, x + 2, y + 5, w - 4, h - 10, 9, PAPER, INK, 1.5);
+      if (style === 'outline') _bx(ctx, x + 2, y + 5, w - 4, h - 10, h <= 45 ? 16 : 9, PAPER, INK, 1.5);
       const maxWidth = w - 16;
       let size = style === 'outline' ? 19 : 21;
       ctx.font = F(size);
@@ -897,10 +902,8 @@ export class PokiUI {
     let next = { id: 'next_level', label: L('NEXT STATION  ▶', '下一站  ▶') };
     let other = { id: 'retry', label: rank.idx < 3 ? L('REPLAY FOR S', '原阵冲 S') : L('BEAT RECORD', '再刷纪录') };
     if (!passed) {
-      const adjust = { id: 'adjust_formation', label: L('ADJUST CREW', '调整阵型') };
-      const showGuide = progress.shouldShowFormation(level.id);
-      next = showGuide ? adjust : { id: 'retry', label: L('SAME CREW AGAIN', '原阵再来') };
-      other = showGuide ? null : adjust;
+      next = { id: 'retry', label: L('SAME CREW AGAIN', '原阵再来') };
+      other = { id: 'adjust_formation', label: L('ADJUST CREW', '调整阵型') };
     } else if (meta.gate) {
       next = { id: 'open_gate_map', label: L('FIND S MEDALS', '去补 S 勋章') };
       if (meta.gateAdAvailable) other = { id: 'ad_chapter_gate', label: L('AD · OPEN CHAPTER', '看广告提前解锁'), station: meta.gate.station };
@@ -951,7 +954,7 @@ export class PokiUI {
       _tx(ctx, label, cx, y + 151, PETROL, F(17), _AC);
       _tx(ctx, '+' + points, cx, y + 187, INK, F(34), _AC);
     });
-    _tx(ctx, L('Coins score when brought home', '带回的金币按种类加分'), x + 25, y + 224, PETROL, F(22), _AL);
+    _tx(ctx, L('Coins score as you collect them', '拾取金币时按种类立即计分'), x + 25, y + 224, PETROL, F(22), _AL);
     Object.entries(COIN_TYPES).forEach(([type, coin], i) => {
       const cx = x + 46 + i * 191;
       drawCollectibleCoin(ctx, type, cx, y + 257, 13);
@@ -963,7 +966,7 @@ export class PokiUI {
       x + 25, y + 351, PETROL, F(20), _AL);
   }
 
-  /** 3-World × 6-Station Map (18 Stations) + Daily Express + Endless Mode! */
+  /** Campaign stations, chapter gates, and Endless. */
   drawStationsModal(ctx, world, progress, leftV, rightV) {
     this.drawBackdrop(ctx, leftV, rightV);
     const cw = 716; const ch = 516;
@@ -1018,7 +1021,6 @@ export class PokiUI {
       const rank = progress.data.rankByLevel[lv.id] || '';
       const isCur = world.level.id === lv.id;
       const bdg = BIOME_BADGE[lv.biome] || BIOME_BADGE.sun;
-      const guide = FORMATION_GUIDES[lv.id];
 
       this._tc(ctx, x, y, cardW, cardH, {
         fill: isCur ? _C23 : (unlocked ? WHITE : SLATE),
@@ -1045,7 +1047,7 @@ export class PokiUI {
       const reward = rewardCard
         ? (progress.isRoleUnlocked(rewardCard.id) ? trCardName(rewardCard) : L('New crew member', '新角色'))
         : paint ? trSkinName(paint) : '';
-      const hint = reward ? L('Clear unlocks · ', '首通解锁 · ') + reward : unlocked ? L(...guide.hint) : '';
+      const hint = reward ? L('Clear unlocks · ', '首通解锁 · ') + reward : '';
       ctx.fillText(hint, x + 12, y + 69, cardW - 24);
 
       _tx(ctx, L('HIGH ≈' + lv.referenceScore + '  ·  SS ' + lv.targets[3], '高分参考 ≈' + lv.referenceScore + '  ·  SS ' + lv.targets[3]), x + 12, y + 94, PETROL, F(15), _AL);
@@ -1077,29 +1079,21 @@ export class PokiUI {
       }
     }
 
-    // Extra routes below the campaign map.
     const ey = cy + ch - 76;
-    const halfBW = _fl((cw - 56 - 14) / 2);
-    const todayKey = todayDateKey();
-    const dailyDone = typeof progress.isDailyCompleted === 'function' && progress.isDailyCompleted(todayKey);
-
-    this._tb(ctx, cx + 28, ey, halfBW, 54, { fill: dailyDone ? _C14 : _C5, radius: 16, shadow: 4 });
-    _fs(ctx,dailyDone ? WHITE : INK);
-    _fn(ctx,F(15.5)); _ta(ctx,_AC);
-    _ft(ctx,
-      dailyDone ? L('✓ DAILY EXPRESS (REPLAY)', '✓ 每日特快 (可重玩)') : L('★ DAILY EXPRESS', '★ 每日特快专列'),
-      cx + 28 + halfBW / 2, ey + 24
-    );
-    _fn(ctx,F(10.5,1));
-    _ft(ctx,
-      dailyDone
-        ? L(`TODAY ${todayKey.slice(4, 6)}/${todayKey.slice(6, 8)} CLEARED!`, `今日 ${todayKey.slice(4, 6)}/${todayKey.slice(6, 8)} 已通关！`)
-        : L('+60 GOLD', '+60 外观金币'),
-      cx + 28 + halfBW / 2, ey + 42
-    );
-    this._ab('start_daily', cx + 28, ey, halfBW, 54);
-
-    const ex2 = cx + 28 + halfBW + 14;
+    const gate = progress.chapterGate();
+    const easiest = gate ? progress.easiestMissingS?.(gate.station) : null;
+    const hasGateShortcut = Number.isInteger(easiest);
+    const fullW = cw - 56;
+    const halfBW = hasGateShortcut ? _fl((fullW - 14) / 2) : fullW;
+    if (hasGateShortcut) {
+      this._tb(ctx, cx + 28, ey, halfBW, 54, { fill: AMBER, radius: 16, shadow: 4 });
+      _tx(ctx, L('EASIEST S · #' + (easiest + 1), '最易补 S · 第 ' + (easiest + 1) + ' 站'),
+        cx + 28 + halfBW / 2, ey + 24, INK, F(15.5), _AC);
+      _tx(ctx, L(gate.medals + '/' + gate.required + ' S MEDALS', 'S 级 ' + gate.medals + '/' + gate.required + ' 关'),
+        cx + 28 + halfBW / 2, ey + 42, INK, F(10.5, 1), _AC);
+      this._ab('pick_level', cx + 28, ey, halfBW, 54, { idx: easiest });
+    }
+    const ex2 = hasGateShortcut ? cx + 28 + halfBW + 14 : cx + 28;
     const endlessOpen = progress.isEndlessUnlocked();
     this._tb(ctx, ex2, ey, halfBW, 54, { fill: endlessOpen ? _C8 : _C9, radius: 16, shadow: 4 });
     _tx(ctx, L('∞  ENDLESS MODE', '∞  无尽挑战模式'), ex2 + halfBW / 2, ey + 24, endlessOpen ? WHITE : _C11, F(15.5), _AC);
@@ -1207,66 +1201,6 @@ export class PokiUI {
     this.resultAction(ctx, 'equip_cosmetic', text, x, y, 208, 46, 'ticket', { skinId: skin.id });
   }
 
-  /** Choose a perk between endless waves. */
-  drawPerksModal(ctx, world, choices, perkRerolled, leftV, rightV) {
-    this.drawBackdrop(ctx, leftV, rightV);
-    const cw = 696; const ch = 432;
-    const cx = (VW - cw) / 2; const cy = (VH - ch) / 2;
-    this._tc(ctx, cx, cy, cw, ch, { fill: WHITE, border: _C14, radius: 28, shadow: 8 });
-
-    _tx(ctx, L(`WAYSTATION · WAVE ${(world.level.wave || 1) + 1}`, `补给驿站 · 第 ${(world.level.wave || 1) + 1} 波`), cx + cw / 2, cy + 42, INK, F(23), _AC);
-    _fs(ctx,MUTED); _fn(ctx,`800 12px ${FONT}`);
-    _ft(ctx,
-      L('CHOOSE ONE PERK', '选择一项强化'),
-      cx + cw / 2, cy + 62
-    );
-
-    const gap = 16;
-    const pw = _fl((cw - 56 - gap * 2) / 3);
-    const ph = 258;
-    (choices || []).slice(0, 3).forEach((chItem, i) => {
-      const px = cx + 28 + i * (pw + gap);
-      const py = cy + 80;
-      const choice = chItem && chItem.kind ? chItem : { kind: 'perk', perk: chItem };
-
-      const p = choice.perk || chItem;
-      if (!p) return;
-      this._tc(ctx, px, py, pw, ph, { fill: SLATE, border: p.color, radius: 20, shadow: 5 });
-      _bx(ctx, px + 14, py + 14, pw - 28, 66, 14, p.color, INK, 2.2);
-      _tx(ctx, trPerkBadge(p), px + pw / 2, py + 54, INK, F(19,1), _AC);
-
-      _tx(ctx, trPerkName(p), px + pw / 2, py + 106, INK, F(16));
-
-      const desc = trPerkDesc(p) || '';
-      _fs(ctx,_C11); _fn(ctx,`800 12px ${FONT}`);
-      const tokens = desc.includes(' ') ? desc.split(' ') : [...desc];
-      const joiner = desc.includes(' ') ? ' ' : '';
-      let line1 = ''; let line2 = '';
-      for (const w of tokens) {
-        if (_mt2(ctx,(line1 ? line1 + joiner : '') + w).width < pw - 28) line1 = line1 ? `${line1}${joiner}${w}` : w;
-        else line2 = line2 ? `${line2}${joiner}${w}` : w;
-      }
-      _ft(ctx,line1, px + pw / 2, py + 132);
-      if (line2) _ft(ctx,line2, px + pw / 2, py + 150);
-
-      this._tb(ctx, px + 16, py + ph - 54, pw - 32, 42, { fill: _C3, radius: 14, shadow: 4 });
-      _tx(ctx, L('CHOOSE PERK', '选择强化'), px + pw / 2, py + ph - 28, WHITE, F(14));
-      this._ab('pick_waystation', px, py, pw, ph, { choice: { kind: 'perk', perkId: p.id, perk: p } });
-    });
-
-    // Voluntary AD Reroll Waystation button (1x per wave!)
-    const rrW = 246; const rrX = cx + (cw - rrW) / 2; const rrY = cy + ch - 58;
-    this._tb(ctx, rrX, rrY, rrW, 42, { fill: perkRerolled ? _C9 : _C2, radius: 14, shadow: 3 });
-    if (!perkRerolled) _di(ctx, 'videoAd', rrX + 26, rrY + 21, 13, WHITE);
-    _fs(ctx,perkRerolled ? _C10 : WHITE);
-    _fn(ctx,F(13.5)); _ta(ctx,_AC);
-    _ft(ctx,
-      perkRerolled ? L('REROLLED THIS WAVE', '本波已刷新') : L('↻ REROLL 3 (AD)', '↻ 广告重随 3 选 1'),
-      rrX + rrW / 2 + (perkRerolled ? 0 : 10), rrY + 26
-    );
-    this._ab('ad_reroll_perks', rrX, rrY, rrW, 42, { disabled: perkRerolled });
-  }
-
   drawPauseModal(ctx, muted, bgmMuted, leftV, rightV, world) {
     this.drawBackdrop(ctx, leftV, rightV);
     const w = 580, h = 548;
@@ -1276,7 +1210,7 @@ export class PokiUI {
     this.drawTicket(ctx, x + 24, y + 68, w - 48, 72, L('▶  RESUME', '▶  继续'));
     this.addBox('close_modal', x + 24, y + 68, w - 48, 72);
     _tx(ctx, L('A / D  ·  BRAKE / THROTTLE', 'A / D  ·  刹车 / 油门'), VW / 2, y + 168, INK, F(19), _AC);
-    _tx(ctx, L('SPACE / W  ·  JUMP     S  ·  DUCK', '空格 / W  ·  跳跃     S  ·  缩头'), VW / 2, y + 195, INK, F(19), _AC);
+    _tx(ctx, L('W / SPACE  ·  JUMP     S  ·  DUCK', 'W / 空格  ·  跳跃     S  ·  缩头'), VW / 2, y + 195, INK, F(19), _AC);
     const options = [
       ['open_stations', L('ROUTE MAP', '站点地图'), 'train'],
       ['open_garage', L('GARAGE', '车库'), 'wrench'],

@@ -61,6 +61,87 @@ test('driving and duck input combine independently on keyboard and multiple poin
   assert.equal(webInput.readDuckInput(new Set(['KeyA']), new Map()), false);
 });
 
+test('jump aliases are independent of both the pedal and the duck action', () => {
+  for (const jump of ['KeyW', 'Space']) {
+    const keys = new Set(['KeyD', 'KeyS', jump]);
+    assert.equal(webInput.readDriveInput(keys, new Map()), 1);
+    assert.equal(webInput.readDuckInput(keys, new Map()), true);
+    assert.equal(webInput.readJumpInput(keys, new Map()), true);
+    keys.delete(jump);
+    assert.equal(webInput.readJumpInput(keys, new Map()), false);
+  }
+});
+
+test('a manual brake never drives the train back up to its target speed', () => {
+  for (const terminal of [false, true]) {
+    const world = addRiders(track());
+    if (terminal) {
+      world.trainX = world.level.distance - 300;
+      world.suspension.place(world.track, world.trainX);
+    }
+    world.speed = 38;
+    world.accelX = 200;
+    world.setDriveInput(-1);
+    for (let i = 0; i < 48; i++) world.step(DT);
+    assert.ok(world.speed <= 38, [terminal, world.speed]);
+  }
+});
+
+test('a short brake tap is gentle and sustained braking reaches the manual limit smoothly', () => {
+  const world = addRiders(track());
+  world.speed = 470;
+  world.setDriveInput(-1);
+  world.step(DT);
+  world.step(DT);
+  assert.ok(world.accelX > -125, world.accelX);
+  let peak = 0;
+  for (let i = 0; i < 48; i++) {
+    world.step(DT);
+    peak = Math.max(peak, -world.accelX);
+  }
+  assert.ok(peak >= 540 && peak <= 600, peak);
+});
+
+test('terminal braking and both pedals preserve horizontal speed throughout free flight', () => {
+  const outcomes = [-1, 0, 1].map(pedal => {
+    const world = addRiders(track());
+    world.trainX = world.level.distance - 130;
+    world.suspension.place(world.track, world.trainX);
+    world.suspension.y -= 170;
+    world.suspension.sample(world.track, world.trainX, 0, 0, false);
+    world.speed = 510;
+    world.accelX = -350;
+    world.terminalBrakeActive = true;
+    world.setDriveInput(pedal);
+    const startX = world.trainX;
+    for (let i = 0; i < 36; i++) {
+      world.step(DT);
+      assert.ok(world.suspension.airborne);
+      assert.equal(world.speed, 510);
+      assert.equal(world.accelX, 0);
+    }
+    assert.ok(Math.abs(world.trainX - startX - 36 * 510 * DT) < 1e-8);
+    return world.tilt;
+  });
+  assert.ok(outcomes[0] > outcomes[1] + 0.1 && outcomes[2] < outcomes[1] - 0.1, outcomes);
+});
+
+test('the suspension publishes bounded whole-step acceleration to the riders', () => {
+  const rail = trackProfile();
+  const suspension = new TrainSuspension(rail, 0, TRAIN);
+  suspension.y = 7;
+  suspension.vy = 580;
+  const beforeV = suspension.vy;
+  const beforeTiltV = 0.8;
+  const { tiltV } = suspension.advance(rail, DT, 0, 0.19, beforeTiltV, {
+    gravity: 760, mass: { totalMass: 3, comX: 0, norm: 0 }, drive: 0, accelX: 0,
+  });
+  assert.ok((suspension.vy - beforeV) / DT < -1900);
+  assert.ok(Math.abs((tiltV - beforeTiltV) / DT) > 12);
+  assert.ok(suspension.accelY >= -1800 && suspension.accelY < 0, suspension.accelY);
+  assert.ok(Math.abs(suspension.angularAccel) <= 12, suspension.angularAccel);
+});
+
 test('a standing train can jump on flat rail and one request produces one hop', () => {
   const world = addRiders(track());
   world.speed = 12;
@@ -125,10 +206,11 @@ test('a near-landing jump is buffered and an expired or cleared request stays in
   }
 });
 
-test('holding either drive pedal establishes its speed and braking never exhausts the crew', () => {
+test('throttle approaches top speed and a sustained brake slows a moving train to its target', () => {
   const cases = [[1, 580], [-1, 72]];
   for (const [drive, expectedSpeed] of cases) {
     const world = addRiders(track());
+    if (drive < 0) world.speed = world.level.maxSpeed * DRIVE_SPEED.coast;
     world.setDriveInput(drive);
     for (let i = 0; i < 550; i++) world.step(DT);
     assert.ok(Math.abs(world.speed - expectedSpeed) < 4, [drive, world.speed]);
@@ -159,7 +241,7 @@ test('loading a Sumo visibly shifts compression to the wheel under their seat', 
   assert.ok(rear.tilt < 0 && front.tilt > 0);
 });
 
-test('a throttle pulse visibly lifts the nose within 300 ms and a brake pulse dips it', () => {
+test('a throttle pulse lifts the nose within 300 ms and a brake pulse dips it', () => {
   const world = addRiders(track());
   const tick = (input, frames) => {
     world.setDriveInput(input);
@@ -174,14 +256,15 @@ test('a throttle pulse visibly lifts the nose within 300 ms and a brake pulse di
   tick(0, 200);
   const start = world.speed;
   tick(1, 18);
-  assert.ok(world.speed - start >= 80, 'throttle supplies acceleration within 150 ms');
+  assert.ok(world.speed - start >= 60 && world.speed - start < 85, world.speed - start);
   const [lift] = tick(1, 18);
-  assert.ok(world.speed - start >= 160 && lift <= -8, JSON.stringify({ gain: world.speed - start, lift }));
+  assert.ok(world.speed - start >= 140 && lift <= -5, JSON.stringify({ gain: world.speed - start, lift }));
   const [heldLift] = tick(1, 90);
   assert.ok(heldLift >= -22, heldLift);
+  assert.ok(Math.abs(world.accelX) < 65, world.accelX);
   const peak = world.speed;
   const [, dive] = tick(-1, 44);
-  assert.ok(peak - world.speed >= 130 && dive >= 2 && world.crouchBlend === 0,
+  assert.ok(peak - world.speed >= 75 && dive >= 2 && world.crouchBlend === 0,
     JSON.stringify({ loss: peak - world.speed, dive, crouch: world.crouchBlend }));
 });
 
@@ -418,6 +501,8 @@ test('actual high-speed braking and a passing gust only arm a snap while unbrace
     const world = addRiders(track());
     world.speed = 520; world.setDriveInput(-1); world.setCrouching(crouch);
     for (let i = 0; i < 12; i++) world.step(DT);
+    assert.ok(!world.gripImpact);
+    for (let i = 0; i < 36; i++) world.step(DT);
     assert.equal(world.gripImpact?.reason ?? null, crouch ? null : 'brake');
     const pass = addRiders(track({ passingExpress: { x: 1, duration: 0.68, force: 225 } }));
     pass.setCrouching(crouch);
@@ -466,7 +551,7 @@ test('v7.4 grades, paid gold and unlocks survive the impact-physics score rebala
     rankByLevel: { s8: 'B', s9: 'A', s16: 'B', s17: 'A' },
     bestRewardByLevel: { s8: 45, s9: 90, s16: 45, s17: 90 }, ownedRiderSkins: ['express_cap'] };
   const store = new ProgressStore({ get: () => old, set() {} });
-  assert.equal(store.data.scoreVersion, 16);
+  assert.equal(store.data.scoreVersion, 17);
   for (const [id, grade] of Object.entries(old.rankByLevel)) {
     const level = LEVELS.find(item => item.id === id), rank = grade === 'B' ? 0 : 1;
     assert.equal(store.data.bestByLevel[id], level.targets[rank]);
@@ -500,6 +585,32 @@ test('legal high towers keep every connection through normal acceleration and or
     assert.deepEqual(world.people.map(p => p.grips.length), joints);
     assert.equal(world.fallenTotal, 0);
   }
+});
+
+test('a moving five-layer tower ducks vertically and rises with all shoulders still linked', () => {
+  const world = new World(track({ unlockedTypes: ['thin', 'fat'] }), 79);
+  let top;
+  for (let layer = 1; layer <= 5; layer++) {
+    world.squadFilter = layer === 1 ? 'fat' : 'thin';
+    assert.ok(world.launchAt(top?.p1.x ?? 0, top ? top.p1.y - 48 : TRAIN.roofY - 12));
+    top = world.people.at(-1);
+    for (let i = 0; i < 35; i++) world.step(DT);
+  }
+  assert.ok(world.depart());
+  world.speed = world.level.maxSpeed * DRIVE_SPEED.coast;
+  for (let i = 0; i < 160; i++) world.step(DT);
+  assert.equal(top.boardingLayer, 5);
+  const standingY = top.p1.y;
+  world.setCrouching(true);
+  for (let i = 0; i < 70; i++) world.step(DT);
+  const duckedY = top.p1.y;
+  assert.ok(duckedY - standingY > 50, { standingY, duckedY });
+  world.setCrouching(false);
+  for (let i = 0; i < 160; i++) world.step(DT);
+  assert.ok(duckedY - top.p1.y > 45, top.p1.y);
+  assert.equal(world.onBoardCount(), 5);
+  assert.equal(world.people.filter(rider => rider.grips.some(grip => grip.kind === 'shoulder')).length, 4);
+  assert.ok(!world.drainEvents().some(event => ['towerBreak', 'snap'].includes(event.type)));
 });
 
 test('a wheel really striking a rock arms the gate while a gentle crossing does not', () => {
@@ -581,7 +692,7 @@ test('throttle and brake change pitch in opposite directions while the wheels ar
 });
 
 test('matching entry speeds lose momentum uphill and gain momentum downhill in cruise and under braking', () => {
-  for (const [input, ratio] of [[0, DRIVE_SPEED.cruise], [-1, DRIVE_SPEED.brake]]) {
+  for (const [input, ratio] of [[0, DRIVE_SPEED.coast], [-1, DRIVE_SPEED.brake]]) {
     const speeds = [0.28, 0, -0.28].map(grade => {
       const world = addRiders(track({ slopes: [{ x: 900, len: 2200, grade }] }));
       world.trainX = 1600;
@@ -665,10 +776,10 @@ test('coasting drops a wheel at a gap and a boosted approach clears it', () => {
   }
 });
 
-test('a crate needs speed even with a front Sumo and resets with the train', () => {
+test('a crate needs speed or a front Sumo and resets with the train', () => {
   const level = track({ ...LEVELS[2], slopes: [], ramps: [], tunnels: [],
     terrain: [{ kind: 'crate', x: 850, len: 32, height: 46 }], distance: 4800 });
-  const cases = [[-1, false, 'crateBump'], [1, false, 'crateSmash'], [-1, true, 'crateBump'],
+  const cases = [[-1, false, 'crateBump'], [1, false, 'crateSmash'], [-1, true, 'crateSmash'],
     [0, false, 'crateBump', 0.92], [0, true, 'crateSmash', 0.92]];
   for (const [pedal, frontSumo, expected, entrySpeed] of cases) {
     const world = new World(level, 78);
@@ -712,6 +823,7 @@ test('the lift gate changes physical clearance on its cycle and resets on retry'
 test('the schedule rewards a faster arrival and every pedal position can finish the track', () => {
   const rides = [-1, 0, 1].map(drive => {
     const world = addRiders(track(), [-80, 0, 80]);
+    world.speed = world.level.maxSpeed * DRIVE_SPEED.coast;
     world.setDriveInput(drive);
     let minAdvance = Infinity;
     for (let i = 0; i < 12000 && world.phase === 'running'; i++) {
@@ -775,18 +887,15 @@ test('campaign populations, first launch opportunities, and black-bridge variety
   assert.ok(Math.abs(TYPE_MAP.fat.r0 / 21 - 1.3) < 0.015);
 });
 
-test('the formation hint unlocks on the second consecutive failed ride and resets on a pass', () => {
-  let saved = null;
-  const store = new ProgressStore({ get: () => saved, set: (_, value) => { saved = structuredClone(value); } });
-  const level = LEVELS[0];
-  assert.equal(store.shouldShowFormation(level.id), false);
-  store.recordRunResult(level, 0, 'C', 0);
-  assert.equal(store.shouldShowFormation(level.id), false);
-  store.recordRunResult(level, 0, 'C', 0);
-  const reload = new ProgressStore({ get: () => saved, set: (_, value) => { saved = structuredClone(value); } });
-  assert.equal(reload.shouldShowFormation(level.id), true);
-  reload.recordRunResult(level, level.targets[0], 'B', 2);
-  assert.equal(reload.shouldShowFormation(level.id), false);
+test('a locked chapter recommends the closest unlocked station below S', () => {
+  const store = new ProgressStore({ get: () => ({
+    scoreVersion: 17, unlockedIdx: 5,
+    rankByLevel: { s1: 'S', s2: 'A', s3: 'A' },
+    bestByLevel: { s1: 70, s2: 55, s3: 75, s9: 100 },
+  }), set() {} });
+  assert.equal(store.easiestMissingS(7), 2);
+  assert.equal(store.easiestMissingS(13), 2);
+  assert.equal(store.easiestMissingS(18), null);
 });
 
 test('a prior campaign B and its paid gold survive the higher rating line', () => {

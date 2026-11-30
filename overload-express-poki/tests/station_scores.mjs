@@ -5,7 +5,7 @@ import { DT, World, TRAIN, LEVELS } from '../src/core/physics.js';
 import { SQUAD_CARD_LIST } from '../src/core/levels.js';
 import { COIN_TYPES } from '../src/core/coins.js';
 import { driveRoute, runExpert, runFormation } from './formation_balance.mjs';
-import { FORMATION_GUIDES } from '../src/core/formations.js';
+import { FORMATION_GUIDES } from './station_formations.mjs';
 
 const ids = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
 const foundationXs = [-110, 95, -55, 130, 54, 0, -138];
@@ -50,11 +50,12 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
   }
   assert.equal(w.phase,'arrived',level.id);
   const r = w.scoreReceipt;
-  const coinsHome = w.skyRings.filter(coin => coin.collected && !coin.carrier && !coin.lost);
-  assert.equal(r.gold, coinsHome.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' coins brought home');
+  const pickups = w.skyRings.filter(coin => coin.collected);
+  assert.equal(r.gold, pickups.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' collected coins');
   return {score:r.total,rank:w.rankOf(r.total).name,spent,boarded:w.departCount,saved:w.finalCount,layers:r.layers,
     coinCount:r.routeCoins,available:r.routeMax,coinPoints:r.gold,crewPoints:r.crew,loot:r.loot,schedule:r.onTimeBonus,
     skywalk:w.skywalkClears.size,span:w.people.filter(rider=>w.isGapSpan(rider)).length,king:r.kingBonus,
+    seconds:w.runTime,onTime:w.onTime,
     deck};
 }
 
@@ -83,7 +84,7 @@ export function compare(level, seed = 0) {
   const planned = result => ({
     score: result.score, rank: result.grade, spent: result.spent, boarded: result.sent, saved: result.arrived,
     layers: result.layers, coinCount: result.coins[0], available: result.coins[1], coinPoints: result.coinPoints,
-    crewPoints: result.crew, loot: result.loot, schedule: result.schedule,
+    crewPoints: result.crew, loot: result.loot, schedule: result.schedule, seconds: result.seconds, onTime: result.onTime,
     skywalk: result.skywalk, span: result.span, king: result.king,
     deck: [...new Set([...result.deck, ...level.unlockedTypes])].map(role => ids[role]),
   });
@@ -108,7 +109,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (verify) for (const r of rows) {
     const cruiseGrades = ['C','B','A'];
     assert.ok([r.flat,r.crowded,r.passiveTwin].every(ride=>cruiseGrades.includes(ride.rank)), 'Cruising remains below S at ' + r.station);
-    assert.equal(r.flat.rank, 'C', 'A coasting flat crew misses B at ' + r.station);
     assert.ok(r.two.score < r.best.score, 'A short tower has room to improve at ' + r.station);
   }
   if (verify) for (const level of LEVELS) {
