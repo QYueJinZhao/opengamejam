@@ -53,7 +53,8 @@ const towerImpact = new TowerImpactClock();
 const sceneCamera = new SceneCamera();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const WRECK_PHOTO_AT = 0.28;
-const WRECK_RESULT_AT = 0.48;
+const WRECK_PRESENTATION_END = 0.48;
+const WRECK_RESULT_DELAY = 2;
 const scenePhotos = new Map();
 const announcedMoments = new Set();
 
@@ -813,7 +814,7 @@ function handleEvents() {
       photoPriority = 0;
       const title = { en: 'TRAIN WRECK', zh: '翻车了！', color: '#E46C59' };
       resultMeta = { sceneTitle: title };
-      finishFrame = { shown: false, crash: true };
+      finishFrame = { age: 0, shown: false, crash: true };
       audio.crateCrack();
       audio.brakeScreech();
       stage.burstCrate(ev.x, ev.y, world);
@@ -921,9 +922,10 @@ function tick(now) {
       }
       if (viewfinder.animated) audio.shutterSnap();
       if (finishFrame?.shown) {
-        const ready = finishFrame.crash ? !duringTowerImpact && world.wreckTime >= WRECK_RESULT_AT
-          : (finishFrame.age += rawDt) >= 0.08;
-        if (ready && !sceneCamera.active) {
+        const presentingWreck = finishFrame.crash && (duringTowerImpact || world.wreckTime < WRECK_PRESENTATION_END);
+        if (!presentingWreck) finishFrame.age += rawDt;
+        const resultDelay = finishFrame.crash ? WRECK_RESULT_DELAY : 0.08;
+        if (finishFrame.age >= resultDelay && !sceneCamera.active) {
           openResult();
           if (finishFrame.crash) ui.skipResult();
           finishFrame = null;
