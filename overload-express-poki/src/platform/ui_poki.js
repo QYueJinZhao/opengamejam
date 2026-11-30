@@ -454,7 +454,7 @@ export class PokiUI {
     const loading = world.isBoardingPhase();
     const left = leftV + 16, right = rightV - 16;
     const size = isTouch ? 44 / this.viewScale : Math.min(64, 44 / this.viewScale);
-    const y = this.visibleTop + Math.min(4, 4 / this.viewScale);
+    const y = this.visibleTop + Math.min(loading ? 4 : 2, 4 / this.viewScale);
     const cardW = 158;
     this.drawToyCard(ctx, left, y, cardW, size, { radius: 16, shadow: 3 });
     if (loading) {
@@ -788,6 +788,7 @@ export class PokiUI {
     }));
 
     const needsSchedule = world.lateForMastery && world.finalScore >= level.targets[2];
+    const needsDriving = world.idleFlatSumos && world.finalScore >= level.targets[0];
     const gap = passed && rank.idx < 3
       ? { label: 'S', need: level.targets[2] - world.finalScore, target: level.targets[2] }
       : world.nextRankGap(world.finalScore);
@@ -796,18 +797,22 @@ export class PokiUI {
       _tx(ctx, L('TOTAL SCORE', '总分'), left, y + 345, PETROL, F(21), _AL);
       _tx(ctx, String(world.finalScore), left, y + 390, INK, F(53), _AL);
       const progressX = left + 166, progressW = totalX - progressX;
-      const goal = needsSchedule ? L('ON TIME FOR S / SS', '准点可获 S / SS')
+      const goal = needsDriving ? L('DRIVE FOR B OR ABOVE', '参与驾驶可获 B 及以上')
+        : needsSchedule ? L('ON TIME FOR S / SS', '准点可获 S / SS')
         : gap ? L(gap.need + ' PTS TO ' + gap.label, '距 ' + gap.label + ' 还差 ' + gap.need + ' 分')
         : L('SS TARGET REACHED', '已达到 SS 目标');
       ctx.font = F(19); ctx.fillStyle = PETROL; ctx.textAlign = _AL;
       ctx.fillText(goal, progressX, y + 351, progressW);
       _bx(ctx, progressX, y + 365, progressW, 12, 6, '#e7e5d8');
-      const filled = Math.min(1, world.finalScore / (gap?.target || level.targets[3])) * progressW;
+      const ratio = needsDriving ? world.rankScore(world.finalScore) / level.targets[0]
+        : world.finalScore / (gap?.target || level.targets[3]);
+      const filled = Math.min(1, ratio) * progressW;
       if (filled > 0) _bx(ctx, progressX, y + 365, filled, 12, Math.min(6, filled / 2), PETROL);
     });
 
     const reason = world.arrivalTip();
-    const tip = needsSchedule ? L('Boost between hazards to arrive on time.', '避开机关后加油，争取准点到站。')
+    const tip = needsDriving ? L('Drive the route or stack your crew before departure.', '主动驾驶，或在发车前叠高乘客。')
+      : needsSchedule ? L('Boost between hazards to arrive on time.', '避开机关后加油，争取准点到站。')
       : rank.idx < 3 || reason === 'king_fell' || reason === 'king_clash' ? arrivalTipText(reason, world.getRoleCard('fat')) : '';
     if (tip) reveal(this.gradeAt, () => {
       _bx(ctx, left, y + 405, contentW, 29, 5, '#FFF6E3');

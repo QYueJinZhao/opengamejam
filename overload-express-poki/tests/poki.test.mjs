@@ -387,7 +387,7 @@ function boardMailCrew(id, stack = true) {
 function rideMail(world, mode, onTick) {
   assert.ok(world.depart());
   const events = [];
-  const tickLimit = mode === 'early' ? 55000 : 32000;
+  const tickLimit = mode === 'early' ? Math.ceil((world.level.distance / 12 + 8) / DT) : 32000;
   for (let i = 0; world.phase === 'running' && i < tickLimit; i++) {
     const alert = world.tunnelAlert;
     const brake = mode === 'early' || (mode === 'timed' && alert && !alert.walkableDeck && alert.dist <= 160);

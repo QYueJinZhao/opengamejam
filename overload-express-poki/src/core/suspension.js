@@ -6,7 +6,7 @@ export const RIDE_HEIGHT = 10;
 const COACH_MASS = 12;
 const COACH_INERTIA = 11900;
 export const TRAIN_TILT_LIMIT = 30 * Math.PI / 180;
-const GROUND_THROTTLE_TORQUE = 8.8;
+const GROUND_THROTTLE_TORQUE = 10;
 const GROUND_BRAKE_TORQUE = 8.2;
 
 function limitRiderAngularAccel(accel) {

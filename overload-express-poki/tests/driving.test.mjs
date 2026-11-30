@@ -691,7 +691,7 @@ test('throttle and brake change pitch in opposite directions while the wheels ar
   assert.ok(result[1] - result[0] > 0.10, result);
 });
 
-test('matching entry speeds lose momentum uphill and gain momentum downhill in cruise and under braking', () => {
+test('a grade changes cruise speed and braking counters downhill acceleration', () => {
   for (const [input, ratio] of [[0, DRIVE_SPEED.coast], [-1, DRIVE_SPEED.brake]]) {
     const speeds = [0.28, 0, -0.28].map(grade => {
       const world = addRiders(track({ slopes: [{ x: 900, len: 2200, grade }] }));
@@ -702,8 +702,12 @@ test('matching entry speeds lose momentum uphill and gain momentum downhill in c
       for (let i = 0; i < 48; i++) world.step(DT);
       return world.speed;
     });
-    const margin = input ? 16 : 20;
-    assert.ok(speeds[0] < speeds[1] - margin && speeds[2] > speeds[1] + margin, [input, speeds]);
+    if (input) {
+      const entry = 400 * DRIVE_SPEED.brake;
+      assert.ok(speeds.every(speed => speed < entry) && speeds[0] < speeds[1] - 16, speeds);
+    } else {
+      assert.ok(speeds[0] < speeds[1] - 20 && speeds[2] > speeds[1] + 20, speeds);
+    }
   }
 });
 

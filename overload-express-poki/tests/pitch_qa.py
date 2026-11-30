@@ -16,14 +16,33 @@ ROOT = Path(__file__).resolve().parent.parent
 # Tests drive the same buttons and world coordinates as a player.
 FRAME_TEXT = """
 window.frameLabels = [];
+window.frameOutlinedText = [];
+window.photoTelemetry = { liveOutlinedMax: 0, captures: [] };
 const proto = CanvasRenderingContext2D.prototype;
 const transform = proto.setTransform;
 proto.setTransform = function(...args) {
   if (this.canvas.id === 'game') {
     window.frameLabels = [];
+    window.frameOutlinedText = [];
     window.renderedRotation = document.body.classList.contains('force-landscape');
   }
   return transform.apply(this, args);
+};
+const stroke = proto.strokeText;
+proto.strokeText = function(text, ...args) {
+  if (this.canvas.id === 'game' && this.globalAlpha > 0) {
+    // The scene uses outlined text for floating feedback and banter.
+    const count = window.frameOutlinedText.push(String(text));
+    window.photoTelemetry.liveOutlinedMax = Math.max(window.photoTelemetry.liveOutlinedMax, count);
+  }
+  return stroke.call(this, text, ...args);
+};
+const drawImage = proto.drawImage;
+proto.drawImage = function(source, ...args) {
+  if (source?.id === 'game' && this.canvas !== source && args.length === 8) {
+    window.photoTelemetry.captures.push([...window.frameOutlinedText]);
+  }
+  return drawImage.call(this, source, ...args);
 };
 const fill = proto.fillText;
 proto.fillText = function(text, x, y, ...rest) {
@@ -263,6 +282,9 @@ def run(out):
             page.clock.run_for(1300)
             label(page, '^TOTAL SCORE$')
             label(page, r'^GOLD \+')
+            photos = page.evaluate('window.photoTelemetry')
+            assert photos['liveOutlinedMax'] > 0 and photos['captures'] and not any(photos['captures']), photos
+            checks.append('the actual Polaroid copies contain zero outlined floating texts')
             assert not page.evaluate("frameLabels.some(a => /LOOKS GOLD|BANKED|HELD/.test(a.text))")
             shot(page, 'result-640')
             press_label(page, 'NEXT STATION')

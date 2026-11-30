@@ -20,7 +20,9 @@ export const TRAIN_TILT_WARNING = 18 * DEGREE;
 export const RIDER_SCALE = 1.3;
 export const DRIVE_SPEED = Object.freeze({ brake: 0.18, coast: 0.50, boost: 1.45 });
 const MANUAL_BRAKE_LIMIT = 560;
+const BRAKE_CREEP_DECEL = 0.35;
 const CRAWL_SPEED = 12;
+const MIN_DRIVING_TIME = 0.08;
 const COACH_CENTER_Y = -90;
 const RIDER_SOLVER_ITERATIONS = 12;
 const SHOULDER_RISE = 18 * RIDER_SCALE;
@@ -394,6 +396,9 @@ export class World {
   }
 
   resetArrivalFeedback() {
+    this.flatSumoDeparture = false;
+    this.droveThisRun = false;
+    this.drivingTime = 0;
     this.suspension = new TrainSuspension(this.track, this.trainX, TRAIN);
     this.driveInput = 0;
     this.jumpBufferedUntil = -Infinity;
@@ -484,7 +489,7 @@ export class World {
 
   stepJumpInput() {
     if (this.phase !== _S0) return;
-    if (!this.suspension.airborne && this.suspension.vy >= -35) {
+    if (!this.suspension.airborne) {
       this.lastGroundedAt = this.time;
       if (this.time - this.lastJumpAt > 0.18) {
         this.jumpConsumed = false;
@@ -499,6 +504,7 @@ export class World {
       this.lastJumpAt = this.time;
       this.jumpCooldown = 0;
       this.suspension.jump(this.massStats(this._stepStats).totalMass, gravityFor(this.level));
+      this.droveThisRun = true;
       this.triggerJump();
     }
     if (this.manualJumpActive && !this.jumpHeld && !this.jumpCut) {
@@ -1580,6 +1586,8 @@ export class World {
       }
     }
     this.departCount = this.onBoardCount();
+    this.flatSumoDeparture = Boolean(this.level.trackDecisions) &&
+      this.people.filter(onTrain).every(p => p.typeId === _T1 && p.boardingLayer === 1);
     const st = this.massStats(this._stepStats);
     this.peakHeight = _mx(this.peakHeight, st.maxHeight);
     this.perfectJumpCount = 0;
@@ -1949,7 +1957,12 @@ export class World {
     return this.phase === _S3 && Boolean(this.level.trackDecisions) && this.runTime > this.arrivalDeadline;
   }
 
+  get idleFlatSumos() {
+    return this.phase === _S3 && this.flatSumoDeparture && !this.droveThisRun;
+  }
+
   rankScore(score) {
+    if (this.idleFlatSumos) return _mn(score, this.level.targets[0] - 1);
     return this.lateForMastery ? _mn(score, this.level.targets[2] - 1) : score;
   }
 
@@ -2010,6 +2023,10 @@ export class World {
       this.speed = 0; this.accelX = 0; this.braking = false;
       if (this.shopLvUpTimer > 0) this.shopLvUpTimer = _mx(0, this.shopLvUpTimer - dt);
     } else if (this.phase === _S0) {
+      if (this.flatSumoDeparture && !this.droveThisRun && (this.driveInput || this.crouching)) {
+        this.drivingTime += dt;
+        this.droveThisRun = this.drivingTime >= MIN_DRIVING_TIME;
+      }
       this.stepTrainMotion(dt);
       const hardBrake = !this.crouching && this.driveInput < 0 && this.braking &&
         !this.terminalBrakeActive && this.accelX <= -MANUAL_BRAKE_LIMIT * 0.96 && this.speed > this.level.maxSpeed * 0.65;
@@ -2237,7 +2254,7 @@ export class World {
       this.braking = pedal < 0;
       this.terminalBrakeActive = false;
       if (pedal < 0) {
-        targetAccel = _mx(-MANUAL_BRAKE_LIMIT, _mn(0, (lv.maxSpeed * DRIVE_SPEED.brake - this.speed) * 4));
+        targetAccel = _mx(-MANUAL_BRAKE_LIMIT, _mn(-BRAKE_CREEP_DECEL, (lv.maxSpeed * DRIVE_SPEED.brake - this.speed) * 4));
       } else if (pedal > 0) {
         const peak = _mx(580, _mn(680, 510 + lv.accel * 0.65)) / (1 + mass / 12);
         const speedGap = lv.maxSpeed * DRIVE_SPEED.boost - this.speed;
@@ -2258,9 +2275,10 @@ export class World {
       }
       if (this.speed < CRAWL_SPEED) {
         targetAccel = _mx(targetAccel, (CRAWL_SPEED - this.speed) * 6);
-      } else if (this.driveInput < 0 && this.speed <= lv.maxSpeed * DRIVE_SPEED.brake) {
-        // A brake cannot carry positive motor acceleration over from cruise or throttle.
-        this.accelX = _mn(this.accelX, _mx(0, gradeAccel));
+      } else if (this.driveInput < 0) {
+        // Gravity can ease braking, but the pedal cancels any remaining drive or downhill acceleration.
+        targetAccel = _mn(-BRAKE_CREEP_DECEL, targetAccel);
+        this.accelX = _mn(0, this.accelX);
       }
       const response = this.terminalBrakeActive ? 16 : this.driveInput < 0 ? 12 : 26;
       this.accelX += (targetAccel - this.accelX) * (1 - Math.exp(-dt * response));
