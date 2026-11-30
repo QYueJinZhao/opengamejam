@@ -1,4 +1,4 @@
-// Compact Bilingual i18n ('en' default for global Poki compliance, 'zh' Simplified Chinese switchable live)
+// The URL choice and saved preference take priority over Simplified Chinese.
 const LANG_KEY = 'overload_express_lang';
 
 function initLang() {
@@ -13,7 +13,7 @@ function initLang() {
       if (v === 'zh' || v === 'en') return v;
     }
   } catch (_) {}
-  return 'en';
+  return 'zh';
 }
 
 let curLang = initLang();

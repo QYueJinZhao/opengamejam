@@ -56,7 +56,7 @@ def run(out):
                     log['images'][key] = {'path': path.name, 'size': [width, height],
                                           'sha256': hashlib.sha256(data).hexdigest()}
 
-                page.goto(origin)
+                page.goto(origin + '/?lang=en')
                 label(page, 'CLICK THE ROOF|TAP THE ROOF')
                 if zh:
                     press_label(page, '^EN$', touch)

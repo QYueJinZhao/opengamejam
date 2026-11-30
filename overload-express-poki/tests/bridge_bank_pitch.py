@@ -43,7 +43,7 @@ def run(root, out, baseline=False):
                 page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
                 tap = page.touchscreen.tap if touch else page.mouse.click
                 cdp = ctx.new_cdp_session(page) if touch else None
-                page.goto(origin)
+                page.goto(origin + '/?lang=en')
                 if zh and page.locator('html').get_attribute('lang') != 'zh-CN':
                     press_label(page, '^EN$', True)
                 row = cases[name] = {'input': 'touch-zh' if touch else 'keyboard-en', 'stages': []}

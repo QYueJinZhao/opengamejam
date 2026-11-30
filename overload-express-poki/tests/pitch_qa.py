@@ -177,7 +177,7 @@ def run(out):
             # All three Poki embeds must allow a first meaningful action without a menu.
             for width, height in [(640, 360), (836, 470), (1031, 580)]:
                 ctx, page = make(width, height)
-                page.goto(origin)
+                page.goto(origin + '/?lang=en')
                 label(page, '^CLICK THE ROOF$')
                 assert not page.evaluate("frameLabels.some(a => /▶\\s*PLAY/.test(a.text))")
                 if width == 640:
@@ -204,7 +204,7 @@ def run(out):
                 ctx.close()
 
             ctx, page = make(1280, 720)
-            page.goto(origin)
+            page.goto(origin + '/?lang=en')
             board_first(page)
             page.goto(origin)
             label(page, '▶\\s*PLAY')
@@ -250,7 +250,7 @@ def run(out):
             assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).unlockedIdx") == 1
             checks.append('boarding, keyboard departure, terminal brake, single-role introduction and direct next station')
 
-            page.goto(origin + '/?level=4')
+            page.goto(origin + '/?level=4&lang=en')
             label(page, '^CREW SPOTS LEFT$')
             for key, x, y in [('2', 540, 352), ('2', 695, 352), ('1', 600, 325), ('3', 483, 405)]:
                 page.keyboard.press(key)
@@ -260,7 +260,7 @@ def run(out):
             page.wait_for_timeout(1200)
             shot(page, 'shot-2-stacking')
 
-            page.goto(origin + '/?level=2')
+            page.goto(origin + '/?level=2&lang=en')
             board_first(page)
             press_label(page, 'GO!')
             label(page, '^JUMP$')
@@ -330,7 +330,7 @@ def run(out):
             label(page, '^LAYER 2$')
             checks.append('Acrobat ties two riders, refuses the car side and supports a tower above the gap')
 
-            page.goto(origin + '/?level=13')
+            page.goto(origin + '/?level=13&lang=en')
             label(page, '^CREW SPOTS LEFT$')
             for role in ('SPRINTER', 'SUMO', 'ACROBAT', 'KING'):
                 label(page, '^' + role + '$')
@@ -382,7 +382,7 @@ def run(out):
 
             for width, height in [(390, 844), (844, 390)]:
                 ctx, page = make(width, height, True)
-                page.goto(origin)
+                page.goto(origin + '/?lang=en')
                 label(page, '^TAP THE ROOF$')
                 rotate = page.locator('#rotate-hint')
                 assert rotate.is_visible() == (height > width)
@@ -476,8 +476,8 @@ def run(out):
             gameplayStop:()=>calls.push('stop')};</script>"""
             shell, replaced = re.subn(r'<script src="https://game-cdn\.poki\.com/[^"]+"[^>]*></script>', fake, formal)
             assert replaced == 1
-            page.route(origin + '/sdk-check', lambda route: route.fulfill(body=shell, content_type='text/html'))
-            page.goto(origin + '/sdk-check')
+            page.route(origin + '/sdk-check?lang=en', lambda route: route.fulfill(body=shell, content_type='text/html'))
+            page.goto(origin + '/sdk-check?lang=en')
             label(page, '^CLICK THE ROOF$')
             page.evaluate("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
             assert page.evaluate('calls') == ['ready']

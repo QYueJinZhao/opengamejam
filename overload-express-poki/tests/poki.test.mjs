@@ -16,6 +16,8 @@ import { ProgressStore } from '../src/core/progress.js';
 import { PokiBridge } from '../src/platform/poki_sdk.js';
 import { PokiUI } from '../src/platform/ui_poki.js';
 
+setLang('en');
+
 function mockCtx() {
   return {
     save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
@@ -947,8 +949,9 @@ test('QA Balance & Edge-Case Invariants: all 18 station thresholds ordered, snap
   assert.ok(ui.hitboxes.some((b) => b.id === 'open_stations'), 'Daily Express Result should route to Station Map');
 });
 
-test('Poki Submission Compliance & i18n: 0 CJK rendered in EN mode, live ZH toggle, clean Pitch bundle & < 350KB', async () => {
-  const { setLang, getLang } = await import('../src/core/i18n.js');
+test('Poki Submission Compliance & i18n: Chinese default, 0 CJK in EN mode, clean Pitch bundle & < 350KB', async () => {
+  const { getLang: getDefaultLang } = await import('../src/core/i18n.js?default-language');
+  assert.equal(getDefaultLang(), 'zh');
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   for (const args of [[], ['--pitch']]) {
     const r = spawnSync(process.execPath, ['build.mjs', ...args], { cwd: root, encoding: 'utf8' });
@@ -959,6 +962,7 @@ test('Poki Submission Compliance & i18n: 0 CJK rendered in EN mode, live ZH togg
     const js = read(d, 'game.bundle.js');
     const html = read(d, 'index.html');
     assert.ok(Buffer.byteLength(js) + Buffer.byteLength(html) < 275000, d + ' must be < 275 KB');
+    assert.ok(html.includes('<html lang="zh-CN">'));
   }
   const pitch = read('dist-pitch', 'index.html');
   assert.equal(pitch.includes('https://'), false);
@@ -967,8 +971,7 @@ test('Poki Submission Compliance & i18n: 0 CJK rendered in EN mode, live ZH togg
   assert.ok(pitch.includes('window.__POKI_PITCH_MODE__=true'));
   assert.ok(read('dist', 'index.html').includes('game-cdn.poki.com/scripts/v2/poki-sdk.js'));
 
-  // Default language is 'en' and all UI screens + modals render 0 CJK in EN mode
-  assert.equal(getLang(), 'en');
+  setLang('en');
   const ui = new PokiUI();
   const store = new ProgressStore({ get: () => null, set: () => {} });
   const w = new World('s6', 108);

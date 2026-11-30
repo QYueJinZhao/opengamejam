@@ -47,7 +47,7 @@ def run(root, out, baseline):
                 page = ctx.new_page()
                 page.on('pageerror', lambda e: records['errors'].append(str(e)))
                 page.on('console', lambda m: records['errors'].append(m.text) if m.type == 'error' else None)
-                page.goto(origin if level == 1 else origin + '/?level=' + str(level))
+                page.goto(origin + '/?lang=en&level=' + str(level))
                 label(page, '^CREW SPOTS LEFT$')
                 return ctx, page
 

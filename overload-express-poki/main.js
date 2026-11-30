@@ -37,7 +37,10 @@ try {
 } catch (_) {}
 
 function syncDomLang() {
+  const title = L('Overload Express', '满载特快');
   document.documentElement.lang = L('en', 'zh-CN');
+  document.title = title;
+  platform.canvas.setAttribute('aria-label', title);
   document.getElementById('rotate-hint').textContent = L('↻ Rotate view', '↻ 旋转画面');
 }
 syncDomLang();
