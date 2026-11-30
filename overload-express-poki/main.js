@@ -9,7 +9,7 @@ import { ProgressStore } from './src/core/progress.js';
 import { ImpactDirector, TowerImpactClock } from './src/core/director.js';
 import { FORMATION_GUIDES } from './src/core/formations.js';
 import { PokiBridge } from './src/platform/poki_sdk.js';
-import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, readDriveInput } from './src/platform/input_web.js';
+import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS, readDriveInput, readDuckInput } from './src/platform/input_web.js';
 import { PokiUI } from './src/platform/ui_poki.js';
 const _S0='running',_S1='loading',_S2='waystation';
 const _C0='#FACC15',_C1='#38BDF8',_C2='#22C55E',_C3='#FB7185';
@@ -96,8 +96,7 @@ function computeViewport() {
   const height = portrait && boarding ? 926 : VH;
   const room = platform.winH - (portrait && platform.isTouchDevice ? 54 : 0);
   viewScale = _mn(platform.winW / width, room / height);
-  const lookAheadShift = runningPortrait ? -110 * viewScale : 0;
-  viewOffX = (platform.winW - VW * viewScale) / 2 + lookAheadShift;
+  viewOffX = (platform.winW - VW * viewScale) / 2;
   viewOffY = (room - height * viewScale) * (portrait && boarding ? 0.72 : 0.5);
   leftV = -viewOffX / viewScale;
   rightV = (platform.winW - viewOffX) / viewScale;
@@ -124,8 +123,9 @@ let lastSprayX = 0;
 let lastSprayY = 0;
 
 const drivingKeys = new Set([...BRAKE_KEYS, ...BOOST_KEYS]);
-const pedalAt = x => x < (leftV + rightV) / 2 ? 'brake' : 'boost';
+const actionKeys = new Set([...drivingKeys, ...JUMP_KEYS, ...DUCK_KEYS]);
 const heldDrive = () => readDriveInput(platform.keys, heldButtons);
+const heldDuck = () => readDuckInput(platform.keys, heldButtons);
 
 function retainDriveEdge() {
   if ((!sceneCamera.active && !towerImpact.active) || uiMode !== 'play' || modal || world.phase !== _S0) return;
@@ -133,8 +133,8 @@ function retainDriveEdge() {
   if (next !== (bufferedDrive.at(-1) ?? world.driveInput)) bufferedDrive.push(next);
 }
 
-function releaseBrake(cancelled = false) {
-  if (uiMode !== 'play' || modal || paused || adPaused || heldDrive() < 0) return;
+function releaseDuck(cancelled = false) {
+  if (uiMode !== 'play' || modal || paused || adPaused || heldDuck()) return;
   if (cancelled) world.bridgeBank = null;
   else world.releaseBridgeBank();
 }
@@ -142,8 +142,8 @@ function releaseBrake(cancelled = false) {
 function clearDriveInput() {
   bufferedDrive.length = 0;
   heldButtons.clear();
-  for (const key of drivingKeys) platform.keys.delete(key);
-  world.setDriveInput(0);
+  for (const key of actionKeys) platform.keys.delete(key);
+  world.clearActions();
 }
 
 function resumeGameplay() {
@@ -284,7 +284,7 @@ async function handleTapButton(box) {
       }
       break;
     case 'score_guide':
-      if (!modal && world.isBoardingPhase()) openMenu('score_guide');
+      if (uiMode === 'play') openMenu('score_guide');
       break;
     case 'play_now': {
       playerAction();
@@ -492,6 +492,7 @@ platform.onPointerDown((pts) => {
     if (hit) {
       if (hit.hold) {
         heldButtons.set(pt.id, hit.id);
+        if (hit.id === 'jump') world.requestJump();
         retainDriveEdge();
       }
       else handleTapButton(hit);
@@ -521,8 +522,7 @@ platform.onPointerDown((pts) => {
         world.launchAt(local.x, local.y);
       }
     } else if (uiMode === 'play' && world.phase === _S0) {
-      heldButtons.set(pt.id, pedalAt(vx));
-      retainDriveEdge();
+      heldButtons.set(pt.id, null);
     }
   }
 });
@@ -532,10 +532,13 @@ platform.onPointerMove((pts) => {
   for (const pt of pts) {
     if (world.phase === _S0 && heldButtons.has(pt.id)) {
       const old = heldButtons.get(pt.id);
-      const next = pedalAt(screenToVirtual(pt.x, pt.y).vx);
+      const point = screenToVirtual(pt.x, pt.y);
+      const target = ui.hitTest(point.vx, point.vy);
+      const next = target?.hold ? target.id : null;
       heldButtons.set(pt.id, next);
+      if (next === 'jump' && old !== next) world.requestJump();
       if (old !== next) retainDriveEdge();
-      if (old === 'brake' && next !== old) releaseBrake();
+      if (old === 'crouch' && next !== old) releaseDuck();
     } else if (pt.id === grabPtrId && (world.phase === _S1 || world.phase === _S2)) {
       const { vx, vy } = screenToVirtual(pt.x, pt.y);
       const loc = stage.virtualToTrain(vx, vy, world);
@@ -551,12 +554,12 @@ platform.onPointerMove((pts) => {
 
 platform.onPointerUp((pts) => {
   for (const pt of pts) {
-    const wasBraking = heldButtons.get(pt.id) === 'brake';
+    const wasDucking = heldButtons.get(pt.id) === 'crouch';
     if (heldButtons.delete(pt.id)) {
       if (pt.cancelled) bufferedDrive.length = 0;
       else retainDriveEdge();
     }
-    if (wasBraking) releaseBrake(pt.cancelled);
+    if (wasDucking) releaseDuck(pt.cancelled);
     if (pt.id === grabPtrId) {
       grabPtrId = null;
       if (pt.cancelled || _hy(pt.x - grabScreenStart.x, pt.y - grabScreenStart.y) < 4) {
@@ -618,7 +621,7 @@ platform.onKeyDown((code) => {
     return;
   }
   if (modal || uiMode !== 'play') return;
-  if (/^Digit[1-4]$/.test(code) || code === 'Space' || code === 'Enter' || drivingKeys.has(code)) playerAction();
+  if (/^Digit[1-4]$/.test(code) || code === 'Enter' || actionKeys.has(code)) playerAction();
   if (drivingKeys.has(code)) retainDriveEdge();
 
   if (world.phase === _S1 || world.phase === _S2) {
@@ -630,11 +633,13 @@ platform.onKeyDown((code) => {
     } else if (code === 'Space' || code === 'Enter') {
       world.depart();
     }
+  } else if (world.phase === _S0 && JUMP_KEYS.includes(code)) {
+    world.requestJump();
   }
 });
 
 platform.onKeyUp((code) => {
-  if (BRAKE_KEYS.includes(code)) releaseBrake();
+  if (DUCK_KEYS.includes(code)) releaseDuck();
   if (drivingKeys.has(code)) retainDriveEdge();
 });
 
@@ -771,7 +776,7 @@ function handleEvents() {
     } else if (ev.type === 'cliffhanger') {
       audio.snap();
       _shk(4);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 36, L('BOOST TO PULL UP!', '踩油门拉回乘客！'), '#EF4444', 22);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 36, L('JUMP TO PULL UP!', '按跳跃拉回乘客！'), '#EF4444', 22);
     } else if (ev.type === 'clutchSave') {
       audio.skillChime();
       stage.pulseZoom(1.06, 0.30, ev.x, ev.y);
@@ -1045,6 +1050,8 @@ function tick(now) {
       acc += simDt;
       while (acc >= DT) {
         world.setDriveInput(bufferedDrive.shift() ?? pedal);
+        world.setCrouching(uiMode === 'play' ? heldDuck() : world.drivingCue()?.pedal === 'brake');
+        if (uiMode === 'title' && ['ramp', 'skywalk'].includes(world.drivingCue()?.kind) && world.jumpCooldown <= 0) world.requestJump();
         world.step(DT);
         acc -= DT;
         if (uiMode === 'play' && !reducedMotion.matches && towerImpact.cooldown <= 0 &&
@@ -1088,9 +1095,10 @@ function tick(now) {
   const topV = -viewOffY / viewScale;
   const bottomV = (platform.winH - viewOffY) / viewScale;
   const rotateFooter = platform.winH > platform.winW && platform.isTouchDevice ? 54 / viewScale : 0;
+  const cleanPhoto = !modal && Boolean(queuedPhoto || viewfinder.shot);
   stage.draw(ctx, world, previewPt, {
     topV, bottomV,
-    showPlayHud: uiMode === 'play' && !modal,
+    showPlayHud: uiMode === 'play' && !modal && !cleanPhoto,
     isTouch: platform.isTouchDevice,
     skin: progress.getActiveSkin(world.level.isEndless),
     riderSkins: world.level.isEndless ? {} : progress.getRiderSkins(),

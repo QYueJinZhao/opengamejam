@@ -398,6 +398,7 @@ function rideMail(world, mode, onTick) {
     const alert = world.tunnelAlert;
     const brake = mode === 'early' || (mode === 'timed' && alert && !alert.walkableDeck && alert.dist <= 160);
     world.setDriveInput(brake ? -1 : 0);
+    world.setCrouching(brake);
     onTick?.(world);
     world.step(DT);
     for (const event of world.drainEvents()) {
@@ -445,7 +446,7 @@ test('Timed braking protects mail through both black bridges and throttle sends 
     if (!sawSkywalkCue && w.drivingCue()?.kind === 'skywalk') {
       const words = [];
       ui.draw({ ...ctx, fillText: text => words.push(String(text)) }, { world: w, uiMode: 'play', modal: null, progress });
-      assert.ok(words.some(text => text.startsWith('YELLOW SKYWALK')));
+      assert.ok(!words.some(text => text.startsWith('YELLOW SKYWALK')), 'route warnings use edge icons');
       sawSkywalkCue = true;
     }
     if (!drewAfterLastBridge && w.mail.passed === w.mail.gates.length && !w.tunnelAlert &&
@@ -539,6 +540,7 @@ test('Cleanly ducking under a low bridge automatically banks held staircase gold
     for (let frame = 0; w.phase === 'running' && frame < 12000; frame++) {
       const alert = w.tunnelAlert;
       w.setDriveInput(alert && !alert.walkableDeck && alert.dist <= 160 ? -1 : 0);
+      w.setCrouching(Boolean(alert && !alert.walkableDeck && alert.dist <= 160));
       w.step(DT);
       for (const event of w.drainEvents()) if (event.type === 'bridgeBank') bankedEvent += event.count;
     }
@@ -734,6 +736,52 @@ test('Poki controls follow the painted screen, unlock progressively and fit the 
       assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
     }
   }
+  paint({ world: new World('s10', 18), leftV: 320, rightV: 960, bottomV: 926, viewScale: 0.5, isTouch: true });
+  const portraits = ui.hitboxes.filter(box => box.id === 'pick_loadout_slot');
+  assert.equal(portraits.length, 4);
+  assert.ok(portraits.every(box => box.w * 0.5 >= 44 && box.h * 0.5 >= 44));
+});
+
+test('the compact running HUD and four touch controls leave the roof and sky open', () => {
+  const world = boardTower(3, staircaseTrack);
+  world.depart();
+  const progress = new ProgressStore({ get: () => null });
+  for (const [leftV, rightV, viewScale] of [[0, 1280, 0.5], [262, 1018, 0.5], [0, 1280, 1], [0, 1280, 1.5]]) {
+    const ui = new PokiUI();
+    const words = [];
+    ui.draw({ ...mockCtx(), fillText: text => words.push(String(text)) }, {
+      world, progress, uiMode: 'play', modal: null, isTouch: true, leftV, rightV, viewScale,
+    });
+    const controls = ui.hitboxes.filter(box => ['brake', 'boost', 'jump', 'crouch'].includes(box.id));
+    assert.equal(controls.length, 4);
+    assert.ok(!words.some(text => /BANKED|HELD|CREW|ON TIME IN|BRAKE \+ DUCK/.test(text)));
+    const pause = ui.hitboxes.find(box => box.id === 'pause');
+    assert.ok((pause.y + pause.h) * viewScale <= 52);
+    assert.ok(!ui.hitboxes.some(box => ['open_garage', 'open_stations', 'mute', 'toggle_lang'].includes(box.id)));
+    for (const a of controls) {
+      assert.ok(a.w * viewScale >= 44 && a.h * viewScale >= 44);
+      assert.ok(a.x >= leftV && a.x + a.w <= rightV);
+      for (const b of controls) if (a !== b) {
+        assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+      }
+    }
+  }
+});
+
+test('a clean capture frame omits floating scores while the live frame retains feedback', () => {
+  const world = boardTower(2, staircaseTrack);
+  world.depart();
+  world.people[0].cliffhanger = { allyId: world.people[1].id };
+  const stage = new StageRenderer();
+  stage.addPop(600, 300, 'QA FLOAT', '#FFB82E', 20);
+  const words = [];
+  const ctx = { ...mockCtx(), fillText: text => words.push(String(text)), strokeText: text => words.push(String(text)) };
+  stage.draw(ctx, world, null, { showPlayHud: false });
+  assert.ok(!words.includes('QA FLOAT'));
+  assert.ok(!words.includes('JUMP TO SAVE'));
+  stage.draw(ctx, world, null, { showPlayHud: true });
+  assert.ok(words.includes('QA FLOAT'));
+  assert.ok(words.includes('JUMP TO SAVE'));
 });
 
 test('Retry restores the reserved population and grants no invincibility shield', () => {
@@ -894,14 +942,14 @@ test('Arrival reveals the points, stamps the grade, then counts up the actual go
   assert.ok(!total.includes('ROLE TRICKS') && !total.includes('DRIVING SKILL'));
   const stamped = at(0.72);
   assert.ok(stamped.includes('GRADE') && stamped.includes(w.rankOf(w.finalScore).name));
-  assert.ok(!stamped.some(text => text.startsWith('LOOKS GOLD +')));
+  assert.ok(!stamped.some(text => text.startsWith('GOLD +')));
   const payout = at(0.93);
-  const paid = Number(payout.find(text => text.startsWith('LOOKS GOLD +')).slice('LOOKS GOLD +'.length));
+  const paid = Number(payout.find(text => text.startsWith('GOLD +')).slice('GOLD +'.length));
   assert.ok(paid > 0 && paid < 28);
   assert.ok(payout.includes('Balance ' + (70 + paid)));
   assert.equal(ui.hitboxes.length, 0);
   const settled = at(ui.resultDoneAt + 0.01);
-  assert.ok(settled.includes('LOOKS GOLD +28') && settled.includes('Balance 98'));
+  assert.ok(settled.includes('GOLD +28') && settled.includes('Balance 98'));
   assert.ok(ui.hitboxes.some(box => box.id === 'open_garage'));
 
   w.finalScore = 0;
@@ -1040,7 +1088,7 @@ test('Poki Submission Compliance & i18n: Chinese default, 0 CJK in EN mode, clea
   };
 
   const enOut = captureRender();
-  assert.ok(enOut.titleToggle && enOut.hudToggle && enOut.pauseToggle, 'toggle_lang button must appear on Title, Play HUD, and Pause');
+  assert.ok(!enOut.titleToggle && !enOut.hudToggle && enOut.pauseToggle, 'language controls live in the pause menu');
   const enCjk = enOut.texts.filter((s) => /[\u4e00-\u9fa5]/.test(s));
   assert.equal(enCjk.length, 0, 'EN render must produce 0 CJK text, found: ' + enCjk.join(' | '));
 
@@ -1116,9 +1164,9 @@ test('The first station exposes both pedals and the live crew count, and braking
   const ctx1 = { ...mockCtx(), fillText: (s) => texts1.push(String(s)), strokeText: (s) => texts1.push(String(s)) };
   ui.draw(ctx1, { world: w1, uiMode: 'play', modal: null, muted: false, progress: store });
   assert.ok(ui.hitboxes.some(box => box.id === 'brake') && ui.hitboxes.some(box => box.id === 'boost'));
-  assert.ok(texts1.includes('BRAKE + DUCK') && texts1.includes('THROTTLE') && texts1.includes('COAST'));
-  assert.ok(texts1.some(text => text.startsWith('ON TIME IN ')));
-  assert.ok(texts1.includes('2/2'), 'Running HUD top-left gauge must display live alive/departed crew count');
+  assert.ok(['brake', 'boost', 'jump', 'crouch'].every(id => ui.hitboxes.some(box => box.id === id)));
+  assert.ok(!texts1.some(text => text.startsWith('ON TIME IN ')));
+  assert.ok(!texts1.includes('2/2'), 'the score replaces the duplicate crew frame');
   assert.equal(texts1.filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0);
 
   const w2 = new World('s2', 33);
@@ -1129,6 +1177,7 @@ test('The first station exposes both pedals and the live crew count, and braking
   while (w2.phase === 'running' && t2 < 230) {
     const bridge = w2.tunnelAlert;
     w2.setDriveInput(bridge && !bridge.walkableDeck && bridge.dist < 180 ? -1 : 0);
+    w2.setCrouching(Boolean(bridge && !bridge.walkableDeck && bridge.dist < 180));
     w2.step(DT);
     t2 += DT;
   }
@@ -1139,18 +1188,18 @@ test('The first station exposes both pedals and the live crew count, and braking
   const arrivedTexts = [];
   const ctxArr = { ...mockCtx(), fillText: (s) => arrivedTexts.push(String(s)), strokeText: (s) => arrivedTexts.push(String(s)) };
   ui.drawPlayHUD(ctxArr, w1, store, false, false, 0, 1280, false, false);
-  assert.ok(arrivedTexts.includes('2/2'), 'Arrived HUD must display arrived/departed crew ratio');
+  assert.ok(!arrivedTexts.includes('2/2'), 'the arrived HUD keeps the score without a duplicate crew frame');
   const invTexts = [];
   const ctxInv = { ...mockCtx(), fillText: (s) => invTexts.push(String(s)), strokeText: (s) => invTexts.push(String(s)) };
   ui.draw(ctxInv, { world: w2, uiMode: 'play', modal: 'result', progress: store });
-  assert.ok(invTexts.some(text => text.startsWith('LOOKS GOLD +')));
+  assert.ok(invTexts.some(text => text.startsWith('GOLD +')));
   assert.ok(invTexts.includes('TOTAL SCORE'));
   assert.equal([...arrivedTexts, ...invTexts].filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0);
 
   const mapTexts = [];
   const ctxMap = { ...mockCtx(), fillText: (s) => mapTexts.push(String(s)), strokeText: (s) => mapTexts.push(String(s)) };
   ui.drawStationsModal(ctxMap, w1, store, 0, 1280);
-  assert.ok(mapTexts.some(text => text.includes('LOOKS GOLD')), 'Stations map shows the appearance currency');
+  assert.ok(mapTexts.some(text => text.includes('GOLD')), 'Stations map shows the appearance currency');
   assert.equal(mapTexts.filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0);
 
   const pauseTexts = [];
@@ -1220,11 +1269,20 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
   w3.depart();
   assert.equal(w3.stationScore().total, 4, 'Centered loading adds no points');
   w3.setDriveInput(-1);
+  w3.setCrouching(true);
   stepSec(w3, 0.55);
   assert.ok(w3.crouchBlend >= 0.95);
   w3.events.length = 0;
   w3.setDriveInput(1);
-  stepSec(w3, 2);
+  w3.setCrouching(false);
+  let jumped = false;
+  for (let tick = 0; tick < 240; tick++) {
+    if (!jumped && Math.abs(w3.trainX - w3.level.ramps[0].x) < 85) {
+      w3.requestJump();
+      jumped = true;
+    }
+    w3.step(DT);
+  }
   assert.equal(w3.rampSuperJumpCount, 1);
   assert.ok(w3.events.some(event => event.type === 'rampLaunch'));
 
@@ -1239,6 +1297,7 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
   wBelly.depart();
   wBelly.events.length = 0;
   wBelly.setDriveInput(1);
+  wBelly.requestJump();
   stepSec(wBelly, 2);
   assert.equal(wBelly.bellyBounceCount, 1);
   assert.equal(wBelly.events.find(e => e.type === 'bellyBounce').boost, 42);
@@ -1292,9 +1351,10 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
   const otherRider = wCliff.people[0];
   const beforeRescue = otherRider.p1.oy;
   wCliff.setDriveInput(1);
+  wCliff.requestJump();
   wCliff.step(DT);
   assert.ok(Math.abs(otherRider.p1.oy - beforeRescue) < 6, 'Saving a dangling rider leaves the rest of the tower planted');
-  assert.equal(wCliff.hasCliffhanger(), false, 'Throttle pulls the dangling rider back onto the roof');
+  assert.equal(wCliff.hasCliffhanger(), false, 'Manual jumping pulls the dangling rider back onto the roof');
   assert.equal(wCliff.clutchSaveCount, 1);
   assert.equal(wCliff.clutchSaveFare, 4);
 
@@ -1531,7 +1591,7 @@ test('Only the King adds a role multiplier and the dock explains the crew streng
   const store = new ProgressStore({ get: () => null });
   const texts = [];
   ui.draw({ ...mockCtx(), fillText: t => texts.push(String(t)) }, { world: w5, uiMode: 'play', modal: null, progress: store });
-  assert.ok(texts.includes('ICE GRIP'));
+  assert.ok(texts.some(text => text.includes('stack high')));
   assert.equal(w5.runCards.some(card => card.typeId === 'acrobat'), false);
   assert.ok(!texts.some(t => /[\u4e00-\u9fff]/.test(t)), 'Zero CJK leaked in EN boarding dock');
 });

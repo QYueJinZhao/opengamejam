@@ -185,6 +185,38 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       _s0(ctx);
       break;
     }
+    case 'jump': {
+      _bp(ctx);
+      _mt(ctx, 0, 7); _lt(ctx, 0, -6);
+      _mt(ctx, -6, 0); _lt(ctx, 0, -6); _lt(ctx, 6, 0);
+      _s0(ctx);
+      break;
+    }
+    case 'map': {
+      _bp(ctx);
+      _mt(ctx, -8, -5); _lt(ctx, -3, -8); _lt(ctx, 3, -5); _lt(ctx, 8, -8);
+      _lt(ctx, 8, 5); _lt(ctx, 3, 8); _lt(ctx, -3, 5); _lt(ctx, -8, 8); _cp(ctx);
+      _mt(ctx, -3, -8); _lt(ctx, -3, 5); _mt(ctx, 3, -5); _lt(ctx, 3, 8);
+      _s0(ctx);
+      break;
+    }
+    case 'paint': {
+      _bp(ctx);
+      _mt(ctx, -7, 7); _lt(ctx, 2, -2); _lt(ctx, 6, 2); _lt(ctx, -3, 9); _cp(ctx);
+      _mt(ctx, 2, -2); _lt(ctx, 7, -7); _lt(ctx, 9, -5); _lt(ctx, 6, 2);
+      _s0(ctx);
+      break;
+    }
+    case 'settings': {
+      _bp(ctx); _ar(ctx, 0, 0, 5.5, 0, _PI * 2);
+      for (let i = 0; i < 8; i++) {
+        const a = i * _PI / 4;
+        _mt(ctx, Math.cos(a) * 6, Math.sin(a) * 6);
+        _lt(ctx, Math.cos(a) * 9, Math.sin(a) * 9);
+      }
+      _s0(ctx);
+      break;
+    }
     case 'crouch': {
       _bp(ctx);
       _mt(ctx,0, -7.5); _lt(ctx,0, 3.5);

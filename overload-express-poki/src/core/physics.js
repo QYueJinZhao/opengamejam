@@ -419,7 +419,10 @@ export class World {
   resetArrivalFeedback() {
     this.suspension = new TrainSuspension(this.track, this.trainX, TRAIN);
     this.driveInput = 0;
-    this.boostPressed = false;
+    this.jumpBufferedUntil = -Infinity;
+    this.lastGroundedAt = this.time;
+    this.jumpConsumed = false;
+    this.lastJumpAt = -Infinity;
     this.rampFlight = null;
     this.airLift = 0;
     this.cratesBroken = 0;
@@ -471,11 +474,40 @@ export class World {
   setDriveInput(value) {
     const next = this.phase === _S0 ? Math.sign(value) || 0 : 0;
     if (next !== this.driveInput) {
-      this.boostPressed = next === 1;
       if (next) this._ep({ type: next === 1 ? 'engineBoost' : 'engineBrake' });
     }
     this.driveInput = next;
-    this.crouching = next < 0;
+  }
+
+  setCrouching(value) {
+    this.crouching = this.phase === _S0 && Boolean(value);
+  }
+
+  requestJump() {
+    if (this.phase !== _S0) return false;
+    this.jumpBufferedUntil = this.time + 0.15;
+    return true;
+  }
+
+  clearActions() {
+    this.setDriveInput(0);
+    this.setCrouching(false);
+    this.jumpBufferedUntil = -Infinity;
+  }
+
+  stepJumpInput() {
+    if (this.phase !== _S0) return;
+    if (!this.suspension.airborne && this.suspension.vy >= -35) {
+      this.lastGroundedAt = this.time;
+      if (this.time - this.lastJumpAt > 0.18) this.jumpConsumed = false;
+    }
+    if (this.jumpBufferedUntil < this.time || this.jumpConsumed || this.time - this.lastGroundedAt > 0.15) return;
+    this.jumpBufferedUntil = -Infinity;
+    this.jumpConsumed = true;
+    this.lastJumpAt = this.time;
+    this.jumpCooldown = 0;
+    this.suspension.jump(this.massStats(this._stepStats).totalMass, gravityFor(this.level));
+    this.triggerJump();
   }
 
   get boosting() {
@@ -1326,6 +1358,7 @@ export class World {
     const ta = this.tunnelAlert;
     const perfect = skywalk ?? Boolean(ta && ta.walkableDeck && ta.dist >= -25 && ta.dist <= 285);
     if (perfect) {
+      if (ta?.walkableDeck) this.boostedSkywalks.add(ta.x);
       this.perfectJumpCount = (this.perfectJumpCount || 0) + 1;
       this.bumpCombo(1);
     }
@@ -2221,7 +2254,7 @@ export class World {
     }
     this.crouchBlend = activeCrouch ? _mn(1, this.crouchBlend + dt * 14) : _mx(0, this.crouchBlend - dt * 8.8);
     const stats = this.massStats(this._stepStats);
-    this.stepDrivingLaunch();
+    this.stepJumpInput();
     this.track.advance(dt, this.suspension.wheels);
     const moving = this.phase === _S0;
     const pose = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
@@ -2236,8 +2269,6 @@ export class World {
       if (index >= 0) {
         this._triggeredRamps.add(index);
         this.rampFlight = true;
-        this.jumpCooldown = 0;
-        this.triggerJump({ ramp: true, skywalk: false });
         this._ep({ type: 'rampLaunch', x: 0, y: TRAIN.roofY - 26, strength: _ab(this.suspension.vy) / 300 });
       }
     }
@@ -2259,20 +2290,6 @@ export class World {
     const score = this.onBoardScore();
     if (alive > this.peakOnBoard) this.peakOnBoard = alive;
     if (score > this.peakScore) this.peakScore = score;
-  }
-
-  stepDrivingLaunch() {
-    if (this.phase === _S0 && this.boosting) {
-      const speedRatio = this.speed / this.level.maxSpeed;
-      const deck = this.tunnelAlert;
-      if (speedRatio >= 0.95 && deck?.walkableDeck && deck.dist <= deck.jumpAt && deck.dist > -8 &&
-          !this.boostedSkywalks.has(deck.x) && this.triggerJump({ ramp: false, skywalk: true })) {
-        this.boostedSkywalks.add(deck.x);
-      } else if (this.boostPressed && this.hasCliffhanger()) {
-        this.triggerJump({ ramp: false, skywalk: false, rescue: true });
-      }
-    }
-    this.boostPressed = false;
   }
 
   stepTerrainFeatures() {

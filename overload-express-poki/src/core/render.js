@@ -862,12 +862,12 @@ export class StageRenderer {
     const royalRivals = world.kingRivals();
     const rivalIds = new Set(royalRivals.flatMap(({ a, b }) => [a.id, b.id]));
     this.drawPeople(ctx, world, rivalIds);
-    this.drawRoyalRivals(ctx, world, royalRivals, rivalIds);
+    if (showPlayHud) this.drawRoyalRivals(ctx, world, royalRivals, rivalIds);
     this.drawLooseCrowns(ctx, world);
     const hasRoyalRivalry = royalRivals.length > 0;
     const formation = showPlayHud && world.phase === _S1 && opts.formationGuide;
     if (formation && !world.grabbedPerson) this.drawRoutePlacement(ctx, world, formation.recipe);
-    // Mark the rider who can be pulled back with a burst of throttle.
+    // Keep the rescue connection visible; omit its prompt in a clean photo.
     if (world.phase === _S0) {
       const byId = world.syncPeopleIndex();
       for (const p of world.people) {
@@ -877,9 +877,11 @@ export class StageRenderer {
           _ln(ctx, ally.p0.x, ally.p0.y, p.p1.x, p.p1.y, _C0, 6);
           _ln(ctx, ally.p0.x, ally.p0.y, p.p1.x, p.p1.y, _C2, 3);
         }
-        _rb(ctx, p.p1.x - 30, p.p1.y - 30, 60, 16, 7, _H8, _C5, 1.6);
-        _fs(ctx,_C1); _fn(ctx,`900 9px ${MONO}`); _ta(ctx,_AC);
-        _ft(ctx,L('BOOST TO SAVE', '加油拉回'), p.p1.x, p.p1.y - 19);
+        if (showPlayHud) {
+          _rb(ctx, p.p1.x - 33, p.p1.y - 30, 66, 16, 7, _H8, _C5, 1.6);
+          _fs(ctx,_C1); _fn(ctx,`900 9px ${MONO}`); _ta(ctx,_AC);
+          _ft(ctx,L('JUMP TO SAVE', '起跳拉回'), p.p1.x, p.p1.y - 19);
+        }
       }
     }
     if (world.grabbedPerson) {
@@ -948,7 +950,7 @@ export class StageRenderer {
     }
 
     // Running cues for ducking and bracing.
-    if (world.phase === _S0) {
+    if (showPlayHud && world.phase === _S0) {
       const t = world.time || 0;
       // 1) Active DUCK streamlined golden protective arc hugging roof crew
       if ((world.crouchBlend || 0) > 0.35) {
@@ -1011,22 +1013,7 @@ export class StageRenderer {
         }
         _r(ctx);
       }
-      // L3 / L4 Tower Spire Hype Badge
-      let spire = null;
-      for (let i = 0; i < world.people.length; i++) {
-        const pp = world.people[i];
-        if (!pp.fallen && !pp.flying && (!spire || pp.p1.y < spire.p1.y)) spire = pp;
-      }
-      if (spire && spire.p1.y < TRAIN.roofY - 108) {
-        const crown = spire.p1.y < TRAIN.roofY - 148;
-        const txt = crown ? L('CROWN HEIGHT', '塔尖高度') : L('HIGH GOLD', '高处金币');
-        _sv(ctx);
-        const bx = spire.p1.x; const by = spire.p1.y - 34 + _sn(t * 9) * 3;
-        _rb(ctx, bx - 44, by - 12, 88, 20, 10, crown ? _H8 : '#D97706', _C2, 1.8);
-        _fs(ctx,_C1); _fn(ctx,`900 10px ${FONT}`); _ta(ctx,_AC);
-        _ft(ctx,txt, bx, by + 2);
-        _r(ctx);
-      }
+
     }
     const isEarlyLevel = !world.level.isEndless && !world.level.isDaily && !world.level.strictQueue && (world.level.index || 1) <= 3;
     const idleSec = _mx(0, (world.time || 0) - (world.lastLaunchTime || 0));
@@ -1207,13 +1194,7 @@ export class StageRenderer {
         _m2(ctx,sx, sy,sx + len, sy);
         _s0(ctx);
       }
-      if (isFev) {
-        const fw = 212; const fx = leftV + 16; const fy = 82;
-        _rb(ctx, fx, fy, fw, 26, 13, 'rgba(15,23,42,0.88)', _H9, 2);
-        _rb(ctx, fx + 4, fy + 4, _mx(14, (fw - 8) * _mn(1, world.feverTimer / 4.0)), 18, 9, _C16);
-        _fs(ctx,_C5); _fn(ctx,`900 12px ${FONT}`); _ta(ctx,_AC);
-        _ft(ctx,L('🔥 OVERLOAD FEVER!', '🔥 超载狂热冲刺!'), VW / 2, fy + 17.5);
-      }
+
       _r(ctx);
     }
     // One-time gentle tactile micro-hints (auto-dismiss forever once player uses the mechanic!)
@@ -2937,7 +2918,7 @@ export class StageRenderer {
       }
 
       // 醒目限高与操作口诀牌（黄顶桥提示“▲起跳跑桥”，黑梁桥提示“▼按住缩头”）
-      const badgeTxt = isWalkable ? L('BOOST ONTO BRIDGE', '加油跃上黄桥') : L('BRAKE + DUCK', '刹车缩头');
+      const badgeTxt = isWalkable ? L('JUMP ONTO BRIDGE', '起跳跃上黄桥') : L('DUCK UNDER', '缩头钻桥');
       _fn(ctx,`900 12.5px ${FONT}`);
       const bw = _mx(134, _mt2(ctx,badgeTxt).width + 22);
       _rb(ctx, left + tun.len * 0.5 - bw / 2, beamBottom - 47, bw, 25, 7, isWalkable ? _C5 : _C8);

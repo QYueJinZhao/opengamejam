@@ -23,12 +23,90 @@ function addRiders(level, xs = [0]) {
   return world;
 }
 
-test('driving input uses either key pair or pointer halves and braking wins simultaneous input', () => {
+test('driving input uses either key pair or pointer pads and braking wins simultaneous input', () => {
   assert.equal(webInput.readDriveInput(new Set(['KeyD']), new Map()), 1);
   assert.equal(webInput.readDriveInput(new Set(['ArrowLeft']), new Map()), -1);
   assert.equal(webInput.readDriveInput(new Set(), new Map([['touch', 'boost']])), 1);
   assert.equal(webInput.readDriveInput(new Set(['ArrowRight']), new Map([['touch', 'brake']])), -1);
   assert.equal(webInput.readDriveInput(new Set(['KeyW', 'KeyS']), new Map()), 0);
+});
+
+test('driving and duck input combine independently on keyboard and multiple pointers', () => {
+  for (const keys of [new Set(['KeyD', 'KeyS']), new Set(['ArrowRight', 'ArrowDown'])]) {
+    assert.equal(webInput.readDriveInput(keys, new Map()), 1);
+    assert.equal(webInput.readDuckInput(keys, new Map()), true);
+  }
+  const pointers = new Map([['left', 'crouch'], ['right', 'boost']]);
+  assert.equal(webInput.readDriveInput(new Set(), pointers), 1);
+  assert.equal(webInput.readDuckInput(new Set(), pointers), true);
+  pointers.delete('left');
+  assert.equal(webInput.readDriveInput(new Set(), pointers), 1);
+  assert.equal(webInput.readDuckInput(new Set(), pointers), false);
+  assert.equal(webInput.readDuckInput(new Set(['KeyA']), new Map()), false);
+});
+
+test('a standing train can jump on flat rail and one request produces one hop', () => {
+  const world = addRiders(track());
+  world.speed = 12;
+  world.drainEvents();
+  assert.ok(world.requestJump());
+  world.step(DT);
+  assert.ok(world.suspension.vy < -100);
+  let jumps = world.drainEvents().filter(event => event.type === 'jump').length;
+  let lift = 0;
+  for (let i = 0; i < 180; i++) {
+    world.step(DT);
+    lift = Math.max(lift, world.airLift);
+    jumps += world.drainEvents().filter(event => event.type === 'jump').length;
+  }
+  assert.equal(jumps, 1);
+  assert.ok(lift > 25);
+  world.setDriveInput(1);
+  world.setCrouching(true);
+  for (let i = 0; i < 100; i++) world.step(DT);
+  assert.ok(world.crouchBlend > 0.9 && world.speed > 300);
+  world.setDriveInput(-1);
+  world.setCrouching(false);
+  for (let i = 0; i < 80; i++) world.step(DT);
+  assert.equal(world.crouchBlend, 0);
+});
+
+test('jump accepts a 150 ms coyote window and cannot be spent twice in the air', () => {
+  for (const elapsed of [0.10, 0.17]) {
+    const world = addRiders(track());
+    world.suspension.y = -180;
+    world.suspension.vy = 30;
+    world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
+    world.lastGroundedAt = world.time - elapsed;
+    world.drainEvents();
+    world.requestJump(); world.step(DT);
+    assert.equal(world.drainEvents().filter(event => event.type === 'jump').length, elapsed < 0.15 ? 1 : 0);
+    if (elapsed < 0.15) {
+      world.requestJump(); world.step(DT);
+      assert.ok(!world.drainEvents().some(event => event.type === 'jump'));
+    }
+  }
+});
+
+test('a near-landing jump is buffered and an expired or cleared request stays inactive', () => {
+  for (const [height, clear, expected] of [[-42, false, 1], [-220, false, 0], [-42, true, 0]]) {
+    const world = addRiders(track());
+    world.suspension.y = height;
+    world.suspension.vy = 80;
+    world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
+    world.lastGroundedAt = world.time - 1;
+    world.lastJumpAt = world.time - 1;
+    world.jumpConsumed = true;
+    world.drainEvents();
+    world.requestJump();
+    if (clear) world.clearActions();
+    let jumps = 0;
+    for (let i = 0; i < 150; i++) {
+      world.step(DT);
+      jumps += world.drainEvents().filter(event => event.type === 'jump').length;
+    }
+    assert.equal(jumps, expected, [height, clear]);
+  }
 });
 
 test('holding either drive pedal establishes its speed and braking never exhausts the crew', () => {
@@ -39,7 +117,7 @@ test('holding either drive pedal establishes its speed and braking never exhaust
     for (let i = 0; i < 550; i++) world.step(DT);
     assert.ok(Math.abs(world.speed - expectedSpeed) < 4, [drive, world.speed]);
     assert.ok(world.trainX > 220);
-    assert.equal(world.crouchBlend > 0.9, drive < 0);
+    assert.equal(world.crouchBlend, 0, 'a drive pedal never changes the crew stance');
     assert.ok(!('stamina' in world));
     if (drive < 0) {
       world.setDriveInput(0);
@@ -87,7 +165,7 @@ test('a throttle pulse visibly lifts the nose within 300 ms and a brake pulse di
   assert.ok(heldLift >= -22, heldLift);
   const peak = world.speed;
   const [, dive] = tick(-1, 44);
-  assert.ok(peak - world.speed >= 130 && dive >= 2 && world.crouchBlend > 0.9,
+  assert.ok(peak - world.speed >= 130 && dive >= 2 && world.crouchBlend === 0,
     JSON.stringify({ loss: peak - world.speed, dive, crouch: world.crouchBlend }));
 });
 

@@ -1,6 +1,12 @@
 // Poki Web Platform & Input Layer: Desktop Mouse/Keyboard FIRST + Touch Adaptive
 export const BRAKE_KEYS = ['KeyA', 'ArrowLeft'];
 export const BOOST_KEYS = ['KeyD', 'ArrowRight'];
+export const JUMP_KEYS = ['Space', 'KeyW', 'ArrowUp'];
+export const DUCK_KEYS = ['KeyS', 'ArrowDown'];
+
+export function readDuckInput(keys, heldPointers) {
+  return DUCK_KEYS.some(key => keys.has(key)) || [...heldPointers.values()].includes('crouch');
+}
 
 export function readDriveInput(keys, heldPointers) {
   let boost = BOOST_KEYS.some(key => keys.has(key));

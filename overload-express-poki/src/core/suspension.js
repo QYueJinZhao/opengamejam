@@ -40,6 +40,10 @@ export class TrainSuspension {
     return !this.bottomedOut && !this.wheels[0].contact && !this.wheels[1].contact;
   }
 
+  jump(cargoMass, gravity) {
+    this.vy = Math.min(this.vy, -Math.sqrt(2 * gravity * 56) / Math.sqrt(1 + cargoMass / 24));
+  }
+
   sample(track, trainX, tilt, tiltV, braking, speed = 0) {
     const c = Math.cos(tilt), s = Math.sin(tilt);
     for (const wheel of this.wheels) {
