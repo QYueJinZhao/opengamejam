@@ -493,13 +493,13 @@ test('crate hitstop uses 25 ms and upgrades to a tower break without stacking cl
   assert.ok(!clock.triggerCrate());
 });
 
-test('a wreck replaces existing hitstop with 90 ms of freeze and 480 ms of slow motion', () => {
+test('a wreck replaces existing hitstop with 90 ms of freeze and 920 ms of slow motion', () => {
   const clock = new TowerImpactClock();
   clock.trigger();
   clock.triggerWreck();
   assert.equal(clock.advance(0.09), 0);
   assert.ok(clock.active);
-  assert.ok(Math.abs(clock.advance(0.48) - 0.48 * 0.35) < 1e-9);
+  assert.ok(Math.abs(clock.advance(0.92) - 0.92 * 0.35) < 1e-9);
   assert.ok(!clock.active);
   assert.equal(clock.advance(0.04), 0.04);
 });

@@ -52,8 +52,8 @@ const director = new ImpactDirector(stage);
 const towerImpact = new TowerImpactClock();
 const sceneCamera = new SceneCamera();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const WRECK_PHOTO_AT = 0.12;
-const WRECK_RESULT_AT = 0.20;
+const WRECK_PHOTO_AT = 0.28;
+const WRECK_RESULT_AT = 0.48;
 const scenePhotos = new Map();
 const announcedMoments = new Set();
 

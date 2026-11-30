@@ -339,8 +339,8 @@ def run(out):
                     break
             else:
                 raise AssertionError('wreck photo was not captured')
-            page.clock.run_for(136)
-            assert not page.evaluate(result_visible), 'result covered the rest of the slow motion'
+            page.clock.run_for(240)
+            assert not page.evaluate(result_visible), 'result covered the wreck before the presentation finished'
             advance_until(page, '^TRAIN WRECK$', 350, 16)
             page.keyboard.up('d')
             label(page, '^RETRY SAME CREW$')
