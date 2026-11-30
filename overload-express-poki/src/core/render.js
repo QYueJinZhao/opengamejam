@@ -9,6 +9,7 @@ import { TRAIN, TRAIN_ANCHORS, TRAIN_TILT_WARNING, TYPE_MAP, PLATFORM_FLOOR, MAI
 import { COIN_TYPES } from './coins.js';
 import { BRIDGE_DEPTH } from './bridge_run.js';
 import { TRAIN_SKINS } from './levels.js';
+import { vehicleSeatGap } from './vehicles.js';
 import { L, trTag, trStationTitle, trSkinName } from './i18n.js';
 import { armReach, cheerOffset, GripPoses, shoulderSpan } from './grip_pose.js';
 const TRAIN_DOORS = [-75, 75];
@@ -1490,10 +1491,11 @@ export class StageRenderer {
       // 站房拱门进站通道
       _rb(ctx, -492, -108, 78, 106, 12, theme.isNight ? _C0 : _C13);
       _rb(ctx, -486, -102, 66, 98, 9, theme.isNight ? _X2 : 'rgba(186, 230, 253, 0.45)');
-      // 蓝底「进站口 · 检票」站牌
-      _rb(ctx, -504, -142, 102, 24, 6, '#0284C7', _C8, 1.8);
-      _fs(ctx,_C1); _fn(ctx,`900 11.5px ${FONT}`); _ta(ctx,_AC);
-      _ft(ctx,L('BOARD HERE', '上车处'), -453, -126);
+      if (showPlayHud && world.isBoardingPhase()) {
+        _rb(ctx, -504, -142, 102, 24, 6, '#163F47', _C8, 1.8);
+        _fs(ctx,'#FFF6E3'); _fn(ctx,`900 11.5px ${FONT}`); _ta(ctx,_AC);
+        _ft(ctx,L('BOARD HERE', '上车处'), -453, -126);
+      }
       // 左侧玻璃窗 + 站房检票小闸机立柱
       _rb(ctx, -546, -112, 38, 52, 6, theme.isNight ? 'rgba(254, 240, 138, 0.35)' : '#BAE6FD', hallTrim, 2);
       for (const gx of [-474, -432]) {
@@ -1510,20 +1512,10 @@ export class StageRenderer {
       // 绿色站台小垃圾桶
       _rb(ctx, 456, -34, 18, 32, 4, _H12);
       _rb(ctx, 454, -38, 22, 6, 3, _C4);
-      // 竖式线路指示灯箱牌
       _rf(ctx, 498, -120, 6, 118, _C13);
-      _rb(ctx, 476, -158, 52, 64, 8, theme.isNight ? _C8 : '#FFFDF7', _C8, 2);
-      _rb(ctx, 480, -154, 44, 16, 4, _C7);
-      _fs(ctx,_C1); _fn(ctx,`900 10px ${FONT}`); _ta(ctx,_AC);
-      _ft(ctx,'LINE 9½', 502, -142);
-      _ln(ctx, 490, -126, 514, -126, '#0284C7', 2.4);
-      for (const dx of [490, 502, 514]) {
-        _ci(ctx, dx, -126, 3.5, dx === 502 ? _C2 : _C1);
-        _st(ctx, '#0284C7', 1.5);
-      }
-      _fs(ctx,theme.isNight ? _C10 : _C12);
-      _fn(ctx,`900 9px ${FONT}`);
-      _ft(ctx,'PLAT 9½', 502, -104);
+      _rb(ctx, 476, -150, 52, 49, 8, '#FFF6E3', '#163F47', 2.5);
+      _ln(ctx, 487, -125, 517, -125, '#163F47', 2.4);
+      for (const dx of [487, 502, 517]) _ci(ctx, dx, -125, 4, dx === 502 ? '#FFB82E' : '#FFF6E3', '#163F47', 1.5);
 
       // C) 立体雨棚立柱 + 斜撑三角钢架
       _rf(ctx, -348, -322, 14, 322, _C13);
@@ -1647,7 +1639,7 @@ export class StageRenderer {
     }
 
     // 场景机制视觉 B：铁轨飞坡跳台（黄黑弹簧跳板 + 醒目「飞坡跳台」立牌！）
-    for (const rp of (world.level.ramps || [])) {
+    for (const rp of (showPlayHud ? world.level.ramps || [] : [])) {
       const rx = ORIGIN_X + rp.x - world.trainX;
       if (rx < leftV - 140 || rx > rightV + 200) continue;
       _sv(ctx);
@@ -1655,7 +1647,7 @@ export class StageRenderer {
       // 飞坡立牌
       _rf(ctx, -3, -105, 6, 86, _C13);
       _fs(ctx,_C2);
-      const rTxt = rp.label || '▲ BOOST RAMP';
+      const rTxt = rp.label || L('▲ BOOST RAMP', '▲ 飞坡跳台');
       _fn(ctx,`900 11.5px ${FONT}`);
       const rw = _mx(96, _mt2(ctx,rTxt).width + 18);
       _rr(ctx, -rw / 2, -132, rw, 26, 8); _f0(ctx);
@@ -1809,15 +1801,16 @@ export class StageRenderer {
     }
   }
 
-  trainPreview(skin, vehicle = TRAIN) {
-    const key = skin.id + ':' + (vehicle.id || 'legacy');
+  trainPreview(skin, vehicle = TRAIN, level) {
+    const roofGap = vehicleSeatGap(vehicle, level);
+    const key = `${skin.id}:${vehicle.id || 'legacy'}:${roofGap?.minX ?? ''}:${roofGap?.maxX ?? ''}`;
     if (this.previewPaints.has(key)) return this.previewPaints.get(key);
     const canvas = document.createElement('canvas');
     canvas.width = vehicle.halfW * 2 + vehicle.tailW + vehicle.noseW + 52;
     canvas.height = -vehicle.roofY + 52;
     const ctx = canvas.getContext('2d');
     ctx.translate(vehicle.halfW + vehicle.tailW + 26, canvas.height - 24);
-    this.drawTrainBody(ctx, { trainX: 0, vehicle }, skin);
+    this.drawTrainBody(ctx, { trainX: 0, vehicle, roofGap }, skin);
     this.previewPaints.set(key, canvas);
     return canvas;
   }

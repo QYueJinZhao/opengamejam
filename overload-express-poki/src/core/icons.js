@@ -43,6 +43,17 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
       _f0(ctx);
       break;
     }
+    case 'vehicle': {
+      _bp(ctx);
+      _mt(ctx, -9, 2); _lt(ctx, -9, -1); _lt(ctx, -5, -2); _lt(ctx, -3, -6);
+      _lt(ctx, 4, -6); _lt(ctx, 7, -2); _lt(ctx, 9, -1); _lt(ctx, 9, 2); _cp(ctx);
+      _f0(ctx);
+      _bp(ctx);
+      _ar(ctx, -5, 5, 2.1, 0, _PI * 2); _f0(ctx);
+      _bp(ctx);
+      _ar(ctx, 5, 5, 2.1, 0, _PI * 2); _f0(ctx);
+      break;
+    }
     case 'sound': {
       _bp(ctx);
       _mt(ctx,-8, -3); _lt(ctx,-4, -3); _lt(ctx,1, -7);

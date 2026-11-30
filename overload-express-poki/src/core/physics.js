@@ -1,4 +1,4 @@
-import { vehicleById } from './vehicles.js';
+import { vehicleById, vehicleSeatGap } from './vehicles.js';
 // Fixed-step rider, train, and route simulation shared by the web modes.
 import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
@@ -326,10 +326,7 @@ export class World {
   }
 
   get roofGap() {
-    if (!this.vehicle.id) return this.level.roofGap;
-    if (!this.vehicle.seatGap || (this.vehicle.id !== 'trike' && !this.level.roofGap && !this.level.isEndless)) return null;
-    const half = this.vehicle.seatGap / 2;
-    return { minX: -half, maxX: half };
+    return vehicleSeatGap(this.vehicle, this.level);
   }
 
   _ep(e){this.events.push(e);}

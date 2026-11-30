@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#172b39" />
+  <meta name="theme-color" content="#163f47" />
   <title>满载特快</title>
   <!-- Poki SDK (automatically falls back to local dev stub when offline) -->
   <!-- POKI_SDK_START --><script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js" onerror="window.__POKI_OFFLINE__=true"></script><!-- POKI_SDK_END -->
   <style>
     * { box-sizing: border-box; }
-    html, body { position: fixed; inset: 0; margin: 0; overflow: hidden; overscroll-behavior: none; background: #172b39; color: #fff1d5; font-family: system-ui, sans-serif; }
+    html, body { position: fixed; inset: 0; margin: 0; overflow: hidden; overscroll-behavior: none; background: #163f47; color: #fff6e3; font-family: system-ui, sans-serif; }
     #game { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
     #rotate-hint { display: none; }
     body.force-landscape #game {
@@ -20,7 +20,7 @@
     }
     @media (orientation: portrait) and (pointer: coarse) {
       #rotate-hint { display: block; position: fixed; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-        min-height: 42px; padding: 6px 16px; color: #fff1d5; background: #193e43; border: 1px solid #cdbb8e; border-radius: 8px; font: 700 13px system-ui, sans-serif; touch-action: manipulation; }
+        min-height: 44px; padding: 6px 16px; color: #163f47; background: #fff6e3; border: 2px solid #163f47; border-radius: 10px; box-shadow: 0 2px #163f47; font: 700 13px system-ui, sans-serif; touch-action: manipulation; }
       body.force-landscape #rotate-hint { left: 8px; bottom: 50%; transform: translate(-40%,50%) rotate(90deg); }
     }
   </style>

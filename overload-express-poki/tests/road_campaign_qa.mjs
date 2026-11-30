@@ -9,6 +9,8 @@ const reducedBasicCrew = new Set([3, 5]);
 const longerRoute = new Set([6, 8, 12, 18]);
 const technicalRoute = new Set([3, 5, 9, 10, 15, 17, 18]);
 const precisionHop = new Set([3, 5, 6, 8, 12, 13, 16]);
+const routeEvents = new Set(['rampLaunch', 'rampLand', 'bonk', 'towerBreak', 'gapDrop', 'rockClear', 'rockBump',
+  'crateSmash', 'crateBump', 'skywalkClear', 'mailCatch', 'mailClear', 'mailDrop', 'closeCall', 'royalRivals']);
 
 function flatCrew(world, type) {
   const { halfW, noseY, noseW, tailY, tailW, roofY } = world.vehicle;
@@ -51,6 +53,18 @@ function ride(world, driver, timing) {
   }
 }
 
+function leadingEdge(world) {
+  const { halfW, noseW, noseY, roofY } = world.vehicle;
+  const c = Math.cos(world.tilt), s = Math.sin(world.tilt);
+  let lead = Math.max((halfW + noseW) * c - noseY * s, halfW * c - roofY * s);
+  for (const rider of world.people) {
+    if (rider.fallen || !rider.grips.length || rider.bridgeRun) continue;
+    lead = Math.max(lead, rider.p0.x * c - rider.p0.y * s + rider.spec.r0,
+      rider.p1.x * c - rider.p1.y * s + rider.spec.r1);
+  }
+  return world.trainX + lead;
+}
+
 function trial(level, driver, timing) {
   const fat = driver === 'fat';
   const flat = fat || driver === 'flat';
@@ -76,23 +90,23 @@ function trial(level, driver, timing) {
   const recovery = [];
   let lastLaunch = null, lastLanding = null;
   let jumps = 0, clean = 0, skywalk = 0;
+  const encounters = {};
   for (let tick = 0; tick < 95 / DT && world.phase === 'running'; tick++) {
     ride(world, driver, timing);
     world.step(DT);
     for (const event of world.drainEvents()) {
+      if (routeEvents.has(event.type)) encounters[event.type] = (encounters[event.type] ?? 0) + 1;
       if (event.type === 'jump') jumps++;
       if (event.type === 'rampLaunch') lastLaunch = world.runTime;
-      if (event.type === 'rampLand') {
-        if (event.kind === 'clean') clean++;
-        if (lastLaunch !== null) {
-          lastLanding = world.runTime;
-          lastLaunch = null;
-        }
-      }
+      if (event.type === 'rampLand' && event.kind === 'clean') clean++;
       if (event.type === 'skywalkClear') skywalk++;
     }
+    if (lastLaunch !== null && world.suspension.landed && !world.suspension.airborne) {
+      lastLanding = world.runTime;
+      lastLaunch = null;
+    }
     const bridge = bridges[recovery.length];
-    if (bridge && world.trainX + world.vehicle.halfW >= bridge.x) {
+    if (bridge && leadingEdge(world) >= bridge.x) {
       recovery.push({ x: bridge.x, seconds: lastLanding === null ? null : world.runTime - lastLanding, inFlight: lastLaunch !== null });
     }
   }
@@ -112,7 +126,8 @@ function trial(level, driver, timing) {
   const loot = world.scoreReceipt?.loot ?? 0;
   return { driver, timing, phase: world.phase, score: world.finalScore, ratingScore: world.rankScore(world.finalScore),
     rank: world.rankOf(world.finalScore).name, boarded: world.departCount, arrived: world.finalCount, maxLayer,
-    seconds: world.runTime, endX: world.trainX, onTime: world.onTime, loot, high, jumps, clean, skywalk, recovery };
+    seconds: world.runTime, endX: world.trainX, onTime: world.onTime, loot, high, jumps, clean, skywalk,
+    mail: world.scoreReceipt?.mail ?? 0, encounters, recovery };
 }
 
 function audit(level) {
@@ -125,10 +140,13 @@ function audit(level) {
   assert.equal(count, level.routeCoins.count);
   assert.equal(coins.star, level.routeCoins.stars);
   assert.equal(coins.gem, level.routeCoins.gems);
+  assert.ok(world.skyRings.filter(ring => ring.coinType !== 'regular' || ring.toy).every(ring => ring.minLayer >= 2),
+    level.id + ' high-value pickups require stacked riders');
   const trials = Object.fromEntries(['flat', 'fat', 'A', 'S', 'SS'].map(driver =>
     [driver, wakeups.map(timing => trial(level, driver, timing))]));
   const walkableDecks = level.tunnels.filter(bridge => bridge.walkableDeck).length;
-  return { station: level.id, vehicle: level.vehicleId, population: level.maxPop, targets: level.targets, walkableDecks,
+  const roadGaps = world.track.features.filter(feature => feature.kind === 'gap').length;
+  return { station: level.id, vehicle: level.vehicleId, population: level.maxPop, targets: level.targets, walkableDecks, roadGaps,
     reference: level.referenceScore, deadline: level.onTimeTarget, coins, trials };
 }
 
@@ -157,12 +175,20 @@ function verify(row) {
   if (row.coins.regular + row.coins.star * 4 + row.coins.gem * 8 > Math.floor(targets[3] * 0.4)) {
     issues.push({ station, coins: row.coins, reason: 'route coin budget exceeds 40% of SS' });
   }
+  if (!trials.SS.some(run => run.clean > 0 && run.high > 0)) {
+    issues.push({ station, reason: 'no SS replay landed cleanly and collected an elevated pickup' });
+  }
+  if (row.roadGaps && !trials.SS.some(run => run.phase === 'arrived' && !run.encounters.gapDrop)) {
+    issues.push({ station, reason: 'no SS replay crossed all road gaps cleanly' });
+  }
   return issues;
 }
 
 const rawStations = process.argv.find(arg => arg.startsWith('--stations='));
 const stations = rawStations ? new Set(rawStations.slice(11).split(',').map(Number)) : null;
-const rows = LEVELS.filter(level => !stations || stations.has(level.index)).map(audit);
+const selectedLevels = LEVELS.filter(level => !stations || stations.has(level.index));
+assert.ok(!stations || selectedLevels.length === stations.size, 'Unknown station in ' + rawStations);
+const rows = selectedLevels.map(audit);
 const issues = rows.flatMap(verify);
 console.log(JSON.stringify({ rows, issues }));
 if (!process.argv.includes('--measure') && issues.length) process.exitCode = 1;

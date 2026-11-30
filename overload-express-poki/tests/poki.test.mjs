@@ -624,8 +624,8 @@ test('Arrival tickets expose the correct actions for campaign, daily, endless an
     const secondary = passed ? [level.isEndless ? 'start_endless' : 'retry'] : [];
     assert.deepEqual(ui.hitboxes.map(b => b.id), [expected, ...secondary, ...(expected === 'open_stations' ? [] : ['open_stations']), 'open_garage']);
     assert.equal(ui.hitboxes.filter(b => b.primary).length, 1);
-    ui.moveResultFocus(1);
-    assert.equal(ui.hitboxes[ui.resultFocus].id,
+    ui.moveMenuFocus(1, true);
+    assert.equal(ui.focusedMenuBox().id,
       passed ? level.isEndless ? 'start_endless' : 'retry' : 'open_stations');
   }
 
@@ -743,6 +743,18 @@ test('a clean capture frame omits floating scores while the live frame retains f
   assert.ok(!words.includes('QA FLOAT'));
   stage.draw(ctx, world, null, { showPlayHud: true });
   assert.ok(words.includes('QA FLOAT'));
+});
+
+test('edge cues distinguish ramp throttle, bridge duck, skywalk jump and seesaw brake', () => {
+  const world = new World('s1');
+  const ui = new PokiUI();
+  ui.visibleTop = 0; ui.visibleBottom = 720; ui.visibleRight = 1280;
+  const labels = [];
+  const ctx = { ...mockCtx(), fillText: text => labels.push(text) };
+  for (const [kind, pedal] of [['ramp', 'boost'], ['bridge', 'brake'], ['skywalk', 'boost'], ['seesaw', 'brake']]) {
+    ui.drawDrivingCue(ctx, world, { kind, pedal });
+  }
+  assert.deepEqual(labels, ['D', 'S', 'W', 'A']);
 });
 
 test('Clean ducking keeps its feedback and does not add a score row', () => {
@@ -1104,13 +1116,13 @@ test('The first station exposes both pedals and the live crew count, and braking
 
   const mapTexts = [];
   const ctxMap = { ...mockCtx(), fillText: (s) => mapTexts.push(String(s)), strokeText: (s) => mapTexts.push(String(s)) };
-  ui.drawStationsModal(ctxMap, w1, store, 0, 1280);
+  ui.drawStationsModal(ctxMap, w1, store);
   assert.ok(mapTexts.some(text => text.includes('ENDLESS MODE')));
   assert.equal(mapTexts.filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0);
 
   const pauseTexts = [];
   const ctxPause = { ...mockCtx(), fillText: (s) => pauseTexts.push(String(s)), strokeText: (s) => pauseTexts.push(String(s)) };
-  ui.drawPauseModal(ctxPause, false, false, 0, 1280);
+  ui.drawPauseModal(ctxPause, false, false);
   assert.equal(pauseTexts.some((s) => s.includes('🔊') || s.includes('🔇')), false, 'Pause modal must use vector sound icons instead of system emojis');
   assert.equal(pauseTexts.filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0);
 
@@ -1233,7 +1245,7 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
   ui.garageTab = 'paint';
   ui.draw(ctx, { world: w3, uiMode: 'play', modal: 'garage', muted: false, progress: store });
   assert.ok(texts.some((s) => s.includes('RUSH HOUR EXPRESS')), 'The ticket retains the earned run title');
-  assert.ok(texts.includes('CAMPAIGN COLLECTION') && texts.includes('Paint'));
+  assert.ok(texts.includes('GARAGE') && texts.includes('Paint'));
   assert.equal(texts.filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0, 'V4 EN render must emit 0 CJK');
 
   // 5) V5 Tactile Toy-Feel: Grab & Dangle Rearrange + Dismiss Refund + Cliffhanger 1.8s Pull-Up Save
@@ -1746,6 +1758,8 @@ test('Endless locks the arrival formation, allows new attachments and only refun
   const arrived = pose();
   stepSec(world, 0.3);
   assert.ok(world.continueEndlessWave(buildEndlessLevel(2)));
+  assert.equal(world.vehicle.id, 'moto');
+  assert.deepEqual(world.suspension.wheels.map(wheel => wheel.offset), [-world.vehicle.wheelX, world.vehicle.wheelX]);
   assert.ok(!world.continueEndlessWave(buildEndlessLevel(3)));
   assert.deepEqual(world.people.map(p => p.id), [left.id, right.id, top.id]);
   assert.deepEqual([world.onBoardCount(), world.remainingPopulation()], [3, 3]);

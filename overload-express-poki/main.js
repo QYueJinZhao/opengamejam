@@ -256,7 +256,7 @@ function resumeAfterAd() {
 
 async function handleTapButton(box) {
   audio.init();
-  if (['pick_loadout_slot', 'pick_level', 'depart', 'start_endless', 'reset', 'undo', 'jump'].includes(box.id)) playerAction();
+  if (['pick_loadout_slot', 'pick_level', 'depart', 'reset', 'undo', 'jump'].includes(box.id)) playerAction();
   switch (box.id) {
     case 'pause':
       openMenu('pause');
@@ -298,6 +298,7 @@ async function handleTapButton(box) {
       openMenu('garage');
       break;
     case 'close_modal':
+      if (modal === 'endless_vehicle') ui.endlessDraft = null;
       modal = menuHistory.pop() || null;
       resumeGameplay();
       break;
@@ -328,10 +329,39 @@ async function handleTapButton(box) {
     case 'pick_level':
       startMainLevel(box.idx, false);
       break;
-    case 'start_endless':
-      if (!progress.isEndlessUnlocked()) break;
-      startLevelObj(buildEndlessLevel(1), { showTitle: false });
+    case 'start_endless': {
+      if (!progress.isEndlessUnlocked() || modal === 'endless_vehicle') break;
+      const level = buildEndlessLevel(1);
+      const vehicleId = progress.getVehicleId(level);
+      ui.endlessDraft = { level, vehicleId, starting: false };
+      ui.focusByScreen.set('endless_vehicle', `pick_endless_vehicle:${vehicleId}`);
+      openMenu('endless_vehicle');
       break;
+    }
+    case 'pick_endless_vehicle': {
+      const draft = ui.endlessDraft;
+      if (modal === 'endless_vehicle' && draft && !draft.starting && progress.isVehicleUnlocked(box.vehicleId)) {
+        draft.vehicleId = box.vehicleId;
+      }
+      break;
+    }
+    case 'confirm_endless': {
+      const draft = ui.endlessDraft;
+      if (modal !== 'endless_vehicle' || !draft || draft.starting) break;
+      draft.starting = true;
+      try {
+        const selected = await progress.transaction(() => ui.endlessDraft === draft &&
+          progress.isEndlessUnlocked() && progress.selectVehicle(draft.vehicleId, true));
+        if (selected && ui.endlessDraft === draft && modal === 'endless_vehicle') {
+          ui.endlessDraft = null;
+          playerAction();
+          startLevelObj(draft.level);
+        }
+      } finally {
+        draft.starting = false;
+      }
+      break;
+    }
     case 'endless_next_wave':
       launchNextEndlessWave();
       break;
@@ -436,7 +466,7 @@ platform.onPointerDown((pts) => {
     const boarding = !modal && uiMode === 'play' && world.isBoardingPhase() && ui.isInPlayArea(vx, vy);
     const local = boarding && grabPtrId === null && sprayPtrId === null && (!hit || hit.id === 'score_guide')
       ? stage.virtualToTrain(vx, vy, world) : null;
-    if (modal === 'result') ui.resultFocus = -1;
+    ui.keyboardFocus = false;
     if (hit) {
       if (hit.hold) {
         heldButtons.set(pt.id, hit.id);
@@ -525,9 +555,21 @@ platform.onPointerUp((pts) => {
 });
 
 // Keyboard Shortcuts (Poki Desktop First!)
-platform.onKeyDown((code) => {
+platform.onKeyDown((code, event) => {
   if (adPaused || paused) return;
   audio.init();
+
+  const canNavigate = modal || uiMode === 'title' || world.isBoardingPhase();
+  const ready = canNavigate && ui.acceptsInput(world, uiMode, modal);
+  if (ready && code === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    event.preventDefault();
+    ui.moveMenuFocus(event.shiftKey ? -1 : 1);
+    return;
+  }
+  if (ready && (modal || uiMode === 'title') && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(code)) {
+    ui.moveMenuFocus(code === 'ArrowRight' || code === 'ArrowDown' ? 1 : -1, true);
+    return;
+  }
 
   if (modal === 'result') {
     if (!ui.acceptsInput(world, uiMode, modal)) return;
@@ -536,24 +578,34 @@ platform.onKeyDown((code) => {
       return;
     }
     if (!ui.hitboxes.length) return;
-    if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(code)) {
-      ui.moveResultFocus(code === 'ArrowRight' || code === 'ArrowDown' ? 1 : -1);
-    } else if (code === 'KeyR') {
+    if (code === 'KeyR') {
       handleTapButton({ id: 'retry' });
     } else if (code === 'Space' || code === 'Enter') {
-      const button = ui.hitboxes[ui.resultFocus] || ui.hitboxes.find(box => box.primary);
+      const button = ui.focusedMenuBox() || ui.hitboxes.find(box => box.primary);
       if (button) handleTapButton(button);
     }
     return;
   }
   if (code === 'KeyP' || code === 'Escape') {
-    if (modal === 'pause' || ['garage', 'stations', 'score_guide'].includes(modal)) handleTapButton({ id: 'close_modal' });
-    else if (!modal && uiMode === 'play' && world.phase !== 'arrived') openMenu('pause');
+    if (modal === 'pause' || ['garage', 'stations', 'score_guide', 'endless_vehicle'].includes(modal)) handleTapButton({ id: 'close_modal' });
+    else if (!modal && uiMode === 'play' && world.phase !== 'arrived') {
+      ui.keyboardFocus = true;
+      openMenu('pause');
+    }
     return;
   }
   if (code === 'KeyR' && uiMode === 'play' && world.phase !== 'arrived' && (!modal || modal === 'pause')) {
     restartStation();
     return;
+  }
+
+  if (ready && (code === 'Space' || code === 'Enter')) {
+    const button = ui.focusedMenuBox();
+    if (button) {
+      platform.keys.delete(code);
+      handleTapButton(button);
+      return;
+    }
   }
 
   if (uiMode === 'title' && !modal && (code === 'Space' || code === 'Enter')) {
@@ -811,7 +863,7 @@ function handleEvents() {
         _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 22, L('RIDER LOST', '乘客跌落'), _C3, 18);
       }
     } else if (ev.type === 'depart') {
-      audio.whistle();
+      audio.departure();
       _shk(7);
     } else if (ev.type === 'endlessWave') {
       _toast(L(`WAVE ${ev.wave} · ${ev.veterans} LOCKED · +${ev.population} SEATS`,
@@ -988,8 +1040,9 @@ function tick(now) {
     ? (grabbed.dragZone === 'train' ? { x: grabbed.p1.x, y: grabbed.p1.y + grabbed.spec.bone / 2 } : null)
     : sprayPt;
   let cursor = grabbed ? 'grabbing' : '';
-  if (!previewPt && uiMode === 'play' && !modal && world.phase === _S1 && platform.hover.active) {
-    const { vx, vy } = screenToVirtual(platform.hover.x, platform.hover.y);
+  const pointer = platform.hover.active ? screenToVirtual(platform.hover.x, platform.hover.y) : null;
+  if (!previewPt && uiMode === 'play' && !modal && world.phase === _S1 && pointer) {
+    const { vx, vy } = pointer;
     if (!world.grabbedPerson && ui.isInPlayArea(vx, vy)) {
       const loc = stage.virtualToTrain(vx, vy, world);
       const scene = stage.virtualToScene(vx, vy);
@@ -998,13 +1051,11 @@ function tick(now) {
       else if (world.crewDropZone(loc.x, loc.y, scene.y - GROUND_Y) !== 'platform') previewPt = loc;
     }
   }
-  if (platform.canvas.style.cursor !== cursor) platform.canvas.style.cursor = cursor;
-
   const ctx = platform.ctx;
   ctx.save();
   ctx.setTransform(platform.dpr, 0, 0, platform.dpr, 0, 0);
   if (platform.winH > platform.winW) {
-    ctx.fillStyle = '#172b39';
+    ctx.fillStyle = '#163F47';
     ctx.fillRect(0, 0, platform.winW, platform.winH);
   }
   ctx.translate(viewOffX, viewOffY);
@@ -1055,11 +1106,17 @@ function tick(now) {
     leftV,
     rightV,
     isTouch: platform.isTouchDevice,
+    pointer,
     resultMeta,
   });
+  if (pointer && !grabbed) {
+    const button = ui.hitTest(pointer.vx, pointer.vy, true);
+    if (button) cursor = button.disabled ? 'not-allowed' : 'pointer';
+  }
+  if (platform.canvas.style.cursor !== cursor) platform.canvas.style.cursor = cursor;
   drawnMetrics = platform.metricsVersion;
   if (rotateFooter) {
-    ctx.fillStyle = '#172b39';
+    ctx.fillStyle = '#163F47';
     ctx.fillRect(leftV, bottomV - rotateFooter, rightV - leftV, rotateFooter + 1);
   }
 

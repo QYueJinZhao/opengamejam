@@ -175,12 +175,12 @@ export class WebPlatform {
     // Keyboard (prevent Poki page scroll on Space/Arrows!)
     const BLOCKED = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
+      if (e.target instanceof HTMLButtonElement && ['Enter', 'Space', 'Tab'].includes(e.code)) return;
       if (BLOCKED.has(e.code)) e.preventDefault();
       this.isTouchDevice = false;
       if (!e.repeat) {
         this.keys.add(e.code);
-        this._keyDown.forEach((f) => f(e.code));
+        this._keyDown.forEach((f) => f(e.code, e));
       }
     });
     window.addEventListener('keyup', (e) => {

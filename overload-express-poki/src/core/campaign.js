@@ -23,14 +23,15 @@ const CRATE_BEATS = {
 const LOW_GATE_OFFSETS = {
   2: { 1: 276, 4: 300 },
   5: { 1: 330 },
-  8: { 1: 398, 5: 405 },
+  8: { 1: 398, 5: 469 },
   18: { 1: 432, 5: 470 },
 };
 
-const CREST_OFFSETS = {
+const BEAT_OFFSETS = {
   2: { 0: -90, 3: -90 },
   5: { 0: -95 },
-  8: { 0: -115, 4: -100 },
+  // Limit the grade at the relocated bridge's exit.
+  8: { 0: -115, 4: -100, 6: 32 },
   18: { 0: -125, 4: -155 },
 };
 
@@ -57,7 +58,7 @@ export function campaignTrack(level) {
   const distance = Math.round(maxSpeed * 17.05) + extra.length * spacing;
   const hill = (center, len, grade) => slopes.push({ x: Math.round(center - len / 2), len: Math.round(len), grade });
   for (const [slot, beat] of [...route].entries()) {
-    const center = starts + slot * spacing + (CREST_OFFSETS[index]?.[slot] || 0);
+    const center = starts + slot * spacing + (BEAT_OFFSETS[index]?.[slot] || 0);
     const gateShift = LOW_GATE_OFFSETS[index]?.[slot] || 0;
     decisions.push(center + gateShift);
     const grade = 0.16 + world * 0.022 + (slot % 3) * 0.014;

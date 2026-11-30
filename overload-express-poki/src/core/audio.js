@@ -325,16 +325,12 @@ export class AudioEngine {
     });
   }
 
-  whistle() {
+  departure() {
     this.platform.vibrate('heavy');
-    if (!this.allow('whistle', 250)) return;
-    this.playBuf('whistle', 0.82, (ch, sr) => {
-      for (const f of [311.13, 392.0, 466.16]) {
-        // 起音微升 -> 稳鸣 -> 尾音微降的真实列车汽笛三和弦
-        _mt(ch, sr, { type: 'saw', f0: f * 0.96, f1: f, delay: 0, dur: 0.10, vol: 0.13, attack: 0.06, sustain: 0.10, linearFreq: true, decayK: 1 });
-        _mt(ch, sr, { type: 'saw', f0: f, f1: f, delay: 0.08, dur: 0.46, vol: 0.13, attack: 0.02, sustain: 0.42, decayK: 2.5 });
-        _mt(ch, sr, { type: 'saw', f0: f, f1: f * 0.91, delay: 0.50, dur: 0.30, vol: 0.12, attack: 0.015, linearFreq: true, decayK: 5.2 });
-      }
+    if (!this.allow('departure', 250)) return;
+    this.playBuf('departure', 0.22, (ch, sr) => {
+      _mt(ch, sr, { f0: 158, f1: 122, dur: 0.21, vol: 0.082, attack: 0.016, decayK: 3.4 });
+      _mt(ch, sr, { f0: 316, f1: 244, dur: 0.17, vol: 0.035, attack: 0.019, decayK: 4.2 });
     });
   }
 
@@ -348,15 +344,16 @@ export class AudioEngine {
   }
 
   throttle(speedRatio, powered) {
-    if (!this.allow('throttle', 240)) return;
+    if (!this.allow('throttle', 390)) return;
     const moving = speedRatio > 0.45;
-    const base = (powered ? 84 : 148) * (moving ? 1.4 : 1);
+    const base = (powered ? 92 : 127) * (moving ? 1.24 : 1);
     this.playBuf(`drive_${Number(powered)}_${Number(moving)}`, 0.39, (ch, sr) => {
-      _mt(ch, sr, { type: powered ? _W3 : _W0, f0: base, f1: base * 1.7, dur: 0.38,
-        vol: powered ? 0.20 : 0.12, attack: 0.018, sustain: 0.075, decayK: 3.4 });
-      _mt(ch, sr, { f0: base * 2, f1: base * 3.4, delay: 0.016, dur: 0.33, vol: 0.07,
-        attack: 0.025, sustain: 0.06, decayK: 4.2 });
-      _mn2(ch, sr, { dur: 0.23, vol: 0.18, cutoff: powered ? 850 : 1550, seed: 610 });
+      const end = base * 1.48;
+      _mt(ch, sr, { f0: base, f1: end, dur: 0.38, vol: powered ? 0.10 : 0.085,
+        attack: 0.022, sustain: 0.058, decayK: 4 });
+      _mt(ch, sr, { f0: base * 2, f1: end * 2, dur: 0.31, vol: powered ? 0.040 : 0.032,
+        attack: 0.028, sustain: 0.045, decayK: 4.6 });
+      _mn2(ch, sr, { delay: 0.01, dur: 0.20, vol: 0.064, cutoff: powered ? 480 : 610, seed: 610 });
     });
   }
 
@@ -386,15 +383,15 @@ export class AudioEngine {
         volume.connect(this.master);
         return { band, volume };
       };
-      this.movement = { wheels: movementVoice(0.72), air: movementVoice(0.48) };
+      this.movement = { wheels: movementVoice(0.84), air: movementVoice(0.48) };
       noise.start();
     }
     const ratio = _mn(1.65, _ab(speedRatio));
     const { wheels, air } = this.movement;
     const level = running && !this.paused ? ratio : 0;
-    wheels.band.frequency.setTargetAtTime(490 + ratio * 1040, ctx.currentTime, 0.008);
+    wheels.band.frequency.setTargetAtTime(390 + ratio * 500, ctx.currentTime, 0.008);
     air.band.frequency.setTargetAtTime(260 + ratio * 185, ctx.currentTime, 0.008);
-    wheels.volume.gain.setTargetAtTime(onRail ? level * 0.20 : 0, ctx.currentTime, 0.004);
+    wheels.volume.gain.setTargetAtTime(onRail ? level * 0.14 : 0, ctx.currentTime, 0.004);
     air.volume.gain.setTargetAtTime(onRail ? 0 : level * 0.10, ctx.currentTime, 0.008);
   }
 

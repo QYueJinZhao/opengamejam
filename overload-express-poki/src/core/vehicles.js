@@ -17,3 +17,10 @@ export function vehicleById(id) {
 export function stationVehicle(station) {
   return VEHICLES.findLast(vehicle => station >= vehicle.station) || VEHICLES[0];
 }
+
+export function vehicleSeatGap(vehicle, level) {
+  if (!vehicle.id) return level?.roofGap;
+  if (!vehicle.seatGap || (vehicle.id !== 'trike' && !level?.roofGap && !level?.isEndless)) return null;
+  const half = vehicle.seatGap / 2;
+  return { minX: -half, maxX: half };
+}

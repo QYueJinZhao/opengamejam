@@ -10,6 +10,9 @@ import { FORMATION_GUIDES } from './station_formations.mjs';
 const started = performance.now();
 const checks = [];
 const quick = process.argv.includes('--quick');
+const requestedStation = process.argv.find(arg => arg.startsWith('--station='))?.slice('--station='.length);
+const campaignLevels = requestedStation ? LEVELS.filter(level => level.id === requestedStation) : LEVELS;
+assert.ok(campaignLevels.length, 'Unknown campaign station: ' + requestedStation);
 const degrees = radians => radians * 180 / Math.PI;
 const interactionTypes = new Set(['rampLaunch', 'rampLand', 'closeCall', 'crateSmash', 'crateBump', 'rockBump', 'rockClear', 'gapDrop', 'skywalkClear']);
 const limits = { throttleSeconds: .3, lift: 6, gain: 120, jumpMs: 16, gap: 3.8, actions: 6, pitchDifference: 5 };
@@ -199,7 +202,7 @@ function terrainInteraction(world, seen) {
 }
 
 function checkCampaign() {
-  for (const level of LEVELS) {
+  for (const level of campaignLevels) {
     const world = new World(level, 1000 + 97 * level.index);
     buildFormation(world, FORMATION_GUIDES[level.id].recipe, true);
     assert.ok(world.depart(), level.id);
@@ -272,7 +275,7 @@ function checkIdleSumos() {
     return world;
   }
 
-  for (const level of LEVELS) {
+  for (const level of campaignLevels) {
     const world = flatSumoRide(level);
     const rank = world.rankOf(world.finalScore);
     const ratingScore = world.rankScore(world.finalScore);
