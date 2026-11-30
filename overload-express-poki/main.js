@@ -808,6 +808,12 @@ function handleEvents() {
     } else if (ev.type === 'braking') {
       _shk(4);
       _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 88, L('⚠ BRAKE AHEAD', '⚠ 前方进站制动'), '#F59E0B', 20);
+    } else if (ev.type === 'tipWarning') {
+      audio.brakeScreech();
+    } else if (ev.type === 'tipSpill') {
+      audio.snap();
+      if (!reducedMotion.matches) _shk(4);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 27, L('TOWER TIPPED!', '翻塔啦！'), '#FB923C', 24);
     } else if (ev.type === 'bonk') {
       audio.bonk();
       _shk(7);
@@ -990,7 +996,7 @@ function tick(now) {
         // Seamless looping live background showcase with smart auto-duck / auto-jump
         if (world.trainX > (world.level.distance || 2400) - 420) world.trainX = 220;
         const ta = world.tunnelAlert;
-        world.crouching = Boolean(ta && !ta.walkableDeck && ta.dist < 180 && ta.dist > -(ta.len || 200));
+        world.crouching = Boolean(world.tipWarning || (ta && !ta.walkableDeck && ta.dist < 180 && ta.dist > -(ta.len || 200)));
         if (ta && ta.walkableDeck && ta.dist > 40 && ta.dist < 130 && !world.crouching) world.triggerJump();
       } else {
         world.crouching = uiMode === 'play' && world.phase === _S0 && isDuckHeld();
@@ -1055,7 +1061,7 @@ function tick(now) {
   }
   if (viewfinder.flash && !modal) drawShutterFrame(ctx, viewfinder.flash, leftV, rightV);
   if (uiMode === 'play' && !modal && stage.banner && (world.phase === 'arrived' ||
-      (!world.tunnelAlert && !world.passingAlert && !world.terminalBrakeActive))) {
+      (!world.tunnelAlert && !world.passingAlert && !world.terminalBrakeActive && !world.tipWarning))) {
     stage.drawBanterBanner(ctx);
   }
 

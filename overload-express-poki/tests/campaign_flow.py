@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
-from featured_routes_pitch import FORMATION_TARGET, ROLES, play_route
+from featured_routes_pitch import DUCK_CUE, FORMATION_TARGET, ROLES, play_route
 from pitch_qa import FRAME_TEXT, ROOT
 
 
@@ -72,7 +72,7 @@ def run(out, campaign_only=False):
                         score = int(labels[labels.index('TOTAL SCORE') + 1])
                         grade = labels[labels.index('GRADE') + 1]
                         break
-                    duck = any(re.search(r'^▼ (DUCK NOW|STAY LOW)|BRAKE!|EXPRESS PASSING', text) for text in labels)
+                    duck = any(re.search(DUCK_CUE, text) for text in labels)
                     jump = any(re.search(r'JUMP NOW!|PULL UP!|SAVE CREW!', text) for text in labels)
                     if held != duck:
                         (page.keyboard.down if duck else page.keyboard.up)('s')

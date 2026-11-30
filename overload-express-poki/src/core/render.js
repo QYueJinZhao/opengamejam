@@ -5,7 +5,7 @@
 // - 导出 drawPortrait() 供底部立体角色卡绘制真实迷你头像
 // - 短视频爆点导演：撞洞 1.18x 动态镜头特写 + 夸张厚描边大字吐槽横幅
 
-import { TRAIN, TRAIN_ANCHORS, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength, jumpAssist } from './physics.js';
+import { TRAIN, TRAIN_ANCHORS, TRAIN_TILT_WARNING, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength, jumpAssist } from './physics.js';
 import { COIN_TYPES } from './coins.js';
 import { BRIDGE_DEPTH } from './bridge_run.js';
 import { TRAIN_SKINS } from './levels.js';
@@ -704,7 +704,7 @@ export class StageRenderer {
   }
 
   trainBaseY(world) {
-    return this.trackGround(world, world.trainX) + world.bumpY;
+    return GROUND_Y + world.trainBaseY() - this.railFocusY;
   }
 
   virtualToScene(vx, vy) {
@@ -923,7 +923,7 @@ export class StageRenderer {
       }
       // 4) Terminal Brake OR Overload Crush Hot Wheel Sparks + L3/L4 Spire Flame Badge
       const cntNow = world.onBoardCount();
-      if ((world.braking || cntNow >= 7) && world.speed > 40) {
+      if ((world.braking || cntNow >= 7) && world.speed > 40 && _ab(world.tilt) <= TRAIN_TILT_WARNING) {
         _sv(ctx);
         for (let k = 0; k < (world.braking ? 10 : 6); k++) {
           const phase = ((t * 16 + k * 0.37) % 1);
@@ -1814,7 +1814,7 @@ export class StageRenderer {
     canvas.height = 246;
     const ctx = canvas.getContext('2d');
     ctx.translate(TRAIN.halfW + TRAIN.tailW + 21, 224);
-    this.drawTrainBody(ctx, { trainX: 0, gear: {} }, skin, 0);
+    this.drawTrainBody(ctx, { trainX: 0, gear: {} }, skin);
     this.previewPaints.set(skin.id, canvas);
     return canvas;
   }
@@ -1823,22 +1823,53 @@ export class StageRenderer {
     const { halfW, roofY, floorY, noseW, noseY, tailW, tailY } = TRAIN;
     const height = floorY - roofY;
     const ink = '#26303a';
+    const onRoute = world.phase === _S0 || world.phase === 'arrived';
+    const angle = onRoute ? world.tilt : 0;
+    const c = _cs(angle), s = _sn(angle);
+    const reduceMotion = this.reduceMotion;
+    const baseY = onRoute ? world.trainBaseY() : 0;
+    const skid = world.phase === _S0 && world.speed > 40 ? _mn(1, _mx(0, (_ab(angle) - TRAIN_TILT_WARNING) / 0.075)) : 0;
+    const loadedSide = onRoute ? Math.sign(angle + world.slopePitch) || Math.sign(angle) : 0;
+    const shadowY = onRoute ? world.trackY(world.trainX) - baseY : 0;
+    _sv(ctx);
+    _tr(ctx, s * shadowY, c * shadowY);
+    if (onRoute) _rt(ctx, -angle - world.slopePitch);
     _el(ctx, 4, -2, halfW + 46, 11, 0, 'rgba(15, 23, 42, 0.32)');
+    _r(ctx);
     for (const x of [-halfW + 42, halfW - 42]) {
+      let wx = x, wy = -16;
+      if (onRoute) {
+        const dx = x * c + 16 * s;
+        const lift = Math.sign(x) === loadedSide ? 0 : skid * (reduceMotion ? 4 : 4 + 2 * _sn(world.time * 24));
+        const dy = world.trackY(world.trainX + dx) - baseY - 16 - lift;
+        wx = dx * c + dy * s;
+        wy = dy * c - dx * s;
+        _ln(ctx, x, floorY - 8, wx, wy, ink, 10);
+        _ln(ctx, x, floorY - 8, wx, wy, '#806c56', 3.4);
+      }
       _sv(ctx);
-      _tr(ctx, x, -16);
+      _tr(ctx, wx, wy);
       _ci(ctx, 0, 0, 16, skin.bodyBot, ink, 3.6);
       _rt(ctx, world.trainX / 22);
       _m2(ctx, -11, 0, 11, 0); _mt(ctx, 0, -11); _lt(ctx, 0, 11);
       _st(ctx, skin.stripe, 2.4);
       _ci(ctx, 0, 0, 4.2, ink);
       _r(ctx);
+      if (skid && Math.sign(x) === loadedSide) {
+        for (let k = 0; k < 6; k++) {
+          const t = ((reduceMotion ? 0 : world.time * 11) + k * 0.19) % 1;
+          const sx = wx - 12 - t * (18 + k * 4), sy = wy + 13 - t * (9 + k * 4);
+          _ln(ctx, sx, sy, sx - 5 - 7 * skid, sy - 3, k % 2 ? _C16 : _C5, 2 + skid);
+        }
+      }
     }
 
+    _sv(ctx);
+    if (skid && !reduceMotion) _tr(ctx, _sn(world.time * 38) * skid * 1.6, 0);
     _rb(ctx, -halfW - tailW, tailY, tailW + 6, floorY - tailY, 5, skin.bodyBot, ink, 3);
     _rb(ctx, halfW - 4, noseY + 4, noseW + 4, floorY - noseY - 4, 8, skin.bodyTop, ink, 3);
     _rf(ctx, halfW + 4, noseY + 12, noseW - 9, 4, skin.stripe);
-    _ci(ctx, halfW + noseW - 6, noseY + 26, 9, '#ffdc86', ink, 2.4);
+    _ci(ctx, halfW + noseW - 6, noseY + 26, 9, skid ? '#ffb872' : '#ffdc86', ink, 2.4);
     _rb(ctx, halfW + noseW - 4, floorY - 14, 12, 14, 3, skin.bodyBot, ink, 2.2);
     _rb(ctx, halfW - 40, roofY - 20, 14, 22, 3, '#414850', ink, 2.4);
 
@@ -1899,6 +1930,7 @@ export class StageRenderer {
     _fn(ctx, '800 10px ' + FONT);
     _ta(ctx, _AC);
     _ft(ctx, trSkinName(skin), 0, floorY - 11);
+    _r(ctx);
   }
 
   drawAnchors(ctx, world, showPlayHud = true) {
@@ -2105,7 +2137,8 @@ export class StageRenderer {
     const ang = Math.atan2(dy, dx) + _PI / 2;
     const swaying = p.swayUntil > (world?.runTime ?? Infinity);
     const taut = spec.id === _S4 && (p.geckoMode === 'tie' || p.geckoMode === 'span');
-    const strained = swaying || rival || pose?.carriesKing || (p.strainMax || 0) > (taut ? 0.4 : 0.74);
+    const strained = swaying || world?.tipWarning?.riderId === p.id || rival ||
+      pose?.carriesKing || (p.strainMax || 0) > (taut ? 0.4 : 0.74);
     const mood = p.fallen || p.grabbed ? 'panic' : p.mood === 'cheer' ? 'victory'
       : p.mood === 'crouch' ? 'brace' : strained ? 'strain'
       : p.mood === 'panic' ? 'panic' : 'calm';

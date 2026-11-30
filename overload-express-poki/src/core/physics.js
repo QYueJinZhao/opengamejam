@@ -13,6 +13,10 @@ const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, f
 export { LEVELS, PASSENGER_META, buildDailyLevel, buildEndlessLevel };
 export const DT = 1 / 120;
 export const PLATFORM_FLOOR = 22;
+const DEGREE = _PI / 180;
+const MAX_TRAIN_TILT = 26 * DEGREE;
+const MIN_TIPPING_ANGLE = 20 * DEGREE;
+export const TRAIN_TILT_WARNING = 18 * DEGREE;
 
 export function legLength(spec) {
   return spec.id === _T1 ? 11 : Math.max(10, spec.r0 * 0.78);
@@ -115,6 +119,12 @@ export const BODY_TYPES = [
 ];
 
 export const TYPE_MAP = Object.fromEntries(BODY_TYPES.map((t) => [t.id, t]));
+
+function roofFriction(rider, icy, sumoBase, ironFat) {
+  if ((ironFat || icy) && rider.typeId === _T1) return 1;
+  const adjustment = sumoBase ? 0.12 : icy ? -0.22 : 0;
+  return _mx(0.14, _mn(0.99, rider.spec.roofFric + adjustment));
+}
 
 function buildTrainAnchors() {
   const anchors = [];
@@ -405,6 +415,8 @@ export class World {
   }
 
   resetArrivalFeedback() {
+    this.trainLift = 0;
+    this.tipRisk = null;
     this.arrivalLoss = null;
     this.rivalSeconds = new Map();
     this.cannonCoin = false;
@@ -741,6 +753,8 @@ export class World {
 
   trackY(x) { return this.track.yAt(x); }
 
+  trainBaseY() { return this.trackY(this.trainX) + this.bumpY - this.trainLift; }
+
   _buildSkyRings(lv) {
     const dist = (lv && lv.distance) || 3400;
     const lowTuns = (lv?.tunnels || []).filter((t) => !t.walkableDeck);
@@ -891,6 +905,7 @@ export class World {
   stepSkyRings(dt) {
     const rings = this.skyRings;
     if (!rings || !rings.length) return;
+    const trainY = this.trainBaseY();
     for (let i = 0; i < rings.length; i++) {
       const r = rings[i];
       if (r.popT > 0) r.popT = _mx(0, r.popT - dt);
@@ -898,7 +913,7 @@ export class World {
       const rx = r.x - this.trainX;
       if (_ab(rx) > TRAIN.halfW + 180) continue;
       const ringY = this.trackY(r.x) + r.y;
-      const relativeY = ringY - this.trackY(this.trainX) - this.bumpY;
+      const relativeY = ringY - trainY;
       for (let j = 0; j < this.people.length; j++) {
         const p = this.people[j];
         if (p.fallen || p.flying) continue;
@@ -2198,11 +2213,14 @@ export class World {
     const massBias = stats.norm * _mn(1.15, stats.totalMass / 18);
     const accelPitch = (this.accelX / 1100) * 0.19;
     const termDive = this.terminalBrakeActive ? ((this.level.terminalBrake && this.level.terminalBrake.noseDive) || 0.14) * 0.62 * (1 - 0.45 * this.crouchBlend) : 0;
-    const targetTilt = _mx(-0.46, _mn(0.46, massBias * 0.34 - accelPitch - (this.slopePitch || 0) + termDive));
+    const targetTilt = _mx(-MAX_TRAIN_TILT, _mn(MAX_TRAIN_TILT, massBias * 0.34 - accelPitch - this.slopePitch + termDive));
     this.tiltV += ((targetTilt - this.tilt) * 24 - this.tiltV * 5.8) * dt;
-    this.tilt += this.tiltV * dt;
+    this.tilt = _mx(-MAX_TRAIN_TILT, _mn(MAX_TRAIN_TILT, this.tilt + this.tiltV * dt));
+    if (_ab(this.tilt) === MAX_TRAIN_TILT && this.tilt * this.tiltV > 0) this.tiltV = 0;
 
+    this.updateTrainLift();
     this.stepPhysics(dt, activeCrouch);
+    this.stepTipping(dt);
     this.stepMail();
     if (this.bridgeBank) {
       this.bridgeBank.remaining -= dt / 1.2;
@@ -2214,6 +2232,104 @@ export class World {
     const score = this.onBoardScore();
     if (alive > this.peakOnBoard) this.peakOnBoard = alive;
     if (score > this.peakScore) this.peakScore = score;
+  }
+
+  updateTrainLift() {
+    this.trainLift = 0;
+    if (this.phase !== _S0 && this.phase !== _S3) return;
+    const c = _cs(this.tilt), s = _sn(this.tilt);
+    const baseY = this.trainBaseY();
+    for (const end of [-TRAIN.halfW - TRAIN.tailW, TRAIN.halfW + TRAIN.noseW + 8]) {
+      const x = this.trainX + end * c - TRAIN.floorY * s;
+      const y = baseY + end * s + TRAIN.floorY * c;
+      this.trainLift = _mx(this.trainLift, y - this.trackY(x) + 3);
+    }
+  }
+
+  get tipWarning() {
+    if (!this.tipRisk || this.tipRisk.spilled) return null;
+    const deck = this.tunnelAlert;
+    // Let a low-risk wobble yield to the skywalk takeoff window.
+    if (_ab(this.tilt) < MIN_TIPPING_ANGLE && deck?.walkableDeck &&
+        deck.dist > -60 && deck.dist <= (deck.jumpAt ?? 125) + 30) return null;
+    return this.tipRisk;
+  }
+
+  exposedTowerTop() {
+    const carrying = new Set(), tied = new Set();
+    const byId = this.syncPeopleIndex();
+    for (const rider of this.people) {
+      if (!onTrain(rider) || rider.flying || rider.cliffhanger) continue;
+      if (this.isRoofTie(rider, byId)) {
+        for (const grip of rider.grips) {
+          const target = grip.kind === 'tie' && byId.get(grip.targetId);
+          if (target && onTrain(target)) tied.add(this.boardingStack(target).root.id);
+        }
+      }
+      for (const grip of rider.grips) {
+        if (grip.kind === 'shoulder') carrying.add(grip.targetId);
+      }
+    }
+
+    let top = null, topLayer = 0, tipAngle = Infinity;
+    for (const rider of this.people) {
+      if (!onTrain(rider) || rider.flying || rider.cliffhanger || carrying.has(rider.id) ||
+          !rider.grips.some(grip => grip.kind === 'shoulder')) continue;
+      const { layer, root } = this.boardingStack(rider);
+      if (tied.has(root.id) || this.isGapSpan(root) || rider.royalSeat === 'soft') continue;
+      const singleSumo = rider.typeId === _T1 && rider.sumoSupportCount === 1;
+      if (!singleSumo && (root.typeId === _T1 || layer < (rider.typeId === _T3 ? 3 : 4))) continue;
+
+      // Roof friction sets the role order. Height adds leverage to a shoulder hold.
+      const gripAngle = singleSumo ? 21 * DEGREE : Math.atan(roofFriction(rider, this.level.icyRoof, false, false));
+      const minimum = _mx(MIN_TIPPING_ANGLE, gripAngle - _mx(0, layer - 3) * 0.75 * DEGREE);
+      if (minimum < tipAngle || (minimum === tipAngle && layer > topLayer)) {
+        top = rider;
+        topLayer = layer;
+        tipAngle = minimum;
+      }
+    }
+    return top && { rider: top, tipAngle };
+  }
+
+  stepTipping(dt) {
+    const angle = _ab(this.tilt);
+    const warnAngle = (this.level.icyRoof ? 13 : 16) * DEGREE;
+    if (this.phase !== _S0 || this.speed < 40 || angle < warnAngle - 2 * DEGREE) {
+      this.tipRisk = null;
+      return;
+    }
+    if (this.tipRisk?.spilled || (!this.tipRisk && angle < warnAngle)) return;
+    const exposed = this.exposedTowerTop();
+    if (!exposed) { this.tipRisk = null; return; }
+
+    const { rider, tipAngle } = exposed;
+    if (!this.tipRisk) {
+      this.tipRisk = { riderId: rider.id, progress: 0, spilled: false };
+      this._ep({ type: 'tipWarning' });
+    }
+    const risk = this.tipRisk;
+    if (risk.riderId !== rider.id) {
+      risk.riderId = rider.id;
+      risk.progress = 0;
+    }
+    if (this.crouchBlend >= 0.55 || angle < tipAngle) {
+      risk.progress = _mx(0, risk.progress - dt * 3.5);
+      return;
+    }
+    risk.progress = _mn(1, risk.progress + dt * (1 + (angle - tipAngle) / (11 * DEGREE)) / 0.62);
+    if (risk.progress < 1) return;
+
+    // Spend this tilt episode on the exposed top. The rest of the tower keeps its grips.
+    risk.spilled = true;
+    rider.grips.length = 0;
+    rider.routeImpact = { reason: 'tip', at: this.time };
+    const side = Math.sign(this.tilt);
+    for (const point of [rider.p0, rider.p1]) {
+      point.ox = point.x - side * 230 * dt;
+      point.oy = point.y + 58 * dt;
+    }
+    this._ep({ type: 'tipSpill', riderId: rider.id, x: rider.p1.x, y: rider.p1.y });
   }
 
   /** 到站结算时统计本局「角色技巧与机制高光加分」及「主要折损原因」 */
@@ -2793,18 +2909,14 @@ export class World {
   }
 
   solveSurfaces(ironFat, cos, sin) {
-    const railY = this.trackY(this.trainX) + this.bumpY;
+    const railY = this.trainBaseY();
     const openGap = this.level.roofGap && !this.people.some(p => this.isGapSpan(p)) ? this.level.roofGap : null;
     const active = this._active, n = this._activeCount;
     // Train, bridge and ground contacts.
     for (let i = 0; i < n; i++) {
       const p = active[i];
       const onSumoBase = p.grips.some((g) => g.kind !== 'anchor' && this._byId.get(g.targetId)?.typeId === _T1);
-      const icyPenalty = this.level.icyRoof && !onSumoBase ? -0.22 : 0;
-      const sumoBaseFric = onSumoBase ? 0.12 : 0;
-      const effFric = (ironFat || this.level.icyRoof) && p.typeId === _T1
-        ? 1
-        : _mx(0.14, _mn(0.99, p.spec.roofFric + icyPenalty + sumoBaseFric));
+      const effFric = roofFriction(p, this.level.icyRoof, onSumoBase, ironFat);
       for (let part = 0; part < 2; part++) {
         const pt = part === 0 ? p.p0 : p.p1;
         const r = part === 0 ? p.spec.r0 : p.spec.r1;

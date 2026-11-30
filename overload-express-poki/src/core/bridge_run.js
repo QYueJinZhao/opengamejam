@@ -15,7 +15,7 @@ export function tryBridgeRun(world, p, deck, cos, sin) {
     : Math.min(54, world.speed * HOP_TIME * 0.72);
   // 在桥头前一步起跳，错过入口后不会从梁中穿上去。
   if (lead < 0 || lead > maxLead) return;
-  const y = world.trackY(world.trainX) + world.bumpY + p.p0.x * sin + p.p0.y * cos;
+  const y = world.trainBaseY() + p.p0.x * sin + p.p0.y * cos;
   const top = world.trackY(deck.x) + deck.clearY - (deck.depth ?? BRIDGE_DEPTH);
   const soles = y + p.spec.r0;
   const stepAllowance = STEP_UP + (jumpActive ? (p.typeId === 'thin' ? 48 : 34) : 0);
@@ -56,7 +56,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
     run.y = baseY;
     if (run.x >= run.end - p.spec.r0) {
       const gravity = world.level.lowGravity ? 560 : 760;
-      const roofY = world.trackY(world.trainX) + train.roofY;
+      const roofY = world.trainBaseY() + train.roofY;
       const flight = Math.sqrt(2 * Math.max(0, roofY - run.top) / gravity) + 0.16;
       const localX = run.x - world.trainX;
       run.landX = canRejoin ? support.p1.x : Math.max(-train.halfW + 38, Math.min(train.halfW - 38, localX));
@@ -82,7 +82,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
   }
 
   const x = run.x - world.trainX;
-  const y = run.y - world.trackY(world.trainX) - world.bumpY;
+  const y = run.y - world.trainBaseY();
   const foot = p.p0, head = p.p1;
   foot.ox = foot.x; foot.oy = foot.y;
   head.ox = head.x; head.oy = head.y;

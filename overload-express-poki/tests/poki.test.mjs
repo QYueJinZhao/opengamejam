@@ -1638,6 +1638,20 @@ test('Roof-only rank thresholds preserve the v6 record and award only the next r
   assert.equal(store.wallet(true), 27);
 });
 
+test('The low-bridge rebalance keeps an older station record in its earned grade', () => {
+  const level = LEVELS[2];
+  let raw = { scoreVersion: 10, tickets: 75, unlockedIdx: 3,
+    bestByLevel: { s3: 128 }, rankByLevel: { s3: 'S' }, bestRewardByLevel: { s3: 75 } };
+  const store = new ProgressStore({ get: () => raw, set: (_, value) => { raw = value; } });
+  assert.equal(store.wallet(), 75);
+  assert.equal(store.data.rankByLevel.s3, 'S');
+  assert.ok(store.data.bestByLevel.s3 < level.targets[3]);
+  assert.ok(level.targets[3] < 128, 'The new SS line fits the route with fewer skill points');
+  const result = store.recordRunResult(level, level.targets[3], 'SS', 12);
+  assert.equal(result.recordGold, stationReward(level, level.targets[3]) - 75);
+  assert.equal(store.load().rankByLevel.s3, 'SS');
+});
+
 test('Campaign grade thresholds preserve cosmetic gold totals and shop prices', () => {
   const goldByGrade = [0, 1, 2, 3].map(i => LEVELS.reduce((sum, level) => sum + stationReward(level, level.targets[i]), 0));
   assert.deepEqual(goldByGrade, [252, 790, 1450, 2500]);
@@ -1922,6 +1936,93 @@ test('Authored black bridges and coin stairs stay on flat track and trains brake
   }
   assert.equal(w.phase, 'arrived');
   assert.ok(climb > 0 && descent / climb > 1.4);
+});
+
+test('Campaign routes reserve low bridges for clearance challenges', () => {
+  const open = LEVELS.filter(level => level.tunnels.every(bridge => bridge.walkableDeck));
+  assert.deepEqual(open.map(level => level.index), [3, 4, 7, 9, 10, 12, 14, 15, 17]);
+  assert.equal(LEVELS[0].tunnels.filter(bridge => !bridge.walkableDeck).length, 1);
+  assert.equal(LEVELS[16].tunnels.filter(bridge => bridge.walkableDeck).length, 1);
+  assert.equal(LEVELS[17].tunnels.filter(bridge => !bridge.walkableDeck).length, 3);
+});
+
+test('Train pitch stops at 26 degrees even when the suspension overshoots', () => {
+  const limit = 26 * Math.PI / 180;
+  for (const side of [-1, 1]) {
+    const world = new World('s3', 68);
+    world.launchAt(0, TRAIN.roofY - 12);
+    stepSec(world, 0.3);
+    world.depart();
+    world.trainX = 3000;
+    world.speed = 400;
+    world.tilt = side * (limit - 0.01);
+    world.tiltV = side * 4;
+    world.step(DT);
+    assert.ok(Math.abs(world.tilt) <= limit);
+    assert.ok(world.tiltV * side <= 0);
+    const x = side > 0 ? TRAIN.halfW + TRAIN.noseW : -TRAIN.halfW - TRAIN.tailW;
+    const c = Math.cos(world.tilt), s = Math.sin(world.tilt);
+    const railX = world.trainX + x * c - TRAIN.floorY * s;
+    assert.ok(world.trainBaseY() + x * s + TRAIN.floorY * c < world.trackY(railX));
+  }
+});
+
+test('A biased tower warns before it tips, and a low stance or a Sumo base saves it', () => {
+  function run({ duck = false, sumoBase = false, ballast = true, station = 's3' } = {}) {
+    const world = new World(station, 76, { deck: ['sprinter_trio', 'sumo_anchor'] });
+    function board(slot, x, y) {
+      world.selectLoadoutSlot(slot);
+      assert.equal(world.launchAt(x, y), 1);
+      stepSec(world, 0.3);
+      return world.people.at(-1);
+    }
+    if (ballast) {
+      board(1, 45, TRAIN.roofY - 12);
+      board(1, 82, TRAIN.roofY - 12);
+    }
+    let top = board(sumoBase ? 1 : 0, 132, TRAIN.roofY - 12);
+    for (let layer = 1; layer < 4; layer++) top = board(0, top.p1.x, top.p1.y - 48);
+    stepSec(world, 0.38);
+    assert.ok(world.depart());
+    assert.equal(top.boardingLayer, 4);
+    let warnAt = null, warnAngle = null, spill = null, loss = 0;
+    for (let i = 0; i < 4500 && world.phase === 'running'; i++) {
+      world.crouching = duck && Boolean(world.tipWarning);
+      world.step(DT);
+      for (const event of world.drainEvents()) {
+        if (event.type === 'tipWarning' && warnAt === null) {
+          warnAt = world.runTime;
+          warnAngle = Math.abs(world.tilt) * 180 / Math.PI;
+        }
+        if (event.type === 'tipSpill') {
+          assert.equal(spill, null, 'one tower tip can only dislodge one rider');
+          spill = { time: world.runTime, angle: world.tilt, id: event.riderId };
+          assert.equal(top.grips.length, 0);
+          assert.ok(world.onBoardCount() >= world.departCount - 1);
+        }
+        if (event.type === 'fall') loss++;
+      }
+    }
+    assert.equal(world.phase, 'arrived');
+    assert.ok(world.people.filter(p => p.typeId === 'fat').every(p => !p.fallen));
+    assert.ok(world.restoreDepartSnapshotToLoading());
+    assert.equal(world.tipWarning, null);
+    return { warnAt, warnAngle, spill, loss, topId: top.id };
+  }
+  const exposed = run();
+  assert.ok(exposed.warnAt !== null && exposed.spill);
+  assert.equal(exposed.spill.id, exposed.topId);
+  assert.ok(exposed.spill.time - exposed.warnAt >= 0.4);
+  assert.ok(exposed.spill.angle >= 20 * Math.PI / 180);
+  assert.equal(exposed.loss, 1);
+  const ducked = run({ duck: true });
+  assert.ok(ducked.warnAt !== null);
+  assert.equal(ducked.spill, null);
+  assert.equal(ducked.loss, 0);
+  assert.equal(run({ sumoBase: true }).spill, null);
+  assert.equal(run({ ballast: false }).spill, null);
+  const ice = run({ station: 's4' });
+  assert.ok(ice.warnAngle >= 13 && ice.warnAngle < 14 && ice.warnAngle < exposed.warnAngle);
 });
 
 test('Only the first runner from a shoulder stack can leave for that skywalk', () => {

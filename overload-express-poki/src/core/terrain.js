@@ -31,7 +31,7 @@ export function trackProfile(slopes = [], ramps = []) {
       const t = (x - ramp.start) / ramp.span;
       if (t > 0 && t < 1) grade += ramp.height * Math.PI / ramp.span * Math.sin(2 * Math.PI * t);
     }
-    return Math.max(-0.286, Math.min(0.286, grade));
+    return Math.max(-0.28, Math.min(0.28, grade));
   }
 
   return { yAt, gradeAt };

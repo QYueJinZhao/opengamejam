@@ -30,7 +30,7 @@ const span = 'acrobat';
 export const FORMATION_GUIDES = {
   s1: routeFormation(['Tall middle stack reaches the mail.', '中间叠高接邮袋'], [[0, 5], [95, 5]]),
   s2: routeFormation(['Front stack jumps onto the yellow bridge.', '前塔听提示起跳上黄桥'], [[130, 6], [-130, 5]]),
-  s3: routeFormation(['Put Sumo under both towers before the rough descent.', '双塔各用胖叔打底，稳住颠簸下坡'], [[128, 6, null, 'fat'], [-120, 6, null, 'fat']]),
+  s3: routeFormation(['Put Sumo under both towers for the steep descent.', '双塔各用胖叔打底，防下坡翻塔'], [[128, 6, null, 'fat'], [-120, 6, null, 'fat']]),
   s4: routeFormation(['Seat a third Sumo across two bases on ice.', '两位胖叔并排打底，第三位坐中间'], [[-72, 6, null, 'fat', 29], [101, 6]]),
   s5: routeFormation(['Sumo steadies the front. Jump onto the yellow bridge.', '胖叔托稳前塔，跑酷仔跳上黄桥'], [[104, 5, null, 'fat'], [-115, 5], [0, 4]]),
   s6: routeFormation(['Tie the rear towers at two heights. Sumo steadies the front.', '后方双塔上下各接一根拉索，胖叔托前塔'],

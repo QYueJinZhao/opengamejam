@@ -13,6 +13,7 @@ from pitch_qa import FRAME_TEXT, ROOT
 CREW = ['sprinter_trio', 'sumo_anchor', 'gecko_pair', 'king_vip']
 ROLES = ['SPRINTER', 'SUMO', 'ACROBAT', 'KING']
 STATIONS = (6, 10, 12, 13, 14, 17, 18)
+DUCK_CUE = r'^▼ (DUCK NOW|STAY LOW|TOWER TIPPING|STEADY)|BRAKE!|EXPRESS PASSING'
 FORMATION_TARGET = r"""
 const canvasPath = CanvasRenderingContext2D.prototype;
 const originalArc = canvasPath.arc;
@@ -109,11 +110,12 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
         counts = [label['text'] for label in labels]
         if 'GRADE' in counts:
             break
-        cue = next((v for v in reversed(counts) if re.search(r'BONK!|KING FELL|DUCK NOW|BRAKE!|JUMP NOW!|EXPRESS PASSING|PULL UP!|SAVE CREW!|SKYWALK \+', v)), '')
+        cue = next((v for v in reversed(counts) if re.search(DUCK_CUE, v) or
+                    re.search(r'BONK!|KING FELL|JUMP NOW!|PULL UP!|SAVE CREW!|SKYWALK \+', v)), '')
         if cue and cue != previous_cue:
             driving_cues.append((frame_no * interval, cue))
         previous_cue = cue
-        duck = any(re.search(r'^▼ (DUCK NOW|STAY LOW)|BRAKE!|EXPRESS PASSING', v) for v in counts)
+        duck = any(re.search(DUCK_CUE, v) for v in counts)
         if duck != held:
             if touch_input:
                 button = next((label for label in labels if label['text'] == 'DUCK'), None)

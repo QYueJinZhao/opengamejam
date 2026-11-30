@@ -117,12 +117,13 @@ function arrivalTipText(reason) {
     case 'express': return L('The express shook the crew. Duck as it passes.', '会车甩落了乘客 · 两车交错时缩头');
     case 'brake': return L('Grip broke under braking. Duck into the stop.', '急刹时松手了 · 进站前按住缩头');
     case 'downhill': return L('The tall stack tipped downhill. Try Sumo under it.', '下坡晃散了高塔 · 试试用胖叔打底');
+    case 'tip': return L('The tower tipped. Hold Duck as it wobbles, or use a Sumo base.', '高塔翻散了 · 摇晃时按住缩头，或用胖叔打底');
     case 'bridge': return L('Hit a low bridge. Duck as it comes in.', '撞到限高桥 · 桥到车头前按住缩头');
-    case 'stamina': return L('Out of stamina. Release duck after each bridge.', '体力见底 · 每次过桥后松开缩头');
+    case 'stamina': return L('Out of stamina. Release Duck when the danger passes.', '体力见底 · 危险过后松开缩头');
     case 'fall': return L('A rider fell. Try a wider base.', '有人跌落 · 把底层摆稳些');
     case 'board': return L('No riders arrived. Start with riders on the roof.', '没人到站 · 先把乘客放到车顶');
     case 'mail_ducked': return L('Passed under the mail. Stand up to catch it.', '缩头错过邮袋 · 接袋时先站起');
-    case 'coins': return L('Coins stayed out of reach. Stack higher and release duck after bridges.', '错过了高处金币 · 再叠高一点，过桥后松开缩头');
+    case 'coins': return L('Stack higher and release Duck to reach the coins.', '错过了高处金币 · 叠高一点，松开缩头再接金币');
     case 'stack_two': return L('Stack a rider on another rider’s shoulders.', '把一名乘客放到另一名乘客肩上');
     case 'stack_three': return L('Try a third layer for more points.', '试着把乘客叠到第三层');
     default: return L('Keep a taller stack intact to the station.', '试着把更高的塔完整送到站');
@@ -405,7 +406,7 @@ export class PokiUI {
     else if (modal === 'pause') this.drawPauseModal(ctx, muted, bgmMuted, leftV, rightV, world);
     if (this.panelScale > 1) ctx.restore();
 
-    if (this.toast && modal !== 'result' && (modal || world.phase !== 'running' || !(world.tunnelAlert || world.terminalBrakeActive || world.passingAlert))) {
+    if (this.toast && modal !== 'result' && (modal || world.phase !== 'running' || !(world.tunnelAlert || world.terminalBrakeActive || world.passingAlert || world.tipWarning))) {
       const a = _mn(1, this.toast.life / 0.25);
       _sv(ctx);
       _ga(ctx,a);
@@ -480,7 +481,10 @@ export class PokiUI {
       _tx(ctx, L('BANKED ' + banked + '   HELD ' + held, '已存 ' + banked + '  随身 ' + held), lx + 109, 102, held ? AMBER : PAPER, F(18), _AC);
     } else if (world.isBoardingPhase() && world.people.some(p => !p.fallen && p.grips.some(g => g.kind === 'shoulder'))) {
       _bx(ctx, lx, 81, 309, 28, 6, '#633d2d');
-      _tx(ctx, L('ROW 3+ · HITS SPILL GOLD', '第 3 排起 · 撞桥会掉金币'), lx + 154, 102, PAPER, F(18), _AC);
+      const warning = lv.tunnels?.some(tunnel => !tunnel.walkableDeck)
+        ? L('ROW 3+ · HITS SPILL GOLD', '第 3 排起 · 撞桥会掉金币')
+        : L('ROW 3+ · FALLS SPILL GOLD', '第 3 排起 · 摔落会掉金币');
+      _tx(ctx, warning, lx + 154, 102, PAPER, F(18), _AC);
     }
 
     // 2) Top-center: Frosted Route Progress Strip
@@ -564,13 +568,25 @@ export class PokiUI {
       const ramp = lv.ramps?.find(r => r.x - world.trainX >= -22 && r.x - world.trainX <= 340);
       const bridge = world.tunnelAlert;
       const underBridge = bridge && !bridge.walkableDeck && bridge.dist <= 175;
-      const mustDuck = underBridge || world.passingAlert || world.terminalBrakeActive;
+      const tip = world.tipWarning;
+      const mustDuck = underBridge || world.passingAlert || world.terminalBrakeActive || tip;
       const mailDistance = (world.nextMail?.x ?? Infinity) - world.trainX;
       let cue = null;
       if (underBridge && bridge.dist <= -60) {
         cue = { text: L('▼ STAY LOW!', '▼ 继续缩头！'), fill: '#a6392a', fg: PAPER };
       } else if (!underBridge && world.passingAlert) {
         cue = { text: isTouch ? L('⚡ EXPRESS PASSING · DUCK!', '⚡ 对向高铁会车 · 缩头!') : L('⚡ EXPRESS PASSING · HOLD [S]!', '⚡ 对向高铁会车 · 按住 [S]!'), fill: '#DC2626', fg: WHITE };
+      } else if (!underBridge && tip) {
+        const braced = world.crouchBlend >= 0.55;
+        const urgent = tip.progress > 0.3;
+        cue = {
+          text: braced ? L('▼ STEADY · KEEP DUCKING', '▼ 稳住了 · 继续缩头')
+            : isTouch ? L('▼ TOWER TIPPING · HOLD DUCK!', '▼ 高塔要翻 · 按住缩头！')
+              : L('▼ TOWER TIPPING · HOLD [S]!', '▼ 高塔要翻 · 按住 [S]！'),
+          fill: braced ? PETROL : urgent ? '#a6392a' : _C5,
+          fg: braced || urgent ? PAPER : INK,
+          prox: tip.progress,
+        };
       } else if (!underBridge && (world.terminalBrakeActive || (world.braking && world.speed > 140))) {
         cue = { text: isTouch ? L('▼ HOLD DUCK — BRAKE!', '▼ 急刹·按住缩头!') : L('▼ HOLD [S] — BRAKE!', '▼ 终点急刹·按住 [S]!'), fill: _C5, fg: INK };
       } else if (!mustDuck && world.hasCliffhanger()) {
@@ -797,7 +813,8 @@ export class PokiUI {
     const stamina = _mx(0, _mn(1, world.stamina ?? 1));
     const cd = world.jumpCooldown || 0;
     const needJump = Boolean(hasCliff || (world.tunnelAlert && world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 460));
-    const needDuck = Boolean((world.tunnelAlert && !world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 480) || world.terminalBrakeActive);
+    const needDuck = Boolean((world.tunnelAlert && !world.tunnelAlert.walkableDeck && world.tunnelAlert.dist < 480) ||
+      world.terminalBrakeActive || world.tipWarning);
 
     if (showJump) {
       const cx = lx + 68; const cy = Math.max(VH, this.visibleBottom) - 86; const r = 46;
