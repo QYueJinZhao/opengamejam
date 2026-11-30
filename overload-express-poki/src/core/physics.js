@@ -2318,6 +2318,8 @@ export class World {
       const rider = active[i];
       let base = rider;
       rider.sumoSupported = false;
+      const duckSupports = cb > 0 ? (rider.duckSupports ??= []) : null;
+      if (duckSupports) duckSupports.length = 0;
       if (rider.typeId === _T3) rider.royalSeat = this.royalSeat(rider, byId);
       if (rider.typeId === _T1) {
         rider.sumoSupportCount = rider.grips.filter(g => {
@@ -2329,6 +2331,9 @@ export class World {
         const link = base.grips.find(g => g.kind === 'shoulder');
         base = link && byId.get(link.targetId);
         if (!base || !onTrain(base) || base.grabbed || base.flying || base.bridgeRun || base === rider) break;
+        if (duckSupports && duckSupports.length === depth && !link.triangle && link.targetPart === 1) {
+          duckSupports.push(base.id);
+        }
         base.supportedMass += rider.spec.mass;
         if (base.typeId === _T1 && !rider.sumoSupported) {
           rider.sumoSupported = true;
@@ -2355,6 +2360,7 @@ export class World {
       const p = active[i];
       if (p.grabbed) continue;
       const damp = cb > 0.1 ? 0.968 : p.grips.some(g => g.kind === 'shoulder') ? 0.980 : 0.985;
+      const lateralDamp = p.duckSupports?.length ? damp * (1 - 0.12 * cb) : damp;
 
       const x = p.p0.x;
       const front = frontAnchor && frontAnchor !== p && frontAnchor.p0.x > _mx(45, x);
@@ -2392,7 +2398,7 @@ export class World {
       }
 
       // p0
-      let vx = (p.p0.x - p.p0.ox) * damp;
+      let vx = (p.p0.x - p.p0.ox) * lateralDamp;
       let vy = (p.p0.y - p.p0.oy) * damp;
       p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
       const omega = this.tiltV, alpha = this.suspension.angularAccel;
@@ -2401,7 +2407,7 @@ export class World {
       p.p0.y += vy + (gy - alpha * p.p0.ox + omega * omega * footArmY - 2 * omega * vx / dt - postureY * 0.45 + upright * (0.45 / 0.55)) * dt2;
 
       // p1
-      vx = (p.p1.x - p.p1.ox) * damp;
+      vx = (p.p1.x - p.p1.ox) * lateralDamp;
       vy = (p.p1.y - p.p1.oy) * damp;
       p.p1.ox = p.p1.x; p.p1.oy = p.p1.y;
       const headArmY = p.p1.y - COACH_CENTER_Y;
@@ -2594,6 +2600,7 @@ export class World {
 
   solvePairs(isLast) {
     const active = this._active, n = this._activeCount;
+    const ducking = this.crouchBlend > 0;
     // 3) 零 GC 圆形刚体碰撞
     for (let i = 0; i < n; i++) {
       const A = active[i];
@@ -2610,6 +2617,8 @@ export class World {
         // A mounted pair already has its spacing set by the shoulder joint.
         // Exclude its overlapping body circles so a duck cannot push the joint sideways.
         if (hasMountedShoulder(A, B.id) || hasMountedShoulder(B, A.id)) continue;
+        // Deep crouches compress the full column, so even non-adjacent linked riders overlap.
+        if (ducking && (A.duckSupports?.includes(B.id) || B.duckSupports?.includes(A.id))) continue;
         resolvePartPair(A, 0, B, 0, isLast);
         resolvePartPair(A, 0, B, 1, isLast);
         resolvePartPair(A, 1, B, 0, isLast);

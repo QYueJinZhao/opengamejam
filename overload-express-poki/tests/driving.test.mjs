@@ -564,30 +564,44 @@ test('legal high towers keep every connection through normal acceleration and or
   }
 });
 
-test('a moving five-layer tower ducks vertically and rises with all shoulders still linked', () => {
-  const world = new World(track({ unlockedTypes: ['thin', 'fat'] }), 79);
-  let top;
-  for (let layer = 1; layer <= 5; layer++) {
-    world.squadFilter = layer === 1 ? 'fat' : 'thin';
-    assert.ok(world.launchAt(top?.p1.x ?? 0, top ? top.p1.y - 48 : TRAIN.roofY - 12));
-    top = world.people.at(-1);
-    for (let i = 0; i < 35; i++) world.step(DT);
+test('long towers remain laterally steady during a held duck and recover their height on release', () => {
+  for (const [foundation, layers, x] of [['thin', 5, 0], ['fat', 5, 60], ['thin', 7, 0]]) {
+    const level = track({ distance: 12000, maxPop: layers, unlockedTypes: ['thin', 'fat'] });
+    const world = new World(level, 79);
+    let top;
+    for (let layer = 1; layer <= layers; layer++) {
+      world.squadFilter = layer === 1 ? foundation : 'thin';
+      assert.ok(world.launchAt(top?.p1.x ?? x, top ? top.p1.y - 48 : TRAIN.roofY - 12));
+      top = world.people.at(-1);
+      for (let i = 0; i < 35; i++) world.step(DT);
+    }
+    assert.ok(world.depart());
+    world.speed = world.level.maxSpeed * DRIVE_SPEED.coast;
+    for (let i = 0; i < 160; i++) world.step(DT);
+    assert.equal(top.boardingLayer, layers);
+    const standingY = top.p1.y;
+    const base = world.people[0];
+    let left = Infinity, right = -Infinity;
+    world.setCrouching(true);
+    for (let i = 0; i < 6 / DT; i++) {
+      world.step(DT);
+      if (i >= 24) {
+        const lean = top.p1.x - base.p0.x;
+        left = Math.min(left, lean);
+        right = Math.max(right, lean);
+      }
+    }
+    const sway = right - left;
+    const duckedY = top.p1.y;
+    assert.ok(sway < 8, JSON.stringify({ foundation, layers, sway }));
+    assert.ok(duckedY - standingY > 50, { standingY, duckedY });
+    world.setCrouching(false);
+    for (let i = 0; i < 160; i++) world.step(DT);
+    assert.ok(duckedY - top.p1.y > 45, top.p1.y);
+    assert.equal(world.onBoardCount(), layers);
+    assert.equal(world.people.filter(rider => rider.grips.some(grip => grip.kind === 'shoulder')).length, layers - 1);
+    assert.ok(!world.drainEvents().some(event => ['towerBreak', 'snap'].includes(event.type)));
   }
-  assert.ok(world.depart());
-  world.speed = world.level.maxSpeed * DRIVE_SPEED.coast;
-  for (let i = 0; i < 160; i++) world.step(DT);
-  assert.equal(top.boardingLayer, 5);
-  const standingY = top.p1.y;
-  world.setCrouching(true);
-  for (let i = 0; i < 70; i++) world.step(DT);
-  const duckedY = top.p1.y;
-  assert.ok(duckedY - standingY > 50, { standingY, duckedY });
-  world.setCrouching(false);
-  for (let i = 0; i < 160; i++) world.step(DT);
-  assert.ok(duckedY - top.p1.y > 45, top.p1.y);
-  assert.equal(world.onBoardCount(), 5);
-  assert.equal(world.people.filter(rider => rider.grips.some(grip => grip.kind === 'shoulder')).length, 4);
-  assert.ok(!world.drainEvents().some(event => ['towerBreak', 'snap'].includes(event.type)));
 });
 
 test('a wheel really striking a rock arms the gate while a gentle crossing does not', () => {
