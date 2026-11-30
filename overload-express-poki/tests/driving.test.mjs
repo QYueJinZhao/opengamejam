@@ -802,6 +802,39 @@ test('duck travel propagates up the tower and releases with a small overshoot', 
   assert.equal(top.stanceBlend, 0);
 });
 
+test('longer duck strokes take longer at the same compression and extension speeds', () => {
+  const world = linkedWorld();
+  const thin = TYPE_MAP.thin, king = TYPE_MAP.vip;
+  const thinTravel = thin.bone * thin.crouchShrink, kingTravel = king.bone * king.crouchShrink;
+  const near = (value, expected) => assert.ok(Math.abs(value - expected) < 1e-7, [value, expected]);
+  const start = world.time;
+  world.setCrouching(true);
+  for (let i = 0; i < 6; i++) world.step(DT);
+  const compressed = 0.05 * 68;
+  near(world.crouchAt(world.time, thin) * thinTravel, compressed);
+  near(world.crouchAt(world.time, king) * kingTravel, compressed);
+  assert.equal(world.crouchAt(start + 0.18, thin), 1);
+  assert.ok(world.crouchAt(start + 0.18, king) < 1);
+
+  const shortRelease = world.time;
+  world.setCrouching(false);
+  world.step(DT);
+  near(world.crouchAt(shortRelease + 0.025, thin) * thinTravel, compressed - 0.025 * 45);
+  near(world.crouchAt(shortRelease + compressed / 45, thin), 0);
+  assert.ok(world.crouchAt(shortRelease + 0.10, thin) < 0);
+
+  world.setCrouching(true);
+  for (let i = 0; i < 40; i++) world.step(DT);
+  const fullRelease = world.time;
+  world.setCrouching(false);
+  world.step(DT);
+  near((1 - world.crouchAt(fullRelease + 0.025, thin)) * thinTravel, 0.025 * 45);
+  near((1 - world.crouchAt(fullRelease + 0.025, king)) * kingTravel, 0.025 * 45);
+  assert.ok(world.crouchAt(fullRelease + 0.10, thin) > 0);
+  near(world.crouchAt(fullRelease + thinTravel / 45, thin), 0);
+  assert.ok(world.crouchAt(fullRelease + thinTravel / 45, king) > 0);
+});
+
 test('a wheel really striking a rock arms the gate while a gentle crossing does not', () => {
   for (const [speed, hard] of [[200, false], [500, true]]) {
     const world = addRiders(track({ distance: 12000, terrain: [{ kind: 'rock', x: 1000, len: 65, height: 16 }] }));

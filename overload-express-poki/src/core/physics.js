@@ -25,11 +25,10 @@ const CRAWL_SPEED = 12;
 const MIN_DRIVING_TIME = 0.08;
 const COACH_CENTER_Y = -90;
 const RIDER_SOLVER_ITERATIONS = 12;
-const CROUCH_PRESS_RATE = 5.8;
-const CROUCH_RELEASE_RATE = 3.8;
-const CROUCH_LAYER_DELAY = 1 / 36;
-const CROUCH_RELEASE_DAMPING = 0.804;
-const CROUCH_RELEASE_PHASE = _PI / 2 + Math.atan(CROUCH_RELEASE_DAMPING);
+const CROUCH_PRESS_SPEED = 68;
+const CROUCH_RELEASE_SPEED = 45;
+const CROUCH_WAVE_SPEED = 420;
+const CROUCH_REBOUND_DAMPING = 4.6;
 const FALL_MAX_SPEED_X = 180;
 const FALL_REST_TIME = 0.72;
 const SHOULDER_RISE = 18 * RIDER_SCALE;
@@ -143,6 +142,12 @@ export const BODY_TYPES = [
 }));
 
 export const TYPE_MAP = Object.fromEntries(BODY_TYPES.map((t) => [t.id, t]));
+
+function crouchTravel(spec) {
+  return spec.bone * spec.crouchShrink;
+}
+
+const MAX_CROUCH_LAYER_DELAY = Math.max(...BODY_TYPES.map(crouchTravel)) / CROUCH_WAVE_SPEED;
 
 function roofFriction(rider, icy, sumoBase) {
   if (icy && rider.typeId === _T1) return 1;
@@ -402,7 +407,7 @@ export class World {
     this.wreckTime = 0;
     this.rollWarned = false;
     this.crouchBlend = 0;
-    this.crouchTransitions = [{ at: this.time, from: 0, down: false }];
+    this.crouchTransitions = [{ at: this.time, from: {}, down: false }];
     this.flatSumoDeparture = false;
     this.droveThisRun = false;
     this.drivingTime = 0;
@@ -476,29 +481,32 @@ export class World {
     this.crouching = duck;
   }
 
-  crouchAt(time) {
+  crouchAt(time, spec = TYPE_MAP.thin) {
     const transitions = this.crouchTransitions;
     let i = transitions.length - 1;
     while (i > 0 && transitions[i].at > time) i--;
     const { at, from, down } = transitions[i];
     const elapsed = _mx(0, time - at);
-    if (down) {
-      const u = _mn(1, elapsed * CROUCH_PRESS_RATE);
-      return 1 - (1 - from) * (1 - u) ** 3 * (1 + 3 * u);
-    }
-    if (elapsed >= 0.84 || from === 0) return 0;
-    const phase = elapsed * CROUCH_RELEASE_RATE * CROUCH_RELEASE_PHASE;
-    return from * Math.exp(-CROUCH_RELEASE_DAMPING * phase) *
-      (_cs(phase) + CROUCH_RELEASE_DAMPING * _sn(phase));
+    const start = from[spec.id] ?? 0;
+    const travel = crouchTravel(spec);
+    if (down) return _mn(1, start + elapsed * CROUCH_PRESS_SPEED / travel);
+    const extension = elapsed * CROUCH_RELEASE_SPEED / travel;
+    if (start <= 0) return _mn(0, start + extension);
+    const remaining = start - extension;
+    if (remaining >= 0) return remaining;
+    // Continue the release velocity past standing, then settle. Partial releases rebound less.
+    const rebound = -remaining / start;
+    return rebound < 2.2 ? remaining * Math.exp(-CROUCH_REBOUND_DAMPING * rebound) : 0;
   }
 
   advanceCrouch(dt, active) {
     const transitions = this.crouchTransitions;
     if (transitions.at(-1).down !== active) {
       const at = this.time - dt;
-      transitions.push({ at, from: this.crouchAt(at), down: active });
+      const from = Object.fromEntries(BODY_TYPES.map(spec => [spec.id, this.crouchAt(at, spec)]));
+      transitions.push({ at, from, down: active });
     }
-    const oldest = this.time - this.people.length * CROUCH_LAYER_DELAY;
+    const oldest = this.time - this.people.length * MAX_CROUCH_LAYER_DELAY;
     while (transitions.length > 1 && transitions[1].at <= oldest) transitions.shift();
     this.crouchBlend = _mx(0, this.crouchAt(this.time));
   }
@@ -2405,11 +2413,12 @@ export class World {
           return parent && parent.typeId === _T1 && onTrain(parent) && !parent.grabbed;
         }).length;
       }
-      let depth = 0;
+      let depth = 0, supportTravel = 0;
       for (; depth < activeCount; depth++) {
         const link = base.grips.find(g => g.kind === 'shoulder');
         base = link && byId.get(link.targetId);
         if (!base || !onTrain(base) || base.grabbed || base.flying || base.bridgeRun || base === rider) break;
+        supportTravel += crouchTravel(base.spec);
         if (duckSupports.length === depth && !link.triangle && link.targetPart === 1) {
           duckSupports.push(base.id);
         }
@@ -2419,13 +2428,13 @@ export class World {
           if (this.phase === _S0) base.escorted = true;
         }
       }
-      const stance = this.crouchAt(this.time - depth * CROUCH_LAYER_DELAY);
+      const stance = this.crouchAt(this.time - supportTravel / CROUCH_WAVE_SPEED, rider.spec);
       const stanceChange = stance - (rider.stanceBlend || 0);
       if (stanceChange) {
         // Adjust the rest pose without turning its change in length into a Verlet kick.
         const { p0, p1, spec } = rider;
         const dx = p1.x - p0.x, dy = p1.y - p0.y;
-        const shift = spec.bone * spec.crouchShrink * stanceChange / (_hy(dx, dy) || 1);
+        const shift = crouchTravel(spec) * stanceChange / (_hy(dx, dy) || 1);
         const w0 = 0.45 * (1 - stance * 0.72), w1 = 1 - w0;
         p0.x += dx * shift * w0; p0.ox += dx * shift * w0;
         p0.y += dy * shift * w0; p0.oy += dy * shift * w0;
@@ -2583,7 +2592,7 @@ export class World {
     for (let i = 0; i < n; i++) {
       const p = active[i];
       const duck = !p.fallen ? p.stanceBlend || 0 : 0;
-      const targetBone = p.spec.bone * (1 - p.spec.crouchShrink * duck);
+      const targetBone = p.spec.bone - crouchTravel(p.spec) * duck;
       const dx = p.p1.x - p.p0.x;
       const dy = p.p1.y - p.p0.y;
       const d = _hy(dx, dy) || 0.001;
