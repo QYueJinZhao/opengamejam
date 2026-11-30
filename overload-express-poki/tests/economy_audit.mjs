@@ -3,7 +3,16 @@ import { readFileSync } from 'node:fs';
 import { LEVELS, TRAIN_SKINS, RIDER_SKINS, stationReward, buildDailyLevel, buildEndlessLevel } from '../src/core/levels.js';
 import { ProgressStore } from '../src/core/progress.js';
 
-const scoreRuns = JSON.parse(readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, ''));
+const rawEvidence = readFileSync(process.argv[2]);
+const encoding = rawEvidence[0] === 0xff && rawEvidence[1] === 0xfe ? 'utf16le' : 'utf8';
+const source = JSON.parse(rawEvidence.toString(encoding).replace(/^﻿/, ''));
+const auditRun = trial => ({ score: trial.ratingScore, arrived: trial.arrived, grade: trial.rank });
+const scoreRuns = Array.isArray(source) ? source : source.rows.flatMap(row => row.trials.S.map(simple => {
+  const nearby = row.trials.A.find(run => run.timing === simple.timing);
+  const basic = auditRun(nearby);
+  const station = LEVELS.find(level => level.id === row.station).index;
+  return { station, timing: simple.timing, fit: auditRun(simple), middle: [auditRun(simple)], casual: basic, twoLayer: basic };
+}));
 assert.equal(scoreRuns.length, 54, 'three input timings for every station');
 const pay = (save, lv, score, riders = 8) => save.recordRunResult(lv, score, '', riders);
 const paidCampaignLooks = [...RIDER_SKINS, ...TRAIN_SKINS.filter(paint => paint.price && !paint.mode)];

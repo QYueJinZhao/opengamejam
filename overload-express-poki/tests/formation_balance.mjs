@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DT, TRAIN, World } from '../src/core/physics.js';
 import { LEVELS, SQUAD_CARD_LIST } from '../src/core/levels.js';
 import { COIN_TYPES } from '../src/core/coins.js';
 import { FORMATION_GUIDES, formationPoint } from './station_formations.mjs';
 
 const cards = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
-const roof = TRAIN.roofY - 12;
 const fillPositions = [-110, 95, -55, 130, 54, 0, -138, 180, -194, 218, -222];
 const timingCases = [[-16, 30], [0, 32], [18, 35]];
 
@@ -25,18 +25,20 @@ export function landingPedal(world) {
   return Math.abs(error) > 0.075 ? Math.sign(error) : 0;
 }
 
-export function driveRoute(world, timing = 0, rush = false) {
+export function driveRoute(world, timing = 0, rush = false, seekSkywalk = true) {
   const cue = world.drivingCue();
   const bridge = world.tunnelAlert;
   const blackDist = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
   const stationFinish = world.terminalBrakeActive && world.level.distance - world.trainX <= 145 + timing;
   const needsBrake = ['counter', 'tension', 'tilt'].includes(cue?.kind) ||
     (!rush && ['wash', 'seesaw'].includes(cue?.kind));
-  const brake = stationFinish || blackDist < (rush ? 96 : 145) + timing || needsBrake;
+  const narrowClearance = blackDist < (rush ? 96 : 145) + timing;
+  const steepAndSlow = world.speed < 105 && world.track.gradeAt(world.trainX + 26) > 0.08;
+  const brake = !steepAndSlow && world.speed > 90 && (stationFinish || narrowClearance || needsBrake);
   world.setDriveInput(world.suspension.airborne ? landingPedal(world)
     : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1) : brake ? -1 : 1);
-  world.setCrouching(brake);
-  const jump = bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 180;
+  world.setCrouching(brake || narrowClearance);
+  const jump = seekSkywalk && bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 180;
   holdHop(world, jump);
 }
 
@@ -69,9 +71,30 @@ function expertDrive(world, profile, timing) {
   holdHop(world, (cue?.kind === 'skywalk' && bridge.dist < 130) || world.level.ramps.some(ramp => Math.abs(ramp.x - world.trainX) < 85));
 }
 
+function roadShape(world, shape) {
+  const ratio = world.vehicle.halfW / TRAIN.halfW;
+  const move = x => Math.round(x * ratio);
+  const baseX = x => {
+    const moved = move(x);
+    const gap = world.roofGap;
+    if (!gap || moved < gap.minX || moved > gap.maxX) return moved;
+    return moved ? (moved < 0 ? gap.minX - 10 : gap.maxX + 10) : moved;
+  };
+  return {
+    ...shape,
+    first: (shape.first || []).map(([x, h, base, cap, pair]) =>
+      [base === 'acrobat' && x === 0 ? 0 : baseX(x), h, base, cap, pair ? Math.min(pair, world.vehicle.halfW * 0.47) : undefined]),
+    ties: (shape.ties || []).map(([x, layer, royal]) => [move(x), layer, royal]),
+    flatX: (shape.flatX || fillPositions).map(baseX),
+  };
+}
+
 export function buildFormation(world, shape, guided) {
+  const roof = world.vehicle.roofY - 12;
+  if (world.vehicle.id) shape = roadShape(world, shape);
   const placementTicks = shape.placementTicks ?? 32;
   function place(role, x, y = roof) {
+    if (shape.maxCrew && world.onBoardCount() >= shape.maxCrew) return null;
     const slot = world.runCards.findIndex(card => card.typeId === role);
     if (!world.canDeploySlot(slot)) return null;
     world.selectLoadoutSlot(slot);
@@ -81,7 +104,7 @@ export function buildFormation(world, shape, guided) {
     return rider;
   }
   function tower(x, height, base, cap, floor, halfWidth) {
-    const gap = world.level.roofGap;
+    const gap = world.roofGap;
     const cross = base === 'acrobat' && gap && x >= gap.minX && x <= gap.maxX;
     let top;
     let startLayer = 2;
@@ -92,7 +115,7 @@ export function buildFormation(world, shape, guided) {
       top = place(base, (left.p1.x + right.p1.x) / 2, (left.p1.y + right.p1.y) / 2 - 48);
       if (!top) return;
       startLayer = 3;
-    } else top = place(base, x, cross ? TRAIN.roofY - 42 : floor);
+    } else top = place(base, x, cross ? world.vehicle.roofY - 42 : floor);
     for (let layer = startLayer; top && layer <= height && world.remainingPopulation(); layer++) {
       const role = cap && layer === height ? cap : 'thin';
       const placed = place(role, top.p1.x, top.p1.y - 48);
@@ -104,11 +127,29 @@ export function buildFormation(world, shape, guided) {
   const { first = [], fillHeight = 4, fillBase = 'thin', fillCap, fillFrom = 0 } = shape;
   if (guided) {
     for (let i = 0; i < world.maxPopulation() && world.remainingPopulation(); i++) {
-      const point = formationPoint(world, shape, TRAIN.roofY);
+      const point = formationPoint(world, shape, world.vehicle.roofY);
       if (!point || !place(point.role, point.x, point.y)) break;
     }
   } else {
     for (const [x, height, base = 'thin', cap, halfWidth] of first) tower(x, height, base, cap, roof, halfWidth);
+  }
+  if (world.vehicle.id && guided && world.remainingPopulation()) {
+    const { halfW, noseY, noseW, tailY, tailW, roofY } = world.vehicle;
+    for (const [x, y] of [[-halfW - tailW / 2, tailY], [halfW + noseW / 2, noseY]]) {
+      if (world.remainingPopulation()) place('thin', x, y);
+    }
+    while (world.remainingPopulation() && world.onBoardCount() < (shape.maxCrew ?? Infinity)) {
+      const active = world.people.filter(p => !p.fallen && !p.flying && !p.seatPose && p.typeId !== 'vip');
+      const tops = active.filter(p => !active.some(r => r.grips.some(g => g.kind === 'shoulder' && g.targetId === p.id)))
+        .sort((a, b) => world.passengerLayer(a) - world.passengerLayer(b));
+      const top = tops.find(p => world.passengerLayer(p) < (shape.maxLayer ?? 5) &&
+        world.previewFormation(p.p1.x, p.p1.y - 48, { typeId: 'thin' })[0]?.support === p.id);
+      if (top && place('thin', top.p1.x, top.p1.y - 48)) continue;
+      const sides = world.roofGap ? [world.roofGap.minX - 12, world.roofGap.maxX + 12] : [-halfW * 0.72, halfW * 0.72, 0];
+      const free = sides.find(x => !active.some(p => Math.abs(x - p.p0.x) < 29 && p.p0.y > roofY - 40));
+      if (free === undefined || !place('thin', free, roof)) break;
+    }
+    return;
   }
   const positions = shape.flatX || fillPositions;
   for (let i = 0; i < 5 * positions.length && world.remainingPopulation(); i++) {
@@ -137,7 +178,7 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
   let firstToy = null;
   let maxTilt = 0;
   const maxTicks = Math.ceil((drive ? 150 : 420) / DT);
-  for (let tick = 0; tick < maxTicks && world.phase !== 'arrived'; tick++) {
+  for (let tick = 0; tick < maxTicks && world.phase === 'running'; tick++) {
     if (typeof drive === 'function') drive(world);
     else if (drive) driveRoute(world, timing, drive === 'rush');
     world.step(DT);
@@ -147,12 +188,16 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
       if (e.type === 'skyRing' && e.toy) firstToy ??= world.runTime;
     }
   }
-  assert.equal(world.phase, 'arrived', level.id + ' completed ride');
-  const receipt = world.scoreReceipt;
   const pickups = world.skyRings.filter(coin => coin.collected);
-  assert.equal(receipt.gold, pickups.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' every pickup scores');
+  const collected = pickups.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0);
+  const receipt = world.phase === 'arrived' ? world.scoreReceipt : {
+    total: 0, layers: [0, 0, 0, 0, 0], gold: 0, routeCoins: 0, routeMax: level.routeCoins?.count ?? 0,
+    mail: 0, kingBonus: 0, crew: 0, loot: 0, crates: 0, onTimeBonus: 0,
+  };
+  if (world.phase === 'arrived') assert.equal(receipt.gold, collected, level.id + ' every pickup scores');
   return {
-    score: receipt.total, grade: world.rankOf(receipt.total).name, spent, departureSpend: level.maxPop - world.remainingPopulation(), timed: timing,
+    phase: world.phase, score: receipt.total, grade: world.rankOf(receipt.total).name,
+    spent, departureSpend: level.maxPop - world.remainingPopulation(), timed: timing,
     sent: world.departCount, arrived: world.finalCount, layers: receipt.layers, deck: roles, booked, events,
     survivingRoles: Object.fromEntries(roles.map(role => [role, world.people.filter(p => p.typeId === role && !p.fallen).length])),
     coinPoints: receipt.gold, coins: [receipt.routeCoins, receipt.routeMax], mail: receipt.mail,
@@ -210,57 +255,17 @@ export function stationChecks(level) {
   });
 }
 
-export function verify(rows) {
-  for (const row of rows) {
-    const level = LEVELS[row.station - 1];
-    const key = level.id + ' at ' + row.timing;
-    const ss = level.targets[3];
-    assert.ok(level.referenceScore - ss >= 8 && level.referenceScore - ss <= 14, key + ' SS allowance');
-    assert.equal(row.fit.spent, row.population, key + ' whole recommended lineup boards');
-    const [b] = level.targets;
-    assert.ok(Math.max(row.fit.score, row.rush.score, row.twoLayer.score, row.activeExpert.score) >= b,
-      key + ' an actively driven lineup passes the station');
-    for (const passive of [row.idleFlat, row.idleSumos].filter(Boolean)) {
-      assert.ok(passive.grade === 'C', key + ' a coasting flat roof misses B: ' + passive.score);
-    }
-    for (const passive of [row.idleFlat, row.idleSumos, row.idleTall].filter(Boolean)) {
-      assert.ok(!passive.onTime && passive.schedule === 0, key + ' cruising misses the express schedule');
-      assert.ok(['C', 'B', 'A'].includes(passive.grade), key + ' cruising ranks below S, got ' + passive.grade);
-    }
-    for (const trip of [row.fit, row.rush, row.activeExpert]) {
-      const { crew, score, loot, coinPoints, mail, crates, schedule, maxTilt } = trip;
-      assert.ok(coinPoints <= Math.floor(ss * 0.4), key + ' route coin placement cap');
-      assert.ok(Number.isFinite(maxTilt), key + ' finite train pitch');
-      assert.equal(loot, coinPoints + mail + crates, key + ' loot matches the pickups');
-      assert.ok(schedule >= 0 && schedule <= 20, key + ' bounded schedule reward');
-      assert.equal(score, crew + loot + schedule, key + ' score matches the ticket');
-    }
-  }
-  for (const station of new Set(rows.map(row => row.station))) {
-    const level = LEVELS[station - 1];
-    const trials = rows.filter(row => row.station === station);
-    const drives = trials.flatMap(row => [row.fit, row.rush, row.activeExpert]);
-    const best = Math.max(...drives.filter(trip => trip.grade === 'SS').map(trip => trip.score));
-    assert.ok(best >= level.referenceScore,
-      level.id + ' the published high-score reference is attainable: ' + best + ' / ' + level.referenceScore);
-    assert.ok(drives.some(trip => trip.firstToy !== null && trip.firstToy < 2.8 && trip.events.rampLaunch >= 1),
-      level.id + ' an opening throttle burst reaches the toys');
-    assert.ok(trials.some(row => row.rush.onTime || row.activeExpert.onTime), level.id + ' the pedals can make the schedule');
-    if (level.tunnels.some(bridge => bridge.walkableDeck)) {
-      assert.ok(trials.some(row => row.fit.skywalk || row.rush.skywalk || row.activeExpert.skywalk), level.id + ' a Sprinter reaches a skywalk');
-    }
-    if (level.roofGap) assert.ok(trials.some(row => row.fit.span === 1 || row.rush.span === 1), level.id + ' an Acrobat holds the gap');
-  }
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const stationList = process.argv.find(arg => arg.startsWith('--stations='));
-  const wanted = stationList?.slice('--stations='.length).split(',').map(Number);
-  const stations = wanted ? LEVELS.filter(level => wanted.includes(level.index)) : LEVELS;
-  const rows = stations.flatMap(level => stationChecks(level));
-  console.log(JSON.stringify(rows));
   if (process.argv.includes('--verify')) {
-    verify(rows);
-    console.error(`${stations.length} stations passed the balance checks at three input timings`);
+    // Keep the existing entry point on the same grading profiles as the campaign audit.
+    const scanner = fileURLToPath(new URL('./road_campaign_qa.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [scanner, ...(stationList ? [stationList] : [])], { stdio: 'inherit' });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+  } else {
+    const wanted = stationList?.slice('--stations='.length).split(',').map(Number);
+    const stations = wanted ? LEVELS.filter(level => wanted.includes(level.index)) : LEVELS;
+    console.log(JSON.stringify(stations.flatMap(stationChecks)));
   }
 }

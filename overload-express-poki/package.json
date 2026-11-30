@@ -8,9 +8,10 @@
     "build": "node build.mjs",
     "build:pitch": "node build.mjs --pitch",
     "pack:pitch": "node build.mjs --pitch && node tools/pack_pitch.mjs",
-    "qa:pitch": "python tests/pitch_qa.py",
+    "qa:pitch": "python tests/road_browser_qa.py",
+    "qa:campaign": "node tests/road_campaign_qa.mjs",
     "qa:experience": "node tests/experience_qa.mjs",
-    "test": "node --test tests/poki.test.mjs tests/driving.test.mjs"
+    "test": "node --test tests/poki.test.mjs tests/driving.test.mjs tests/vehicle.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

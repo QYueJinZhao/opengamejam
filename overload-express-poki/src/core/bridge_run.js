@@ -4,7 +4,8 @@ const STEP_UP = 10;
 const HOP_TIME = 0.18;
 
 export function tryBridgeRun(world, p, deck, cos, sin) {
-  if (world.crouching || world.speed <= 0 || p.returning || p.typeId !== 'thin' || !p.grips.length) return false;
+  if (world.crouching || world.speed <= 0 || p.returning || p.seatPose || p.typeId !== 'thin' || !p.grips.length) return false;
+  if (world.vehicle?.id && world.passengerLayer(p) < 2) return false;
   const x = world.trainX + p.p0.x * cos - p.p0.y * sin;
   const lead = deck.x - x;
   const maxLead = Math.min(82, world.speed * HOP_TIME * 1.05);

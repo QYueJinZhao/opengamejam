@@ -6,7 +6,7 @@ const FREE_TRAVEL = 26;
 export const RIDE_HEIGHT = 10;
 const COACH_MASS = 12;
 const COACH_INERTIA = 5500;
-export const TRAIN_ROLL_WARNING = 40 * Math.PI / 180;
+export const TRAIN_ROLL_WARNING = 45 * Math.PI / 180;
 const WRECK_ANGLE = 85 * Math.PI / 180;
 const CLEAN_ANGLE = 12 * Math.PI / 180;
 const HARD_ANGLE = 35 * Math.PI / 180;
@@ -15,6 +15,9 @@ const GROUND_THROTTLE_TORQUE = 8;
 const GROUND_BRAKE_TORQUE = 6.5;
 const AIR_PEDAL_DAMPING = 2.8;
 const AIR_RELEASE_DAMPING = 7.5;
+const AIR_RELEASE_BRAKE = 40;
+const OLLIE_HELD_TRAVEL = 7;
+const OLLIE_WHEEL_TRAVEL_SPEED = 220;
 const LANDING_BOOST_DURATION = 0.25;
 export const RIDER_LONGITUDINAL_ACCEL_LIMIT = 900;
 
@@ -30,20 +33,23 @@ export function throttleLeverage(bias) {
 }
 
 export class TrainSuspension {
-  constructor(track, trainX, train) {
+  constructor(track, trainX, train, seatGap = null) {
+    const wheelX = train.wheelX ?? WHEEL_X;
     this.floorY = train.floorY;
     this.roofY = train.roofY;
-    this.roofOffsets = [-train.halfW, 0, train.halfW];
-    this.underbody = [-train.halfW - train.tailW, -WHEEL_X, 0, WHEEL_X, train.halfW + train.noseW];
+    this.roofOffsets = seatGap
+      ? [-train.halfW, seatGap.minX, seatGap.maxX, train.halfW]
+      : [-train.halfW, 0, train.halfW];
+    this.underbody = [-train.halfW - train.tailW, -wheelX, 0, wheelX, train.halfW + train.noseW];
     this.wreckCenterY = (train.roofY + train.floorY) / 2;
     this.wreckInertia = ((train.halfW * 2) ** 2 + (train.floorY - train.roofY) ** 2) / 12;
     this.wreckHull = [
       ...this.roofOffsets.map(x => [x, train.roofY]),
       [-train.halfW - train.tailW, train.tailY], [train.halfW + train.noseW, train.noseY],
       [-train.halfW, train.floorY], [train.halfW, train.floorY],
-      [-WHEEL_X, FREE_TRAVEL], [WHEEL_X, FREE_TRAVEL],
+      [-wheelX, FREE_TRAVEL], [wheelX, FREE_TRAVEL],
     ].map(([x, y]) => [x, y - this.wreckCenterY]);
-    this.wheels = [-WHEEL_X, WHEEL_X].map(offset => ({ offset, compression: 0, contact: true, force: 0 }));
+    this.wheels = [-wheelX, wheelX].map(offset => ({ offset, compression: 0, contact: true, force: 0 }));
     this.place(track, trainX);
     this.sample(track, trainX, 0, 0, false);
   }
@@ -62,7 +68,10 @@ export class TrainSuspension {
     this.landingKind = null;
     this.airTime = 0;
     this.airClearance = 0;
+    this.airSteered = false;
     this.ollieTime = null;
+    this.ollieTuck = 0;
+    this.ollieTuckLimit = 0;
     this.contactImpactSpeed = 0;
     this.contactImpactX = trainX;
     this.wreck = null;
@@ -85,6 +94,11 @@ export class TrainSuspension {
   ollie() {
     this.vy = Math.min(this.vy, -336);
     this.ollieTime = 0;
+    const [rear, front] = this.wheels;
+    // A loaded coach starts lower. Retract its wheels further to keep a tap useful under ballast.
+    const squat = Math.max(rear.compression, front.compression);
+    this.ollieTuck = Math.max(18, Math.min(43, squat + 2));
+    this.ollieTuckLimit = this.ollieTuck + OLLIE_HELD_TRAVEL;
     this.airTime = 0;
     this.airClearance = 0;
     this.bottomedOut = false;
@@ -96,7 +110,7 @@ export class TrainSuspension {
 
   sample(track, trainX, tilt, tiltV, braking, speed = 0) {
     const c = Math.cos(tilt), s = Math.sin(tilt);
-    const tuck = this.ollieTime === null ? 0 : 31 * Math.max(0, 1 - this.ollieTime / 0.40);
+    const tuck = this.ollieTuck;
     for (const wheel of this.wheels) {
       const armX = wheel.offset * c - WHEEL_RADIUS * s;
       const armY = wheel.offset * s + WHEEL_RADIUS * c;
@@ -248,7 +262,7 @@ export class TrainSuspension {
       ? boost.deltaV * (after * after * (3 - 2 * after) - before * before * (3 - 2 * before)) : 0;
   }
 
-  advance(track, dt, trainX, tilt, tiltV, { gravity, mass, drive, accelX = 0, terminalBrake, speed = 0, motor, crawlSpeed = 0, jumpHeld = false }) {
+  advance(track, dt, trainX, tilt, tiltV, { gravity, mass, drive, accelX = 0, terminalBrake, speed = 0, motor, crawlSpeed = 0, brakeStopSpeed = 0, jumpHeld = false }) {
     if (Math.abs(this.trainX - trainX) > 180) this.place(track, trainX);
     const moving = motor !== undefined;
     const braking = drive < 0 || terminalBrake;
@@ -269,6 +283,11 @@ export class TrainSuspension {
     this.crashed = false;
     for (let i = 0; i < steps; i++) {
       const wasAirborne = this.airborne;
+      if (this.ollieTime !== null) {
+        const travel = OLLIE_WHEEL_TRAVEL_SPEED * h;
+        if (this.ollieTime >= (jumpHeld ? 0.44 : 0.22)) this.ollieTuck = Math.max(0, this.ollieTuck - travel);
+        else if (jumpHeld) this.ollieTuck = Math.min(this.ollieTuckLimit, this.ollieTuck + travel);
+      }
       if (!moving) x = startX + (trainX - startX) * (i + 1) / steps;
       this.sample(track, x, tilt, tiltV, braking, speed);
       const [rear, front] = this.wheels;
@@ -291,8 +310,20 @@ export class TrainSuspension {
       const torque = supported ? groundTorque : -14 * drive;
       const pitchAcc = (springMoment + body.moment + (supported ? gravityMoment * Math.cos(tilt) : 0)) /
         (COACH_INERTIA * weight) + torque / (supported ? Math.sqrt(weight) : 1);
-      // The pedal drives a flip while held. Releasing it brakes rotation without levelling the coach.
-      tiltV = (tiltV + pitchAcc * h) * Math.exp(-(supported ? 3 : drive ? AIR_PEDAL_DAMPING : AIR_RELEASE_DAMPING) * h);
+      const decay = Math.exp(-(supported ? 3 : drive ? AIR_PEDAL_DAMPING : AIR_RELEASE_DAMPING) * h);
+      tiltV = (tiltV + pitchAcc * h) * decay;
+      if (supported) this.airSteered = false;
+      else if (drive) this.airSteered = true;
+      else if (this.airSteered) {
+        // Arrest pedal-driven spin without reversing it or cancelling the initial ollie kick.
+        const brake = AIR_RELEASE_BRAKE / AIR_RELEASE_DAMPING * (1 - decay);
+        if (Math.abs(tiltV) <= brake) {
+          tiltV = 0;
+          this.airSteered = false;
+        } else {
+          tiltV -= Math.sign(tiltV) * brake;
+        }
+      }
       tilt += tiltV * h;
       if (Math.abs(tilt) > Math.PI) tilt = Math.atan2(Math.sin(tilt), Math.cos(tilt));
       const impactSpeed = this.vy;
@@ -301,7 +332,12 @@ export class TrainSuspension {
       if (moving) {
         const boost = this.stepLandingBoost(h, wheelForce > 0, braking);
         const next = speed + (tireAccel + this.groundAccelX) * h + boost;
-        speed = crawlSpeed && wheelForce && Math.abs(slope) < 0.08 && speed >= 0 ? Math.max(Math.min(speed, crawlSpeed), next) : next;
+        if (drive < 0 && !terminalBrake && wheelForce > 0 && Math.abs(speed) <= brakeStopSpeed) {
+          // Braking can stop the vehicle without turning the brake pedal into reverse drive.
+          speed = speed >= 0 ? Math.max(0, Math.min(speed, next)) : Math.min(0, Math.max(speed, next));
+        } else {
+          speed = crawlSpeed && wheelForce && Math.abs(slope) < 0.08 && speed >= 0 ? Math.max(Math.min(speed, crawlSpeed), next) : next;
+        }
         x += speed * h;
         if (x < 0 && speed < 0) { x = 0; speed = 0; }
       }
@@ -346,6 +382,7 @@ export class TrainSuspension {
           this.airTime = 0;
           this.airClearance = 0;
           this.ollieTime = null;
+          this.ollieTuck = 0;
         }
       }
       if (!wasAirborne && this.airborne) this.tookOff = true;

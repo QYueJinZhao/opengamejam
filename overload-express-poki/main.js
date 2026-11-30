@@ -1,7 +1,7 @@
 // Overload Express — Poki Web Edition Entry Point
 import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, buildEndlessLevel } from './src/core/levels.js';
 import { toggleLang, setLang, L, trRole, trCardName, trSkinName, trTag } from './src/core/i18n.js';
-import { World, DT, TRAIN } from './src/core/physics.js';
+import { World, DT } from './src/core/physics.js';
 import { RUN_MOMENT_BY_ID, SceneCamera, runMomentsAtArrival } from './src/core/highlights.js';
 import { StageRenderer, VW, VH, ORIGIN_X, GROUND_Y } from './src/core/render.js';
 import { AudioEngine } from './src/core/audio.js';
@@ -57,8 +57,10 @@ const WRECK_RESULT_DELAY = 2;
 const scenePhotos = new Map();
 const announcedMoments = new Set();
 
-let world = new World(LEVELS[_mn(progress.data.unlockedIdx, LEVELS.length - 1)], 101, {
-  deck: progress.getActiveDeckForLevel(LEVELS[_mn(progress.data.unlockedIdx, LEVELS.length - 1)]),
+const firstLevel = LEVELS[_mn(progress.data.unlockedIdx, LEVELS.length - 1)];
+let world = new World(firstLevel, 101, {
+  deck: progress.getActiveDeckForLevel(firstLevel),
+  vehicleId: progress.getVehicleId(firstLevel),
 });
 let uiMode = 'title';
 let modal = null;
@@ -87,7 +89,7 @@ function computeViewport() {
   const portrait = platform.winH > platform.winW;
   const boarding = uiMode === 'play' && !modal && world.isBoardingPhase();
   const runningPortrait = portrait && uiMode === 'play' && !modal && world.phase === _S0;
-  const portraitWidth = modal ? 756 : uiMode === 'title' ? 960 : runningPortrait ? 780 : Math.max(640, TRAIN.halfW * 2 + 145);
+  const portraitWidth = modal ? 756 : uiMode === 'title' ? 960 : runningPortrait ? 780 : Math.max(640, world.vehicle.halfW * 2 + 145);
   const width = portrait ? portraitWidth : VW;
   const height = portrait && boarding ? 926 : VH;
   const room = platform.winH - (portrait && platform.isTouchDevice ? 54 : 0);
@@ -184,6 +186,7 @@ function startLevelObj(levelObj, { showTitle = false, layout = null } = {}) {
   const detSeed = 1000 + (levelObj.index || 1) * 97 + (levelObj.wave || 0) * 31;
   world = new World(levelObj, detSeed, {
       deck: progress.getActiveDeckForLevel(levelObj),
+      vehicleId: layout?.vehicleId ?? progress.getVehicleId(levelObj),
   });
   uiMode = showTitle ? 'title' : 'play';
   modal = null;
@@ -195,11 +198,16 @@ function startLevelObj(levelObj, { showTitle = false, layout = null } = {}) {
 
   resetTripEffects();
   if (showTitle) {
-    // Live 3-second hook: runaway overloaded 3-layer train hurtling across the sunny background!
-    const demoTypes = ['fat', 'thin', 'thin', 'thin', 'thin', 'acrobat', 'acrobat', 'vip', 'thin'];
-    for (let i = 0; i < demoTypes.length; i++) {
-      const t = world.getRoleCard(demoTypes[i]) ? demoTypes[i] : 'thin';
-      world.launchAt(-110 + (i % 5) * 52, TRAIN.roofY - 18 - _fl(i / 5) * 44, 0, { free: true, typeId: t });
+    // The title uses the same attachment rules as boarding, including the short wheelbase.
+    for (const side of [-1, 1]) {
+      const x = side * world.vehicle.halfW * 0.72;
+      for (let layer = 0; layer < 3; layer++) {
+        const support = layer && world.people.at(-1);
+        if (world.launchAt(support ? support.p1.x + 5 * side : x,
+            support ? support.p1.y - 48 : world.vehicle.roofY - 12, 0, { free: true, typeId: 'thin' })) {
+          world.finishFly(world.people.at(-1));
+        }
+      }
     }
     world.depart();
     poki.gameplayStop();
@@ -279,7 +287,7 @@ async function handleTapButton(box) {
       _toast(L('LANGUAGE: ENGLISH', '已切换语言：简体中文'), 1.4);
       break;
     case 'open_garage':
-      ui.garageTab = world.level.isEndless ? 'endless' : 'chars';
+      ui.garageTab = 'vehicles';
       ui.crewFocus = box.cardId || resultMeta?.unlockedCard || SQUAD_CARD_LIST[0].id;
       ui.skinFocus = progress.getActiveSkin(world.level.isEndless).id;
       openMenu('garage');
@@ -297,6 +305,17 @@ async function handleTapButton(box) {
       ui.garageTab = box.tab;
       ui.skinFocus = progress.getActiveSkin(box.tab === 'endless').id;
       break;
+    case 'pick_vehicle': {
+      if (!await progress.transaction(() => progress.selectVehicle(box.vehicleId, world.level.isEndless))) break;
+      if (world.isBoardingPhase() && !world.onBoardCount() && !world.stationLine.length) {
+        const level = world.level;
+        startLevelObj(level);
+        openMenu('garage');
+      } else {
+        _toast(L('SELECTED FOR THE NEXT BOARDING', '下次装人使用'), 1.6);
+      }
+      break;
+    }
     case 'ad_chapter_gate': {
       const station = box.station;
       if (!poki.hasSDK || !progress.chapterGate(station) || adPaused) break;
@@ -619,7 +638,7 @@ function resetTripEffects() {
   stage.clearTransientEffects();
 }
 
-function queueSceneShot(id, caption, priority, { first = false, arrival = false, x = 0, y = TRAIN.roofY - 45 } = {}) {
+function queueSceneShot(id, caption, priority, { first = false, arrival = false, x = 0, y = world.vehicle.roofY - 45 } = {}) {
   const shot = { id, caption, priority, first, arrival, x, y };
   if (sceneCamera.request(shot)) queuedPhoto = shot;
 }
@@ -675,7 +694,7 @@ function handleEvents() {
     } else if (ev.type === 'jump') {
       audio.jump();
       stage.hop();
-      _pop(ORIGIN_X, stage.trainBaseY(world) + TRAIN.roofY - 24, L('JUMP!', '跳跃！'), _C0, 18);
+      _pop(ORIGIN_X, stage.trainBaseY(world) + world.vehicle.roofY - 24, L('JUMP!', '跳跃！'), _C0, 18);
     } else if (ev.type === 'closeCall') {
       audio.skillChime();
       stage.pulseZoom(1.055, 0.28, ev.x, ev.y);
@@ -704,7 +723,7 @@ function handleEvents() {
     } else if (ev.type === 'skywalkClear') {
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK CLEAR!', '跑完黄桥！'), _C1, 21);
     } else if (ev.type === 'engineBoost') {
-      audio.throttle();
+      audio.throttle(world.speed / world.level.maxSpeed, world.vehicle.id !== 'scooter');
       stage.tractionBurst(world, false);
     } else if (ev.type === 'engineBrake') {
       if (world.speed > world.level.maxSpeed * 0.48) {
@@ -730,16 +749,16 @@ function handleEvents() {
     } else if (ev.type === 'gapDrop' || ev.type === 'rockBump') {
       audio.bonk();
       if (ev.type === 'rockBump') stage.railImpact(world, ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + TRAIN.roofY - 50,
+      _pop(ORIGIN_X + ev.x, GROUND_Y + world.vehicle.roofY - 50,
         ev.type === 'gapDrop' ? L('SHORT JUMP!', '没跳过去！') : L('REAR WHEEL HIT!', '后轮磕石！'), '#ffc16f', 23);
     } else if (ev.type === 'royalRivals') {
       queueSceneShot('royal-rivals', L('ROYAL TUSSLE!', '双王互推！'), 2, ev);
     } else if (ev.type === 'onTime') {
       audio.skillChime();
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 110, L('ON TIME +', '准点 +') + ev.bonus, _C2, 25);
+      _pop(ORIGIN_X, GROUND_Y + world.vehicle.roofY - 110, L('ON TIME +', '准点 +') + ev.bonus, _C2, 25);
     } else if (ev.type === 'braking') {
       _shk(4);
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 88, L('⚠ BRAKE AHEAD', '⚠ 前方进站制动'), '#F59E0B', 20);
+      _pop(ORIGIN_X, GROUND_Y + world.vehicle.roofY - 88, L('⚠ BRAKE AHEAD', '⚠ 前方进站制动'), '#F59E0B', 20);
     } else if (ev.type === 'towerTension') {
       audio.towerTension();
     } else if (ev.type === 'towerBreak') {
@@ -761,7 +780,7 @@ function handleEvents() {
     } else if (ev.type === 'honk') {
       audio.trainHorn();
       _bg(ev.x, ev.y);
-      _pop(ORIGIN_X + ev.x - 20, GROUND_Y + ev.y - 20, L('HONK! 🚂', '呜呜—！🚂'), '#FEF08A', 22);
+      _pop(ORIGIN_X + ev.x - 20, GROUND_Y + ev.y - 20, L('HONK!', '滴滴！'), '#FEF08A', 22);
     } else if (ev.type === 'strike') {
       audio.bowlingStrike();
       stage.triggerImpactZoom(ev.x, ev.y, L('STRIKE!', '保龄球全倒！'), '#FB7185');
@@ -772,8 +791,8 @@ function handleEvents() {
       queueSceneShot(moment.id, L(...moment.name), 3, { first, x: ev.x, y: ev.y });
     } else if (ev.type === 'perfectStop') {
       audio.scoreTick(3);
-      _bg(0, TRAIN.roofY - 50);
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 90, L('★ PERFECT STOP!', '★ 完美稳停！') + (ev.bonus ? ' +' + ev.bonus : ''), _C2, 24);
+      _bg(0, world.vehicle.roofY - 50);
+      _pop(ORIGIN_X, GROUND_Y + world.vehicle.roofY - 90, L('★ PERFECT STOP!', '★ 完美稳停！') + (ev.bonus ? ' +' + ev.bonus : ''), _C2, 24);
     } else if (ev.type === 'hairline') {
       audio.scoreTick(7);
       _bg(ev.x, ev.y);
@@ -806,7 +825,7 @@ function handleEvents() {
       if (!reducedMotion.matches) towerImpact.triggerWreck();
       queuedPhoto = null;
       photoPriority = 0;
-      const title = { en: 'TRAIN WRECK', zh: '翻车了！', color: '#E46C59' };
+      const title = { en: 'WIPEOUT', zh: '翻车了！', color: '#E46C59' };
       resultMeta = { sceneTitle: title };
       finishFrame = { age: 0, shown: false, crash: true };
       audio.landing(ev.strength, 'hard');
@@ -1006,7 +1025,7 @@ function tick(now) {
     rightV,
   });
   if (crashPhoto) {
-    rememberPhoto({ id: 'train-wreck', caption: L('TRAIN WRECK', '翻车了！'), priority: 5, arrival: true });
+    rememberPhoto({ id: 'train-wreck', caption: L('WIPEOUT', '翻车了！'), priority: 5, arrival: true });
     finishFrame.shown = true;
     if (!reducedMotion.matches) audio.shutterSnap();
   }

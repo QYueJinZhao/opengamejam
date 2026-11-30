@@ -1,3 +1,4 @@
+import { VEHICLES, vehicleById } from '../core/vehicles.js';
 // Poki Polished Tactile UI — Clean Vector Craftsmanship + Ultra-Short Universal Hints (1-3 Words)
 import { LEVELS, WORLDS, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST } from '../core/levels.js';
 import { LAYER_POINTS, layerPoints } from '../core/physics.js';
@@ -1143,16 +1144,44 @@ export class PokiUI {
     ctx.fillText(progressLabel, x + w - 91, y + 42, 98);
     this.drawCircleBtn(ctx, 'close_modal', x + w - 33, y + 34, 21, null, { fill: PAPER, label: '✕' });
     const tabs = [
+      ['vehicles', L('Vehicles', '载具')],
       ['chars', L('Crew looks', '角色外观')],
-      ['paint', L('Train paint', '主线涂装')],
+      ['paint', L('Paint', '主线涂装')],
     ];
     if (progress.isEndlessUnlocked()) tabs.push(['endless', L('Endless paint', '无尽涂装')]);
     const tabW = (w - 48) / tabs.length;
     tabs.forEach(([tab, text], i) =>
       this.resultAction(ctx, 'garage_tab', text, x + 24 + i * tabW, y + 86, tabW - 7, 47,
         tab === this.garageTab ? 'ticket' : 'outline', { tab }));
-    if (this.garageTab === 'chars') this.drawRiderCollection(ctx, progress, x, y, w, level);
-    else this.drawPaintCollection(ctx, progress, x, y, w, endless);
+    if (this.garageTab === 'vehicles') this.drawVehicleCollection(ctx, progress, x, y, w, level);
+    else if (this.garageTab === 'chars') this.drawRiderCollection(ctx, progress, x, y, w, level);
+    else this.drawPaintCollection(ctx, progress, x, y, w, endless, vehicleById(progress.getVehicleId({ ...level, isEndless: endless })));
+  }
+
+  drawVehicleCollection(ctx, progress, x, y, w, level) {
+    const selection = progress.selectedVehicle(level.isEndless);
+    const active = progress.getVehicleId(level);
+    const skin = progress.getActiveSkin(level.isEndless);
+    const cardW = (w - 48 - 14) / 2;
+    VEHICLES.forEach((vehicle, index) => {
+      const left = x + 24 + index % 2 * (cardW + 14);
+      const top = y + 154 + Math.floor(index / 2) * 134;
+      const open = progress.isVehicleUnlocked(vehicle.id);
+      this.drawToyCard(ctx, left, top, cardW, 122,
+        { fill: active === vehicle.id ? AMBER : open ? PAPER : SLATE, radius: 11 });
+      if (this.stage) {
+        const img = this.stage.trainPreview(skin, vehicle);
+        const scale = Math.min(116 / img.width, 67 / img.height);
+        ctx.drawImage(img, left + 10 + (116 - scale * img.width) / 2, top + 23, scale * img.width, scale * img.height);
+      }
+      _tx(ctx, L(...vehicle.name), left + 137, top + 52, INK, F(22), _AL, cardW - 143);
+      const condition = !open ? L('Station ' + vehicle.station, '第 ' + vehicle.station + ' 关解锁')
+        : selection === vehicle.id ? L('Selected', '已选择') : L('Free', '免费');
+      _tx(ctx, condition, left + 137, top + 83, PETROL, F(17), _AL, cardW - 143);
+      this.addBox('pick_vehicle', left, top, cardW, 122, { vehicleId: vehicle.id, disabled: !open });
+    });
+    this.resultAction(ctx, 'pick_vehicle', L('Route default', '按关卡自动选车'), x + 24, y + 438, w - 48, 47,
+      selection === 'auto' ? 'ticket' : 'outline', { vehicleId: 'auto' });
   }
 
   drawRiderCollection(ctx, progress, x, y, w, level) {
@@ -1181,18 +1210,19 @@ export class PokiUI {
     this.drawCosmeticAction(ctx, state, skin, x + w - 238, y + 448);
   }
 
-  drawPaintCollection(ctx, progress, x, y, w, endless) {
+  drawPaintCollection(ctx, progress, x, y, w, endless, vehicle) {
     const equipped = progress.getActiveSkin(endless);
     const options = TRAIN_SKINS.filter(skin => progress.cosmeticState(skin.id, endless));
     const skin = options.find(paint => paint.id === this.skinFocus) || equipped;
     const state = progress.cosmeticState(skin.id, endless);
     _tx(ctx, trSkinName(skin), x + 26, y + 177, INK, F(29), _AL);
     if (this.stage) {
-      const img = this.stage.trainPreview(skin);
+      const img = this.stage.trainPreview(skin, vehicle);
       const scale = Math.min((w - 88) / img.width, 137 / img.height);
       ctx.drawImage(img, x + (w - img.width * scale) / 2, y + 181, img.width * scale, img.height * scale);
     }
-    const status = skin.station ? L('Clear station ' + skin.station, '通关第 ' + skin.station + ' 站')
+    const status = !state.owned && skin.price ? this.collectionPrice(skin, endless)
+      : skin.station ? L('Clear station ' + skin.station, '通关第 ' + skin.station + ' 站')
       : skin.wave ? L('Clear Endless wave ' + skin.wave, '完成无尽第 ' + skin.wave + ' 波')
       : skin.price ? this.collectionPrice(skin, endless)
       : L('Starter paint', '初始涂装');
@@ -1231,7 +1261,7 @@ export class PokiUI {
     this.drawTicket(ctx, x + 24, y + 68, w - 48, 72, L('▶  RESUME', '▶  继续'));
     this.addBox('close_modal', x + 24, y + 68, w - 48, 72);
     _tx(ctx, L('A / D  ·  BRAKE / THROTTLE', 'A / D  ·  刹车 / 油门'), VW / 2, y + 168, INK, F(19), _AC);
-    _tx(ctx, L('W / SPACE  ·  TOP SPRINTER JUMPS     S  ·  DUCK', 'W / 空格  ·  顶层跑酷仔跳跃     S  ·  缩头'), VW / 2, y + 195, INK, F(19), _AC);
+    _tx(ctx, L('W / SPACE  ·  VEHICLE OLLIE     S  ·  DUCK', 'W / 空格  ·  整车豚跳     S  ·  缩头'), VW / 2, y + 195, INK, F(19), _AC);
     const options = [
       ['open_stations', L('ROUTE MAP', '站点地图'), 'train'],
       ['open_garage', L('GARAGE', '车库'), 'wrench'],

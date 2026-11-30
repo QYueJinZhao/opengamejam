@@ -5,13 +5,13 @@
 // - 导出 drawPortrait() 供底部立体角色卡绘制真实迷你头像
 // - 短视频爆点导演：撞洞 1.18x 动态镜头特写 + 夸张厚描边大字吐槽横幅
 
-import { TRAIN, TRAIN_ANCHORS, TRAIN_TILT_WARNING, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength } from './physics.js';
+import { TRAIN, TRAIN_ANCHORS, TRAIN_TILT_WARNING, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength, layerPoints, kingLayerBonus } from './physics.js';
 import { COIN_TYPES } from './coins.js';
 import { BRIDGE_DEPTH } from './bridge_run.js';
 import { TRAIN_SKINS } from './levels.js';
 import { L, trTag, trStationTitle, trSkinName } from './i18n.js';
 import { armReach, cheerOffset, GripPoses, shoulderSpan } from './grip_pose.js';
-const TRAIN_DOORS = [-Math.round(TRAIN.halfW * 0.47), Math.round(TRAIN.halfW * 0.47)];
+const TRAIN_DOORS = [-75, 75];
 const _X0='rgba(255, 255, 255, 0.88)',_X1='rgba(250, 204, 21, 0.45)',_X2='rgba(254, 240, 138, 0.22)',_X3='rgba(30, 41, 59, 0.45)',_X4='rgba(255,255,255,0.22)';
 const _T0='thin',_T1='fat',_T3='vip';
 const _S0='running',_S1='loading',_S4='acrobat';
@@ -525,11 +525,11 @@ export class StageRenderer {
       const context = photo.getContext('2d');
       const ratio = photo.width / photo.height;
       const crew = world.people.filter(rider => !rider.fallen && !rider.flying);
-      const top = Math.min(TRAIN.roofY - 44, ...crew.map(rider => rider.p1.y - rider.spec.r1 * 2.5));
-      const low = TRAIN.roofY + 38;
+      const top = Math.min((world?.vehicle || TRAIN).roofY - 44, ...crew.map(rider => rider.p1.y - rider.spec.r1 * 2.5));
+      const low = (world?.vehicle || TRAIN).roofY + 38;
       const wreck = world.phase === 'crashed';
-      const sceneX = ORIGIN_X + (wreck ? -TRAIN.roofY * Math.sin(world.tilt) * 0.5 : (subject?.x ?? 0) * 0.76);
-      const sceneY = this.trainBaseY(world) + (wreck ? (TRAIN.roofY + TRAIN.floorY) * 0.5 * Math.cos(world.tilt)
+      const sceneX = ORIGIN_X + (wreck ? -(world?.vehicle || TRAIN).roofY * Math.sin(world.tilt) * 0.5 : (subject?.x ?? 0) * 0.76);
+      const sceneY = this.trainBaseY(world) + (wreck ? ((world?.vehicle || TRAIN).roofY + (world?.vehicle || TRAIN).floorY) * 0.5 * Math.cos(world.tilt)
         : subject ? (subject.y + low) * 0.5 : (top + low) * 0.5);
       const { x, y } = this.sceneToVirtual(sceneX, sceneY);
       const transform = srcCanvas.getContext('2d').getTransform();
@@ -645,7 +645,7 @@ export class StageRenderer {
     }
   }
 
-  pulseZoom(peak = 1.055, dur = 0.28, x = 0, y = TRAIN.roofY - 40) {
+  pulseZoom(peak = 1.055, dur = 0.28, x = 0, y = -112) {
     if (this.camTimer > 0 && (this.camPeak || 1.18) > peak) return;
     this.camPeak = peak;
     this.camDur = dur;
@@ -854,7 +854,7 @@ export class StageRenderer {
     }
     const smokeRate = wreck ? 74 : world.boosting ? 48 : climbing ? 27 : running ? 15 : 4;
     if (_rn() < 1 - Math.exp(-smokeRate * dt)) {
-      const x = TRAIN.halfW - 33, y = TRAIN.roofY - 22;
+      const x = (world?.vehicle || TRAIN).halfW - 33, y = (world?.vehicle || TRAIN).roofY - 22;
       this.smoke.push({
         x: ORIGIN_X + x * c - y * s, y: ground + x * s + y * c,
         vx: -28 - world.speed * 0.38 - _rn() * 25,
@@ -866,7 +866,7 @@ export class StageRenderer {
 
     if (running && !this.reduceMotion && (world.braking && world.accelX < -90 && world.speed > 40 ||
       grade < -0.12 && velocity > 1.04)) {
-      for (const x of [42 - TRAIN.halfW, TRAIN.halfW - 42]) {
+      for (const x of [42 - (world?.vehicle || TRAIN).halfW, (world?.vehicle || TRAIN).halfW - 42]) {
         if (_rn() >= 1 - Math.exp(-25 * dt)) continue;
         this.sparks.push({
           x: ORIGIN_X + x * c, y: ground + x * s - 2,
@@ -951,13 +951,13 @@ export class StageRenderer {
     this.drawSkyAndParallax(ctx, world, theme, leftV, rightV, topV);
     this.drawRailPoles(ctx, world, leftV, rightV, theme);
     this.drawTracksAndStation(ctx, world, theme, leftV, rightV, showPlayHud, bottomV);
-    this.drawBackgroundExpress(ctx, world, leftV, rightV);
+    if (!world.vehicle?.id) this.drawBackgroundExpress(ctx, world, leftV, rightV);
     this.drawRouteBridges(ctx, world, leftV, rightV, true);
     for (const mail of world.mailbags) {
       if (world.phase !== _S0 || mail.state !== 'waiting') continue;
       const x = ORIGIN_X + mail.x - world.trainX;
       const mailGround = this.trackGround(world, mail.x);
-      const y = mailGround + TRAIN.roofY - 151;
+      const y = mailGround + (mail.y ?? TRAIN.roofY - 61) - 90;
       if (x > leftV - 70 && x < rightV + 50) {
         _ln(ctx, x + 44, mailGround - 14, x + 44, y, '#527070', 8);
         _ln(ctx, x + 44, y + 27, x + 18, y, '#527070', 4);
@@ -983,7 +983,7 @@ export class StageRenderer {
       // Subtle cyan sweat-drop warning on fragile high-stack crew with <= 1 grip
       for (const p of world.people) {
         if (p.fallen || p.flying || p.grips.length > 1) continue;
-        if ((TRAIN.roofY - p.p0.y) < 42) continue;
+        if (((world?.vehicle || TRAIN).roofY - p.p0.y) < 42) continue;
         const wy = p.p1.y - 24 + _sn((world.time || 0) * 10 + p.id) * 2;
         _sv(ctx);
         _fs(ctx,_C3); _ss(ctx,_C0); _lw(ctx,1.4);
@@ -1007,8 +1007,8 @@ export class StageRenderer {
         _ss(ctx,_C2);
         _lw(ctx,4);
         _bp(ctx);
-        _mt(ctx,-TRAIN.halfW + 10, TRAIN.roofY - 6);
-        _qc(ctx,0, TRAIN.roofY - 66, TRAIN.halfW - 4, TRAIN.roofY - 6);
+        _mt(ctx,-(world?.vehicle || TRAIN).halfW + 10, (world?.vehicle || TRAIN).roofY - 6);
+        _qc(ctx,0, (world?.vehicle || TRAIN).roofY - 66, (world?.vehicle || TRAIN).halfW - 4, (world?.vehicle || TRAIN).roofY - 6);
         _s0(ctx);
         _fi(ctx,'rgba(250, 204, 21, 0.12)');
         _r(ctx);
@@ -1035,26 +1035,13 @@ export class StageRenderer {
           _r(ctx);
         }
       }
-      // 4) Terminal Brake OR Overload Crush Hot Wheel Sparks + L3/L4 Spire Flame Badge
-      const cntNow = world.onBoardCount();
-      if ((world.braking || cntNow >= 7) && world.speed > 40 && _ab(world.tilt) <= TRAIN_TILT_WARNING && !world.rampFlight) {
-        _sv(ctx);
-        for (let k = 0; k < (world.braking ? 10 : 6); k++) {
-          const phase = ((t * 16 + k * 0.37) % 1);
-          const wx = (k % 2 === 0 ? -TRAIN.halfW + 44 : TRAIN.halfW - 44) - phase * 42;
-          const wy = -4 - _sn(phase * _PI) * (10 + (k % 3) * 6);
-          _ci(ctx, wx, wy, _mx(1.2, (1 - phase) * 3.8), k % 2 === 0 ? _C5 : _C16);
-        }
-        _r(ctx);
-      }
-
     }
     if (showPlayHud && !hasPreview && world.isBoardingPhase() && !world.grabbedPerson &&
         world.onBoardCount() === 0 && world.stationLine.length === 0) {
-      const hint = opts.isTouch ? L('TAP THE ROOF', '轻点车顶上客') : L('CLICK THE ROOF', '点击车顶上客');
+      const hint = opts.isTouch ? L('TAP TO BOARD', '轻点载具上客') : L('CLICK TO BOARD', '点击载具上客');
       _fn(ctx, '900 19px ' + FONT);
       const width = _mt2(ctx, hint).width + 26;
-      const hintY = TRAIN.roofY - 41;
+      const hintY = (world?.vehicle || TRAIN).roofY - 41;
       _rb(ctx, -width / 2, hintY, width, 28, 10, '#FFF6E3', '#163F47', 2);
       _fs(ctx, '#163F47'); _ta(ctx, _AC); _ft(ctx, hint, 0, hintY + 20);
       _m2(ctx, -6, hintY + 27, 0, hintY + 34); _lt(ctx, 6, hintY + 27);
@@ -1088,7 +1075,7 @@ export class StageRenderer {
     this.drawForegroundVerge(ctx, world, leftV, rightV);
     if (this.cleanTrailUntil > this.fxTime) {
       const life = (this.cleanTrailUntil - this.fxTime) / 0.42;
-      const x = ORIGIN_X - TRAIN.halfW;
+      const x = ORIGIN_X - (world?.vehicle || TRAIN).halfW;
       const y = this.trainBaseY(world);
       _sv(ctx);
       _ss(ctx, '#fff');
@@ -1210,7 +1197,8 @@ export class StageRenderer {
       this.drawCloud(ctx, x + 335, 182, 0.78);
     }
 
-    // 远景地标剪影：按关卡主题动态变化（摩天轮游乐园 / 跨海斜拉大桥 / 山谷大风车群 / 标准都市天际线），让每一站沿途风景绝不一成不变！
+    // Road chapters trade the commuter skyline for mountains and orbital structures.
+    const roadChapter = world.vehicle?.id ? world.level.world : 0;
     const lvIdx = world.level.isEndless ? (((world.level.wave || 1) - 1) % 10) + 1 : (world.level.index || 1);
     const citySpan = 480;
     const cityOff = -(world.trainX * 0.25) % citySpan;
@@ -1218,7 +1206,23 @@ export class StageRenderer {
     _fs(ctx,theme.cityColor);
     const bldgs = [[20, 96, 48], [76, 134, 42], [126, 82, 54], [210, 148, 46], [266, 104, 58], [344, 124, 44], [398, 92, 50]];
     for (let x = startCity; x < rightV + 520; x += citySpan) {
-      if (lvIdx === 7) {
+      if (roadChapter === 3) {
+        const ringY = GROUND_Y - 204 + (lvIdx % 3) * 19;
+        const ringX = x + 230;
+        _el(ctx, ringX, ringY, 138, 43, -0.22, '#2b4775', '#7bc5d5', 2);
+        _el(ctx, ringX, ringY, 114, 30, -0.22, theme.sky[2], '#baabec', 2);
+        for (const shift of [-82, 76]) _ci(ctx, ringX + shift, ringY + shift * -0.2, 3, '#f9d585');
+      } else if (roadChapter === 2) {
+        const base = GROUND_Y - 16;
+        const peak = base - 205 + (lvIdx % 3) * 20;
+        _m2(ctx, x, base, x + 144, peak + 58);
+        _lt(ctx, x + 235, peak + 103); _lt(ctx, x + 320, peak);
+        _lt(ctx, x + citySpan, base); _cp(ctx); _fi(ctx, theme.cityColor);
+        _m2(ctx, x + 258, peak + 63, x + 320, peak);
+        _lt(ctx, x + 370, peak + 63); _lt(ctx, x + 326, peak + 44);
+        _lt(ctx, x + 310, peak + 54); _lt(ctx, x + 291, peak + 49); _cp(ctx);
+        _fi(ctx, theme.isSnow ? '#e2f0ed' : theme.hillFar);
+      } else if (lvIdx === 7) {
         // 第 7 关的远景是双塔斜拉跨海大桥。
         const tx = x + 150;
         const ty = GROUND_Y - 178;
@@ -1294,8 +1298,20 @@ export class StageRenderer {
     _lt(ctx,rightV + 500, GROUND_Y);
     _cp(ctx); _f0(ctx);
 
-    // Painted wind turbines sit beyond the city tracks.
-    if (lvIdx === 4 || lvIdx === 8) {
+    if (roadChapter === 2) {
+      for (let x = startNear; x < rightV + nearSpan; x += nearSpan) {
+        for (const [dx, height] of [[22, 47], [72, 65], [132, 38], [283, 48], [326, 59]]) {
+          const tx = x + dx;
+          const y = GROUND_Y - 11 - 25 * _sn(dx / nearSpan * _PI);
+          _rf(ctx, tx - 2.5, y - 15, 5, 15, theme.ballast);
+          for (const offset of [0, 11]) {
+            const half = (height - offset) * 0.29;
+            _m2(ctx, tx - half, y - 11 - offset, tx, y - height - offset);
+            _lt(ctx, tx + half, y - 11 - offset); _cp(ctx); _fi(ctx, theme.hillFar);
+          }
+        }
+      }
+    } else if (lvIdx === 4 || lvIdx === 8) {
       for (let x = startNear; x < rightV + 420; x += nearSpan) {
         const tx = x + 135;
         const ty = GROUND_Y - 118;
@@ -1386,6 +1402,14 @@ export class StageRenderer {
       _r(ctx);
     }
 
+    if (world.vehicle?.id) {
+      const chapter = world.level.world;
+      trace(5, true); _st(ctx, chapter === 3 ? '#252b5a' : chapter === 2 ? '#735e4d' : '#53676b', 18);
+      trace(-1, true); _st(ctx, chapter === 3 ? '#55e0dd' : '#e7d6ac', 3.5);
+      ctx.setLineDash([19, 25]);
+      trace(9, true); _st(ctx, chapter === 3 ? '#8b7bea' : '#fff0b2', 2.4);
+      ctx.setLineDash([]);
+    } else {
     const tieOff = -(world.trainX % 44);
     _fs(ctx, 'rgba(87,68,56,0.58)');
     for (let x = _fl((x0 - tieOff) / 44) * 44 + tieOff; x < rightV + 160; x += 44) {
@@ -1394,6 +1418,7 @@ export class StageRenderer {
     }
     trace(0, true); _ss(ctx, _C14); _lw(ctx, 6); _s0(ctx);
     trace(-2, true); _ss(ctx, _H7); _lw(ctx, 2); _s0(ctx);
+    }
     this.drawTerrainFeatures(ctx, world, leftV, rightV, yAt, bottomV);
 
     const stX = ORIGIN_X - world.trainX;
@@ -1784,20 +1809,21 @@ export class StageRenderer {
     }
   }
 
-  trainPreview(skin) {
-    if (this.previewPaints.has(skin.id)) return this.previewPaints.get(skin.id);
+  trainPreview(skin, vehicle = TRAIN) {
+    const key = skin.id + ':' + (vehicle.id || 'legacy');
+    if (this.previewPaints.has(key)) return this.previewPaints.get(key);
     const canvas = document.createElement('canvas');
-    canvas.width = TRAIN.halfW * 2 + TRAIN.tailW + TRAIN.noseW + 52;
-    canvas.height = 246;
+    canvas.width = vehicle.halfW * 2 + vehicle.tailW + vehicle.noseW + 52;
+    canvas.height = -vehicle.roofY + 52;
     const ctx = canvas.getContext('2d');
-    ctx.translate(TRAIN.halfW + TRAIN.tailW + 21, 224);
-    this.drawTrainBody(ctx, { trainX: 0 }, skin);
-    this.previewPaints.set(skin.id, canvas);
+    ctx.translate(vehicle.halfW + vehicle.tailW + 26, canvas.height - 24);
+    this.drawTrainBody(ctx, { trainX: 0, vehicle }, skin);
+    this.previewPaints.set(key, canvas);
     return canvas;
   }
 
   drawTrainBody(ctx, world, skin = TRAIN_SKINS[0]) {
-    const { halfW, roofY, floorY, noseW, noseY, tailW, tailY } = TRAIN;
+    const { halfW, roofY, floorY, noseW, noseY, tailW, tailY } = world.vehicle || TRAIN;
     const height = floorY - roofY;
     const ink = '#26303a';
     const onRoute = world.phase === _S0 || world.phase === 'arrived' || world.phase === 'crashed';
@@ -1807,16 +1833,24 @@ export class StageRenderer {
     const baseY = world.suspension ? world.trainBaseY() : 0;
     const shape = onRoute ? this.springShape() : 0;
     const mountY = roofY + (floorY - roofY) * (1 + shape) - 3;
-    const skid = world.phase === _S0 && world.speed > 40 ? _mn(1, _mx(0, (_ab(angle) - TRAIN_TILT_WARNING) / 0.075)) : 0;
+    const skid = world.phase === _S0 && world.speed > 40 && !world.suspension?.airborne
+      ? _mn(1, _mx(0, (_ab(angle) - TRAIN_TILT_WARNING) / 0.075)) : 0;
     const loadedSide = onRoute ? Math.sign(angle + world.slopePitch) || Math.sign(angle) : 0;
     const shadowY = onRoute ? world.trackY(world.trainX) - baseY : 0;
     _sv(ctx);
     _tr(ctx, s * shadowY, c * shadowY);
     if (onRoute) _rt(ctx, -angle - world.slopePitch);
-    _el(ctx, 4, -2, halfW + 46, 11, 0, 'rgba(15, 23, 42, 0.32)');
+    const lift = Math.max(0, shadowY - 10);
+    const shadowScale = 1 / (1 + lift / 210);
+    _el(ctx, 4, -2, (halfW + 24) * shadowScale, 10 * shadowScale, 0, `rgba(15,23,42,${0.33 * shadowScale})`);
     _r(ctx);
     const suspension = world.suspension?.wheels;
-    for (const [index, x] of [-halfW + 42, halfW - 42].entries()) {
+    const axle = world.vehicle?.wheelX ?? halfW - 42;
+    if (world.vehicle?.id === 'trike' || world.vehicle?.id === 'car') {
+      const far = world.vehicle.id === 'trike' ? [-axle] : [-axle, axle];
+      for (const x of far) _ci(ctx, x + 7, -22, 15, '#42515b', ink, 2.8);
+    }
+    for (const [index, x] of [-axle, axle].entries()) {
       let wx = x, wy = -16;
       const wheel = suspension?.[index];
       if (wheel && Number.isFinite(wheel.x)) {
@@ -1850,7 +1884,7 @@ export class StageRenderer {
         _lt(ctx, strutX, strutY); _st(ctx, ink, 5.5);
         _st(ctx, wheel.compression > 23 ? '#ffb84d' : '#ffe7ae', 2.8);
       }
-      if (skid && Math.sign(x) === loadedSide) {
+      if (skid && wheel?.contact && Math.sign(x) === loadedSide) {
         for (let k = 0; k < 6; k++) {
           const t = ((reduceMotion ? 0 : world.time * 11) + k * 0.19) % 1;
           const sx = wx - 12 - t * (18 + k * 4), sy = wy + 13 - t * (9 + k * 4);
@@ -1864,6 +1898,12 @@ export class StageRenderer {
       _tr(ctx, 0, roofY); _sc(ctx, 1 - shape * (2 / 3), 1 + shape); _tr(ctx, 0, -roofY);
     }
     if (skid && !reduceMotion) _tr(ctx, _sn(world.time * 38) * skid * 1.6, 0);
+    if (world.vehicle?.id) {
+      this.drawRoadBody(ctx, world, skin, ink);
+      this.drawBridgeShadow(ctx, world);
+      _r(ctx);
+      return;
+    }
     _rb(ctx, -halfW - tailW, tailY, tailW + 6, floorY - tailY, 5, skin.bodyBot, ink, 3);
     _rb(ctx, halfW - 4, noseY + 4, noseW + 4, floorY - noseY - 4, 8, skin.bodyTop, ink, 3);
     _rf(ctx, halfW + 4, noseY + 12, noseW - 9, 4, skin.stripe);
@@ -1935,9 +1975,56 @@ export class StageRenderer {
     _r(ctx);
   }
 
+  drawRoadBody(ctx, world, skin, ink) {
+    const { id, halfW, roofY, floorY, noseY, noseW, tailY, tailW } = world.vehicle;
+    const rear = -halfW - tailW;
+    const front = halfW + noseW;
+    const lower = floorY - 2;
+    const top = skin.bodyTop, dark = skin.bodyBot, trim = skin.stripe;
+    _rb(ctx, rear + 4, lower - 18, front - rear, 20, 7, dark, ink, 2.6);
+    _rb(ctx, rear, tailY, tailW + 13, lower - tailY, 5, dark, ink, 2.6);
+    _rb(ctx, halfW - 9, noseY, noseW + 9, lower - noseY, 6, top, ink, 2.6);
+    if (id === 'scooter') {
+      _rb(ctx, -halfW, roofY, halfW * 2, 10, 5, top, ink, 2.7);
+      _ln(ctx, -halfW + 8, roofY + 3, halfW - 7, roofY + 3, trim, 2.3);
+      _m2(ctx, halfW - 8, floorY - 3, halfW + 7, roofY + 1);
+      _lt(ctx, front - 3, roofY + 1); _st(ctx, ink, 3.4);
+      _ci(ctx, halfW + 9, roofY + 4, 3.5, '#fff2bd', ink, 1.7);
+    } else if (id === 'moto') {
+      _m2(ctx, -halfW + 3, roofY + 8, halfW - 9, roofY + 11);
+      _lt(ctx, halfW - 2, lower - 7); _lt(ctx, -halfW + 9, lower - 5); _cp(ctx);
+      _fi(ctx, top); _st(ctx, ink, 2.5);
+      _rb(ctx, -halfW, roofY, halfW * 1.72, 9, 5, '#334e53', ink, 2.6);
+      _ln(ctx, halfW - 5, roofY + 12, halfW + 4, roofY - 2, ink, 4);
+      _ln(ctx, halfW + 1, roofY - 2, halfW + 13, roofY - 6, ink, 3);
+      _ln(ctx, halfW - 2, lower - 4, halfW + 8, noseY - 5, dark, 4);
+      _rb(ctx, -halfW - 9, lower - 12, 29, 7, 3, '#5e7475', ink, 1.8);
+      _rb(ctx, halfW - 8, noseY - 2, noseW + 6, 7, 4, top, ink, 2);
+      _ci(ctx, halfW + 4, roofY - 3, 3.5, '#ffdc86', ink, 1.4);
+    } else {
+      const gap = world.roofGap;
+      const panels = gap ? [[-halfW, gap.minX], [gap.maxX, halfW]] : [[-halfW, halfW]];
+      for (const [left, right] of panels) {
+        const mid = (left + right) / 2;
+        const width = right - left;
+        _rb(ctx, left + 5, roofY + 5, width, lower - roofY, 9, dark, ink, 2.5);
+        _rb(ctx, left, roofY, width, lower - roofY, 9, top, ink, 2.7);
+        _rb(ctx, left + 8, roofY + 8, width - 16, Math.max(12, (lower - roofY) * 0.48), 6, '#bce3df', ink, 1.8);
+        _ln(ctx, mid, roofY + 8, mid, roofY + (lower - roofY) * 0.53, ink, 1.7);
+        _ln(ctx, left + 8, lower - 10, right - 8, lower - 10, trim, 3.5);
+      }
+      if (id === 'car' && !gap) {
+        _rb(ctx, -halfW + 3, roofY + 37, halfW * 0.8, lower - roofY - 39, 5, dark, ink, 1.8);
+        _ln(ctx, -halfW + 12, roofY + 45, -halfW * 0.25, roofY + 45, trim, 2.6);
+      }
+    }
+    _rb(ctx, front - 7, noseY + 7, 8, 8, 3, '#ffe6a6', ink, 1.6);
+    _rb(ctx, rear - 1, tailY + 7, 7, 8, 3, '#ef665f', ink, 1.6);
+  }
+
   drawBridgeShadow(ctx, world) {
     if (world.phase !== _S0) return;
-    const { halfW, roofY, floorY } = TRAIN;
+    const { halfW, roofY, floorY } = world.vehicle || TRAIN;
     const width = halfW * 2;
     const edge = Math.max(24, world.speed * 0.18);
     const tunnel = world.level.tunnels.find(({ walkableDeck, x, len }) =>
@@ -1957,41 +2044,37 @@ export class StageRenderer {
 
   drawAnchors(ctx, world) {
     const pulse = 0.5 + 0.5 * _sn(world.beatPhase * PI2);
-    const gap = world.level && world.level.roofGap;
+    const gap = world.roofGap;
     const isBoarding = world.isBoardingPhase();
 
-    // 1) 若本关存在「车顶通风天窗断口」，在车顶中央绘制百叶并提示杂技娃搭桥
     if (gap) {
       const gx = gap.minX;
       const gw = gap.maxX - gap.minX;
-      const gy = TRAIN.roofY - 11;
+      const gy = (world?.vehicle || TRAIN).roofY - 11;
       _sv(ctx);
-      _fs(ctx,_C8);
-      _rr(ctx, gx, gy, gw, 12, 4);
-      _f0(ctx);
-      _st(ctx,_C6,2);
-      // 百叶斜纹
-      _ss(ctx,_C11);
-      _lw(ctx,1.6);
-      for (let sx = gx + 8; sx < gx + gw - 6; sx += 10) {
-        _m2(ctx,sx, gy + 2,sx - 4, gy + 10);
-        _s0(ctx);
+      if (world.vehicle?.id) {
+        const lip = world.vehicle.roofY;
+        _m2(ctx, gx - 9, lip - 2, gx, lip - 2); _lt(ctx, gx, lip + 7);
+        _mt(ctx, gap.maxX + 9, lip - 2); _lt(ctx, gap.maxX, lip - 2); _lt(ctx, gap.maxX, lip + 7);
+        _st(ctx, '#FFB82E', 2.8);
+      } else {
+        _rb(ctx, gx, gy, gw, 12, 4, _C8, _C6, 2);
       }
       const span = world.people.find(p => world.isGapSpan(p));
       if (span) {
         _m2(ctx, gx - 5, gy + 3, gx + gw + 5, gy + 3); _st(ctx, '#b1ec76', 6);
       }
-      if (isBoarding) {
+      if (isBoarding && world.onBoardCount() > 0) {
         _fs(ctx,_C5);
         _fn(ctx,`900 10px ${FONT}`);
         _ta(ctx,_AC);
-        _ft(ctx,(span ? L('BRIDGE READY', '吊桥已就位') : L('GAP · SPAN WITH ACROBAT', '车顶断口 · 杂技娃搭桥')), 0, gy - 4);
+        _ft(ctx,(span ? L('BRIDGE READY', '吊桥已就位') : L('SPAN WITH ACROBAT', '用杂技娃搭桥')), 0, gy - 4);
       }
       _r(ctx);
     }
 
     // 2) 绘制车顶乐高凸粒锚点（天窗断口内不画锚点）
-    for (const a of TRAIN_ANCHORS) {
+    for (const a of world.vehicleAnchors || TRAIN_ANCHORS) {
       if (a.kind !== 'roof') continue;
       if (gap && a.x >= gap.minX && a.x <= gap.maxX) continue;
       _ci(ctx,a.x,a.y,isBoarding ? 3.4 + pulse * 0.6 : 2.5,_C5);
@@ -2110,10 +2193,22 @@ export class StageRenderer {
     }
 
     _sv(ctx);
-    for (const p of world.people) {
-      if (p.grabbed || p.fallen) continue;
+    const visible = world.people.filter(p => !p.grabbed && !p.fallen);
+    const behind = new Set();
+    if (world.vehicle?.id) {
+      for (const p of visible) {
+        if (p.flying || p.bridgeRun || p.seatPose) continue;
+        if (visible.some(other => other !== p && !other.flying && !other.bridgeRun && !other.seatPose &&
+            other.p0.x > p.p0.x && other.p0.x - p.p0.x < 36 && Math.abs(other.p0.y - p.p0.y) < 10)) behind.add(p);
+      }
+      visible.sort((a, b) => Number(behind.has(b)) - Number(behind.has(a)));
+    }
+    for (const p of visible) {
       const pose = byPerson.get(p);
-      this.drawSinglePerson(ctx, p, 1.0, world.time, world.speed, world, pose.supporting, pose, rivalIds.has(p.id));
+      const rear = behind.has(p);
+      if (rear) { _sv(ctx); _tr(ctx, 4, -3); }
+      this.drawSinglePerson(ctx, p, rear ? 0.90 : 1, world.time, world.speed, world, pose.supporting, pose, rivalIds.has(p.id));
+      if (rear) _r(ctx);
       for (const hand of pose.palms) drawPalm(ctx, hand.owner.spec, hand.x, hand.y);
     }
     if (world.isBoardingPhase()) {
@@ -2200,7 +2295,7 @@ export class StageRenderer {
     }
     // 0.5) 角色特性专属运行时视觉反馈：
     // - 胖叔：配重护航弧与底座铆钉
-    if (spec.id === _T1 && !p.fallen && !isWaiter) {
+    if (spec.id === _T1 && !p.fallen && !isWaiter && !p.seatPose) {
       if (p.isBaseLocked) {
         _fs(ctx,_C2);
         _ss(ctx,_C8);
@@ -2238,8 +2333,8 @@ export class StageRenderer {
     const crossed = spec.id === _T3 && p.royalSeat === 'iron' && !p.grabbed && !p.fallen;
     const phase = time * (cycle ? 15 : kickFreq) + (p.id || 0) * 1.7;
     const nearRoof = world && !p.grabbed && !p.fallen && !p.flying && !p.bridgeRun && !p.returning && !isWaiter && !mounted &&
-      _ab(p0.x) <= TRAIN.halfW && _ab(p0.y - (TRAIN.roofY - spec.r0)) <= 8 &&
-      !(world.level.roofGap && p0.x > world.level.roofGap.minX && p0.x < world.level.roofGap.maxX);
+      _ab(p0.x) <= (world?.vehicle || TRAIN).halfW && _ab(p0.y - ((world?.vehicle || TRAIN).roofY - spec.r0)) <= 8 &&
+      !(world.roofGap && p0.x > world.roofGap.minX && p0.x < world.roofGap.maxX);
     _sv(ctx);
     if (mounted) {
       for (const grip of p.grips) {
@@ -2272,7 +2367,7 @@ export class StageRenderer {
       const hipX = p0.x + hipSide * rightX - hipDrop * rightY;
       const hipY = y0 + hipSide * rightY + hipDrop * rightX;
       const footX = p0.x + footSide * rightX - footDrop * rightY;
-      const footY = nearRoof && !cheering ? _mn(TRAIN.roofY - 6, y0 + footSide * rightY + footDrop * rightX)
+      const footY = nearRoof && !cheering ? _mn((world?.vehicle || TRAIN).roofY - 6, y0 + footSide * rightY + footDrop * rightX)
         : y0 + footSide * rightY + footDrop * rightX;
       const kneeX = (hipX + footX) * 0.5 + (mounted || seated || taut ? side * rightX * 4 : 0);
       const kneeY = (hipY + footY) * 0.5 - (mounted || seated || taut ? rightX * 3.5 : 0);
@@ -2472,7 +2567,7 @@ export class StageRenderer {
   }
 
   drawPlacementPreview(ctx, world, pt) {
-    const cx = _mx(-TRAIN.halfW - 55, _mn(TRAIN.halfW + 65, pt.x));
+    const cx = _mx(-(world?.vehicle || TRAIN).halfW - 55, _mn((world?.vehicle || TRAIN).halfW + 65, pt.x));
     const cy = _mx(-440, _mn(-42, pt.y));
     const moved = world.grabbedPerson;
     const form = world.previewFormation(cx, cy, { moved });
@@ -2505,7 +2600,10 @@ export class StageRenderer {
       _ci(ctx, link.x, link.y, 5, '#c9ffe2', '#18654d', 2);
     }
     const color = taboo ? '#ff887a' : layer > 1 ? '#ffe089' : '#9de8cf';
-    let label = L('LAYER ' + layer, '第 ' + layer + ' 层');
+    const points = layerPoints(layer);
+    const arrivalPoints = first.typeId === 'vip' ? points + kingLayerBonus(points, world.level.royalBonus) : points;
+    const layerLabel = layer + 'F (+' + arrivalPoints + ')';
+    let label = layerLabel;
     if (taboo) label = trTag(taboo);
     else if (spansGap) label = L('SPAN GAP · BUILD ABOVE', '搭桥跨断口 · 可在桥上叠塔');
     else if (first.geckoMode === 'tie') label = L('TIE BOTH SIDES', '双端拉索 · 稳住两侧');
@@ -2515,6 +2613,11 @@ export class StageRenderer {
     else if (first.typeId === 'fat' && first.x >= 55) label = L('FRONT ANCHOR', '车头压舱');
     else if (first.typeId === 'vip') label = L('WOBBLY SEAT · L' + layer, '易晃座位 · 第 ' + layer + ' 层');
 
+    if (!taboo && world.vehicle?.id) {
+      if (first.seatPose === 'nose') label = L('HOOD', '趴车头') + ' · ' + layerLabel;
+      else if (first.seatPose === 'tail') label = L('BUMPER', '挂车尾') + ' · ' + layerLabel;
+      else if (label !== layerLabel) label += ' · ' + layerLabel;
+    }
     _fn(ctx, '900 14px ' + FONT);
     const width = _mt2(ctx,label).width + 20;
     const action = Boolean(first.cableSeat || spansGap || first.geckoMode === 'tie' || first.warning || first.shoulderPair || wobblySumo);
@@ -2580,7 +2683,7 @@ export class StageRenderer {
     for (const mail of world.mailbags) {
       if (world.phase !== _S0 || mail.state !== 'waiting') continue;
       const x = ORIGIN_X + mail.x - world.trainX;
-      const y = this.trackGround(world, mail.x) + TRAIN.roofY - 61;
+      const y = this.trackGround(world, mail.x) + (mail.y ?? TRAIN.roofY - 61);
       if (x > leftV - 45 && x < rightV + 45) {
         _sv(ctx);
         _ln(ctx, x, y - 90, x, y, '#534637', 3);
@@ -2633,7 +2736,7 @@ export class StageRenderer {
         _cp(ctx); _fi(ctx, '#ffca6e'); _st(ctx, _C0, 2.2);
         _ci(ctx, sx, sy + 11, 3.5, '#b96936', _C0, 1.2);
       } else {
-        drawCollectibleCoin(ctx, r.toy === 'gem' ? 'gem' : type, sx, sy, r.tier ? 10.5 : 14);
+        drawCollectibleCoin(ctx, type, sx, sy, r.tier ? 10.5 : 14);
       }
       if (type !== 'regular') {
         _rb(ctx, sx - 24, sy - 37, 48, 18, 5, '#45344f');
@@ -2678,6 +2781,11 @@ export class StageRenderer {
       const depth = tun.depth ?? BRIDGE_DEPTH;
       const deckTop = beamBottom - depth;
       const isWalkable = Boolean(tun.walkableDeck);
+      if (world.vehicle?.id && !isWalkable) {
+        _m2(ctx, right - 1, deckTop, right + 7, deckTop - 6);
+        _lt(ctx, right + 7, beamBottom - 5); _lt(ctx, right - 1, beamBottom); _cp(ctx);
+        _fi(ctx, '#263944'); _st(ctx, '#163F47', 1.6);
+      }
       _rf(ctx, left, deckTop, tun.len, depth - 18, isWalkable ? '#D97706' : _C12);
       _rf(ctx, left, deckTop + 15, 9, Math.max(2, depth - 34), isWalkable ? '#92400E' : _C13);
       _fr(ctx,right - 9, deckTop + 15, 9, Math.max(2, depth - 34));

@@ -1,3 +1,4 @@
+import { stationVehicle } from './vehicles.js';
 // Campaign beats are visible terrain and structures along the running track.
 const TRACKS = [
   'rudburdu', 'rgurbydu', 'rudwdkud', 'ruwdfudu', 'rbuyhdrw', 'ryudbkdb',
@@ -18,6 +19,21 @@ const CRATE_BEATS = {
   17: [1.52, 2.58, 3.48, 6.57], 18: [2.58, 3.55, 4.57, 5.65, 6.5],
 };
 
+// Leave wheel-contact recovery time between a crest or impact and a low overhead gate.
+const LOW_GATE_OFFSETS = {
+  2: { 1: 276, 4: 300 },
+  5: { 1: 330 },
+  8: { 1: 398, 5: 405 },
+  18: { 1: 432, 5: 470 },
+};
+
+const CREST_OFFSETS = {
+  2: { 0: -90, 3: -90 },
+  5: { 0: -95 },
+  8: { 0: -115, 4: -100 },
+  18: { 0: -125, 4: -155 },
+};
+
 const BACKGROUND_TRAINS = {
   13: { slot: 4, duration: 0.83 },
   15: { slot: 4, duration: 0.80 },
@@ -27,6 +43,7 @@ const BACKGROUND_TRAINS = {
 export function campaignTrack(level) {
   const { index, maxSpeed, terminalBrake } = level;
   const world = Math.ceil(index / 6);
+  const deckLift = stationVehicle(index).roofY + 158;
   const starts = Math.round(maxSpeed * 1.28);
   const spacing = Math.round(maxSpeed * 0.75 * 2.52);
   const decisions = [];
@@ -40,8 +57,9 @@ export function campaignTrack(level) {
   const distance = Math.round(maxSpeed * 17.05) + extra.length * spacing;
   const hill = (center, len, grade) => slopes.push({ x: Math.round(center - len / 2), len: Math.round(len), grade });
   for (const [slot, beat] of [...route].entries()) {
-    const center = starts + slot * spacing;
-    decisions.push(center);
+    const center = starts + slot * spacing + (CREST_OFFSETS[index]?.[slot] || 0);
+    const gateShift = LOW_GATE_OFFSETS[index]?.[slot] || 0;
+    decisions.push(center + gateShift);
     const grade = 0.16 + world * 0.022 + (slot % 3) * 0.014;
     if (beat === 'u') hill(center, spacing * 0.69, grade);
     if (beat === 'd') {
@@ -55,11 +73,18 @@ export function campaignTrack(level) {
     if ('rkjlL'.includes(beat)) ramps.push({ x: center, amp: 18 + world + (slot > 0 ? 2 : 0), highCoins: true });
     if (beat === 'k') terrain.push({ kind: 'rock', x: center + 148, len: 65, height: 16 });
     if ('jL'.includes(beat)) terrain.push({ kind: 'gap', x: center + 102, len: beat === 'L' ? 180 : 150 });
+    if (beat === 'j') {
+      const x = center + 252, len = 230;
+      slopes.push({ x, len, grade: -0.12 });
+      terrain.push({ kind: 'landing', x, len });
+    }
     if ('lL'.includes(beat)) {
       const longFlight = index === 14 && beat === 'l';
-      const x = center + (longFlight ? 770 : beat === 'L' ? 282 : 147);
+      const glacierGap = index === 9;
+      const x = center + (longFlight ? 770 : glacierGap ? 234 : beat === 'L' ? 282 : 147);
       const len = longFlight ? 148 : 248;
       if (longFlight) terrain.push({ kind: 'gap', x: center + 20, len: 750, drop: 340 });
+      if (glacierGap) terrain.push({ kind: 'gap', x: x - 146, len: 146 });
       slopes.push({ x, len, grade: -0.18 });
       terrain.push({ kind: 'landing', x, len });
     }
@@ -67,16 +92,16 @@ export function campaignTrack(level) {
     if (beat === 'f') terrain.push({ kind: 'wash', x: center - 260, count: 3, spacing: 236, width: 60, height: 11 });
     if ('hH'.includes(beat)) {
       const span = spacing * (beat === 'H' ? 0.50 : 0.24);
-      hill(center - 222 - span * 0.5, span, -0.255);
-      terrain.push({ kind: 'counter', x: center - 175, len: 130, height: 25 });
+      hill(center + gateShift - 222 - span * 0.5, span, -0.255);
+      terrain.push({ kind: 'counter', x: center + gateShift - 175, len: 130, height: 25 });
     }
     if ('bghH'.includes(beat)) tunnels.push({
-      x: center - 40, len: 158 + world * 14,
-      clearY: index === 1 ? -245 : beat === 'H' ? -287 : -230 - (world - 1) * 17,
+      x: center + gateShift - 40, len: 158 + world * 14,
+      clearY: deckLift + (index === 1 ? -245 : beat === 'H' ? -287 : -230 - (world - 1) * 17),
       lift: beat === 'g' ? { travel: 58, period: 2.9 } : undefined,
     });
     if (beat === 'y') tunnels.push({
-      x: center - 40, len: 290 + (world - 1) * 18, depth: 22, clearY: -241 - (world - 1) * 9,
+      x: center - 40, len: 290 + (world - 1) * 18, depth: 22, clearY: deckLift - 241 - (world - 1) * 9,
       walkableDeck: true, sideDeck: true, jumpAt: 248,
     });
   }
@@ -89,8 +114,19 @@ export function campaignTrack(level) {
   }
   decisions.push(distance - terminalBrake.dist);
 
-  const mailStops = [Math.round(starts + spacing * (index === 2 ? 1.71 : 1.48))];
-  if (index > 1) mailStops.push(Math.round(starts + spacing * (index % 2 ? 5.54 : 6.46)));
+  const lowBridges = tunnels.filter(tunnel => !tunnel.walkableDeck);
+  const safeMail = beat => {
+    const anchor = Math.round(starts + spacing * beat);
+    const buffer = maxSpeed * 0.72;
+    for (const shift of [0, 180, -180, 360, -360, 540, -540]) {
+      const x = anchor + shift;
+      if (!lowBridges.some(tunnel => x >= tunnel.x - buffer && x <= tunnel.x + tunnel.len + buffer) &&
+          !terrain.some(feature => feature.kind === 'gap' && x >= feature.x - 65 && x <= feature.x + feature.len + 65)) return x;
+    }
+    return null;
+  };
+  const mailStops = [safeMail(index === 2 ? 1.71 : 1.48), index > 1 ? safeMail(index % 2 ? 5.54 : 6.46) : null]
+    .filter(x => x !== null);
   return {
     world, distance, slopes, ramps, tunnels, terrain, backgroundExpress, mailStops,
     trackDecisions: decisions,

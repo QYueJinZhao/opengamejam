@@ -188,8 +188,8 @@ export class AudioEngine {
     if (!this.ctx || this.muted || this.paused) return false;
     this.ensureRunning();
     const now = this.platform.now();
-    const prev = this.lastPlayed.get(key) || 0;
-    if (now - prev < minGapMs) return false;
+    const prev = this.lastPlayed.get(key);
+    if (prev !== undefined && now - prev < minGapMs) return false;
     this.lastPlayed.set(key, now);
     return true;
   }
@@ -347,11 +347,16 @@ export class AudioEngine {
     });
   }
 
-  throttle() {
+  throttle(speedRatio, powered) {
     if (!this.allow('throttle', 240)) return;
-    this.playBuf('throttle', 0.33, (ch, sr) => {
-      _mt(ch, sr, { type: _W1, f0: 78, f1: 165, dur: 0.31, vol: 0.18, decayK: 2.7 });
-      _mn2(ch, sr, { delay: 0, dur: 0.20, vol: 0.12, cutoff: 1380, seed: 610 });
+    const moving = speedRatio > 0.45;
+    const base = (powered ? 84 : 148) * (moving ? 1.4 : 1);
+    this.playBuf(`drive_${Number(powered)}_${Number(moving)}`, 0.39, (ch, sr) => {
+      _mt(ch, sr, { type: powered ? _W3 : _W0, f0: base, f1: base * 1.7, dur: 0.38,
+        vol: powered ? 0.20 : 0.12, attack: 0.018, sustain: 0.075, decayK: 3.4 });
+      _mt(ch, sr, { f0: base * 2, f1: base * 3.4, delay: 0.016, dur: 0.33, vol: 0.07,
+        attack: 0.025, sustain: 0.06, decayK: 4.2 });
+      _mn2(ch, sr, { dur: 0.23, vol: 0.18, cutoff: powered ? 850 : 1550, seed: 610 });
     });
   }
 
@@ -370,22 +375,27 @@ export class AudioEngine {
         samples[i] = seed / 0x80000000 - 1;
       }
       noise.loop = true;
-      const band = ctx.createBiquadFilter();
-      band.type = 'bandpass';
-      band.Q.value = 0.55;
-      const volume = ctx.createGain();
-      volume.gain.value = 0;
-      noise.connect(band);
-      band.connect(volume);
-      volume.connect(this.master);
+      const movementVoice = (resonance) => {
+        const band = ctx.createBiquadFilter();
+        band.type = 'bandpass';
+        band.Q.value = resonance;
+        const volume = ctx.createGain();
+        volume.gain.value = 0;
+        noise.connect(band);
+        band.connect(volume);
+        volume.connect(this.master);
+        return { band, volume };
+      };
+      this.movement = { wheels: movementVoice(0.72), air: movementVoice(0.48) };
       noise.start();
-      this.movement = { band, volume };
     }
     const ratio = _mn(1.65, _ab(speedRatio));
-    const { band, volume } = this.movement;
-    band.frequency.setTargetAtTime(onRail ? 490 + ratio * 1040 : 260 + ratio * 185, ctx.currentTime, 0.006);
-    const level = running && !this.paused ? ratio * (onRail ? 0.20 : 0.10) : 0;
-    volume.gain.setTargetAtTime(level, ctx.currentTime, 0.006);
+    const { wheels, air } = this.movement;
+    const level = running && !this.paused ? ratio : 0;
+    wheels.band.frequency.setTargetAtTime(490 + ratio * 1040, ctx.currentTime, 0.008);
+    air.band.frequency.setTargetAtTime(260 + ratio * 185, ctx.currentTime, 0.008);
+    wheels.volume.gain.setTargetAtTime(onRail ? level * 0.20 : 0, ctx.currentTime, 0.004);
+    air.volume.gain.setTargetAtTime(onRail ? 0 : level * 0.10, ctx.currentTime, 0.008);
   }
 
   landing(strength, kind) {

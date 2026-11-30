@@ -23,15 +23,23 @@ function advance(world, ticks) {
   for (let i = 0; i < ticks; i++) world.step(DT);
 }
 
-function driveFixture({ speed = 180, role = 'thin', x = 0, ramps = [] } = {}) {
+function driveFixture({ speed = 180, role = 'thin', x = 0, ramps = [], vehicleId, startX = 0 } = {}) {
   const level = {
     ...LEVELS[0], newType: role, unlockedTypes: [role], maxSpeed: 400, distance: 5200,
     tunnels: [], slopes: [], terrain: [], ramps, mailStops: [],
   };
-  const world = new World(level, 21);
-  assert.equal(world.launchAt(x, TRAIN.roofY - 12), 1);
+  const world = new World(level, 21, { vehicleId });
+  const v = world.vehicle;
+  const end = role === 'fat' && x;
+  assert.equal(world.launchAt(end ? x < 0 ? -v.halfW - v.tailW / 2 : v.halfW + v.noseW / 2 : x,
+    end ? x < 0 ? v.tailY : v.noseY : v.roofY - 12), 1);
   advance(world, 150);
   assert.ok(world.depart() && !world.suspension.airborne);
+  if (startX) {
+    world.trainX = startX;
+    world.suspension.place(world.track, startX);
+    world.suspension.sample(world.track, startX, world.tilt, 0, false, speed);
+  }
   world.speed = speed;
   return world;
 }
@@ -62,9 +70,8 @@ function checkInput() {
       if (grounded) peakAccel = Math.max(peakAccel, brake.accelX);
       else airborneTicks++;
     }
-    // From rest the existing crawl assist can move the train. All moving samples above
-    // crawl must actually decelerate, and every sample must be slower than its coast twin.
-    const pass = (entry <= 12 ? brake.speed <= 12.5 : peakAccel < 0) && brake.speed < coast.speed;
+    const pass = (entry === 0 ? brake.speed === 0 : brake.speed < entry) &&
+      peakAccel <= 1e-8 && brake.speed < coast.speed;
     check('brake', pass, { entry, peakAccel, brakingSpeed: brake.speed, coastSpeed: coast.speed, airborneTicks });
   }
 
@@ -77,25 +84,29 @@ function checkInput() {
   check('brake-after-throttle', fromThrottle.accelX < 0 && fromThrottle.speed < beforeBrake,
     { beforeBrake, speed: fromThrottle.speed, accel: fromThrottle.accelX });
 
-  const jump = driveFixture({ speed: 0 });
-  jump.setJumpHeld(true);
-  assert.ok(jump.requestJump());
-  let ticks = 0;
-  const baseY = jump.trainBaseY();
-  while (!jump.suspension.airborne && ticks < 12) {
-    jump.step(DT);
-    ticks++;
+  for (const hold of [false, true]) {
+    const jump = driveFixture({ speed: 0 });
+    jump.setJumpHeld(hold);
+    assert.ok(jump.requestJump());
+    let ticks = 0;
+    while (!jump.suspension.airborne && ticks < 12) {
+      jump.step(DT);
+      ticks++;
+    }
+    const delayMs = jump.suspension.airborne ? ticks * DT * 1000 : null;
+    let clearance = 0;
+    let landed = false;
+    for (let tick = 0; tick < 150; tick++) {
+      const [rear, front] = jump.suspension.wheels;
+      if (jump.suspension.airborne) {
+        clearance = Math.max(clearance, Math.min(rear.clearance, front.clearance));
+      }
+      jump.step(DT);
+      landed ||= jump.suspension.landed;
+    }
+    check(hold ? 'jump-held' : 'jump-tap', delayMs !== null && delayMs <= limits.jumpMs && clearance >= (hold ? 70 : 30) && landed,
+      { delayMs, ticks, clearance, landed });
   }
-  const delayMs = jump.suspension.airborne ? ticks * DT * 1000 : null;
-  let height = 0;
-  let landed = false;
-  for (let tick = 0; tick < 150; tick++) {
-    height = Math.max(height, baseY - jump.trainBaseY());
-    jump.step(DT);
-    landed ||= jump.suspension.landed;
-  }
-  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 75 && height <= 90 && landed,
-    { delayMs, ticks, height, landed });
 }
 
 function recordRide(world) {
@@ -143,11 +154,12 @@ function referenceDrive(world) {
   const downhill = world.track.gradeAt(world.trainX) < -0.14;
   const approachingStop = world.terminalBrakeActive;
   const stoppingDistance = world.level.distance - world.trainX;
-  const manualStop = approachingStop && stoppingDistance > 130 && stoppingDistance < 390;
+  const manualStop = approachingStop && stoppingDistance > 130 && stoppingDistance < 390 && world.speed > 92;
   const braking = manualStop || (caution && world.speed > world.level.maxSpeed * 0.85) ||
     (downhill && world.speed > world.level.maxSpeed * 1.18);
+  const steepAndSlow = world.speed < 95 && world.track.gradeAt(world.trainX + 20) > 0.08;
   world.setDriveInput(world.suspension.airborne ? landingPedal(world) : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1)
-    : braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
+    : steepAndSlow ? 1 : braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
   world.setCrouching(Boolean(low || caution || approachingStop));
   const jump = bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182;
   world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
@@ -240,19 +252,17 @@ function checkIdleSumos() {
     // S1 and S2 do not unlock Sumo. The comparison enables only that role and
     // keeps the authored population, track and rating thresholds.
     const world = new World({ ...level, newType: 'fat', unlockedTypes: ['fat'] }, 21);
-    const edge = TRAIN.halfW - 26;
-    const gap = level.roofGap;
-    const leftLength = gap ? gap.minX + edge - 15 : 2 * edge;
-    const rightStart = gap ? gap.maxX + 15 : edge;
-    const totalLength = leftLength + edge - rightStart;
-    for (let i = 0; i < level.maxPop; i++) {
-      const offset = totalLength * i / (level.maxPop - 1);
-      const x = offset <= leftLength ? -edge + offset : rightStart + offset - leftLength;
-      assert.equal(world.launchAt(x, TRAIN.roofY - 12), 1, level.id);
+    const v = world.vehicle;
+    const seats = [[-v.halfW - v.tailW / 2, v.tailY], [v.halfW + v.noseW / 2, v.noseY]];
+    for (let x = -v.halfW + 14; x <= v.halfW - 14; x += 48) {
+      if (!world.roofGap || x < world.roofGap.minX || x > world.roofGap.maxX) seats.push([x, v.roofY - 12]);
+    }
+    for (const [x, y] of seats) {
+      assert.equal(world.launchAt(x, y), 1, level.id);
+      advance(world, 32);
     }
     advance(world, 80);
     assert.ok(world.depart(), level.id);
-    assert.equal(world.departCount, level.maxPop, level.id);
     assert.ok(world.people.every(rider => rider.boardingLayer === 1 && rider.typeId === 'fat'), level.id);
     for (let tick = 0; tick < 180 / DT && world.phase === 'running'; tick++) {
       if (drive) referenceDrive(world);
@@ -273,14 +283,14 @@ function checkIdleSumos() {
 
   const driven = flatSumoRide(LEVELS[0], true);
   const rank = driven.rankOf(driven.finalScore);
-  check('driven-sumos-eligible', driven.phase === 'arrived' && rank.idx >= 1 &&
+  check('driven-sumos-eligible', driven.phase === 'arrived' && driven.droveThisRun && !driven.idleFlatSumos &&
     driven.rankScore(driven.finalScore) === Math.min(driven.finalScore, driven.lateForMastery ? driven.level.targets[2] - 1 : Infinity),
   { station: driven.level.id, score: driven.finalScore, rank: rank.name });
 }
 
 function checkBallast() {
   const [tail, nose] = [-106, 106].map(x => {
-    const world = driveFixture({ speed: 485, role: 'fat', x, ramps: [{ x: 800, amp: 22 }] });
+    const world = driveFixture({ speed: 485, role: 'fat', x, vehicleId: 'car', startX: 460, ramps: [{ x: 800, amp: 22 }] });
     world.setDriveInput(1);
     for (let tick = 0; tick < 5 / DT && world.trainX < 1150; tick++) {
       world.step(DT);

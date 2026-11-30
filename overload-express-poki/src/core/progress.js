@@ -1,3 +1,4 @@
+import { vehicleById } from './vehicles.js';
 // Persistent progression for station records, the workshop, and the passenger collection.
 import {
   LEVELS, TRAIN_SKINS, RIDER_SKINS, CHAPTER_GATES, stationReward, ENDLESS_UNLOCK_STATION,
@@ -7,13 +8,16 @@ import {
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 17;
+const SCORE_VERSION = 18;
 const CAMPAIGN_REPLAY_GOLD = [0, 1, 2, 3, 4];
 const RETIRED_ROLE_PRICES = {
   sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
   stretchy_pair: [145, 315], king_vip: [160, 335],
 };
 const OLD_CAMPAIGN_TARGETS = {
+  17: [[15,38,68,82],[27,38,62,76],[32,49,79,104],[30,52,83,108],[32,43,74,91],[34,45,83,106],
+    [36,60,92,111],[50,55,96,116],[60,72,101,122],[62,71,113,133],[58,64,117,140],[59,65,122,145],
+    [48,66,126,150],[66,76,137,160],[78,86,140,162],[90,110,143,168],[77,96,154,173],[58,72,165,178]],
   16: [[26,38,68,82],[27,38,62,76],[32,49,79,104],[30,52,83,108],[32,43,74,91],[34,45,83,106],
     [36,60,92,111],[50,55,96,116],[60,72,101,122],[62,71,113,133],[58,64,117,140],[59,65,122,145],
     [48,66,126,150],[66,76,137,160],[78,86,140,162],[90,110,143,168],[77,96,154,173],[58,72,165,178]],
@@ -125,6 +129,7 @@ function defaultSave() {
     bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {},
     equippedSkin: 'classic', ownedSkins: ['classic'], ownedRiderSkins: [], equippedRiderSkins: {},
     openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
+    campaignVehicle: 'auto', endlessVehicle: 'auto',
     bestEndlessWave: 0, lastPlayDate: '', streakDays: 0, dailyCompletedDate: '' };
 }
 
@@ -228,6 +233,8 @@ export class ProgressStore {
       tickets: tickets + retiredPurchaseRefund(raw), totalDelivered,
       ownedSkins, equippedSkin, ownedRiderSkins, equippedRiderSkins,
       ownedEndlessSkins, equippedEndlessSkin, endlessGold: integer(raw.endlessGold),
+      campaignVehicle: (vehicleById(raw.campaignVehicle)?.station ?? Infinity) <= unlockedIdx + 1 ? raw.campaignVehicle : 'auto',
+      endlessVehicle: (vehicleById(raw.endlessVehicle)?.station ?? Infinity) <= unlockedIdx + 1 ? raw.endlessVehicle : 'auto',
       openedGates: CHAPTER_GATES.filter(gate => Array.isArray(raw.openedGates) && raw.openedGates.includes(gate.station)).map(gate => gate.station),
       earlierScoreRecords: raw.earlierScoreRecords || (hasScoreScale ? null : { scores: raw.bestByLevel || {}, ranks: raw.rankByLevel || {} }),
       bestByLevel,
@@ -320,6 +327,28 @@ export class ProgressStore {
       !clearedStation(this.data, LEVELS[station - 2].id)) return false;
     this.data.openedGates.push(station);
     this.advanceCampaign();
+    this.save();
+    return true;
+  }
+
+  isVehicleUnlocked(id) {
+    const vehicle = vehicleById(id);
+    return Boolean(vehicle && this.isLevelUnlocked(vehicle.station - 1));
+  }
+
+  selectedVehicle(isEndless = false) {
+    const id = isEndless ? this.data.endlessVehicle : this.data.campaignVehicle;
+    return this.isVehicleUnlocked(id) ? id : 'auto';
+  }
+
+  getVehicleId(level) {
+    const selection = this.selectedVehicle(level.isEndless);
+    return selection !== 'auto' ? selection : level.vehicleId || 'scooter';
+  }
+
+  selectVehicle(id, isEndless = false) {
+    if (id !== 'auto' && !this.isVehicleUnlocked(id)) return false;
+    this.data[isEndless ? 'endlessVehicle' : 'campaignVehicle'] = id;
     this.save();
     return true;
   }
