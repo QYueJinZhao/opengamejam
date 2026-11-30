@@ -19,6 +19,7 @@ export class TowerImpactClock {
     this.hold = 0;
     this.slow = 0;
     this.cooldown = 0;
+    this.crateCooldown = 0;
   }
 
   get active() { return this.hold + this.slow > 1e-9; }
@@ -31,8 +32,16 @@ export class TowerImpactClock {
     return true;
   }
 
+  triggerCrate() {
+    if (this.active || this.crateCooldown > 0) return false;
+    this.hold = 0.025;
+    this.crateCooldown = 0.16;
+    return true;
+  }
+
   advance(dt) {
     this.cooldown = Math.max(0, this.cooldown - dt);
+    this.crateCooldown = Math.max(0, this.crateCooldown - dt);
     const hold = Math.min(this.hold, dt);
     const slow = Math.min(this.slow, dt - hold);
     this.hold -= hold;

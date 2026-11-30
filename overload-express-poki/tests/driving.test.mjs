@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, DT, TRAIN, TYPE_MAP, LEVELS, DRIVE_SPEED } from '../src/core/physics.js';
 import { TRAIN_TILT_LIMIT, TrainSuspension } from '../src/core/suspension.js';
+import * as suspensionFns from '../src/core/suspension.js';
 import { trackProfile } from '../src/core/terrain.js';
 import * as webInput from '../src/platform/input_web.js';
 import { ProgressStore } from '../src/core/progress.js';
 import { TowerImpactClock } from '../src/core/director.js';
+import { AudioEngine } from '../src/core/audio.js';
+import { StageRenderer } from '../src/core/render.js';
 
 function track(overrides = {}) {
   return {
@@ -20,6 +23,19 @@ function addRiders(level, xs = [0]) {
   for (const x of xs) assert.equal(world.launchAt(x, TRAIN.roofY - 12), 1);
   for (let i = 0; i < 47; i++) world.step(DT);
   assert.ok(world.depart());
+  return world;
+}
+
+function linkedWorld() {
+  const world = new World(track(), 76);
+  for (const x of [-95, 95]) {
+    world.launchAt(x, TRAIN.roofY - 12);
+    for (let i = 0; i < 40; i++) world.step(DT);
+    const base = world.people.at(-1);
+    world.launchAt(base.p1.x, base.p1.y - 48);
+    for (let i = 0; i < 40; i++) world.step(DT);
+  }
+  world.depart(); world.step(DT); world.drainEvents();
   return world;
 }
 
@@ -71,8 +87,8 @@ test('a standing train can jump on flat rail and one request produces one hop', 
   assert.equal(world.crouchBlend, 0);
 });
 
-test('jump accepts a 150 ms coyote window and cannot be spent twice in the air', () => {
-  for (const elapsed of [0.10, 0.17]) {
+test('jump accepts a 120 ms coyote window and cannot be spent twice in the air', () => {
+  for (const elapsed of [0.10, 0.115, 0.13]) {
     const world = addRiders(track());
     world.suspension.y = -180;
     world.suspension.vy = 30;
@@ -80,8 +96,8 @@ test('jump accepts a 150 ms coyote window and cannot be spent twice in the air',
     world.lastGroundedAt = world.time - elapsed;
     world.drainEvents();
     world.requestJump(); world.step(DT);
-    assert.equal(world.drainEvents().filter(event => event.type === 'jump').length, elapsed < 0.15 ? 1 : 0);
-    if (elapsed < 0.15) {
+    assert.equal(world.drainEvents().filter(event => event.type === 'jump').length, elapsed < 0.12 ? 1 : 0);
+    if (elapsed < 0.12) {
       world.requestJump(); world.step(DT);
       assert.ok(!world.drainEvents().some(event => event.type === 'jump'));
     }
@@ -224,11 +240,310 @@ test('a structural grip warns, can recover, and releases while retaining its mom
   assert.ok(!apply(14, 0.6, true).some(event => event.type === 'towerBreak'));
   assert.equal(joint.tensionTime, 0);
   world.setDriveInput(1);
+  assert.equal(typeof world.registerGripImpact, 'function');
+  world.registerGripImpact('landing', 400);
   assert.ok(!apply(29, 3.6).some(event => event.type === 'towerBreak'));
   const before = (top.p1.x - top.p1.ox) - (top.p0.x - top.p0.ox);
   assert.equal(apply(1, 3.6).filter(event => event.type === 'towerBreak').length, 1);
   const after = (top.p1.x - top.p1.ox) - (top.p0.x - top.p0.ox);
   assert.equal(after, before, 'disconnecting a joint does not invent a throw velocity');
+});
+
+test('normal driving tension can bend and warn without silently snapping a grip', () => {
+  const world = new World(track(), 75);
+  world.launchAt(0, TRAIN.roofY - 12);
+  for (let i = 0; i < 40; i++) world.step(DT);
+  const base = world.people[0];
+  world.launchAt(base.p1.x, base.p1.y - 48);
+  for (let i = 0; i < 40; i++) world.step(DT);
+  world.depart(); world.step(DT); world.drainEvents();
+  const top = world.people[1], grip = top.grips.find(g => g.kind === 'shoulder');
+  world.setDriveInput(1);
+  world.accelX = 700;
+  for (let i = 0; i < 200; i++) {
+    world.time += DT;
+    grip.strain = 3.6;
+    world.finishPhysics(DT, false);
+  }
+  assert.ok(top.grips.includes(grip), 'ordinary acceleration never grants permission to sever a grip');
+  assert.equal(grip.breakT, 0);
+  assert.ok(!world.drainEvents().some(e => e.type === 'towerBreak' || e.type === 'snap'));
+});
+
+test('manual jump height follows held input and release never cuts a natural ramp flight', () => {
+  const heights = [];
+  for (const hold of [0, 0.11, 0.5]) {
+    const world = addRiders(track());
+    world.speed = 12;
+    world.jumpHeld = true;
+    world.requestJump();
+    let peak = 0;
+    for (let i = 0; i < 180; i++) {
+      world.jumpHeld = i * DT < hold;
+      world.step(DT);
+      peak = Math.max(peak, world.airLift);
+    }
+    heights.push(peak);
+  }
+  assert.ok(heights[0] > 20 && heights[1] > heights[0] + 5 && heights[2] > heights[1] + 10, heights);
+  const world = addRiders(track());
+  world.suspension.y = -180; world.suspension.vy = -200;
+  world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
+  world.jumpHeld = false;
+  world.step(DT);
+  assert.ok(Math.abs(world.suspension.vy - (-200 + 760 * DT)) < 1e-6);
+});
+
+test('landing assist only contributes a small torque inside the approach envelope', () => {
+  assert.equal(typeof suspensionFns.landingAssistTorque, 'function');
+  const assist = suspensionFns.landingAssistTorque;
+  assert.ok(assist(-0.15, 0, 0, 20, 180) > 0);
+  assert.ok(assist(0.15, 0, 0, 20, 180) < 0);
+  assert.ok(Math.abs(assist(-0.20, -1, 0, 1, 300)) < 2);
+  assert.equal(assist(-0.15, 0, 0, 36, 180), 0);
+  assert.equal(assist(-0.23, 0, 0, 20, 180), 0);
+  assert.equal(assist(-0.15, 0, 0, 20, -30), 0);
+});
+
+test('crate hitstop uses 25 ms and upgrades to a tower break without stacking clocks', () => {
+  const clock = new TowerImpactClock();
+  assert.equal(typeof clock.triggerCrate, 'function');
+  assert.ok(clock.triggerCrate());
+  assert.ok(!clock.triggerCrate());
+  assert.equal(clock.advance(0.020), 0);
+  assert.ok(Math.abs(clock.advance(0.010) - 0.005) < 1e-9);
+  assert.ok(clock.trigger());
+  assert.equal(clock.hold, 0.055);
+  assert.equal(clock.slow, 0.12);
+  assert.ok(!clock.triggerCrate());
+});
+
+test('jump aliases and multiple pointers expose the held state without adding auto-repeat', () => {
+  assert.equal(typeof webInput.readJumpInput, 'function');
+  for (const code of ['Space', 'KeyW', 'ArrowUp']) assert.ok(webInput.readJumpInput(new Set([code]), new Map()));
+  const pointers = new Map([[1, 'boost'], [2, 'jump']]);
+  assert.ok(webInput.readJumpInput(new Set(), pointers));
+  pointers.delete(2);
+  assert.ok(!webInput.readJumpInput(new Set(), pointers));
+});
+
+test('duck and wood impacts synthesize distinct, finite non-silent PCM and respect mute', () => {
+  const played = [];
+  const ctx = { sampleRate: 22050, destination: {},
+    createBuffer: (_, length) => { const data = new Float32Array(length); return { data, getChannelData: () => data }; },
+    createBufferSource: () => ({ connect() {}, start() { played.push(this.buffer.data); } }),
+  };
+  const audio = new AudioEngine({ createAudioContext: () => ctx, now: () => 1000, vibrate() {} });
+  audio.init();
+  assert.equal(typeof audio.duck, 'function');
+  assert.equal(typeof audio.crateCrack, 'function');
+  audio.duck(); audio.crateCrack();
+  assert.equal(played.length, 2);
+  for (const data of played) {
+    assert.ok(data.every(Number.isFinite));
+    assert.ok(Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length) > 0.005);
+    assert.ok(data.every(v => Math.abs(v) < 1));
+  }
+  assert.notDeepEqual(played[0], played[1]);
+  audio.muted = true;
+  audio.duck(); audio.crateCrack();
+  assert.equal(played.length, 2);
+});
+
+test('a rock impact gives only a short vertical camera kick and keeps reduced motion still', () => {
+  const world = addRiders(track());
+  const stage = new StageRenderer();
+  assert.equal(typeof stage.railImpact, 'function');
+  stage.railImpact(world, 90, -4);
+  stage.updateCamera(0.03, world, 1);
+  assert.equal(stage.camera.x, 0);
+  assert.ok(stage.camera.y > 0 && stage.camera.y <= 3);
+  stage.updateCamera(1, world, 1);
+  assert.ok(Math.abs(stage.camera.y) < 0.01);
+  stage.reduceMotion = true;
+  stage.railImpact(world, 90, -4);
+  stage.updateCamera(0.03, world, 1);
+  assert.ok(Math.abs(stage.camera.y) < 0.01);
+});
+
+test('impact permission expires after 350 ms and never carries old strain into a future shock', () => {
+  const world = linkedWorld(), top = world.people[1];
+  const grip = top.grips.find(g => g.kind === 'shoulder');
+  assert.ok(!world.registerGripImpact('accelerate', 900));
+  assert.ok(!world.registerGripImpact('slope', 760));
+  assert.ok(!world.registerGripImpact('landing', NaN));
+  assert.ok(world.registerGripImpact('landing', 400));
+  const began = world.time;
+  for (let i = 0; i < 30; i++) {
+    world.time += DT; grip.strain = 1.2; world.finishPhysics(DT, false);
+  }
+  assert.ok(grip.breakT > 0 && top.grips.includes(grip));
+  world.time = began + 0.351;
+  grip.strain = 6;
+  world.finishPhysics(DT, false);
+  assert.ok(top.grips.includes(grip));
+  assert.equal(grip.breakT, 0);
+  assert.equal(world.gripImpactFor(top), null);
+});
+
+test('a local impact can break its own overloaded tower without unlocking the other tower', () => {
+  const world = linkedWorld(), hit = world.people[1], safe = world.people[3];
+  const hitGrip = hit.grips.find(g => g.kind === 'shoulder');
+  const safeGrip = safe.grips.find(g => g.kind === 'shoulder');
+  world.registerGripImpact('bridge', 400, hit);
+  for (let i = 0; i < 40; i++) {
+    world.time += DT;
+    hitGrip.strain = safeGrip.strain = 3.6;
+    world.finishPhysics(DT, false);
+  }
+  assert.ok(!hit.grips.includes(hitGrip));
+  assert.ok(safe.grips.includes(safeGrip));
+  assert.deepEqual(world.drainEvents().filter(e => e.type === 'towerBreak').map(e => [e.riderId, e.reason]), [[hit.id, 'bridge']]);
+});
+
+test('ducking unloads a warned joint inside the impact window before it breaks', () => {
+  const world = linkedWorld(), top = world.people[1], grip = top.grips.find(g => g.kind === 'shoulder');
+  world.registerGripImpact('landing', 400);
+  for (let i = 0; i < 18; i++) { world.time += DT; grip.strain = 2.1; world.finishPhysics(DT, false); }
+  assert.ok(grip.breakT > 0 && top.grips.includes(grip));
+  world.setCrouching(true);
+  for (let i = 0; i < 30; i++) { world.time += DT; grip.strain = 0.6; world.finishPhysics(DT, true); }
+  assert.ok(top.grips.includes(grip));
+  assert.equal(grip.breakT, 0);
+  assert.equal(grip.tensionTime, 0);
+});
+
+test('actual high-speed braking and a passing gust only arm a snap while unbraced', () => {
+  for (const crouch of [false, true]) {
+    const world = addRiders(track());
+    world.speed = 520; world.setDriveInput(-1); world.setCrouching(crouch);
+    for (let i = 0; i < 12; i++) world.step(DT);
+    assert.equal(world.gripImpact?.reason ?? null, crouch ? null : 'brake');
+    const pass = addRiders(track({ passingExpress: { x: 1, duration: 0.68, force: 225 } }));
+    pass.setCrouching(crouch);
+    for (let i = 0; i < 24; i++) pass.step(DT);
+    assert.equal(pass.gripImpact?.reason ?? null, crouch ? null : 'express');
+  }
+});
+
+test('a real heavy touchdown arms the impact window but a low clean landing does not', () => {
+  for (const [height, speed, heavy] of [[-100, 440, true], [-28, 100, false]]) {
+    const world = addRiders(track());
+    world.suspension.y = height; world.suspension.vy = speed;
+    world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
+    let landed = false;
+    for (let i = 0; i < 90 && !landed; i++) { world.step(DT); landed = world.suspension.landed; }
+    assert.ok(landed);
+    assert.equal(world.gripImpact?.reason ?? null, heavy ? 'landing' : null);
+  }
+});
+
+test('a shoulder rider bends after a nudge and springs back toward an upright pose', () => {
+  const world = new World(track({ unlockedTypes: ['thin', 'fat'] }), 77);
+  world.squadFilter = 'fat'; world.launchAt(0, TRAIN.roofY - 12);
+  for (let i = 0; i < 40; i++) world.step(DT);
+  const base = world.people[0];
+  world.squadFilter = 'thin'; world.launchAt(base.p1.x, base.p1.y - 48);
+  for (let i = 0; i < 40; i++) world.step(DT);
+  world.depart(); world.drainEvents();
+  const top = world.people[1];
+  top.p1.x += 16; top.p1.ox += 16;
+  let initial = 0, late = 0;
+  for (let i = 0; i < 360; i++) {
+    world.step(DT);
+    const angle = Math.abs(Math.atan2(top.p1.x - top.p0.x, top.p0.y - top.p1.y) + world.tilt);
+    if (i < 40) initial = Math.max(initial, angle);
+    if (i > 240) late = Math.max(late, angle);
+  }
+  assert.ok(initial > 0.3, initial);
+  assert.ok(late < 0.25 && late < initial * 0.5, { initial, late });
+  assert.ok(!world.drainEvents().some(event => event.type === 'towerBreak'));
+});
+
+test('v7.4 grades, paid gold and unlocks survive the impact-physics score rebalance', () => {
+  const old = { scoreVersion: 15, unlockedIdx: 16, tickets: 321,
+    bestByLevel: { s8: 47, s9: 58, s16: 58, s17: 73 },
+    rankByLevel: { s8: 'B', s9: 'A', s16: 'B', s17: 'A' },
+    bestRewardByLevel: { s8: 45, s9: 90, s16: 45, s17: 90 }, ownedRiderSkins: ['express_cap'] };
+  const store = new ProgressStore({ get: () => old, set() {} });
+  assert.equal(store.data.scoreVersion, 16);
+  for (const [id, grade] of Object.entries(old.rankByLevel)) {
+    const level = LEVELS.find(item => item.id === id), rank = grade === 'B' ? 0 : 1;
+    assert.equal(store.data.bestByLevel[id], level.targets[rank]);
+    assert.equal(store.data.rankByLevel[id], grade);
+    assert.equal(store.data.bestRewardByLevel[id], old.bestRewardByLevel[id]);
+  }
+  assert.equal(store.wallet(), 321);
+  assert.equal(store.data.unlockedIdx, 16);
+  assert.ok(store.data.ownedRiderSkins.includes('express_cap'));
+});
+
+test('legal high towers keep every connection through normal acceleration and ordinary hills', () => {
+  for (const grade of [0, 0.20]) for (const foundation of ['thin', 'fat']) {
+    const level = { ...LEVELS[2], id: 'quiet_tower', distance: 12000, maxPop: 6,
+      terrain: [], ramps: [], tunnels: [], slopes: grade ? [{ x: 450, len: 1800, grade }] : [], mailStops: [], mailX: 0 };
+    const world = new World(level, 79);
+    let top;
+    for (let layer = 0; layer < 5; layer++) {
+      world.squadFilter = layer ? 'thin' : foundation;
+      assert.ok(world.launchAt(top?.p1.x ?? 0, top ? top.p1.y - 48 : TRAIN.roofY - 12));
+      top = world.people.at(-1);
+      for (let i = 0; i < 35; i++) world.step(DT);
+    }
+    world.depart(); world.drainEvents();
+    const joints = world.people.map(p => p.grips.length);
+    for (let i = 0; i < 8 / DT; i++) {
+      world.setDriveInput(i < 1.3 / DT ? 1 : 0);
+      world.step(DT);
+      assert.ok(!world.drainEvents().some(e => e.type === 'towerBreak' || e.type === 'snap'), [grade, foundation, i]);
+    }
+    assert.deepEqual(world.people.map(p => p.grips.length), joints);
+    assert.equal(world.fallenTotal, 0);
+  }
+});
+
+test('a wheel really striking a rock arms the gate while a gentle crossing does not', () => {
+  for (const [speed, hard] of [[200, false], [500, true]]) {
+    const world = addRiders(track({ distance: 12000, terrain: [{ kind: 'rock', x: 1000, len: 65, height: 16 }] }));
+    world.trainX = 700; world.speed = speed;
+    world.suspension.place(world.track, 700);
+    world.suspension.sample(world.track, 700, 0, 0, false, speed);
+    let hits = 0, gated = false;
+    for (let i = 0; i < 900 && world.trainX < 1250; i++) {
+      world.step(DT);
+      hits += world.drainEvents().filter(e => e.type === 'rockBump').length;
+      gated ||= world.gripImpact?.reason === 'rock';
+    }
+    assert.equal(gated, hard);
+    assert.equal(hits, hard ? 1 : 0);
+  }
+});
+
+test('a bridge collision arms only its struck rider and keeps the other column attached', () => {
+  const world = linkedWorld(), left = world.people[1], right = world.people[3];
+  world.level = { ...world.level, tunnels: [{ x: world.trainX + 70, len: 100, clearY: -230 }] };
+  world.stepPhysics(DT, false);
+  assert.equal(world.gripImpactFor(right)?.reason, 'bridge');
+  assert.equal(world.gripImpactFor(left), null);
+  assert.ok(left.grips.length > 0);
+  assert.ok(world.drainEvents().some(e => e.type === 'bonk'));
+});
+
+test('royal elbows arm their two riders without giving the Sumo bases a global snap window', () => {
+  const world = new World({ ...LEVELS[9], terrain: [], ramps: [], slopes: [], tunnels: [] }, 80);
+  for (const x of [-80, 80]) {
+    world.squadFilter = 'fat'; world.launchAt(x, TRAIN.roofY - 12);
+    for (let i = 0; i < 40; i++) world.step(DT);
+    const base = world.people.at(-1);
+    world.squadFilter = 'vip'; assert.ok(world.launchAt(base.p1.x, base.p1.y - 48));
+    for (let i = 0; i < 40; i++) world.step(DT);
+  }
+  world.depart();
+  const kings = world.people.filter(p => p.typeId === 'vip');
+  kings.forEach((king, i) => { for (const node of [king.p0, king.p1]) node.x = node.ox = i ? 65 : -65; });
+  world.pushRivalKings(DT);
+  assert.ok(kings.every(king => world.gripImpactFor(king)?.reason === 'king_clash'));
+  assert.ok(world.people.filter(p => p.typeId === 'fat').every(p => world.gripImpactFor(p) === null));
 });
 
 test('tower hitstop consumes 55 ms, slows 120 ms, and never stacks in the cooldown', () => {
@@ -370,7 +685,9 @@ test('a crate needs speed even with a front Sumo and resets with the train', () 
     const impacts = [];
     for (let i = 0; i < 12000 && world.trainX < 1080; i++) {
       world.step(DT);
-      impacts.push(...world.drainEvents().filter(event => ['crateSmash', 'crateBump'].includes(event.type)));
+      const contacts = world.drainEvents().filter(event => ['crateSmash', 'crateBump'].includes(event.type));
+      if (contacts.some(event => event.type === 'crateBump')) assert.equal(world.gripImpact?.reason, 'crate');
+      impacts.push(...contacts);
     }
     assert.deepEqual(impacts.map(event => event.type), [expected], [pedal, frontSumo, entrySpeed]);
     assert.ok(world.trainX >= 1080, 'wheel contact provides a way over an intact crate');

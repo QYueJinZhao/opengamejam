@@ -9,7 +9,7 @@ import { ProgressStore } from './src/core/progress.js';
 import { ImpactDirector, TowerImpactClock } from './src/core/director.js';
 import { FORMATION_GUIDES } from './src/core/formations.js';
 import { PokiBridge } from './src/platform/poki_sdk.js';
-import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS, readDriveInput, readDuckInput } from './src/platform/input_web.js';
+import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS, readDriveInput, readDuckInput, readJumpInput } from './src/platform/input_web.js';
 import { PokiUI } from './src/platform/ui_poki.js';
 const _S0='running',_S1='loading',_S2='waystation';
 const _C0='#FACC15',_C1='#38BDF8',_C2='#22C55E',_C3='#FB7185';
@@ -126,11 +126,15 @@ const drivingKeys = new Set([...BRAKE_KEYS, ...BOOST_KEYS]);
 const actionKeys = new Set([...drivingKeys, ...JUMP_KEYS, ...DUCK_KEYS]);
 const heldDrive = () => readDriveInput(platform.keys, heldButtons);
 const heldDuck = () => readDuckInput(platform.keys, heldButtons);
+const heldJump = () => readJumpInput(platform.keys, heldButtons);
 
 function retainDriveEdge() {
-  if ((!sceneCamera.active && !towerImpact.active) || uiMode !== 'play' || modal || world.phase !== _S0) return;
+  if (uiMode !== 'play' || modal || paused || adPaused || world.phase !== _S0) return;
   const next = heldDrive();
-  if (next !== (bufferedDrive.at(-1) ?? world.driveInput)) bufferedDrive.push(next);
+  if ((sceneCamera.active || towerImpact.active) && next !== (bufferedDrive.at(-1) ?? world.driveInput)) bufferedDrive.push(next);
+  world.setDriveInput(next);
+  world.setCrouching(heldDuck());
+  world.setJumpHeld(heldJump());
 }
 
 function releaseDuck(cancelled = false) {
@@ -622,7 +626,7 @@ platform.onKeyDown((code) => {
   }
   if (modal || uiMode !== 'play') return;
   if (/^Digit[1-4]$/.test(code) || code === 'Enter' || actionKeys.has(code)) playerAction();
-  if (drivingKeys.has(code)) retainDriveEdge();
+  if (actionKeys.has(code)) retainDriveEdge();
 
   if (world.phase === _S1 || world.phase === _S2) {
     if (code >= 'Digit1' && code <= 'Digit4') {
@@ -640,7 +644,7 @@ platform.onKeyDown((code) => {
 
 platform.onKeyUp((code) => {
   if (DUCK_KEYS.includes(code)) releaseDuck();
-  if (drivingKeys.has(code)) retainDriveEdge();
+  if (actionKeys.has(code)) retainDriveEdge();
 });
 
 // Mouse Wheel to cycle equipped loadout slots cleanly
@@ -826,12 +830,15 @@ function handleEvents() {
       audio.throttle();
     } else if (ev.type === 'engineBrake') {
       if (world.speed > world.level.maxSpeed * 0.48) audio.brakeScreech();
+    } else if (ev.type === 'duck') {
+      audio.duck();
     } else if (ev.type === 'rampLand') {
       audio.landing(ev.strength);
       stage.land(ev.strength);
     } else if (ev.type === 'crateSmash') {
-      audio.bonk();
-      stage.burstCrate(ev.x, ev.y);
+      if (uiMode === 'play' && !modal && !reducedMotion.matches) towerImpact.triggerCrate();
+      audio.crateCrack();
+      stage.burstCrate(ev.x, ev.y, world);
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 28, L('CRATE SMASH!', '木箱撞碎！'), '#ffc16f', 24);
     } else if (ev.type === 'crateBump') {
       audio.bonk();
@@ -839,6 +846,7 @@ function handleEvents() {
       queueSceneShot('rock-clear', L('CLEAN ROCK HOP!', '险跃暗石！'), 2, ev);
     } else if (ev.type === 'gapDrop' || ev.type === 'rockBump') {
       audio.bonk();
+      if (ev.type === 'rockBump') stage.railImpact(world, ev.x, ev.y);
       _pop(ORIGIN_X + ev.x, GROUND_Y + TRAIN.roofY - 50,
         ev.type === 'gapDrop' ? L('SHORT JUMP!', '没跳过去！') : L('REAR WHEEL HIT!', '后轮磕石！'), '#ffc16f', 23);
     } else if (ev.type === 'royalRivals') {
@@ -1051,14 +1059,17 @@ function tick(now) {
       while (acc >= DT) {
         world.setDriveInput(bufferedDrive.shift() ?? pedal);
         world.setCrouching(uiMode === 'play' ? heldDuck() : world.drivingCue()?.pedal === 'brake');
+        world.setJumpHeld(uiMode === 'play' ? heldJump() : world.time - world.lastJumpAt < 0.3);
         if (uiMode === 'title' && ['ramp', 'skywalk'].includes(world.drivingCue()?.kind) && world.jumpCooldown <= 0) world.requestJump();
         world.step(DT);
         acc -= DT;
-        if (uiMode === 'play' && !reducedMotion.matches && towerImpact.cooldown <= 0 &&
-            world.events.some(event => event.type === 'towerBreak')) {
+        if (uiMode === 'play' && !reducedMotion.matches &&
+            world.events.some(event => event.type === 'towerBreak' || event.type === 'crateSmash')) {
           handleEvents();
-          acc = 0;
-          break;
+          if (towerImpact.active) {
+            acc = 0;
+            break;
+          }
         }
       }
       handleEvents();

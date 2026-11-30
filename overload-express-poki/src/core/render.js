@@ -421,6 +421,7 @@ export class StageRenderer {
     this.driveZoom = 0;
     this.landingAge = 1;
     this.landingWeight = 0;
+    this.railAge = 1;
     this.riderSkins = {};
     this.viewTop = 0;
     this.viewWidth = VW;
@@ -451,6 +452,7 @@ export class StageRenderer {
     this.driveZoom = 0;
     this.landingAge = 1;
     this.landingWeight = 0;
+    this.railAge = 1;
     this.camZoom = 1.0;
     this.camZoomTarget = 1.0;
     this.camFocusX = ORIGIN_X;
@@ -545,6 +547,7 @@ export class StageRenderer {
     this.shake = 0;
     this.motionLook = 0;
     this.towerFrameScale = 1;
+    this.railAge = 1;
     this.towerMissingTime = 0;
   }
 
@@ -578,15 +581,24 @@ export class StageRenderer {
     }
   }
 
-  burstCrate(localX, localY) {
+  burstCrate(localX, localY, world) {
     for (let i = 0; i < 12; i++) {
       this.sparks.push({
-        x: ORIGIN_X + localX, y: GROUND_Y + localY,
+        x: ORIGIN_X + localX, y: GROUND_Y + localY + (world ? world.trackY(world.trainX) - this.railFocusY : 0),
         vx: (_rn() - 0.35) * 340, vy: -55 - _rn() * 150,
         size: 5 + _rn() * 7, color: i % 2 ? '#b46b39' : '#f4bb68',
         kind: 'wood', life: 0.52, max: 0.52,
       });
     }
+  }
+
+  railImpact(world, localX, localY) {
+    if (!this.reduceMotion) this.railAge = 0;
+    for (let i = 0; i < 6; i++) this.sparks.push({
+      x: ORIGIN_X + localX, y: this.trackGround(world, world.trainX) + localY,
+      vx: this.reduceMotion ? 0 : -45 - _rn() * 100, vy: this.reduceMotion ? 0 : -30 - _rn() * 80,
+      size: 2 + _rn() * 2, color: '#FFB82E', life: 0.16, max: 0.16,
+    });
   }
 
   burstTowerSnap(world, localX, localY) {
@@ -664,7 +676,9 @@ export class StageRenderer {
     this.driveSurge += (surge - this.driveSurge) * (1 - Math.exp(-18 * dt));
     this.driveZoom += ((driving && !wide && world.boosting ? 0.018 : 0) - this.driveZoom) * (1 - Math.exp(-12 * dt));
     this.landingAge += dt;
+    this.railAge += dt;
     const landing = driving ? this.landingWeight * 2.1 * Math.sin(this.landingAge * 11) * Math.exp(-7 * this.landingAge) : 0;
+    const railKick = driving ? 3 * Math.sin(this.railAge * 44) * Math.exp(-22 * this.railAge) : 0;
     const chase = !wide && world.phase === _S0 && !this.reduceMotion ? _mx(0, _mn(1, (velocity - 1) / 0.22)) : 0;
     this.motionLook += (chase - this.motionLook) * (1 - Math.exp(-5 * dt));
     const goal = _mn(this.towerFrameScale, 1 - this.motionLook * 0.075 - this.driveZoom);
@@ -680,7 +694,7 @@ export class StageRenderer {
     this.camera = {
       scale: this.towerZoom * impact,
       x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.motionLook * this.viewWidth * 0.10 + this.driveSurge,
-      y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY) + landing,
+      y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY) + Math.max(-8, Math.min(8, landing + railKick)),
     };
   }
 
@@ -2277,6 +2291,9 @@ export class StageRenderer {
 
     _sv(ctx);
     _ga(ctx,alpha);
+    if (!p.fallen && !p.grabbed && !taut && world?.crouchBlend > 0) {
+      _tr(ctx, p0.x, y0); _sc(ctx, 1 + world.crouchBlend * 0.14, 1); _tr(ctx, -p0.x, -y0);
+    }
     if (runningOnDeck && !this.reduceMotion) {
       for (let i = 1; i <= 3; i++) {
         _ln(ctx, p0.x - 15 * i, y0 - 12 + i * 4, p0.x - 9 - 15 * i, y0 - 11 + i * 4, '#7fe5ff', 5 - i);

@@ -11,6 +11,14 @@ const roof = TRAIN.roofY - 12;
 const fillPositions = [-110, 95, -55, 130, 54, 0, -138, 180, -194, 218, -222];
 const timingCases = [[-16, 30], [0, 32], [18, 35]];
 
+function holdHop(world, ready) {
+  world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
+  if (ready && world.jumpCooldown <= 0 && !world.jumpConsumed) {
+    world.setJumpHeld(true);
+    world.requestJump();
+  }
+}
+
 export function driveRoute(world, timing = 0, rush = false) {
   const cue = world.drivingCue();
   const bridge = world.tunnelAlert;
@@ -24,7 +32,7 @@ export function driveRoute(world, timing = 0, rush = false) {
   world.setCrouching(brake);
   const jump = (cue?.kind === 'skywalk' && bridge.dist < 130) ||
     world.level.ramps.some(ramp => Math.abs(ramp.x - world.trainX) < 85);
-  if (jump && world.jumpCooldown <= 0 && !world.jumpConsumed) world.requestJump();
+  holdHop(world, jump);
 }
 
 function expertDrive(world, profile, timing) {
@@ -38,7 +46,7 @@ function expertDrive(world, profile, timing) {
     world.setDriveInput(finish || passingBrake ? -1 : 1);
     world.setCrouching(low < 250 + timing || finish || passingBrake ||
       (profile === 5 && world.tipWarning?.progress > 0.5));
-    if (bridge?.walkableDeck && bridge.dist < 130 && world.jumpCooldown <= 0 && !world.jumpConsumed) world.requestJump();
+    holdHop(world, bridge?.walkableDeck && bridge.dist < 130);
     return;
   }
   const brakeLead = [0, 85, 122, 68][profile];
@@ -55,8 +63,7 @@ function expertDrive(world, profile, timing) {
     (world.suspension.airborne && world.tilt < -0.14 && world.suspension.vy > 25);
   world.setDriveInput(finish || slowForBridge || technical || rescueTower ? -1 : ease ? 0 : 1);
   world.setCrouching(finish || slowForBridge || technical || rescueTower);
-  if (((cue?.kind === 'skywalk' && bridge.dist < 130) || world.level.ramps.some(ramp => Math.abs(ramp.x - world.trainX) < 85)) &&
-      world.jumpCooldown <= 0 && !world.jumpConsumed) world.requestJump();
+  holdHop(world, (cue?.kind === 'skywalk' && bridge.dist < 130) || world.level.ramps.some(ramp => Math.abs(ramp.x - world.trainX) < 85));
 }
 
 export function buildFormation(world, shape, guided) {
@@ -166,7 +173,7 @@ const tower = (x, height, base, cap) => ({
   first: [[x, height, base, cap], [x > 0 ? -124 : 120, 1, base === 'acrobat' ? 'fat' : base]], fillHeight: 2,
 });
 const expertLineups = [
-  [tower(88, 5, 'thin'), 0], [tower(125, 5, 'thin'), 2], [tower(0, 6, 'fat'), 0],
+  [tower(88, 5, 'thin'), 0], [tower(125, 5, 'thin'), 4], [tower(0, 6, 'fat'), 0],
   [tower(-120, 6, 'fat'), 2], [tower(88, 7, 'fat'), 4], [tower(88, 7, 'fat'), 2],
   [tower(88, 7, 'fat'), 0], [tower(88, 7, 'fat'), 1], [tower(0, 7, 'acrobat'), 0],
   [tower(0, 7, 'fat', 'vip'), 0], [tower(0, 7, 'acrobat', 'vip'), 2],

@@ -11,6 +11,12 @@ export function throttleLeverage(bias) {
   return Math.max(0.45, Math.min(1.55, 1 - bias * 0.55));
 }
 
+export function landingAssistTorque(tilt, tiltV, slopePitch, clearance, closingSpeed) {
+  const error = slopePitch - tilt;
+  if (clearance < 0 || clearance >= 35 || closingSpeed <= 0 || Math.abs(error) >= 12 * Math.PI / 180) return 0;
+  return Math.max(-1.25, Math.min(1.25, error * 6 - tiltV * 0.5));
+}
+
 export class TrainSuspension {
   constructor(track, trainX, train) {
     this.floorY = train.floorY;
@@ -30,6 +36,8 @@ export class TrainSuspension {
     this.angularAccel = 0;
     this.groundAccelX = 0;
     this.landed = false;
+    this.contactImpactSpeed = 0;
+    this.contactImpactX = trainX;
   }
 
   baseY(track, trainX) {
@@ -41,7 +49,7 @@ export class TrainSuspension {
   }
 
   jump(cargoMass, gravity) {
-    this.vy = Math.min(this.vy, -Math.sqrt(2 * gravity * 56) / Math.sqrt(1 + cargoMass / 24));
+    this.vy = Math.min(this.vy, -Math.sqrt(2 * gravity * 80) / Math.sqrt(1 + cargoMass / 24));
   }
 
   sample(track, trainX, tilt, tiltV, braking, speed = 0) {
@@ -56,6 +64,7 @@ export class TrainSuspension {
       wheel.grade = railY === null ? 0 : track.contactGradeAt(wheel.x);
       const railSpeed = track.velocityAt(wheel.x) - speed * wheel.grade;
       const compressionSpeed = this.vy + wheel.offset * c * tiltV - railSpeed;
+      wheel.closingSpeed = compressionSpeed;
       const overtravel = Math.max(0, compression - 28);
       const damper = (braking ? 8.5 : 7.0) + overtravel * 0.20;
       const spring = SPRING * compression + 0.65 * overtravel * overtravel;
@@ -100,18 +109,30 @@ export class TrainSuspension {
     this.landingSpeed = 0;
     this.landed = false;
     this.tookOff = false;
+    this.contactImpactSpeed = 0;
     for (let i = 0; i < steps; i++) {
       const wasAirborne = this.airborne;
       const x = startX + (trainX - startX) * (i + 1) / steps;
       this.sample(track, x, tilt, tiltV, braking, speed);
       const [rear, front] = this.wheels;
+      for (const wheel of this.wheels) {
+        if (wheel.contact && wheel.closingSpeed > this.contactImpactSpeed) {
+          this.contactImpactSpeed = wheel.closingSpeed;
+          this.contactImpactX = wheel.x;
+        }
+      }
       const body = this.bodyForces(track, x, tilt, tiltV, speed);
       const supported = !this.airborne;
       const springMoment = (rear.force - front.force) * WHEEL_X * Math.cos(tilt);
       const torque = drive > 0 ? -(supported ? 3.6 + 0.009 * Math.max(0, accelX) : 6.8) * throttleLeverage(mass.norm)
         : drive < 0 ? (supported ? 3.6 + 0.009 * Math.max(0, -accelX) : 7.2)
         : supported ? -0.013 * accelX + (terminalBrake ? 2.6 : 0) : 0;
-      const pitchAcc = (springMoment + body.moment + gravityMoment) / (COACH_INERTIA * weight) + torque / Math.sqrt(weight);
+      const rearRail = track.railAt(rear.x), frontRail = track.railAt(front.x);
+      const assist = !supported && rearRail !== null && frontRail !== null
+        ? landingAssistTorque(tilt, tiltV, Math.atan2(frontRail - rearRail, front.x - rear.x),
+          Math.min(rearRail - rear.y - WHEEL_RADIUS, frontRail - front.y - WHEEL_RADIUS),
+          this.vy + speed * (rear.grade + front.grade) / 2) : 0;
+      const pitchAcc = (springMoment + body.moment + gravityMoment) / (COACH_INERTIA * weight) + torque / Math.sqrt(weight) + assist;
       tiltV = (tiltV + pitchAcc * h) * Math.exp(-(supported ? 3.5 : 1.2) * h);
       tilt = Math.max(-TRAIN_TILT_LIMIT, Math.min(TRAIN_TILT_LIMIT, tilt + tiltV * h));
       if (Math.abs(tilt) === TRAIN_TILT_LIMIT && tilt * tiltV > 0) tiltV = 0;

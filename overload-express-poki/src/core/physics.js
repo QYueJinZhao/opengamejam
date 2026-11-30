@@ -420,9 +420,16 @@ export class World {
     this.suspension = new TrainSuspension(this.track, this.trainX, TRAIN);
     this.driveInput = 0;
     this.jumpBufferedUntil = -Infinity;
+    this.jumpRequestedAt = -Infinity;
+    this.jumpHeld = false;
+    this.manualJumpActive = false;
+    this.jumpCut = false;
     this.lastGroundedAt = this.time;
     this.jumpConsumed = false;
     this.lastJumpAt = -Infinity;
+    this.gripImpact = null;
+    this.hardBraking = false;
+    for (const rider of this.people || EMPTY_EVENTS) rider.gripImpact = null;
     this.rampFlight = null;
     this.airLift = 0;
     this.cratesBroken = 0;
@@ -480,18 +487,26 @@ export class World {
   }
 
   setCrouching(value) {
-    this.crouching = this.phase === _S0 && Boolean(value);
+    const duck = this.phase === _S0 && Boolean(value);
+    if (duck && !this.crouching) this._ep({ type: 'duck' });
+    this.crouching = duck;
+  }
+
+  setJumpHeld(value) {
+    this.jumpHeld = this.phase === _S0 && Boolean(value);
   }
 
   requestJump() {
     if (this.phase !== _S0) return false;
     this.jumpBufferedUntil = this.time + 0.15;
+    this.jumpRequestedAt = this.time;
     return true;
   }
 
   clearActions() {
     this.setDriveInput(0);
     this.setCrouching(false);
+    this.setJumpHeld(false);
     this.jumpBufferedUntil = -Infinity;
   }
 
@@ -499,15 +514,40 @@ export class World {
     if (this.phase !== _S0) return;
     if (!this.suspension.airborne && this.suspension.vy >= -35) {
       this.lastGroundedAt = this.time;
-      if (this.time - this.lastJumpAt > 0.18) this.jumpConsumed = false;
+      if (this.time - this.lastJumpAt > 0.18) {
+        this.jumpConsumed = false;
+        this.manualJumpActive = false;
+      }
     }
-    if (this.jumpBufferedUntil < this.time || this.jumpConsumed || this.time - this.lastGroundedAt > 0.15) return;
-    this.jumpBufferedUntil = -Infinity;
-    this.jumpConsumed = true;
-    this.lastJumpAt = this.time;
-    this.jumpCooldown = 0;
-    this.suspension.jump(this.massStats(this._stepStats).totalMass, gravityFor(this.level));
-    this.triggerJump();
+    if (this.jumpBufferedUntil >= this.time && !this.jumpConsumed && this.jumpRequestedAt - this.lastGroundedAt <= 0.12) {
+      this.jumpBufferedUntil = -Infinity;
+      this.jumpConsumed = true;
+      this.manualJumpActive = true;
+      this.jumpCut = false;
+      this.lastJumpAt = this.time;
+      this.jumpCooldown = 0;
+      this.suspension.jump(this.massStats(this._stepStats).totalMass, gravityFor(this.level));
+      this.triggerJump();
+    }
+    if (this.manualJumpActive && !this.jumpHeld && !this.jumpCut) {
+      if (this.suspension.vy < 0) this.suspension.vy *= 0.65;
+      this.jumpCut = true;
+    }
+  }
+
+  registerGripImpact(reason, strength, rider = null) {
+    if (this.phase !== _S0 || !['bridge', 'crate', 'rock', 'landing', 'brake', 'express', 'king_clash'].includes(reason)) return false;
+    if (!Number.isFinite(strength) || strength <= 0) return false;
+    if ((reason === 'brake' || reason === 'express') && this.crouching) return false;
+    const impact = { reason, strength, at: this.time, until: this.time + 0.35 };
+    (rider || this).gripImpact = impact;
+    return true;
+  }
+
+  gripImpactFor(rider) {
+    if (this.phase !== _S0) return null;
+    const local = rider.gripImpact;
+    return local?.until >= this.time ? local : this.gripImpact?.until >= this.time ? this.gripImpact : null;
   }
 
   get boosting() {
@@ -739,6 +779,8 @@ export class World {
         const dur = pt.duration ?? 0.68;
         const prog = _mn(1, pt.t / dur);
         this.passingActive = { prog, force: pt.force ?? 225, pressure: pt.pressure ?? 1 };
+        if (!this.crouching && !pt.unbraced) this.registerGripImpact('express', pt.force ?? 225);
+        pt.unbraced = !this.crouching;
         this.passingAlert = { dist: 0, active: true };
         if (pt.t >= dur) {
           pt.state = 'done';
@@ -2096,6 +2138,8 @@ export class World {
       else this.rivalSeconds.set(key, { a: a.id, b: b.id, seconds: dt });
       a.routeImpact = { reason: 'king_clash', at: this.time };
       b.routeImpact = { reason: 'king_clash', at: this.time };
+      this.registerGripImpact('king_clash', _ab(elbow) / dt, a);
+      this.registerGripImpact('king_clash', _ab(elbow) / dt, b);
     }
   }
 
@@ -2237,6 +2281,9 @@ export class World {
       if (this.shopLvUpTimer > 0) this.shopLvUpTimer = _mx(0, this.shopLvUpTimer - dt);
     } else if (this.phase === _S0) {
       this.stepTrainMotion(dt);
+      const hardBrake = !this.crouching && this.braking && this.accelX < -560 && this.speed > this.level.maxSpeed * 0.65;
+      if (hardBrake && !this.hardBraking) this.registerGripImpact('brake', -this.accelX);
+      this.hardBraking = hardBrake;
     } else if (this.phase === _S3) {
       this.speed *= Math.exp(-8 * dt);
       this.accelX = 0; this.braking = false;
@@ -2276,6 +2323,11 @@ export class World {
     if (moving && this.suspension.landed) {
       this.rampFlight = null;
       if (this.suspension.landingSpeed > 35) this._ep({ type: 'rampLand', x: 0, y: 0, strength: this.suspension.landingSpeed });
+      const slope = this.track.gradeAt(this.trainX);
+      const crooked = _ab(this.tilt + Math.atan(slope)) > 12 * DEGREE;
+      if (this.suspension.landingSpeed > 360 || (crooked && this.suspension.landingSpeed > 210)) {
+        this.registerGripImpact('landing', this.suspension.landingSpeed);
+      }
     }
     this.stepPhysics(dt, activeCrouch);
     this.stepSkyRings(dt);
@@ -2298,11 +2350,22 @@ export class World {
     const c = _cs(this.tilt), s = _sn(this.tilt);
     const frontX = this.trainX + nose * c - TRAIN.floorY * s;
     for (const feature of this.track.features) {
+      if (feature.kind === 'rock' && this.suspension.contactImpactSpeed > 210 &&
+          this.suspension.contactImpactX >= feature.x && this.suspension.contactImpactX <= feature.x + feature.len) {
+        this.registerGripImpact('rock', this.suspension.contactImpactSpeed);
+        if (!feature.bumped) {
+          feature.bumped = true;
+          this._ep({ type: 'rockBump', x: this.suspension.contactImpactX - this.trainX,
+            y: this.track.railAt(this.suspension.contactImpactX) - this.trackY(this.trainX) });
+        }
+      }
       if (feature.kind === 'rock' && !feature.cleared && rear.x >= feature.x) {
         if (!feature.rearTouched && rear.x <= feature.x + feature.len && rear.contact) {
           feature.rearTouched = true;
-          if (this.suspension.landingSpeed > 55) {
-            this._ep({ type: 'rockBump', x: rear.x - this.trainX, y: TRAIN.floorY });
+          if (!feature.bumped && this.suspension.landingSpeed > 210) {
+            feature.bumped = true;
+            this.registerGripImpact('rock', this.suspension.landingSpeed);
+            this._ep({ type: 'rockBump', x: rear.x - this.trainX, y: this.track.railAt(rear.x) - this.trackY(this.trainX) });
           }
         }
         if (rear.x > feature.x + feature.len) {
@@ -2334,6 +2397,7 @@ export class World {
       if (feature.broken) this.cratesBroken++;
       // Wood absorbs work across its crush distance. Intact crates retain wheel contact.
       if (feature.broken) feature.crushEnd = this.trainX + feature.len;
+      else this.registerGripImpact('crate', this.speed);
       this._ep({ type: feature.broken ? 'crateSmash' : 'crateBump', x: feature.x - this.trainX,
         y: crateTop - this.trackY(this.trainX), front: front.contact });
     }
@@ -2363,7 +2427,8 @@ export class World {
   releaseTower(rider, grip) {
     if (!grip || rider.grips.some(link => link.kind === 'shoulder' || link.kind === 'tie')) return false;
     const contact = grip.myPart === 1 ? rider.p1 : rider.p0;
-    this._ep({ type: 'towerBreak', riderId: rider.id, typeId: rider.typeId, x: contact.x, y: contact.y });
+    const impact = this.gripImpactFor(rider) || rider.routeImpact;
+    this._ep({ type: 'towerBreak', riderId: rider.id, typeId: rider.typeId, x: contact.x, y: contact.y, reason: impact?.reason || 'support' });
     return true;
   }
 
@@ -2700,7 +2765,7 @@ export class World {
     for (let i = 0; i < activeCount; i++) {
       const p = active[i];
       if (p.grabbed || p.cliffhanger) continue;
-      const damp = p.fallen ? 0.996 : (cb > 0.1 ? 0.968 : 0.985);
+      const damp = p.fallen ? 0.996 : (cb > 0.1 ? 0.968 : p.grips.some(g => g.kind === 'shoulder') ? 0.980 : 0.985);
 
       const x = p.p0.x;
       const front = frontAnchor && frontAnchor !== p && frontAnchor.p0.x > _mx(45, x);
@@ -2722,13 +2787,25 @@ export class World {
       }
       if (front && push) frontAnchor.anchoring = frontAnchor.escorted = true;
 
+      let postureX = 0, postureY = 0;
+      if (!p.fallen && p.geckoMode !== 'span' && p.geckoMode !== 'tie' && p.grips.some(g => g.kind === 'shoulder')) {
+        const dx = p.p1.x - p.p0.x, dy = p.p0.y - p.p1.y;
+        const length = _mx(8, _hy(dx, dy)), angle = Math.atan2(dx, dy);
+        const angularV = ((p.p1.x - p.p1.ox - p.p0.x + p.p0.ox) * _cs(angle) +
+          (p.p1.y - p.p1.oy - p.p0.y + p.p0.oy) * _sn(angle)) / (length * dt) + this.tiltV;
+        const spring = p.typeId === _T3 ? 24 : 65;
+        const torque = _mx(-45, _mn(45, -(angle + this.tilt) * spring - angularV * 9)) * (1 - cb * 0.82);
+        postureX = _cs(angle) * length * torque;
+        postureY = _sn(angle) * length * torque;
+      }
+
       // p0
       let vx = (p.p0.x - p.p0.ox) * damp;
       let vy = (p.p0.y - p.p0.oy) * damp;
       p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
       const omega = this.tiltV, alpha = this.suspension.angularAccel;
-      p.p0.x += vx + (effGx + push * 0.45 + alpha * p.p0.y + omega * omega * p.p0.x + 2 * omega * vy / dt) * dt2;
-      p.p0.y += vy + (gy - alpha * p.p0.x + omega * omega * p.p0.y - 2 * omega * vx / dt) * dt2;
+      p.p0.x += vx + (effGx + push * 0.45 + alpha * p.p0.y + omega * omega * p.p0.x + 2 * omega * vy / dt - postureX * 0.45) * dt2;
+      p.p0.y += vy + (gy - alpha * p.p0.x + omega * omega * p.p0.y - 2 * omega * vx / dt - postureY * 0.45) * dt2;
 
       // p1
       vx = (p.p1.x - p.p1.ox) * damp;
@@ -2736,8 +2813,8 @@ export class World {
       p.p1.ox = p.p1.x; p.p1.oy = p.p1.y;
       const horizontal = p.geckoMode === 'span' || p.geckoMode === 'tie';
       const upright = (!horizontal && !p.fallen && p.grips.length > 0) ? -520 * (1 - cb) : 0;
-      p.p1.x += vx + (effGx + push + alpha * p.p1.y + omega * omega * p.p1.x + 2 * omega * vy / dt) * dt2;
-      p.p1.y += vy + (gy + upright - alpha * p.p1.x + omega * omega * p.p1.y - 2 * omega * vx / dt) * dt2;
+      p.p1.x += vx + (effGx + push + alpha * p.p1.y + omega * omega * p.p1.x + 2 * omega * vy / dt + postureX * 0.55) * dt2;
+      p.p1.y += vy + (gy + upright - alpha * p.p1.x + omega * omega * p.p1.y - 2 * omega * vx / dt + postureY * 0.55) * dt2;
 
       p.strainMax = 0;
     }
@@ -2823,6 +2900,7 @@ export class World {
               (cable && !this.isRoofCable(targetPerson, byId))) {
             const structural = this.isTowerJoint(p, g);
             removeGrip(p.grips, gi);
+            if (targetPerson?.routeImpact) p.routeImpact = targetPerson.routeImpact;
             if (structural) this.releaseTower(p, g);
             continue;
           }
@@ -2855,7 +2933,7 @@ export class World {
         const d = _sq(nx * nx + ny * ny) * scale || 0.001;
         if (d > restLen) {
           const stretch = d - restLen;
-          const stiff = g.kind === 'anchor' ? 0.68 : g.kind === 'tie' ? 0.64 : 0.46;
+          const stiff = g.kind === 'anchor' ? 0.68 : g.kind === 'tie' ? 0.64 : g.kind === 'shoulder' ? 0.42 : 0.46;
           const corr = (stretch / d) * stiff;
           if (g.kind === 'anchor') {
             pt.x += dx * corr; pt.y += dy * corr;
@@ -2873,10 +2951,17 @@ export class World {
             }
           }
           if (isLast) {
+            if (g.kind === 'shoulder' && targetPt) {
+              const a = 0.08 * targetPerson.spec.mass / (p.spec.mass + targetPerson.spec.mass), b = 0.08 - a;
+              const vx = pt.x - pt.ox - (targetPt.x - targetPt.ox), vy = pt.y - pt.oy - (targetPt.y - targetPt.oy);
+              pt.ox += vx * a; pt.oy += vy * a;
+              targetPt.ox -= vx * b * (cable ? 0.5 : 1); targetPt.oy -= vy * b * (cable ? 0.5 : 1);
+              if (cable) { targetPerson.p0.ox -= vx * b * 0.5; targetPerson.p0.oy -= vy * b * 0.5; }
+            }
             const linkRisk = g.kind === 'anchor' ? 0.72 : 1.28;
             const hyperGrip = p.hyperShop ? 1.15 : 1.0;
             const effGrip = p.spec.gripStrength * gripBoost * targetBoost * braceStrength * royalGrip * sumoGrip * hyperGrip;
-            const load = (stretch * (0.55 + p.spec.mass * 0.28) * linkRisk) / (8.4 * effGrip);
+            const load = (stretch * (0.55 + p.spec.mass * 0.28) * linkRisk) / ((g.kind === 'shoulder' ? 10.0 : 8.4) * effGrip);
             g.strain = g.strain * 0.70 + load * 0.30;
             if (g.strain > p.strainMax) p.strainMax = g.strain;
           }
@@ -2978,6 +3063,7 @@ export class World {
                 this._ep({ type: 'airbag', x: pt.x, y: pt.y });
               } else {
                 pt.ox = pt.x + 8.5;
+                this.registerGripImpact('bridge', this.speed, p);
                 const link = p.grips.find(grip => this.isTowerJoint(p, grip));
                 p.grips.length = 0;
                 this.releaseTower(p, link);
@@ -3082,16 +3168,13 @@ export class World {
           g.tensionTime = 0;
           g.breakT = 0;
         }
-        if (strain > 1.0) {
+        const impact = this.gripImpactFor(p);
+        if (!impact) {
+          g.breakT = 0;
+        } else if (strain > 1.0) {
           g.breakT += dt * (strain - GRIP_WARNING);
           if (g.breakT > 0.30 && (!structural || g.tensionTime + 1e-9 >= GRIP_RESCUE_WINDOW)) {
-            if (g.kind === 'shoulder' && g.strain <= 1 && p.routeLoad > 0) {
-              const reason = this.passingActive ? 'express'
-                : this.accelX > 240 && this.boosting ? 'accelerate' : this.braking ? 'brake' : 'slope';
-              p.routeImpact = { reason, at: this.time };
-            } else if (this.terminalBrakeActive) {
-              p.routeImpact = { reason: 'brake', at: this.time };
-            }
+            p.routeImpact = { reason: impact.reason, at: this.time };
             removeGrip(p.grips, gi);
             if (!structural || !this.releaseTower(p, g)) this._ep({ type: 'snap', x: p.p0.x, y: p.p0.y });
           }

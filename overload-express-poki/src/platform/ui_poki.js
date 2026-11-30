@@ -119,6 +119,9 @@ function arrivalTipText(reason, hasSumo) {
     case 'downhill': return L('The stack tipped downhill. Brake before the descent.', '下坡晃散了高塔 · 下坡前刹车') + base;
     case 'tip': return L('The tower tipped. Brake and duck as it wobbles.', '高塔翻散了 · 摇晃时刹车并缩头') + base;
     case 'bridge': return L('Duck before the low bridge reaches the roof.', '撞到限高桥 · 桥到车头前按住缩头');
+    case 'landing': return L('Hard landing. Level out before contact.', '落地震散高塔 · 轻调车头后再着地');
+    case 'rock': return L('A wheel hit the rock. Jump earlier.', '车轮磕上暗石 · 提前起跳越过');
+    case 'crate': return L('Crate hit. Accelerate or jump.', '木箱颠散高塔 · 加速撞碎或起跳越过');
     case 'accelerate': return L('The launch threw riders back. Ease off the throttle.', '起步甩落乘客 · 适时松开油门') + base;
     case 'fall': return L('A rider fell. Try a wider base.', '有人跌落 · 把底层摆稳些');
     case 'board': return L('No riders arrived. Start with riders on the roof.', '没人到站 · 先把乘客放到车顶');
@@ -610,7 +613,7 @@ export class PokiUI {
     const specs = [
       { id: 'brake', key: 'A / ←', label: L('Brake', '刹车'), icon: 'arrowLeft', color: '#EF4444', active: world.driveInput < 0 },
       { id: 'crouch', key: 'S / ↓', label: L('Duck', '缩头'), icon: 'crouch', color: PETROL, active: world.crouching },
-      { id: 'jump', key: 'SPACE / W', label: L('Jump', '跳跃'), icon: 'jump', color: '#22C55E', active: world.jumpAnimTimer > 0 },
+      { id: 'jump', key: 'SPACE / W', label: L('Jump', '跳跃'), icon: 'jump', color: '#22C55E', active: world.jumpHeld || world.jumpAnimTimer > 0 },
       { id: 'boost', key: 'D / →', label: L('Throttle', '油门'), icon: 'arrowRight', color: AMBER, active: world.boosting },
     ];
     if (isTouch) {

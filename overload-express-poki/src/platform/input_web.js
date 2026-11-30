@@ -4,6 +4,10 @@ export const BOOST_KEYS = ['KeyD', 'ArrowRight'];
 export const JUMP_KEYS = ['Space', 'KeyW', 'ArrowUp'];
 export const DUCK_KEYS = ['KeyS', 'ArrowDown'];
 
+export function readJumpInput(keys, heldPointers) {
+  return JUMP_KEYS.some(key => keys.has(key)) || [...heldPointers.values()].includes('jump');
+}
+
 export function readDuckInput(keys, heldPointers) {
   return DUCK_KEYS.some(key => keys.has(key)) || [...heldPointers.values()].includes('crouch');
 }

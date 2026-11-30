@@ -377,6 +377,23 @@ export class AudioEngine {
     });
   }
 
+  duck() {
+    if (!this.allow('duck', 120)) return;
+    this.playBuf('duck', 0.12, (ch, sr) => {
+      _mn2(ch, sr, { dur: 0.09, vol: 0.13, cutoff: 2200, seed: 975 });
+      _mt(ch, sr, { type: _W0, f0: 410, f1: 150, dur: 0.08, vol: 0.08, decayK: 5 });
+    });
+  }
+
+  crateCrack() {
+    if (!this.allow('wood', 90)) return;
+    this.playBuf('wood', 0.16, (ch, sr) => {
+      _mn2(ch, sr, { dur: 0.055, vol: 0.28, cutoff: 4100, seed: 333 });
+      _mn2(ch, sr, { delay: 0.035, dur: 0.085, vol: 0.16, cutoff: 2300, seed: 334 });
+      _mt(ch, sr, { type: _W1, f0: 230, f1: 75, dur: 0.12, vol: 0.16, decayK: 6 });
+    });
+  }
+
   towerSnap() {
     if (!this.allow('tower_snap', 95)) return;
     this.playBuf('tower_snap', 0.16, (ch, sr) => {
