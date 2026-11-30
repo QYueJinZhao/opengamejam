@@ -1928,9 +1928,20 @@ test('passing vertical in free flight is recoverable until the roof actually hit
   assert.equal(world.finalScore, 0);
   assert.ok(world.people.every(rider => rider.fallen && !rider.grips.length && rider.fallMotion));
   assert.deepEqual(world.drainEvents().map(event => event.type), ['crash']);
+  const crashedTilt = world.tilt;
+  for (const rider of world.people) {
+    const x = world.trainX + rider.p0.x * Math.cos(crashedTilt) - rider.p0.y * Math.sin(crashedTilt);
+    assert.ok(Math.abs(rider.fallMotion.x - x) < 1e-9, 'riders start their fall at their actual position');
+  }
   stepSec(world, 0.3);
-  assert.ok(world.wreckTime > 0.25 && Math.abs(world.speed) < 80);
-  assert.ok(!world.drainEvents().some(event => event.type === 'arrived' || event.type === 'crash'));
+  assert.ok(Math.abs(Math.sin(world.tilt - crashedTilt)) > 0.15, 'the coach keeps rotating after impact');
+  assert.ok(!world.wreckSettled);
+  stepSec(world, 2.2);
+  assert.ok(world.wreckSettled && Math.abs(world.speed) < 18);
+  assert.ok(world.people.every(rider => rider.fallMotion.landed && rider.fallMotion.alpha === 1));
+  const events = world.drainEvents();
+  assert.ok(events.some(event => event.type === 'wreckImpact' && event.onRail));
+  assert.ok(!events.some(event => event.type === 'arrived' || event.type === 'crash'));
 });
 
 test('Tower warnings follow joint strain and high pitch alone never spends a release countdown', () => {

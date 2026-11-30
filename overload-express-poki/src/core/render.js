@@ -603,11 +603,11 @@ export class StageRenderer {
     }
   }
 
-  railImpact(world, localX, localY) {
+  railImpact(world, localX, localY, direction = 1) {
     if (!this.reduceMotion) this.railAge = 0;
     for (let i = 0; i < 6; i++) this.sparks.push({
       x: ORIGIN_X + localX, y: this.trackGround(world, world.trainX) + localY,
-      vx: this.reduceMotion ? 0 : -45 - _rn() * 100, vy: this.reduceMotion ? 0 : -30 - _rn() * 80,
+      vx: this.reduceMotion ? 0 : -direction * (45 + _rn() * 100), vy: this.reduceMotion ? 0 : -30 - _rn() * 80,
       size: 2 + _rn() * 2, color: '#FFB82E', life: 0.16, max: 0.16,
     });
   }
@@ -840,6 +840,12 @@ export class StageRenderer {
     const ground = this.trainBaseY(world);
     const c = _cs(world.tilt), s = _sn(world.tilt);
     const wreck = world.phase === 'crashed';
+    const scrape = wreck ? world.suspension.wreckContact : null;
+    if (!this.reduceMotion && scrape?.onRail && _ab(scrape.slide) > 55 && _rn() < 1 - Math.exp(-_ab(wheelDistance) * 0.25)) {
+      this.sparks.push({ x: ORIGIN_X + scrape.x - world.trainX, y: GROUND_Y + scrape.y - this.railFocusY,
+        vx: -Math.sign(scrape.slide) * (60 + _rn() * 90), vy: -25 - _rn() * 65,
+        size: 2 + _rn() * 2, color: '#FFB82E', life: 0.16, max: 0.16 });
+    }
     const smokeRate = wreck ? 74 : world.boosting ? 48 : climbing ? 27 : running ? 15 : 4;
     if (_rn() < 1 - Math.exp(-smokeRate * dt)) {
       const x = TRAIN.halfW - 33, y = TRAIN.roofY - 22;

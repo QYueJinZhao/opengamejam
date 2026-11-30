@@ -341,7 +341,7 @@ def run(out):
                 raise AssertionError('wreck photo was not captured')
             page.clock.run_for(2180)
             assert not page.evaluate(result_visible), 'result opened before the two-second post-presentation delay'
-            advance_until(page, '^TRAIN WRECK$', 400, 16)
+            advance_until(page, '^TRAIN WRECK$', 3500, 16)
             page.keyboard.up('d')
             label(page, '^RETRY SAME CREW$')
             photos = page.evaluate('window.photoTelemetry')
@@ -352,7 +352,7 @@ def run(out):
             advance_until(page, '^D$', 850, 16)
             assert not page.evaluate("frameLabels.some(a => /CLICK THE ROOF|TRAIN WRECK/.test(a.text))")
             page.keyboard.down('d')
-            advance_until(page, '^TRAIN WRECK$', 6500, 16)
+            advance_until(page, '^TRAIN WRECK$', 9000, 16)
             page.keyboard.up('d')
             checks.append('the wreck presentation finishes, holds two seconds before results, then the same crew retries')
             ctx.close()

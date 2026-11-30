@@ -2092,45 +2092,77 @@ export class World {
     return this.phase === _S0 && _ab(this.tilt) >= TRAIN_ROLL_WARNING;
   }
 
+  get wreckSettled() {
+    return this.phase === 'crashed' && this.wreckQuietTime >= 0.12;
+  }
+
   crash(dt) {
     this.phase = 'crashed';
     this.wreckTime = 0;
+    this.wreckQuietTime = 0;
+    this.lastWreckImpact = -Infinity;
     this.tunnelAlert = this.passingAlert = this.passingActive = null;
     this.terminalBrakeActive = false;
     this.braking = false;
     this.clearActions();
     const cos = _cs(this.tilt), sin = _sn(this.tilt);
     const crew = this.people.filter(p => !p.fallen);
-    for (const [index, rider] of crew.entries()) {
-      this.startRiderFall(rider, dt, cos, sin);
-      const fall = rider.fallMotion;
-      fall.x += (index - (crew.length - 1) * 0.5) * 9;
-      fall.y = _mn(fall.y, this.trackY(fall.x) - 32 - (index % 3) * 14);
-      fall.vx = (index - (crew.length - 1) * 0.5) * 30 + _mx(-55, _mn(55, this.speed * 0.12));
-      fall.vy = -95 - (index % 3) * 25;
+    for (const rider of crew) {
+      this.startRiderFall(rider, dt, cos, sin, true);
       rider.fallen = true;
       rider.bridgeRun = null;
       rider.returning = rider.flying = false;
       rider.grips.length = 0;
     }
+    this.suspension.startWreck(this.tilt, this.tiltV, this.speed);
     this.fallenTotal += crew.length;
     this.finalCount = this.finalScore = 0;
     this.scoreReceipt = { layers: [0, 0, 0, 0, 0], crew: 0, loot: 0, onTimeBonus: 0, total: 0 };
-    this._ep({ type: 'crash', x: 0, y: TRAIN.roofY * 0.3 });
+    this._ep({ type: 'crash', strength: _ab(this.suspension.vy) + _ab(this.tiltV) * 60 });
   }
 
   stepWreck(dt) {
     this.wreckTime += dt;
-    const oldX = this.trainX;
-    this.speed *= Math.exp(-8 * dt);
-    this.trainX = _mx(0, this.trainX + this.speed * dt);
-    this.suspension.trainX = this.trainX;
-    this.suspension.y += this.trackY(this.trainX) - this.trackY(oldX);
-    this.suspension.y -= this.suspension.roofPenetration(this.track, this.trainX, this.tilt);
-    this.suspension.sample(this.track, this.trainX, this.tilt, 0, false, this.speed);
+    this.track.advance(dt, this.suspension.wheels);
+    const motion = this.suspension.advanceWreck(this.track, dt, gravityFor(this.level));
+    this.trainX = motion.x;
+    this.speed = motion.speed;
+    this.tilt = motion.tilt;
+    this.tiltV = motion.tiltV;
+    const hit = this.suspension.wreckContact;
+    if (hit?.impact > 110 && this.wreckTime - this.lastWreckImpact >= 0.12) {
+      this.lastWreckImpact = this.wreckTime;
+      this._ep({ type: 'wreckImpact', x: hit.x - this.trainX, y: hit.y - this.trackY(this.trainX),
+        strength: hit.impact, onRail: hit.onRail, direction: Math.sign(hit.slide) || 1 });
+    }
     const cos = _cs(this.tilt), sin = _sn(this.tilt);
+    this.separateWreckRiders();
+    let ridersAtRest = true;
     for (const rider of this.people) {
-      if (rider.fallMotion?.alpha > 0) this.advanceRiderFall(rider, dt, cos, sin);
+      const fall = rider.fallMotion;
+      if (fall?.alpha > 0) this.advanceRiderFall(rider, dt, cos, sin);
+      if (fall?.wreckSpin !== undefined && (!fall.landed || _ab(fall.vx) >= 12)) ridersAtRest = false;
+    }
+    this.wreckQuietTime = this.suspension.wreckAtRest && ridersAtRest ? this.wreckQuietTime + dt : 0;
+  }
+
+  separateWreckRiders() {
+    for (let i = 0; i < this.people.length; i++) {
+      const a = this.people[i], left = a.fallMotion;
+      if (!left?.landed || left.wreckSpin === undefined) continue;
+      for (let j = i + 1; j < this.people.length; j++) {
+        const b = this.people[j], right = b.fallMotion;
+        if (!right?.landed || right.wreckSpin === undefined) continue;
+        const spacing = (a.spec.r0 + b.spec.r0) * 0.6;
+        const dx = right.x - left.x, dy = right.y - left.y;
+        if (_ab(dx) >= spacing || _ab(dy) >= spacing) continue;
+        const overlap = _sq(spacing ** 2 - dy ** 2) - _ab(dx);
+        if (overlap <= 0) continue;
+        const separation = overlap * (Math.sign(dx) || 1);
+        const totalMass = a.spec.mass + b.spec.mass;
+        left.x -= separation * b.spec.mass / totalMass;
+        right.x += separation * a.spec.mass / totalMass;
+      }
     }
   }
 
@@ -2532,39 +2564,59 @@ export class World {
     this.finishPhysics(dt, activeCrouch, cos, sin);
   }
 
-  startRiderFall(p, dt, cos, sin) {
+  startRiderFall(p, dt, cos, sin, wreck = false) {
     const { p0, p1 } = p;
     const dx = (p0.x - p0.ox + p1.x - p1.ox) * 0.5 / dt;
     const dy = (p0.y - p0.oy + p1.y - p1.oy) * 0.5 / dt;
-    const vx = _mx(-FALL_MAX_SPEED_X, _mn(FALL_MAX_SPEED_X, this.speed + dx * cos - dy * sin));
-    const vy = _mx(-55, _mn(220, this.suspension.vy + dx * sin + dy * cos));
+    const armX = p0.x * cos - p0.y * sin, armY = p0.x * sin + p0.y * cos;
+    const spin = wreck ? this.tiltV : 0;
+    const carryX = this.speed + dx * cos - dy * sin - spin * armY;
+    const vx = wreck ? FALL_MAX_SPEED_X * Math.tanh(carryX / FALL_MAX_SPEED_X)
+      : _mx(-FALL_MAX_SPEED_X, _mn(FALL_MAX_SPEED_X, carryX));
+    const vy = _mx(wreck ? -130 : -55, _mn(220, this.suspension.vy + dx * sin + dy * cos + spin * armX));
     const lean = Math.atan2(p1.x - p0.x, p0.y - p1.y) + this.tilt;
     p.fallMotion = {
-      x: this.trainX + p0.x * cos - p0.y * sin,
-      y: this.trainBaseY() + p0.x * sin + p0.y * cos,
+      x: this.trainX + armX,
+      y: this.trainBaseY() + armY,
       vx, vy, lean, restLean: (Math.sign(vx) || 1) * -0.28,
       landed: false, groundAge: 0, alpha: 1,
     };
+    if (wreck) p.fallMotion.wreckSpin = _mx(-7, _mn(7, spin));
   }
 
   advanceRiderFall(p, dt, cos, sin) {
     const fall = p.fallMotion;
+    const wreck = fall.wreckSpin !== undefined;
+    const inertia = wreck ? _sq(p.spec.mass) : 1;
     fall.x += fall.vx * dt;
-    fall.vx *= Math.exp(-dt * (fall.landed ? 11 : 3.8));
+    fall.vx *= Math.exp(-dt * (fall.landed ? 11 : 3.8 / inertia));
     if (!fall.landed) {
       fall.vy += gravityFor(this.level) * dt;
       fall.y += fall.vy * dt;
+      if (wreck) {
+        fall.lean += fall.wreckSpin * dt;
+        fall.wreckSpin *= Math.exp(-3 * dt);
+      }
     }
     const rail = this.track.railAt(fall.x);
-    const seatY = (rail ?? this.trackY(fall.x) + 42) - (p.spec.r0 * 0.42 + 8);
+    const seatY = (rail ?? this.trackY(fall.x) + (wreck ? 145 : 42)) - (p.spec.r0 * 0.42 + 8);
     if (fall.landed || fall.y >= seatY) {
       fall.y = seatY;
-      fall.landed = true;
-      fall.groundAge += dt;
-      fall.alpha = _mx(0, _mn(1, (FALL_REST_TIME - fall.groundAge) / 0.28));
+      if (wreck && !fall.wreckBounced && fall.vy > 95) {
+        fall.wreckBounced = true;
+        fall.vy = -_mn(42, fall.vy * 0.17 / inertia);
+        fall.vx *= 0.55;
+      } else {
+        fall.landed = true;
+        fall.vy = 0;
+        fall.groundAge += dt;
+        if (!wreck) fall.alpha = _mx(0, _mn(1, (FALL_REST_TIME - fall.groundAge) / 0.28));
+      }
     }
-    const leanError = fall.restLean - fall.lean;
-    fall.lean += Math.atan2(_sn(leanError), _cs(leanError)) * (1 - Math.exp(-dt * (fall.landed ? 21 : 9)));
+    if (!wreck || fall.landed) {
+      const leanError = fall.restLean - fall.lean;
+      fall.lean += Math.atan2(_sn(leanError), _cs(leanError)) * (1 - Math.exp(-dt * (fall.landed ? 21 : 9)));
+    }
     const x = fall.x - this.trainX, y = fall.y - this.trainBaseY();
     const hx = x + _sn(fall.lean) * p.spec.bone, hy = y - _cs(fall.lean) * p.spec.bone;
     p.p0.x = p.p0.ox = x * cos + y * sin;

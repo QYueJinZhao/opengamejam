@@ -30,6 +30,14 @@ export class TrainSuspension {
     this.roofY = train.roofY;
     this.roofOffsets = [-train.halfW, 0, train.halfW];
     this.underbody = [-train.halfW - train.tailW, -WHEEL_X, 0, WHEEL_X, train.halfW + train.noseW];
+    this.wreckCenterY = (train.roofY + train.floorY) / 2;
+    this.wreckInertia = ((train.halfW * 2) ** 2 + (train.floorY - train.roofY) ** 2) / 12;
+    this.wreckHull = [
+      ...this.roofOffsets.map(x => [x, train.roofY]),
+      [-train.halfW - train.tailW, train.tailY], [train.halfW + train.noseW, train.noseY],
+      [-train.halfW, train.floorY], [train.halfW, train.floorY],
+      [-WHEEL_X, FREE_TRAVEL], [WHEEL_X, FREE_TRAVEL],
+    ].map(([x, y]) => [x, y - this.wreckCenterY]);
     this.wheels = [-WHEEL_X, WHEEL_X].map(offset => ({ offset, compression: 0, contact: true, force: 0 }));
     this.place(track, trainX);
     this.sample(track, trainX, 0, 0, false);
@@ -52,6 +60,8 @@ export class TrainSuspension {
     this.ollieTime = null;
     this.contactImpactSpeed = 0;
     this.contactImpactX = trainX;
+    this.wreck = null;
+    this.wreckContact = null;
   }
 
   baseY(track, trainX) {
@@ -60,6 +70,10 @@ export class TrainSuspension {
 
   get airborne() {
     return !this.bottomedOut && !this.wheels[0].contact && !this.wheels[1].contact;
+  }
+
+  get wreckAtRest() {
+    return Boolean(this.wreckContact && Math.hypot(this.wreck.vx, this.wreck.vy) < 18 && Math.abs(this.wreck.tiltV) < 0.20);
   }
 
   ollie() {
@@ -134,6 +148,82 @@ export class TrainSuspension {
       depth = Math.max(depth, this.y + offset * s + this.roofY * c - rail);
     }
     return depth;
+  }
+
+  startWreck(tilt, tiltV, speed) {
+    const center = this.wreckCenterY;
+    this.wreck = {
+      x: this.trainX - center * Math.sin(tilt), y: this.y + center * Math.cos(tilt),
+      vx: speed / (1 + Math.abs(speed) / 900), vy: Math.max(-95, this.vy), tilt, tiltV,
+    };
+  }
+
+  advanceWreck(track, dt, gravity) {
+    const center = this.wreckCenterY;
+    const inverseInertia = 1 / this.wreckInertia;
+    let { x, y, vx, vy, tilt, tiltV } = this.wreck;
+    let c, s;
+    const steps = Math.max(1, Math.ceil(dt * 240));
+    const h = dt / steps;
+    this.wreckContact = null;
+    for (let step = 0; step < steps; step++) {
+      vy += gravity * h;
+      tiltV *= Math.exp(-0.8 * h);
+      x += vx * h;
+      y += vy * h;
+      tilt += tiltV * h;
+      c = Math.cos(tilt); s = Math.sin(tilt);
+      let penetration = 0;
+      for (const [localX, localY] of this.wreckHull) {
+        const armX = localX * c - localY * s, armY = localX * s + localY * c;
+        const contactX = x + armX;
+        const rail = track.railAt(contactX);
+        const groundY = rail ?? track.yAt(contactX) + 145;
+        const depth = y + armY - groundY;
+        if (depth < 0) continue;
+        penetration = Math.max(penetration, depth);
+        const grade = rail === null ? track.gradeAt(contactX) : track.contactGradeAt(contactX);
+        const invLength = 1 / Math.hypot(1, grade);
+        const nx = -grade * invLength, ny = -invLength;
+        const tx = invLength, ty = nx;
+        const normalArm = armX * ny - armY * nx;
+        const surfaceVy = rail === null ? 0 : track.velocityAt(contactX);
+        const impact = -(vx * nx + (vy - surfaceVy) * ny + tiltV * normalArm);
+        if (impact <= 0) continue;
+        // A corner hit produces a torque. Resting contacts absorb low-speed impacts without jittery bounces.
+        const restitution = impact > 95 ? 0.10 : 0;
+        const normalImpulse = (1 + restitution) * impact / (1 + normalArm ** 2 * inverseInertia);
+        vx += nx * normalImpulse;
+        vy += ny * normalImpulse;
+        tiltV += normalArm * normalImpulse * inverseInertia;
+        const tangentArm = armX * ty - armY * tx;
+        const slide = vx * tx + (vy - surfaceVy) * ty + tiltV * tangentArm;
+        const limit = normalImpulse * (rail === null ? 0.94 : 0.82);
+        const friction = Math.max(-limit, Math.min(limit, -slide / (1 + tangentArm ** 2 * inverseInertia)));
+        vx += tx * friction;
+        vy += ty * friction;
+        tiltV += tangentArm * friction * inverseInertia;
+        if (!this.wreckContact || impact > this.wreckContact.impact) {
+          this.wreckContact = { x: contactX, y: groundY, impact, slide, onRail: rail !== null };
+        }
+      }
+      y -= penetration;
+      if (penetration > 0) vy = Math.max(-112, vy);
+    }
+    this.trainX = x + center * s;
+    if (this.trainX < 0) {
+      x -= this.trainX;
+      this.trainX = 0;
+      vx = Math.max(0, vx);
+    }
+    tilt = Math.atan2(s, c);
+    Object.assign(this.wreck, { x, y, vx, vy, tilt, tiltV });
+    this.y = y - center * c;
+    this.vy = vy + center * s * tiltV;
+    this.bottomedOut = Boolean(this.wreckContact);
+    const wreckSpeed = vx + center * c * tiltV;
+    this.sample(track, this.trainX, tilt, tiltV, false, wreckSpeed);
+    return { x: this.trainX, speed: wreckSpeed, tilt, tiltV };
   }
 
   advance(track, dt, trainX, tilt, tiltV, { gravity, mass, drive, accelX = 0, terminalBrake, speed = 0, motor, crawlSpeed = 0, jumpHeld = false }) {
