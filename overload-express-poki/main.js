@@ -52,6 +52,8 @@ const director = new ImpactDirector(stage);
 const towerImpact = new TowerImpactClock();
 const sceneCamera = new SceneCamera();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const WRECK_PHOTO_AT = 0.12;
+const WRECK_RESULT_AT = 0.20;
 const scenePhotos = new Map();
 const announcedMoments = new Set();
 
@@ -141,7 +143,7 @@ function clearDriveInput() {
 }
 
 function resumeGameplay() {
-  if (hasPlayerAction && poki.ready && uiMode === 'play' && !modal && world.phase !== 'arrived' && !paused && !adPaused) poki.gameplayStart();
+  if (hasPlayerAction && poki.ready && uiMode === 'play' && !modal && (world.phase === _S0 || world.isBoardingPhase()) && !paused && !adPaused) poki.gameplayStart();
 }
 
 function playerAction() {
@@ -806,11 +808,12 @@ function handleEvents() {
       poki.gameplayStop();
       sceneCamera.reset();
       towerImpact.reset();
+      if (!reducedMotion.matches) towerImpact.triggerWreck();
       queuedPhoto = null;
       photoPriority = 0;
       const title = { en: 'TRAIN WRECK', zh: '翻车了！', color: '#E46C59' };
       resultMeta = { sceneTitle: title };
-      finishFrame = { age: 0, shown: false, crash: true };
+      finishFrame = { shown: false, crash: true };
       audio.crateCrack();
       audio.brakeScreech();
       stage.burstCrate(ev.x, ev.y, world);
@@ -906,7 +909,7 @@ function tick(now) {
 
     director.advance(rawDt);
     const duringTowerImpact = towerImpact.active;
-    const impactDt = towerImpact.advance(elapsed);
+    const impactDt = towerImpact.advance(finishFrame?.crash ? rawDt : elapsed);
     if (uiMode === 'play' && !modal) {
       viewfinder = sceneCamera.advance(rawDt, duringTowerImpact || world.blackBridgeDanger(), reducedMotion.matches);
       if (viewfinder.shot?.first) {
@@ -917,9 +920,10 @@ function tick(now) {
         if (viewfinder.animated) stage.pulseZoom(1.04, 0.34, shot.x, shot.y);
       }
       if (viewfinder.animated) audio.shutterSnap();
-      if (finishFrame?.crash || finishFrame?.shown) {
-        finishFrame.age += rawDt;
-        if (finishFrame.shown && !sceneCamera.active && finishFrame.age >= (finishFrame.crash ? 0.25 : 0.08)) {
+      if (finishFrame?.shown) {
+        const ready = finishFrame.crash ? !duringTowerImpact && world.wreckTime >= WRECK_RESULT_AT
+          : (finishFrame.age += rawDt) >= 0.08;
+        if (ready && !sceneCamera.active) {
           openResult();
           if (finishFrame.crash) ui.skipResult();
           finishFrame = null;
@@ -927,7 +931,7 @@ function tick(now) {
         }
       }
     }
-    const simDt = duringTowerImpact ? _mn(rawDt, impactDt) : rawDt * (finishFrame?.crash && !reducedMotion.matches ? 0.42 : (viewfinder.scale ?? 1));
+    const simDt = duringTowerImpact ? _mn(rawDt, impactDt) : rawDt * (viewfinder.scale ?? 1);
     if (!modal) {
       if (uiMode === 'title' && ((world.phase === 'arrived' && world.settleTime >= 0.7) || (world.phase === 'crashed' && world.wreckTime >= 0.7))) {
         startLevelObj(world.level, { showTitle: true });
@@ -944,10 +948,10 @@ function tick(now) {
         if (uiMode === 'title' && ['ramp', 'skywalk'].includes(world.drivingCue()?.kind) && world.time - world.lastJumpAt >= 0.5) world.requestJump();
         world.step(DT);
         acc -= DT;
-        if (uiMode === 'play' && !reducedMotion.matches &&
-            world.events.some(event => event.type === 'towerBreak' || event.type === 'crateSmash')) {
+        if (uiMode === 'play' && world.events.some(event => event.type === 'crash' ||
+            (!reducedMotion.matches && (event.type === 'towerBreak' || event.type === 'crateSmash')))) {
           handleEvents();
-          if (towerImpact.active) {
+          if (towerImpact.active || finishFrame?.crash) {
             acc = 0;
             break;
           }
@@ -991,7 +995,7 @@ function tick(now) {
   const topV = -viewOffY / viewScale;
   const bottomV = (platform.winH - viewOffY) / viewScale;
   const rotateFooter = platform.winH > platform.winW && platform.isTouchDevice ? 54 / viewScale : 0;
-  const crashPhoto = !modal && finishFrame?.crash && !finishFrame.shown && finishFrame.age >= 0.13;
+  const crashPhoto = !modal && finishFrame?.crash && !finishFrame.shown && world.wreckTime >= WRECK_PHOTO_AT;
   const cleanPhoto = !modal && Boolean(crashPhoto || queuedPhoto || viewfinder.shot);
   stage.draw(ctx, world, previewPt, {
     topV, bottomV,

@@ -330,7 +330,18 @@ def run(out):
             page.keyboard.press('Space')
             page.keyboard.down('d')
             advance_until(page, '^A ◀$', 3500, 16)
-            advance_until(page, '^TRAIN WRECK$', 2500, 16)
+            prior_captures = page.evaluate('photoTelemetry.captures.length')
+            result_visible = "frameLabels.some(a => /^(TRAIN WRECK|RETRY SAME CREW)$/.test(a.text))"
+            for _ in range(145):
+                page.clock.run_for(16)
+                assert not page.evaluate(result_visible), 'result covered the wreck before its photo'
+                if page.evaluate('photoTelemetry.captures.length') > prior_captures:
+                    break
+            else:
+                raise AssertionError('wreck photo was not captured')
+            page.clock.run_for(136)
+            assert not page.evaluate(result_visible), 'result covered the rest of the slow motion'
+            advance_until(page, '^TRAIN WRECK$', 350, 16)
             page.keyboard.up('d')
             label(page, '^RETRY SAME CREW$')
             photos = page.evaluate('window.photoTelemetry')
@@ -343,7 +354,7 @@ def run(out):
             page.keyboard.down('d')
             advance_until(page, '^TRAIN WRECK$', 5000, 16)
             page.keyboard.up('d')
-            checks.append('tail-loaded throttle wrecks, captures a clean photo and retries the same crew immediately')
+            checks.append('the wreck photo and slow motion finish before results, then the same crew retries')
             ctx.close()
 
             for width, height in [(844, 390), (390, 844)]:

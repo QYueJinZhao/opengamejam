@@ -39,6 +39,11 @@ export class TowerImpactClock {
     return true;
   }
 
+  triggerWreck() {
+    this.hold = 0.09;
+    this.slow = 0.48;
+  }
+
   advance(dt) {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.crateCooldown = Math.max(0, this.crateCooldown - dt);
