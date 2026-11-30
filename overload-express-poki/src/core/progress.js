@@ -1,4 +1,3 @@
-import { SCENE_STAMPS, STAMP_GOLD } from './highlights.js';
 // Persistent progression for station records, the workshop, and the passenger collection.
 import {
   LEVELS, TRAIN_SKINS, RIDER_SKINS, CHAPTER_GATES, stationReward, ENDLESS_UNLOCK_STATION,
@@ -8,13 +7,16 @@ import {
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 12;
+const SCORE_VERSION = 13;
 const CAMPAIGN_REPLAY_GOLD = [0, 1, 2, 3, 4];
 const RETIRED_ROLE_PRICES = {
   sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
   stretchy_pair: [145, 315], king_vip: [160, 335],
 };
 const OLD_CAMPAIGN_TARGETS = {
+  12: [[4,15,28,36],[5,19,46,56],[5,19,49,70],[5,20,50,72],[6,21,59,78],[6,22,52,60],
+    [6,22,59,80],[7,23,56,88],[7,24,57,88],[7,25,63,97],[8,26,72,108],[8,28,68,96],
+    [7,25,72,88],[8,28,70,110],[8,28,57,98],[8,29,79,106],[9,30,76,122],[9,31,63,115]],
   11: [
     [15,35,72,87], [19,48,96,120], [17,45,96,125], [18,49,102,128], [24,59,110,147], [25,55,116,150],
     [20,56,126,155], [25,57,137,174], [20,59,132,168], [22,65,140,166], [24,60,161,216], [24,68,154,183],
@@ -109,7 +111,7 @@ function defaultSave() {
   return { scoreVersion: SCORE_VERSION, unlockedIdx: 0, hasPlayed: false, totalDelivered: 0, tickets: 0,
     bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {}, formationFailures: {},
     equippedSkin: 'classic', ownedSkins: ['classic'], ownedRiderSkins: [], equippedRiderSkins: {},
-    sceneStamps: [], openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
+    openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
     bestEndlessWave: 0, lastPlayDate: '', streakDays: 0, dailyCompletedDate: '' };
 }
 
@@ -212,7 +214,6 @@ export class ProgressStore {
       tickets: tickets + retiredPurchaseRefund(raw), totalDelivered,
       ownedSkins, equippedSkin, ownedRiderSkins, equippedRiderSkins,
       ownedEndlessSkins, equippedEndlessSkin, endlessGold: integer(raw.endlessGold),
-      sceneStamps: SCENE_STAMPS.filter(stamp => Array.isArray(raw.sceneStamps) && raw.sceneStamps.includes(stamp.id)).map(stamp => stamp.id),
       openedGates: CHAPTER_GATES.filter(gate => Array.isArray(raw.openedGates) && raw.openedGates.includes(gate.station)).map(gate => gate.station),
       earlierScoreRecords: raw.earlierScoreRecords || (hasScoreScale ? null : { scores: raw.bestByLevel || {}, ranks: raw.rankByLevel || {} }),
       bestByLevel,
@@ -232,8 +233,6 @@ export class ProgressStore {
 
   _sv(){this.save();}
   save() { this._writeRaw(this.data); }
-
-  hasSceneStamp(id) { return this.data.sceneStamps.includes(id); }
 
   shouldShowFormation(id) { return (this.data.formationFailures[id] || 0) >= 2; }
 
@@ -361,7 +360,7 @@ export class ProgressStore {
     return this.transaction(() => this.recordRunResult(level, score, rank, count, details));
   }
 
-  recordRunResult(level, score, _rankName, aliveCount, { prevAlive = 0, sceneStamps = [] } = {}) {
+  recordRunResult(level, score, _rankName, aliveCount, { prevAlive = 0 } = {}) {
     const order = { C: 0, B: 1, A: 2, S: 3, SS: 4 };
     const grade = level.targets.filter(target => score >= target).length;
     const rankName = ['C', 'B', 'A', 'S', 'SS'][grade];
@@ -380,10 +379,7 @@ export class ProgressStore {
     const earnsDifference = !campaign || isNewBest;
     const recordGold = earnsDifference ? Math.max(0, runReward - previousReward) : 0;
     const replayGold = campaign && hasHistory && !isNewBest ? CAMPAIGN_REPLAY_GOLD[grade] : 0;
-    const stamped = SCENE_STAMPS.filter(stamp => sceneStamps.includes(stamp.id) && !this.hasSceneStamp(stamp.id)).map(stamp => stamp.id);
-    const stampGold = stamped.length * STAMP_GOLD;
-    const earnedGold = recordGold + replayGold + stampGold;
-    this.data.sceneStamps.push(...stamped);
+    const earnedGold = recordGold + replayGold;
     this.data.bestRewardByLevel[level.id] = previousReward + recordGold;
     const walletBefore = this.wallet(level.isEndless);
     if (level.isEndless) this.data.endlessGold += earnedGold;
@@ -419,7 +415,7 @@ export class ProgressStore {
     this.save();
     return {
       unlockedCard, unlockedSkin, endlessOpened, gate, hasHistory, previousReward, runReward,
-      earnedGold, recordGold, replayGold, stamped, stampGold, walletBefore, walletAfter: this.wallet(level.isEndless),
+      earnedGold, recordGold, replayGold, walletBefore, walletAfter: this.wallet(level.isEndless),
       dailyFirstClearBonus, endlessRecordBonus,
       grossGold: runReward,
       maxAlive: _mx(prevAlive, aliveCount),

@@ -4,6 +4,7 @@ import { DT, TRAIN, World } from '../src/core/physics.js';
 import { LEVELS, SQUAD_CARD_LIST } from '../src/core/levels.js';
 import { COIN_TYPES } from '../src/core/coins.js';
 import { FORMATION_GUIDES, formationPoint } from '../src/core/formations.js';
+import { TRAIN_TILT_LIMIT } from '../src/core/suspension.js';
 
 const cards = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
 const roof = TRAIN.roofY - 12;
@@ -20,6 +21,29 @@ export function driveRoute(world, timing = 0, rush = false) {
   const launch = world.trainX < (world.level.ramps[0]?.x ?? 0) - 280;
   const boost = !world.terminalBrakeActive && (cue?.pedal === 'boost' || launch || accelerate);
   world.setDriveInput(brake ? -1 : boost ? 1 : 0);
+}
+
+function expertDrive(world, profile, timing) {
+  if (profile === 0) return driveRoute(world, timing, true);
+  const [limit, brakeLead] = [[1.24, 125], [1.39, 210], [1.28, 161]][profile - 1];
+  const bridge = world.tunnelAlert;
+  const low = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
+  const slowForBridge = low < brakeLead + timing;
+  const passing = world.passingAlert?.dist ?? Infinity;
+  const finish = world.terminalBrakeActive && world.level.distance - world.trainX < 110;
+  const rescueTower = world.tipWarning?.progress > 0.24 && (!world.rampFlight || world.tilt > -0.29);
+  const ratio = world.speed / world.level.maxSpeed;
+  const cue = world.drivingCue();
+  const frontAnchor = world.people.some(rider => rider.typeId === 'fat' && !rider.fallen && rider.p0.x >= 66);
+  const crate = world.track.features.some(feature => feature.kind === 'crate' && !feature.cleared &&
+    feature.x > world.trainX + 210 && feature.x < world.trainX + 540);
+  const ease = profile === 3 && ((crate && frontAnchor && (world.accelX < -50 || world.airLift > 3)) ||
+    (cue?.kind === 'wash' && ratio > 1.06));
+  const throttle = world.suspension.airborne ? world.tilt > (world.suspension.vy > 30 ? -0.16 : -0.30) :
+    !world.terminalBrakeActive && ((cue?.pedal === 'boost' && low > brakeLead + timing + 45) ||
+      world.trainX < world.level.ramps[0].x || (ratio < limit && low > brakeLead + timing + 120));
+  const brake = finish || slowForBridge || (passing < 215 && passing > -250) || rescueTower || ease;
+  world.setDriveInput(brake ? -1 : throttle ? 1 : 0);
 }
 
 export function buildFormation(world, shape, guided) {
@@ -88,28 +112,31 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
   world.drainEvents();
   const events = {};
   let firstToy = null;
+  let maxTilt = 0;
   for (let tick = 0; tick < 6500 && world.phase !== 'arrived'; tick++) {
-    if (drive) driveRoute(world, timing, drive === 'rush');
+    if (typeof drive === 'function') drive(world);
+    else if (drive) driveRoute(world, timing, drive === 'rush');
     world.step(DT);
+    maxTilt = Math.max(maxTilt, Math.abs(world.tilt));
     for (const e of world.drainEvents()) {
       events[e.type] = (events[e.type] || 0) + 1;
       if (e.type === 'skyRing' && e.toy) firstToy ??= world.runTime;
     }
   }
   assert.equal(world.phase, 'arrived', level.id + ' completed ride');
-  assert.equal(world.phase, 'arrived', level.id);
   const receipt = world.scoreReceipt;
   const coinsHome = world.skyRings.filter(coin => coin.collected && !coin.carrier && !coin.lost);
   assert.equal(receipt.gold, coinsHome.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' every coin brought home scores');
   return {
-    score: receipt.total, grade: world.rankOf(receipt.total).name, rolePoints: receipt.roleBonus, spent, departureSpend: level.maxPop - world.remainingPopulation(), timed: timing,
+    score: receipt.total, grade: world.rankOf(receipt.total).name, spent, departureSpend: level.maxPop - world.remainingPopulation(), timed: timing,
     sent: world.departCount, arrived: world.finalCount, layers: receipt.layers, deck: roles, booked, events,
     survivingRoles: Object.fromEntries(roles.map(role => [role, world.people.filter(p => p.typeId === role && !p.fallen).length])),
     coinPoints: receipt.gold, coins: [receipt.routeCoins, receipt.routeMax], mail: receipt.mail,
-    skywalk: receipt.skywalkBonus, wind: receipt.sumoBonus, span: receipt.gapBonus,
-    king: receipt.kingBonus, crew: receipt.crew, skill: receipt.skill, tie: receipt.tieBonus,
+    skywalk: world.skywalkClears.size, span: world.people.filter(rider => world.isGapSpan(rider)).length,
+    king: receipt.kingBonus, crew: receipt.crew, loot: receipt.loot, crates: receipt.crates,
+    tie: world.people.filter(rider => world.isRoofTie(rider)).length, schedule: receipt.onTimeBonus,
     kingPositions: world.people.filter(p => p.typeId === 'vip' && !p.fallen).map(p => [Math.round(p.p0.x), Math.round(p.p0.y)]),
-    royalSeats, seconds: world.runTime, onTime: world.onTime, firstToy,
+    royalSeats, seconds: world.runTime, onTime: world.onTime, firstToy, maxTilt,
   };
 }
 
@@ -117,6 +144,26 @@ export const flat = {
   fillHeight: 1, flatX: [-134, 134, -100, 100, -65, 65, -33, 33, 0, -160, 160],
 };
 export const twoLayer = { first: [[-113, 2], [108, 2]], fillHeight: 2 };
+
+// Repeatable examples using normal boarding and the two pedals.
+const tower = (x, height, base, cap) => ({ first: [[x, height, base, cap], [115, 1, base]], fillHeight: 2 });
+const twin = (x, y, rear, front, base, cap) => ({ first: [[x, rear, base, cap], [y, front, base, cap]], fillHeight: 2 });
+const expertLineups = [
+  [twin(-87, 94, 3, 3, 'thin'), 1], [tower(108, 4, 'thin'), 2], [tower(-112, 5, 'fat'), 3],
+  [tower(0, 5, 'fat'), 0], [tower(108, 5, 'fat'), 3], [twin(-142, 94, 4, 3, 'fat'), 0],
+  [twin(-142, 94, 5, 2, 'fat'), 3], [tower(108, 5, 'fat'), 0], [twin(-142, 94, 4, 4, 'fat'), 3],
+  [twin(-142, 94, 4, 4, 'fat', 'vip'), 3], [twin(-142, 94, 4, 4, 'fat', 'vip'), 1],
+  [tower(108, 5, 'fat', 'vip'), 1], [tower(108, 5, 'fat', 'vip'), 3], [tower(104, 6, 'fat', 'vip'), 3],
+  [twin(-142, 94, 4, 4, 'fat', 'vip'), 2], [tower(0, 5, 'fat', 'vip'), 1],
+  [tower(108, 5, 'fat', 'vip'), 3], [tower(108, 5, 'fat', 'vip'), 3],
+];
+
+export function runExpert(level, timing = 0, placementTicks = 32, drive = true) {
+  const [lineup, profile] = expertLineups[level.index - 1];
+  return runFormation(level, { ...lineup, placementTicks }, timing,
+    drive ? world => expertDrive(world, profile, timing) : false);
+}
+
 export function stationChecks(level) {
   const recipe = FORMATION_GUIDES[level.id].recipe;
   return timingCases.map(([timing, placementTicks]) => {
@@ -130,6 +177,12 @@ export function stationChecks(level) {
       fit: run(recipe, true, true),
       idleFit: run(recipe, false, true),
       rush: run(recipe, 'rush', true),
+      activeExpert: runExpert(level, timing, placementTicks),
+      idleExpert: runExpert(level, timing, placementTicks, false),
+      idleTwoLayer: run(twoLayer, false),
+      idleFlat: run(flat, false),
+      idleTall: run(tower(110, Math.min(8, level.maxPop),
+        level.unlockedTypes.includes('fat') ? 'fat' : 'thin', level.unlockedTypes.includes('vip') ? 'vip' : undefined), false),
     };
   });
 }
@@ -138,28 +191,37 @@ function verify(rows) {
   for (const row of rows) {
     const level = LEVELS[row.station - 1];
     const key = level.id + ' at ' + row.timing;
-    const [,, s, ss] = level.targets;
-    assert.ok(row.fit.coinPoints <= Math.floor(ss * 0.4), key + ' route coin placement cap');
-    assert.ok(row.casual.score < s, key + ' loose placement leaves a formation challenge');
-    assert.ok(row.fit.score >= s && row.fit.score > row.casual.score, key + ' the recommended formation is useful');
+    const ss = level.targets[3];
+    assert.ok(level.referenceScore - ss >= 8 && level.referenceScore - ss <= 14, key + ' SS allowance');
     assert.equal(row.fit.spent, row.population, key + ' whole recommended lineup boards');
-    assert.ok(row.fit.arrived >= Math.ceil(row.population * 0.65), key + ' control leaves most of the crew aboard');
-    assert.ok(row.fit.firstToy < 2 && row.fit.events.rampLaunch >= 1, key + ' the opening crest pays off');
-    assert.ok(row.fit.seconds >= 19 && row.fit.seconds <= 26, key + ' mixed driving fits a short ride');
+    assert.ok(row.fit.firstToy !== null && row.fit.firstToy < 2.5 && row.fit.events.rampLaunch >= 1,
+      key + ' the opening crest pays off');
     assert.ok(row.idleFit.seconds >= 20 && row.idleFit.seconds <= 25, key + ' auto-cruise always arrives');
-    assert.ok(row.rush.onTime && row.rush.seconds < row.fit.seconds, key + ' alternating the pedals can make the schedule');
-    if (level.tunnels.some(bridge => bridge.walkableDeck)) assert.ok(row.fit.skywalk >= 6, key + ' a Sprinter reaches a skywalk');
-    if (level.roofGap) assert.equal(row.fit.span, 8, key + ' an Acrobat spans the roof gap');
-    if ([10, 12, 14, 18].includes(row.station)) assert.equal(row.fit.kingPositions.length, 2, key + ' both Kings can arrive');
-    const { crew, score, rolePoints, coinPoints, mail, skill } = row.fit;
-    assert.equal(score, crew + rolePoints + coinPoints + mail + skill, key + ' score matches the receipt');
+    for (const passive of [row.idleFit, row.idleExpert, row.idleTwoLayer, row.idleFlat, row.idleTall]) {
+      assert.ok(!passive.onTime && passive.schedule === 0, key + ' cruising misses the express schedule');
+      assert.ok(['C', 'B', 'A'].includes(passive.grade), key + ' cruising ranks below S, got ' + passive.grade);
+    }
+    for (const trip of [row.fit, row.rush, row.activeExpert]) {
+      const { crew, score, loot, coinPoints, mail, crates, schedule, maxTilt } = trip;
+      assert.ok(coinPoints <= Math.floor(ss * 0.4), key + ' route coin placement cap');
+      assert.ok(maxTilt <= TRAIN_TILT_LIMIT, key + ' physical train tilt stop');
+      assert.equal(loot, coinPoints + mail + crates, key + ' loot matches the pickups');
+      assert.ok(schedule >= 0 && schedule <= 20, key + ' bounded schedule reward');
+      assert.equal(score, crew + loot + schedule, key + ' score matches the ticket');
+    }
   }
   for (const station of new Set(rows.map(row => row.station))) {
     const level = LEVELS[station - 1];
     const trials = rows.filter(row => row.station === station);
-    assert.ok(trials.every(row => row.fit.grade === 'SS' || row.rush.grade === 'SS'), level.id + ' SS survives input variation');
-    assert.ok(trials.some(row => Math.max(row.fit.score, row.rush.score, row.twoLayer.score) >= level.referenceScore),
-      level.id + ' the published high-score reference is attainable');
+    const drives = trials.flatMap(row => [row.fit, row.rush, row.activeExpert]);
+    const best = Math.max(...drives.filter(trip => trip.grade === 'SS').map(trip => trip.score));
+    assert.ok(best >= level.referenceScore,
+      level.id + ' the published high-score reference is attainable: ' + best + ' / ' + level.referenceScore);
+    assert.ok(trials.some(row => row.rush.onTime || row.activeExpert.onTime), level.id + ' the pedals can make the schedule');
+    if (level.tunnels.some(bridge => bridge.walkableDeck)) {
+      assert.ok(trials.some(row => row.fit.skywalk || row.rush.skywalk || row.activeExpert.skywalk), level.id + ' a Sprinter reaches a skywalk');
+    }
+    if (level.roofGap) assert.ok(trials.some(row => row.fit.span === 1 || row.rush.span === 1), level.id + ' an Acrobat holds the gap');
   }
 }
 

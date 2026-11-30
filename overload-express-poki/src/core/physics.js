@@ -2,6 +2,7 @@
 import { FORMATION_GUIDES } from './formations.js';
 import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
+import { RIDE_HEIGHT, TrainSuspension } from './suspension.js';
 import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, SKY_RING_REWARD, buildDailyLevel, buildEndlessLevel } from './levels.js';
 import { advanceBridgeRun, BRIDGE_DEPTH, tryBridgeRun } from './bridge_run.js';
 const _rn=Math.random;
@@ -14,12 +15,11 @@ export { LEVELS, PASSENGER_META, buildDailyLevel, buildEndlessLevel };
 export const DT = 1 / 120;
 export const PLATFORM_FLOOR = 22;
 const DEGREE = _PI / 180;
-const MAX_TRAIN_TILT = 26 * DEGREE;
 const MIN_TIPPING_ANGLE = 20 * DEGREE;
 export const TRAIN_TILT_WARNING = 18 * DEGREE;
 export const RIDER_SCALE = 1.3;
 export const DRIVE_SPEED = Object.freeze({ brake: 0.42, cruise: 0.75, boost: 1.45 });
-const ON_TIME_POINTS = 6;
+const ON_TIME_POINTS = 20;
 const MAX_BOARD_HEIGHT = 550;
 const gravityFor = level => level.lowGravity ? 560 : 760;
 
@@ -27,9 +27,9 @@ export function legLength(spec) {
   return spec.id === _T1 ? 11 * RIDER_SCALE : Math.max(10 * RIDER_SCALE, spec.r0 * 0.78);
 }
 
-export const LAYER_POINTS = Object.freeze([1, 3, 5, 7, 9]);
+export const LAYER_POINTS = Object.freeze([2, 5, 8, 12, 16]);
 export const MAIL_SCORE = 10;
-const DRIVING_LIMITS = [10, 14, 18];
+export const CRATE_SCORE = 8;
 export const KING_RADIUS = 156;
 const KING_CLOSE_RANGE = 90;
 const CABLE_REACH = 76;
@@ -282,7 +282,7 @@ export class World {
     this.level = typeof levelOrId === 'string'
       ? (LEVELS.find((l) => l.id === levelOrId) || LEVELS[0])
       : (levelOrId || LEVELS[0]);
-    this.track = trackProfile(this.level.slopes, this.level.ramps);
+    this.track = trackProfile(this.level.slopes, this.level.ramps, this.level.terrain);
     this.seed = seed;
     this.randomWave = Boolean(options.randomWave);
     this._initDeck = Array.isArray(options.deck) && options.deck.length ? [...options.deck] : null;
@@ -373,7 +373,7 @@ export class World {
     this.people = [];
     this.spawnedTotal = 0;
     this.lastLaunchTime = 0;
-    this.skywalkAwards = new Map();
+    this.skywalkClears = new Set();
     this.skywalkDepartures = new Map();
     this.bridgeRunCount = 0;
     this.legoSnapCount = 0;
@@ -393,7 +393,6 @@ export class World {
     this.mechanicBonusScore = 0;
     this.activeWaystation = null;
     this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.hairlineCount = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
-    this.balancedStart = false;
     this.bellyBounceCount = 0;
     this.grabbedPerson = null;
     this.grabOrigin = null;
@@ -419,11 +418,12 @@ export class World {
   }
 
   resetArrivalFeedback() {
-    this.trainLift = 0;
+    this.suspension = new TrainSuspension(this.track, this.trainX, TRAIN);
     this.driveInput = 0;
     this.boostPressed = false;
     this.rampFlight = null;
     this.airLift = 0;
+    this.cratesBroken = 0;
     this.boostedSkywalks = new Set();
     this.onTime = false;
     this.onTimeBonus = 0;
@@ -507,6 +507,13 @@ export class World {
     if (!this.rampFlight && (this.level.ramps || []).some((ramp, i) => !this._triggeredRamps.has(i) &&
         ramp.x >= this.trainX - 36 && ramp.x <= this.trainX + _mx(260, this.speed * 0.66))) {
       return { pedal: 'boost', kind: 'ramp' };
+    }
+    const obstacle = this.track.features.find(feature => feature.x - this.trainX > 120 &&
+      feature.x - this.trainX < _mx(260, this.speed * 1.08) &&
+      ['rock', 'wash', 'counter', 'seesaw', 'gap', 'crate'].includes(feature.kind));
+    if (obstacle) {
+      const brake = obstacle.kind === 'wash' || obstacle.kind === 'counter' || obstacle.kind === 'seesaw';
+      return { pedal: brake ? 'brake' : 'boost', kind: obstacle.kind };
     }
     if (this.speed > this.level.maxSpeed && this.slopePitch < -0.18) return { pedal: 'brake', kind: 'descent' };
     const stop = this.supplyOffer();
@@ -700,10 +707,9 @@ export class World {
         if (pt.t >= dur) {
           pt.state = 'done';
           if ((this.crouching || this.crouchBlend > 0.35) && this.onBoardCount() >= 2) {
-            const before = this.drivingScore();
             this.closeCallCount++;
             this.bumpCombo(1);
-            this._ep({ type: 'passingClear', bonus: this.drivingScore() - before, combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
+            this._ep({ type: 'passingClear', combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
           }
         }
       }
@@ -802,7 +808,12 @@ export class World {
 
   trackY(x) { return this.track.yAt(x); }
 
-  trainBaseY() { return this.trackY(this.trainX) + this.bumpY - this.trainLift - this.airLift; }
+  trainBaseY() { return this.suspension.baseY(this.track, this.trainX); }
+
+  tunnelClearY(tunnel) {
+    const lift = tunnel.lift;
+    return tunnel.clearY - (lift ? lift.travel * (0.5 + 0.5 * _cs(this.runTime * 2 * _PI / lift.period)) : 0);
+  }
 
   _buildSkyRings(lv) {
     const dist = (lv && lv.distance) || 3400;
@@ -855,7 +866,7 @@ export class World {
           if (count <= 0) break;
           for (let n = 0; n < count; n++) {
             rings.push({ id: rid++, kind: 'stairs', tier, last: n === count - 1,
-              x: x + (tier - 1) * 38 + n * 28, y: TRAIN.roofY - (36 + (tier - 1) * 40),
+              x: x + (tier - 1) * 38 + n * 28, y: TRAIN.roofY - RIDE_HEIGHT - (36 + (tier - 1) * 40),
               r: 10, value: 1, collected: false, popT: 0 });
           }
         }
@@ -983,7 +994,7 @@ export class World {
           const nearApex = _ab(p.p1.y - p.p1.oy) <= 1.5;
           if (!this.cannonCoin && (r.coinType === 'gem' || r.coinType === 'star') && flight >= 0.06 && flight <= 0.58 && risingArc && nearApex) {
             this.cannonCoin = true;
-            this._ep({ type: 'sceneShot', stamp: 'cannonball', x: p.p0.x, y: p.p1.y });
+            this._ep({ type: 'sceneShot', moment: 'cannonball', x: p.p0.x, y: p.p1.y });
           }
           this.skyRingsCollected = (this.skyRingsCollected || 0) + 1;
           if (!r.tier) this.bumpCombo(1);
@@ -1421,7 +1432,7 @@ export class World {
     this.finalCount = 0;
     this.finalScore = 0;
     this.level = nextLevel;
-    this.track = trackProfile(nextLevel.slopes, nextLevel.ramps);
+    this.track = trackProfile(nextLevel.slopes, nextLevel.ramps, nextLevel.terrain);
     this.scoreReceipt = null;
     this.resetArrivalFeedback();
     this.terminalBrakeActive = false;
@@ -1449,6 +1460,7 @@ export class World {
     this.loadLeft = nextLevel.loadTime;
     this.settleTime = 0;
     this.trainX = 0;
+    this.suspension.place(this.track, this.trainX);
     this.speed = 0;
     this.accelX = 0;
     this.bumpY = 0;
@@ -1500,9 +1512,8 @@ export class World {
     this.peakCombo = 0;
     this.feverTimer = 0;
     this.feverCount = 0;
-    this.balancedStart = false;
     this.bellyBounceCount = 0;
-    this.skywalkAwards.clear();
+    this.skywalkClears.clear();
     this.skywalkDepartures.clear();
     this.passingTrains = this._buildPassingTrains(nextLevel);
     this.passingAlert = null;
@@ -1586,8 +1597,9 @@ export class World {
     this._triggeredRamps = new Set(); this.midStopAlert = null;
     this.midStopStates = (this.level.midStops || []).map((m) => ({ ...m, state: 'idle', holdLeft: m.holdSec || 0.7 }));
     this.settleTime = 0; this.runTime = 0; this.crouchBlend = 0;
-    this.skywalkAwards.clear();
+    this.skywalkClears.clear();
     this.skywalkDepartures.clear();
+    this.track = trackProfile(this.level.slopes, this.level.ramps, this.level.terrain);
     this.resetArrivalFeedback();
     this.tunnelBonkTotal = 0;
     this.tunnelAlert = null;
@@ -1595,7 +1607,7 @@ export class World {
     this.jumpCooldown = 0; this.jumpBoostTimer = 0; this.jumpAnimTimer = 0;
     this.bridgeRunCount = 0; this.rampSuperJumpCount = 0; this.perfectJumpCount = 0;
     this.comboCount = 0; this.peakCombo = 0; this.closeCallCount = 0; this._passedTunnels.clear(); this._struckTunnels.clear(); this._tightTunnels.clear();
-    this.balancedStart = false; this.bellyBounceCount = 0;
+    this.bellyBounceCount = 0;
     this.passingTrains = this._buildPassingTrains(this.level); this.passingAlert = null; this.passingActive = null;
     this.resetMail();
     this.skyRings = this._buildSkyRings(this.level); this.skyRingsCollected = 0; this.skyRingFare = 0;
@@ -1751,9 +1763,6 @@ export class World {
     this.departCount = this.onBoardCount();
     const st = this.massStats(this._stepStats);
     this.peakHeight = _mx(this.peakHeight, st.maxHeight);
-    if (!isWaystation) {
-      this.balancedStart = this.departCount >= 2 && _ab(st.norm || 0) <= 0.24;
-    }
     this.perfectJumpCount = 0;
     if (isWaystation) {
       if (this.activeWaystation) this.activeWaystation.state = 'done';
@@ -1768,7 +1777,7 @@ export class World {
     this.phase = 'running';
     this.undoStack.length = 0;
     this.lastLaunchTime = this.time || 0;
-    this._ep({ type: 'depart', count: this.departCount, score: this.onBoardScore(), balancedStart: Boolean(this.balancedStart) });
+    this._ep({ type: 'depart', count: this.departCount, score: this.onBoardScore() });
     return true;
   }
 
@@ -2042,7 +2051,13 @@ export class World {
       b.p0.ox -= elbow; b.p1.ox -= elbow * 1.65;
       const key = Math.min(a.id, b.id) + ':' + Math.max(a.id, b.id);
       const pair = this.rivalSeconds.get(key);
-      if (pair) pair.seconds += dt;
+      if (pair) {
+        const previously = pair.seconds;
+        pair.seconds += dt;
+        if (previously < 0.38 && pair.seconds >= 0.38) {
+          this._ep({ type: 'royalRivals', x: (a.p1.x + b.p1.x) / 2, y: (a.p1.y + b.p1.y) / 2 });
+        }
+      }
       else this.rivalSeconds.set(key, { a: a.id, b: b.id, seconds: dt });
       a.routeImpact = { reason: 'king_clash', at: this.time };
       b.routeImpact = { reason: 'king_clash', at: this.time };
@@ -2055,18 +2070,9 @@ export class World {
       this.trainX <= bridge.x + bridge.len + TRAIN.halfW + 40);
   }
 
-  drivingScore() {
-    const control = this.closeCallCount * 3 + this.hairlineCount * 4 + (this.perfectStop ? 4 : 0);
-    return _mn(DRIVING_LIMITS[(this.level.world || 2) - 1], control) + this.onTimeBonus;
-  }
-
   stationScore() {
     const layers = [0, 0, 0, 0, 0];
-    const byId = this.syncPeopleIndex();
-    let tieBonus = 0;
     let kingBonus = 0;
-    let sumoBonus = 0;
-    let gapBonus = 0;
     for (const rider of this.people) {
       if (!onTrain(rider) || rider.flying || rider.grabbed) continue;
       const layer = rider.boardingLayer ?? (this.isBoardingPhase() ? this.passengerLayer(rider) : 1);
@@ -2075,18 +2081,8 @@ export class World {
       if (rider.typeId === _T3) {
         kingBonus += kingLayerBonus(layerPoints(layer), this.level.royalBonus);
       }
-      if (this.isGapSpan(rider)) gapBonus = 8;
-      if (this.isRoofTie(rider, byId)) tieBonus = _mn(12, tieBonus + 4);
-      if (sumoBonus === 0 && rider.grips.some(g => {
-        if (g.kind !== 'shoulder') return false;
-        const base = byId.get(g.targetId);
-        return base?.typeId === _T1 && onTrain(base) &&
-          (base.boardingLayer ?? this.passengerLayer(base)) === 1;
-      })) sumoBonus = 8;
     }
-    const skywalkBonus = [...this.skywalkAwards.values()].reduce((sum, n) => sum + n, 0);
-    const roleBonus = kingBonus + sumoBonus + skywalkBonus + gapBonus + tieBonus;
-    const crew = layers.reduce((sum, count, index) => sum + count * layerPoints(index + 1), 0);
+    const crew = layers.reduce((sum, count, index) => sum + count * layerPoints(index + 1), kingBonus);
     let gold = 0, routeMax = 0, routeCoins = 0, bonusCoins = 0;
     for (const ring of this.skyRings) {
       const bonus = ring.kind === 'gold';
@@ -2096,12 +2092,11 @@ export class World {
       gold += COIN_TYPES[ring.coinType || 'regular'].points;
     }
     const mail = this.mailbags.reduce((points, bag) => points + (bag.state === 'delivered' ? MAIL_SCORE : 0), 0);
-    const skill = this.drivingScore();
-    const other = crew + roleBonus + mail + skill;
+    const crates = this.cratesBroken * CRATE_SCORE;
+    const loot = gold + mail + crates;
     return {
-      layers, crew, roleBonus, kingBonus, sumoBonus, skywalkBonus, gapBonus, tieBonus,
-      gold, routeMax, routeCoins, bonusCoins, mail, skill, onTimeBonus: this.onTimeBonus,
-      total: other + gold,
+      layers, crew, kingBonus, loot, gold, routeMax, routeCoins, bonusCoins, mail, crates,
+      onTimeBonus: this.onTimeBonus, total: crew + loot + this.onTimeBonus,
     };
   }
 
@@ -2140,8 +2135,17 @@ export class World {
       p.grips.some(g => g.kind === 'anchor' && g.anchor.x > gap.maxX));
   }
 
+  get lateForMastery() {
+    return this.phase === _S3 && Boolean(this.level.trackDecisions) && this.runTime > this.arrivalDeadline;
+  }
+
+  rankScore(score) {
+    return this.lateForMastery ? _mn(score, this.level.targets[2] - 1) : score;
+  }
+
   rankOf(score) {
     const t = this.level.targets;
+    score = this.rankScore(score);
     if (score >= t[3]) return { name: 'SS', idx: 4 };
     if (score >= t[2]) return { name: 'S', idx: 3 };
     if (score >= t[1]) return { name: 'A', idx: 2 };
@@ -2214,19 +2218,21 @@ export class World {
       if (p.snapTimer > 0) p.snapTimer = _mx(0, p.snapTimer - dt);
     }
     this.crouchBlend = activeCrouch ? _mn(1, this.crouchBlend + dt * 14) : _mx(0, this.crouchBlend - dt * 8.8);
-    this.stepDrivingLaunch(dt);
-
+    this.stepDrivingLaunch();
     const stats = this.massStats(this._stepStats);
-    const balanceMass = this.phase === _S0 && this.level.trackDecisions ? 7 : 18;
-    const massBias = stats.norm * _mn(1.15, stats.totalMass / balanceMass);
-    const accelPitch = this.accelX * 0.00030;
-    const termDive = this.terminalBrakeActive ? ((this.level.terminalBrake && this.level.terminalBrake.noseDive) || 0.14) * 0.62 * (1 - 0.45 * this.crouchBlend) : 0;
-    const targetTilt = _mx(-MAX_TRAIN_TILT, _mn(MAX_TRAIN_TILT, massBias * 0.34 - accelPitch - this.slopePitch + termDive));
-    this.tiltV += ((targetTilt - this.tilt) * 24 - this.tiltV * 5.8) * dt;
-    this.tilt = _mx(-MAX_TRAIN_TILT, _mn(MAX_TRAIN_TILT, this.tilt + this.tiltV * dt));
-    if (_ab(this.tilt) === MAX_TRAIN_TILT && this.tilt * this.tiltV > 0) this.tiltV = 0;
-
-    this.updateTrainLift();
+    this.track.advance(dt, this.suspension.wheels);
+    const moving = this.phase === _S0;
+    const pose = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
+      gravity: gravityFor(this.level), mass: stats, drive: moving ? this.driveInput : 0,
+      accelX: this.accelX, terminalBrake: this.terminalBrakeActive,
+    });
+    this.tilt = pose.tilt; this.tiltV = pose.tiltV;
+    this.airLift = this.suspension.airborne ? _mx(0, this.trackY(this.trainX) - this.suspension.y) : 0;
+    if (moving) this.stepTerrainFeatures();
+    if (this.rampFlight && this.suspension.landingSpeed > 0) {
+      this.rampFlight = null;
+      this._ep({ type: 'rampLand', x: 0, y: 0, strength: this.suspension.landingSpeed });
+    }
     this.stepTipping(dt);
     this.stepPhysics(dt, activeCrouch);
     this.stepSkyRings(dt);
@@ -2243,18 +2249,18 @@ export class World {
     if (score > this.peakScore) this.peakScore = score;
   }
 
-  stepDrivingLaunch(dt) {
+  stepDrivingLaunch() {
     if (this.phase === _S0 && this.boosting) {
       const speedRatio = this.speed / this.level.maxSpeed;
       const deck = this.tunnelAlert;
       const ramps = this.level.ramps || EMPTY_EVENTS;
       const index = ramps.findIndex((ramp, i) => !this._triggeredRamps.has(i) &&
         this.trainX >= ramp.x && this.trainX < ramp.x + 80);
-      if (index >= 0 && speedRatio >= 1.02 && !this.rampFlight) {
+      if (index >= 0 && speedRatio >= 1.02 && !this.rampFlight && !this.suspension.airborne) {
         this._triggeredRamps.add(index);
-        const ramp = ramps[index];
         const strength = _mn(1, (speedRatio - 1) / 0.45);
-        this.rampFlight = { age: 0, duration: 0.58 + 0.22 * strength, height: 40 + 32 * strength };
+        this.rampFlight = true;
+        this.suspension.launch(strength);
         this.jumpCooldown = 0;
         this.triggerJump({ ramp: true, skywalk: false });
         this._ep({ type: 'rampLaunch', x: 0, y: TRAIN.roofY - 26, strength });
@@ -2266,26 +2272,39 @@ export class World {
       }
     }
     this.boostPressed = false;
-
-    const flight = this.rampFlight;
-    if (!flight) return;
-    flight.age += dt;
-    const t = _mn(1, flight.age / flight.duration);
-    this.airLift = 4 * flight.height * t * (1 - t);
-    if (t < 1) return;
-    this.rampFlight = null;
-    if (this.phase === _S0) this._ep({ type: 'rampLand', x: 0, y: 0 });
   }
 
-  updateTrainLift() {
-    this.trainLift = 0;
-    if (this.phase !== _S0 && this.phase !== _S3) return;
-    const c = _cs(this.tilt), s = _sn(this.tilt);
-    const baseY = this.trainBaseY();
-    for (const end of [-TRAIN.halfW - TRAIN.tailW, TRAIN.halfW + TRAIN.noseW + 8]) {
-      const x = this.trainX + end * c - TRAIN.floorY * s;
-      const y = baseY + end * s + TRAIN.floorY * c;
-      this.trainLift = _mx(this.trainLift, y - this.trackY(x) + 3);
+  stepTerrainFeatures() {
+    const [rear, front] = this.suspension.wheels;
+    const nose = TRAIN.halfW + TRAIN.noseW;
+    const frontX = this.trainX + nose * _cs(this.tilt);
+    const frontBottom = this.trainBaseY() + nose * _sn(this.tilt) + TRAIN.floorY * _cs(this.tilt);
+    for (const feature of this.track.features) {
+      if (feature.kind === 'rock' && !feature.cleared && rear.x >= feature.x) {
+        if (rear.x <= feature.x + feature.len && rear.contact) feature.rearTouched = true;
+        if (rear.x > feature.x + feature.len) {
+          feature.cleared = true;
+          if (!feature.rearTouched) this._ep({ type: 'rockClear', x: rear.x - this.trainX, y: TRAIN.floorY });
+        }
+      }
+      if (feature.kind !== 'crate' || feature.cleared || frontX < feature.x - feature.len / 2) continue;
+      const crateTop = this.trackY(feature.x) - feature.height;
+      if (frontBottom < crateTop) {
+        if (this.trainX > feature.x + 30) feature.cleared = true;
+        continue;
+      }
+      feature.cleared = true;
+      const anchor = this.people.some(rider => rider.typeId === _T1 && onTrain(rider) && !rider.flying &&
+        rider.p0.x >= 66 && rider.p0.y > TRAIN.roofY - 42);
+      feature.broken = anchor || this.speed >= this.level.maxSpeed * 1.04;
+      if (feature.broken) this.cratesBroken++;
+      else {
+        this.speed *= 0.81;
+        this.suspension.vy -= 22;
+        this.tiltV += 0.64;
+      }
+      this._ep({ type: feature.broken ? 'crateSmash' : 'crateBump', x: feature.x - this.trainX,
+        y: crateTop - this.trackY(this.trainX), anchor, front: front.contact });
     }
   }
 
@@ -2325,7 +2344,7 @@ export class World {
 
       // Roof friction sets the role order. Height adds leverage to a shoulder hold.
       const gripAngle = singleSumo ? 21 * DEGREE : Math.atan(roofFriction(rider, this.level.icyRoof, false, false));
-      const minimum = _mx(MIN_TIPPING_ANGLE, gripAngle - _mx(0, layer - 3) * 0.75 * DEGREE);
+      const minimum = _mx(MIN_TIPPING_ANGLE, gripAngle - _mx(0, layer - 3) * 1.9 * DEGREE);
       if (minimum < tipAngle || (minimum === tipAngle && layer > topLayer)) {
         top = rider;
         topLayer = layer;
@@ -2356,11 +2375,12 @@ export class World {
       risk.riderId = rider.id;
       risk.progress = 0;
     }
-    if (this.crouchBlend >= 0.55 || angle < tipAngle) {
+    if (this.crouchBlend >= 0.55 || angle < warnAngle) {
       risk.progress = _mx(0, risk.progress - dt * 3.5);
       return;
     }
-    risk.progress = _mn(1, risk.progress + dt * (1 + (angle - tipAngle) / (11 * DEGREE)) / 0.62);
+    const load = (angle - warnAngle) / (tipAngle - warnAngle);
+    risk.progress = _mn(angle < tipAngle ? 0.96 : 1, risk.progress + dt * load / 0.62);
     if (risk.progress < 1) return;
 
     // Spend this tilt episode on the exposed top. The rest of the tower keeps its grips.
@@ -2375,7 +2395,7 @@ export class World {
     this._ep({ type: 'tipSpill', riderId: rider.id, x: rider.p1.x, y: rider.p1.y });
   }
 
-  /** 到站结算时统计本局「角色技巧与机制高光加分」及「主要折损原因」 */
+  /** 到站时汇总三项得分与主要折损原因。 */
   computeArrivalBreakdown() {
     if (this.phase === 'arrived') this.settleTowerCoins();
     const aliveNow = this.onBoardCount();
@@ -2396,7 +2416,7 @@ export class World {
   stepTrainMotion(dt) {
     const lv = this.level;
     const rem = lv.distance - this.trainX;
-    const groundGrade = this.rampFlight ? 0 : this.track.gradeAt(this.trainX);
+    const groundGrade = this.suspension.airborne ? 0 : this.track.gradeAt(this.trainX);
     // trainX measures horizontal distance, so project gravity onto the rail and back onto X.
     const gradeAccel = -gravityFor(lv) * groundGrade / (1 + groundGrade * groundGrade);
     // Low-speed traction fades out as the train climbs out of its crawl range.
@@ -2506,13 +2526,14 @@ export class World {
         this.phase = 'arrived';
         this.settleTime = 0;
         if (this.terminalBrakeHeld && this.crouchBlend >= 0.55 && this.onBoardCount() > 0 && this.fallenTotal === this.terminalFallsBefore) {
-          const beforeStop = this.drivingScore();
           this.perfectStop = true;
-          this._ep({ type: 'perfectStop', bonus: this.drivingScore() - beforeStop });
+          this._ep({ type: 'perfectStop' });
         }
-        this.onTime = this.onBoardCount() > 0 && this.runTime <= this.arrivalDeadline;
-        if (this.onTime) {
-          this.onTimeBonus = ON_TIME_POINTS;
+        const crewDelivered = this.onBoardCount() > 0;
+        this.onTime = crewDelivered && this.runTime <= this.arrivalDeadline;
+        const timeMargin = this.arrivalDeadline - this.runTime;
+        this.onTimeBonus = this.onTime ? _rd(_mx(1, _mn(ON_TIME_POINTS, timeMargin * ON_TIME_POINTS / 6))) : 0;
+        if (this.onTimeBonus) {
           this._ep({ type: 'onTime', bonus: this.onTimeBonus, seconds: this.runTime });
         }
         this.computeArrivalBreakdown();
@@ -2524,6 +2545,10 @@ export class World {
         });
         return;
       }
+    } else if (this.suspension.airborne) {
+      this.braking = this.driveInput < 0;
+      this.terminalBrakeActive = false;
+      this.accelX = 0;
     } else {
       const pedal = this.driveInput;
       this.braking = pedal < 0;
@@ -2552,7 +2577,7 @@ export class World {
     const bumpMult = _mx(0.42, 1 - 0.32 * (this.crouchBlend || 0));
     const wave = _sn(this.trainX * 0.045) * 0.65 + _sn(this.trainX * 0.11) * 0.35;
 
-    // A clean duck under a black bridge banks coins and earns driving points.
+    // A clean duck under a black bridge banks the riders' unbanked coins.
     const tuns = lv.tunnels || EMPTY_EVENTS;
     for (let ti = 0; ti < tuns.length; ti++) {
       const tun = tuns[ti];
@@ -2566,15 +2591,13 @@ export class World {
             const banked = this.settleTowerCoins();
             if (banked) this._ep({ type: 'bridgeBank', count: banked });
           }
-          const beforeDuck = this.drivingScore();
           this.closeCallCount++;
-          const afterDuck = this.drivingScore();
           if (this._tightTunnels.has(ti)) {
             this.hairlineCount++;
-            this._ep({ type: 'hairline', bonus: this.drivingScore() - afterDuck, x: 0, y: (tun.clearY || -240) + 10 });
+            this._ep({ type: 'hairline', x: 0, y: this.tunnelClearY(tun) + 10 });
           }
           this.bumpCombo(1);
-          this._ep({ type: 'closeCall', bonus: afterDuck - beforeDuck, combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
+          this._ep({ type: 'closeCall', combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
         }
       }
     }
@@ -2598,6 +2621,8 @@ export class World {
       if (dist > -tun.len - TRAIN.halfW * 2 - 40 && dist < tunWarnDist) {
         Object.assign(this._tunnelInfo, tun);
         this._tunnelInfo.walkableDeck = Boolean(tun.walkableDeck);
+        this._tunnelInfo.lift = tun.lift;
+        this._tunnelInfo.sideDeck = tun.sideDeck;
         this._tunnelInfo.jumpAt = tun.jumpAt ?? 125;
         this._tunnelInfo.dist = dist;
         if (!tun.walkableDeck) {
@@ -2663,7 +2688,8 @@ export class World {
 
     const gBase = gravityFor(this.level);
     const gx = _sn(this.tilt) * gBase - this.accelX * 1.28;
-    const gy = _cs(this.tilt) * gBase * (this.rampFlight ? 0.56 : 1) + this.bumpAccY * (this.rampFlight ? 0.35 : 2.2);
+    const localGravity = _mx(gBase * 0.28, _mn(gBase * 1.75, gBase - this.suspension.accelY * 0.52));
+    const gy = _cs(this.tilt) * localGravity + this.bumpAccY * 0.55;
     const dt2 = dt * dt;
     const cb = this.crouchBlend;
     // Resolve the actual support chain once per tick, outside the constraint solver.
@@ -2705,8 +2731,6 @@ export class World {
     const pedalForce = this.phase === _S0 && this.driveInput
       ? _mx(0, _ab(this.accelX) - 175) / 230 : 0;
     const weightShift = this.terminalBrakeActive || pedalForce > 0.18 || _ab(hill) > 0.12;
-    const swayZone = this.phase === _S0 && (weightShift || _ab(this.bumpAccY) > 26)
-      ? this.terminalBrakeActive ? -1 : Math.floor(this.trainX / 440) : null;
     const forward = gx >= 0;
     let frontAnchor = null, rearAnchor = null;
     for (let i = 0; i < activeCount; i++) {
@@ -2734,7 +2758,7 @@ export class World {
       const push = p.fallen ? 0
         : -passingForce * _mn(1.45, height / 92) * (1 - 0.75 * cb) * (shielded ? 0.20 : 1.22) / _mx(0.68, _sq(p.spec.mass));
       let effGx = gx;
-      const wobble = this.boardingSway(p, swayZone);
+      const wobble = this.boardingSway(p, this.phase === _S0 && weightShift ? gx / 660 + this.tiltV * 0.58 : 0);
       effGx += wobble * 250;
       if (p.sumoSupportCount === 1) effGx *= SUMO_SINGLE_SWAY;
       else if (p.sumoSupportCount === 2) effGx /= SUMO_DOUBLE_GRIP;
@@ -2794,8 +2818,7 @@ export class World {
     const glueLv = this.getPerkLevel('glue502');
     const glueMult = glueLv === 0 ? 1.0 : (1.30 + (glueLv - 1) * 0.22);
     const globalGripMult = glueMult * (this.gear.superGrip ? 1.32 : 1.0);
-    const powerGrip = (this.balancedStart ? 0.15 : 0);
-    const gripBoost = (1.0 + (this.hasPerk('brakePads') ? 1.75 : 1.25) * cb + powerGrip) * globalGripMult;
+    const gripBoost = (1.0 + (this.hasPerk('brakePads') ? 1.75 : 1.25) * cb) * globalGripMult;
     const ironFat = this.hasPerk('ironFat');
 
     for (let iter = 0; iter < ITERS; iter++) {
@@ -2808,28 +2831,17 @@ export class World {
     this.finishPhysics(dt, activeCrouch);
   }
 
-  boardingSway(rider, zone) {
-    const risk = rider.royalSeat === 'soft' ? 0.18 :
-      rider.royalSeat === 'solo' ? 0.56 : rider.sumoSupportCount === 1 ? 0.64 : 0;
-    if (!risk || rider.fallen) return 0;
-    if (zone !== null && zone !== rider.swayZone) {
-      rider.swayZone = zone;
-      // A fixed roll per rider and track segment makes retries and the daily route reproducible.
-      const seed = this.seed ^ Math.imul(rider.id, 0x9e3779b1) ^ Math.imul(zone, 0x85ebca77) ^ this.level.index;
-      const roll = mulberry32(seed);
-      if (roll() < risk) {
-        rider.swayUntil = this.runTime + 0.26;
-        rider.swayDirection = roll() < 0.5 ? -1 : 1;
-        rider.swayUnbraced = this.crouchBlend < 0.5 && rider.royalSeat !== 'soft';
-      }
-    }
-    if (!(rider.swayUntil > this.runTime)) return 0;
-    if (rider.swayUnbraced && this.crouchBlend >= 0.66) {
+  boardingSway(rider, load) {
+    const weakness = rider.royalSeat === 'soft' ? 0.18 :
+      rider.royalSeat === 'solo' ? 0.62 : rider.sumoSupportCount === 1 ? 0.72 : 0;
+    if (!weakness || rider.fallen) return 0;
+    const sway = _mx(-1, _mn(1, load)) * weakness;
+    if (_ab(sway) > 0.26 && this.crouchBlend < 0.45) rider.swayUnbraced = true;
+    else if (rider.swayUnbraced && this.crouchBlend >= 0.66) {
       rider.swayUnbraced = false;
       rider.savedWobble = true;
     }
-    const strength = rider.royalSeat === 'soft' ? 0.44 : 1;
-    return rider.swayDirection * strength * (1 - 0.82 * this.crouchBlend);
+    return sway * (1 - 0.82 * this.crouchBlend);
   }
 
   solveBones(cb) {
@@ -3002,7 +3014,7 @@ export class World {
             const localRight = localLeft + tun.len;
             const x = pt.x * cos - pt.y * sin;
             if (x + r <= localLeft || x - r >= localRight) continue;
-            const beam = this.trackY(tun.x) + tun.clearY;
+            const beam = this.trackY(tun.x) + this.tunnelClearY(tun);
             const y = railY + pt.x * sin + pt.y * cos;
             if (tun.walkableDeck) {
               const top = beam - (tun.depth ?? BRIDGE_DEPTH);

@@ -2,7 +2,7 @@
 import { LEVELS, ENDLESS_PERKS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, buildEndlessLevel, buildDailyLevel } from './src/core/levels.js';
 import { toggleLang, setLang, L, trRole, trCardName, trSkinName, trTag } from './src/core/i18n.js';
 import { World, DT, TRAIN } from './src/core/physics.js';
-import { SCENE_STAMP_BY_ID, SceneCamera, sceneStampsAtArrival } from './src/core/highlights.js';
+import { RUN_MOMENT_BY_ID, SceneCamera, runMomentsAtArrival } from './src/core/highlights.js';
 import { StageRenderer, VW, VH, ORIGIN_X, GROUND_Y } from './src/core/render.js';
 import { AudioEngine } from './src/core/audio.js';
 import { ProgressStore } from './src/core/progress.js';
@@ -55,7 +55,7 @@ const director = new ImpactDirector(stage);
 const sceneCamera = new SceneCamera();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const scenePhotos = new Map();
-const announcedStamps = new Set();
+const announcedMoments = new Set();
 
 let world = new World(LEVELS[_mn(progress.data.unlockedIdx, LEVELS.length - 1)], 101, {
   deck: progress.getActiveDeckForLevel(LEVELS[_mn(progress.data.unlockedIdx, LEVELS.length - 1)]),
@@ -115,6 +115,7 @@ function screenToVirtual(sx, sy) {
 
 // Active input state
 const heldButtons = new Map();
+const bufferedDrive = [];
 let sprayPtrId = null;
 let sprayPt = null;
 let sprayTimer = 0;
@@ -125,6 +126,12 @@ const drivingKeys = new Set([...BRAKE_KEYS, ...BOOST_KEYS]);
 const pedalAt = x => x < (leftV + rightV) / 2 ? 'brake' : 'boost';
 const heldDrive = () => readDriveInput(platform.keys, heldButtons);
 
+function retainDriveEdge() {
+  if (!sceneCamera.active || uiMode !== 'play' || modal || world.phase !== _S0) return;
+  const next = heldDrive();
+  if (next !== (bufferedDrive.at(-1) ?? world.driveInput)) bufferedDrive.push(next);
+}
+
 function releaseBrake(cancelled = false) {
   if (uiMode !== 'play' || modal || paused || adPaused || heldDrive() < 0) return;
   if (cancelled) world.bridgeBank = null;
@@ -132,6 +139,7 @@ function releaseBrake(cancelled = false) {
 }
 
 function clearDriveInput() {
+  bufferedDrive.length = 0;
   heldButtons.clear();
   for (const key of drivingKeys) platform.keys.delete(key);
   world.setDriveInput(0);
@@ -362,9 +370,6 @@ async function handleTapButton(box) {
     case 'focus_crew':
       ui.crewFocus = box.cardId;
       break;
-    case 'focus_stamp':
-      ui.stampFocus = box.stampId;
-      break;
     case 'focus_paint':
       ui.skinFocus = box.skinId;
       break;
@@ -484,7 +489,10 @@ platform.onPointerDown((pts) => {
     }
     if (modal === 'result') ui.resultFocus = -1;
     if (hit) {
-      if (hit.hold) heldButtons.set(pt.id, hit.id);
+      if (hit.hold) {
+        heldButtons.set(pt.id, hit.id);
+        retainDriveEdge();
+      }
       else handleTapButton(hit);
       continue;
     }
@@ -513,6 +521,7 @@ platform.onPointerDown((pts) => {
       }
     } else if (uiMode === 'play' && world.phase === _S0) {
       heldButtons.set(pt.id, pedalAt(vx));
+      retainDriveEdge();
     }
   }
 });
@@ -524,6 +533,7 @@ platform.onPointerMove((pts) => {
       const old = heldButtons.get(pt.id);
       const next = pedalAt(screenToVirtual(pt.x, pt.y).vx);
       heldButtons.set(pt.id, next);
+      if (old !== next) retainDriveEdge();
       if (old === 'brake' && next !== old) releaseBrake();
     } else if (pt.id === grabPtrId && (world.phase === _S1 || world.phase === _S2)) {
       const { vx, vy } = screenToVirtual(pt.x, pt.y);
@@ -541,7 +551,10 @@ platform.onPointerMove((pts) => {
 platform.onPointerUp((pts) => {
   for (const pt of pts) {
     const wasBraking = heldButtons.get(pt.id) === 'brake';
-    heldButtons.delete(pt.id);
+    if (heldButtons.delete(pt.id)) {
+      if (pt.cancelled) bufferedDrive.length = 0;
+      else retainDriveEdge();
+    }
     if (wasBraking) releaseBrake(pt.cancelled);
     if (pt.id === grabPtrId) {
       grabPtrId = null;
@@ -605,6 +618,7 @@ platform.onKeyDown((code) => {
   }
   if (modal || uiMode !== 'play') return;
   if (/^Digit[1-4]$/.test(code) || code === 'Space' || code === 'Enter' || drivingKeys.has(code)) playerAction();
+  if (drivingKeys.has(code)) retainDriveEdge();
 
   if (world.phase === _S1 || world.phase === _S2) {
     if (code >= 'Digit1' && code <= 'Digit4') {
@@ -621,6 +635,7 @@ platform.onKeyDown((code) => {
 
 platform.onKeyUp((code) => {
   if (BRAKE_KEYS.includes(code)) releaseBrake();
+  if (drivingKeys.has(code)) retainDriveEdge();
 });
 
 // Mouse Wheel to cycle equipped loadout slots cleanly
@@ -668,7 +683,7 @@ function resetTripEffects() {
   sceneCamera.reset();
   director.reset();
   scenePhotos.clear();
-  announcedStamps.clear();
+  announcedMoments.clear();
   finishFrame = null;
   queuedPhoto = null;
   photoPriority = 0;
@@ -794,12 +809,13 @@ function handleEvents() {
       _bg(ev.x, ev.y);
       if (ev.toyStreak > 1) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, '×' + ev.toyStreak, _C0, 25);
       else if (!ev.toy) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, L('COIN CAUGHT', '捡到金币'), _C0, 22);
+      if (ev.toyStreak === 3 && world.rampFlight) queueSceneShot('air-loot', L('AIR TOY CHAIN!', '空中连爆！'), 2, ev);
     } else if (ev.type === 'bridgeRun') {
       audio.launch(1, true);
       _bg(ev.x, ev.y);
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK!', '跃上天桥！'), _C1, 21);
-    } else if (ev.type === 'skywalkScore') {
-      _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK +', '完成天桥 +') + ev.points, _C1, 21);
+    } else if (ev.type === 'skywalkClear') {
+      _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK CLEAR!', '跑完黄桥！'), _C1, 21);
     } else if (ev.type === 'engineBoost') {
       audio.throttle();
     } else if (ev.type === 'engineBrake') {
@@ -808,7 +824,18 @@ function handleEvents() {
       if (!reducedMotion.matches) _shk(3);
     } else if (ev.type === 'rampLand') {
       audio.snap();
-      if (!reducedMotion.matches) _shk(2.2);
+      if (!reducedMotion.matches) _shk(Math.min(5, ev.strength / 95));
+    } else if (ev.type === 'crateSmash') {
+      audio.bonk();
+      stage.burstCrate(ev.x, ev.y);
+      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 28, L('CRATE SMASH!', '木箱撞碎！'), '#ffc16f', 24);
+    } else if (ev.type === 'crateBump') {
+      audio.bonk();
+      if (!reducedMotion.matches) _shk(4);
+    } else if (ev.type === 'rockClear') {
+      queueSceneShot('rock-clear', L('CLEAN ROCK HOP!', '险跃暗石！'), 2, ev);
+    } else if (ev.type === 'royalRivals') {
+      queueSceneShot('royal-rivals', L('ROYAL TUSSLE!', '双王互推！'), 2, ev);
     } else if (ev.type === 'onTime') {
       audio.skillChime();
       _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 110, L('ON TIME +', '准点 +') + ev.bonus, _C2, 25);
@@ -840,9 +867,9 @@ function handleEvents() {
       stage.triggerImpactZoom(ev.x, ev.y, L('STRIKE!', '保龄球全倒！'), '#FB7185');
       queueSceneShot('strike', L('STRIKE!', '保龄球全倒！'), 1, ev);
     } else if (ev.type === 'sceneShot') {
-      const stamp = SCENE_STAMP_BY_ID[ev.stamp];
-      const first = !progress.hasSceneStamp(stamp.id) && !announcedStamps.has(stamp.id);
-      queueSceneShot(stamp.id, L(...stamp.name), 3, { first, x: ev.x, y: ev.y });
+      const moment = RUN_MOMENT_BY_ID[ev.moment];
+      const first = !announcedMoments.has(moment.id);
+      queueSceneShot(moment.id, L(...moment.name), 3, { first, x: ev.x, y: ev.y });
     } else if (ev.type === 'perfectStop') {
       audio.scoreTick(_mn(7, (world.comboCount || 1) + 2));
       _bg(0, TRAIN.roofY - 50);
@@ -880,9 +907,6 @@ function handleEvents() {
     } else if (ev.type === 'depart') {
       audio.whistle();
       _shk(7);
-      if (ev.balancedStart) {
-        _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 76, L('⚖ BALANCED START! +15% GRIP', '⚖ 配重完美! 抓力+15%'), _C2, 20);
-      }
     } else if (ev.type === 'endlessWave') {
       _toast(L('WAVE ' + ev.wave + ' · ' + ev.population + ' CREW SPOTS', '第 ' + ev.wave + ' 波 · 可上车 ' + ev.population + ' 人'), 1.8);
     } else if (ev.type === 'arrived') {
@@ -894,19 +918,19 @@ function handleEvents() {
 async function finishArrival(trip) {
   poki.gameplayStop();
   const rank = trip.rankOf(trip.finalScore);
-  const sceneStamps = sceneStampsAtArrival(trip);
-  const rec = await progress.settleArrival(trip.level, trip.finalScore, rank.name, trip.finalCount, { sceneStamps });
+  const runMoments = runMomentsAtArrival(trip);
+  const rec = await progress.settleArrival(trip.level, trip.rankScore(trip.finalScore), rank.name, trip.finalCount);
   if (trip !== world || world.phase !== 'arrived') return;
   if (rec.gate) rec.gateAdAvailable = Boolean(poki.hasSDK && window.PokiSDK?.rewardedBreak);
-  const fresh = rec.stamped.find(id => !announcedStamps.has(id));
-  const stamp = SCENE_STAMP_BY_ID[fresh || sceneStamps[0]];
-  if (stamp) rec.sceneTitle = { en: stamp.name[0], zh: stamp.name[1], color: stamp.color };
+  const fresh = runMoments.find(id => !announcedMoments.has(id));
+  const moment = RUN_MOMENT_BY_ID[fresh || runMoments[0]];
+  if (moment) rec.sceneTitle = { en: moment.name[0], zh: moment.name[1], color: moment.color };
   resultMeta = rec;
   const needArrivalShot = fresh || !ui.polaroid?.img;
   finishFrame = { age: 0, shown: !needArrivalShot };
   if (needArrivalShot) {
-    const caption = stamp ? L(...stamp.name) : rank.idx > 0 ? L('SAFE DELIVERY', '满载到站') : L('NEXT TIME', '下次一定');
-    queueSceneShot(stamp?.id || 'station', caption, fresh ? 4 : 1, { first: Boolean(fresh), arrival: true });
+    const caption = moment ? L(...moment.name) : rank.idx > 0 ? L('SAFE DELIVERY', '满载到站') : L('NEXT TIME', '下次一定');
+    queueSceneShot(moment?.id || 'station', caption, fresh ? 4 : 1, { first: Boolean(fresh), arrival: true });
   }
   if (rank.idx > 0) {
     audio.fanfare();
@@ -979,11 +1003,11 @@ function tick(now) {
 
     director.advance(rawDt);
     if (uiMode === 'play' && !modal) {
-      viewfinder = sceneCamera.advance(rawDt, world.blackBridgeDanger(), reducedMotion.matches || world.phase === _S0);
+      viewfinder = sceneCamera.advance(rawDt, world.blackBridgeDanger(), reducedMotion.matches);
       if (viewfinder.shot?.first) {
         const shot = viewfinder.shot;
-        announcedStamps.add(shot.id);
-        stage.showBanter(L('NEW SCENE STAMP!', '新名场面！') + '  ' + shot.caption, '#ffe089', 1.3);
+        announcedMoments.add(shot.id);
+        stage.showBanter(shot.caption, '#ffe089', 1.0);
         audio.trainHorn();
         if (viewfinder.animated) stage.pulseZoom(1.04, 0.34, shot.x, shot.y);
       }
@@ -1002,14 +1026,13 @@ function tick(now) {
       if (uiMode === 'title' && world.phase === 'arrived' && world.settleTime >= 0.7) {
         startLevelObj(world.level, { showTitle: true });
       }
-      if (uiMode === 'title' && world.phase === _S0) {
-        world.setDriveInput(world.drivingCue()?.pedal === 'brake' ? -1 : 1);
-      } else {
-        world.setDriveInput(uiMode === 'play' ? heldDrive() : 0);
-      }
+      const pedal = uiMode === 'title' && world.phase === _S0
+        ? world.drivingCue()?.pedal === 'brake' ? -1 : 1
+        : uiMode === 'play' ? heldDrive() : 0;
       director.beginFrame();
       acc += simDt;
       while (acc >= DT) {
+        world.setDriveInput(bufferedDrive.shift() ?? pedal);
         world.step(DT);
         acc -= DT;
       }

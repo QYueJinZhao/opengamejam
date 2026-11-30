@@ -1,20 +1,27 @@
-// Ramp, uphill, downhill, wave, black bridge, yellow skywalk, passing express and final descent.
+// Ordinary ramps, grades, bridges and express beats are joined by terrain with wheel contact.
 const TRACKS = [
-  'rudburdu', 'rburbydu', 'rudwdrud', 'ruwdrudu', 'rbuybdrw', 'rbudbrdb',
-  'rwudrrdu', 'rbudrbdu', 'ruwddrdu', 'rudwrrdu', 'ryubydrw', 'rdurdurD',
-  'rdyupyrb', 'rwurdrwu', 'rudwprdu', 'ryubdyrw', 'rudryrdu', 'rbudbwdb',
+  'rudburdu', 'rgurbydu', 'rudwdkud', 'ruwdfudu', 'rbuyhdrw', 'ryudbkdb',
+  'rwudjrdu', 'rbudkbdu', 'ruwddldu', 'rudwrrdu', 'ryusydrw', 'rdurdurH',
+  'rdyfpyrb', 'rwuldrwu', 'rudwpkdu', 'ryusdyrw', 'rujryjdu', 'rgyfkhsL',
 ];
+
+const CRATE_BEATS = {
+  1: [1.63, 4.58, 6.55], 4: [1.74, 3.52, 6.52], 6: [2.7, 3.55, 5.7, 6.55],
+  7: [1.73, 2.62, 5.62, 6.5], 8: [2.24, 2.65, 3.14, 6.65],
+  12: [2.6, 3.6, 4.65, 5.65], 13: [1.63, 2.65, 3.42, 6.57],
+  17: [1.52, 2.58, 3.48, 6.57], 18: [2.58, 3.55, 4.57, 5.65, 6.5],
+};
 
 export function campaignTrack(level) {
   const { index, maxSpeed, terminalBrake } = level;
   const world = Math.ceil(index / 6);
   const starts = Math.round(maxSpeed * 1.28);
-  const spacing = Math.round(maxSpeed * 0.75 * 2.42);
+  const spacing = Math.round(maxSpeed * 0.75 * 2.52);
   const decisions = [];
-  const slopes = [], ramps = [], tunnels = [];
+  const slopes = [], ramps = [], tunnels = [], terrain = [];
   let passingExpress;
 
-  const distance = Math.round(maxSpeed * 16.4);
+  const distance = Math.round(maxSpeed * 17.05);
   const route = TRACKS[index - 1];
   const hill = (center, len, grade) => slopes.push({ x: Math.round(center - len / 2), len: Math.round(len), grade });
   for (const [slot, beat] of [...route].entries()) {
@@ -23,34 +30,52 @@ export function campaignTrack(level) {
     const grade = 0.16 + world * 0.022 + (slot % 3) * 0.014;
     if (beat === 'u') hill(center, spacing * 0.69, grade);
     if (beat === 'd') hill(center, spacing * 0.71, index === 3 ? -0.28 : -grade - 0.02);
-    if (beat === 'D') {
-      const start = Math.round(center - spacing * 0.35);
-      const end = Math.round(distance - terminalBrake.dist - spacing * 0.30);
-      slopes.push({ x: start, len: end - start, grade: -0.255 });
-    }
     if (beat === 'w') {
       hill(center - spacing * 0.165, spacing * 0.33, grade);
       hill(center + spacing * 0.165, spacing * 0.33, -grade);
     }
-    if (beat === 'r') ramps.push({ x: center, amp: 18 + world + (slot > 0 ? 2 : 0), highCoins: slot > 0 || index === 1 });
-    if (beat === 'b') tunnels.push({
-      x: center - 40, len: 158 + world * 14, clearY: -230 - (world - 1) * 17,
+    if ('rkjlL'.includes(beat)) ramps.push({ x: center, amp: 18 + world + (slot > 0 ? 2 : 0), highCoins: true });
+    if (beat === 'k') terrain.push({ kind: 'rock', x: center + 148, len: 65, height: 16 });
+    if ('jL'.includes(beat)) terrain.push({ kind: 'gap', x: center + 102, len: beat === 'L' ? 180 : 150 });
+    if ('lL'.includes(beat)) {
+      const x = center + (beat === 'L' ? 282 : 147);
+      slopes.push({ x, len: 248, grade: 0.18 });
+      terrain.push({ kind: 'landing', x, len: 248 });
+    }
+    if (beat === 's') terrain.push({ kind: 'seesaw', x: center - 176, len: 352 });
+    if (beat === 'f') terrain.push({ kind: 'wash', x: center - 260, count: 3, spacing: 236, width: 60, height: 11 });
+    if ('hH'.includes(beat)) {
+      const span = spacing * (beat === 'H' ? 0.50 : 0.24);
+      hill(center - 222 - span * 0.5, span, -0.255);
+      terrain.push({ kind: 'counter', x: center - 175, len: 130, height: 25 });
+    }
+    if ('bghH'.includes(beat)) tunnels.push({
+      x: center - 40, len: 158 + world * 14,
+      clearY: index === 1 ? -245 : beat === 'H' ? -287 : -230 - (world - 1) * 17,
+      lift: beat === 'g' ? { travel: 58, period: 2.9 } : undefined,
     });
     if (beat === 'y') tunnels.push({
       x: center - 40, len: 290 + (world - 1) * 18, depth: 22, clearY: -241 - (world - 1) * 9,
       walkableDeck: true, sideDeck: true, jumpAt: 248,
     });
-    if (beat === 'p') passingExpress = { x: center, ...level.passingExpress };
+    if (beat === 'p' || (index === 18 && beat === 'f')) passingExpress = { x: center, ...level.passingExpress };
+  }
+  for (const beat of (CRATE_BEATS[index] || [2.62, 5.58])) {
+    const x = Math.round(starts + spacing * beat);
+    if (!tunnels.some(t => x > t.x - 140 && x < t.x + t.len + 140) &&
+        !terrain.some(t => t.kind === 'gap' && x > t.x - 75 && x < t.x + t.len + 75)) {
+      terrain.push({ kind: 'crate', x, len: 32, height: 46 });
+    }
   }
   decisions.push(distance - terminalBrake.dist);
 
-  const mailStops = [Math.round(starts + spacing * 1.48)];
+  const mailStops = [Math.round(starts + spacing * (index === 2 ? 1.71 : 1.48))];
   if (index > 1) mailStops.push(Math.round(starts + spacing * (index % 2 ? 5.54 : 6.46)));
   return {
-    world, distance, slopes, ramps, tunnels, passingExpress, mailStops,
+    world, distance, slopes, ramps, tunnels, terrain, passingExpress, mailStops,
     trackDecisions: decisions,
     coinStairsX: Math.round(starts + spacing * 1.4),
     coinRuns: [2.6, 4.7, 6.6].map(beat => Math.round(starts + spacing * beat)),
-    onTimeTarget: 20.5 + (route.match(/b/g)?.length ?? 0) * 0.65,
+    onTimeTarget: 21.5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65,
   };
 }

@@ -9,6 +9,10 @@ const ROUTE_MECHANICS = [
   { icon: 'hook', title: ['CABLES', '拉索'], role: 'acrobat', badge: ['TIE', '稳塔'], on: level => level.index === 6 && !level.isEndless },
   { icon: 'skywalk', title: ['SKYWALK', '天桥'], role: 'thin', badge: ['SKYWALK', '上桥'], on: level => level.tunnels?.some(tunnel => tunnel.walkableDeck) },
   { icon: 'crown', title: ['ROYAL', '皇室'], role: 'vip', badge: ['ROYAL', '皇室'], on: level => level.royalBonus },
+  { icon: 'arrowUp', title: ['LIFT GATE', '升降栏'], on: level => level.tunnels?.some(tunnel => tunnel.lift) },
+  { icon: 'gap', title: ['RAIL GAP', '断轨'], on: level => level.terrain?.some(item => item.kind === 'gap') },
+  { icon: 'gap', title: ['TILTING BRIDGE', '跷跷板'], on: level => level.terrain?.some(item => item.kind === 'seesaw') },
+  { icon: 'bolt', title: ['BUMPS', '颠簸'], on: level => level.terrain?.some(item => ['rock', 'wash', 'landing', 'counter'].includes(item.kind)) },
 ];
 
 export function stationMechanics(level) {
@@ -30,13 +34,13 @@ const king = 'vip';
 const span = 'acrobat';
 
 export const FORMATION_GUIDES = {
-  s1: routeFormation(['Build one middle tower. Boost over the crests.', '中间叠一塔，坡顶加油飞过'], [[18, 3], [-108, 1], [109, 1]]),
+  s1: routeFormation(['Stack three at the rear and two at the front. Boost over the crests.', '车尾叠三人、车头叠两人，坡顶加油'], [[-113, 3], [94, 2]]),
   s2: routeFormation(['Set a Sprinter high at the front. Boost onto the yellow bridge.', '跑酷仔叠前塔，见黄桥加油'], [[105, 3], [-108, 2], [2, 1]]),
   s3: routeFormation(['Give each tower a Sumo base before the steep descents.', '两座塔各用胖叔打底，稳过陡坡'], [[-91, 3, null, 'fat'], [88, 3, null, 'fat']]),
   s4: routeFormation(['Brace three Sumos in a triangle on ice.', '两位胖叔并排，第三位坐中间'], [[-62, 3, null, 'fat', 34], [101, 3]]),
   s5: routeFormation(['Put Sumo under the front tower. Brake for the black bridges.', '胖叔托前塔，进矮桥刹车缩头'], [[107, 3, null, 'fat'], [-105, 3], [3, 1]]),
-  s6: routeFormation(['Tie the two rear towers; time bursts between bridges.', '拉住后方双塔，只在两桥之间加油'],
-    [[-107, 3], [13, 2], [126, 1, null, 'fat']], [[-47, 2]]),
+  s6: routeFormation(['Put Sumo up front and tie the two towers. Boost between bridges.', '胖叔坐前方，双塔拉索相连，两桥之间加油'],
+    [[83, 4, null, 'fat'], [-56, 2]], [[14, 2]]),
   s7: routeFormation(['Span the gap first, then stack at the center and sides.', '杂技娃先跨断口，再叠中央和两侧'],
     [[0, 3, null, span], [-117, 2, null, 'fat'], [118, 2]]),
   s8: routeFormation(['Span the gap and tie the right-hand tower to it.', '先跨断口，再用拉索稳住前塔'],
@@ -59,7 +63,7 @@ export const FORMATION_GUIDES = {
     [[127, 3, null, 'fat'], [-125, 3, king, 'fat'], [-24, 2]], [[-72, 2]]),
   s17: routeFormation(['Span the gap and seat the King well behind the Sprinters.', '杂技娃跨断口，国王稳坐后塔'],
     [[0, 3, null, span], [125, 3], [-129, 4, king, 'fat']]),
-  s18: routeFormation(['Keep the Kings apart, tie the center and brake for three bridges.', '双王分塔、拉索稳中间，三座矮桥都刹车'],
+  s18: routeFormation(['Keep the Kings apart, tie the center and brake for the gates.', '双王分塔，拉索稳中间，过闸前提前刹车'],
     [[-127, 3, king, 'fat'], [128, 3, king, 'fat'], [-28, 2], [67, 1]], [[22, 1]]),
 };
 

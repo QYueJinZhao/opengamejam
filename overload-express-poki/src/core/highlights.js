@@ -1,20 +1,19 @@
-export const SCENE_STAMPS = [
-  { id: 'royal_rivals', name: ['ROYAL REFEREE', '劝架大师'], detail: ['Carry two rival Kings home.', '两位互推的国王双双到站。'], icon: 'crown', color: '#be7835' },
-  { id: 'needle_tower', name: ['SKYLINE OUTLAW', '违章建筑师'], detail: ['Deliver a rider from layer six or higher.', '六层以上针塔的顶层到站。'], icon: 'passenger', color: '#3086a2' },
-  { id: 'royal_circus', name: ['ROYAL CIRCUS', '皇家马戏团'], detail: ['Deliver a King on a high cable.', '双跑酷塔搭高空软轿，国王到站。'], icon: 'gap', color: '#35826b' },
-  { id: 'sumo_mountain', name: ['SUMO MOUNTAIN', '肉山大魔王'], detail: ['Run with five Sumos and deliver their pyramid.', '上阵五位胖叔，完整保住品字三角。'], icon: 'passenger', color: '#b9623b' },
-  { id: 'cannonball', name: ['HUMAN CANNONBALL', '人体炮弹'], detail: ['Catch a rare coin at the peak of a belly launch.', '肚皮弹射到最高点时摘到星币或宝石。'], icon: 'star', color: '#de8e2e' },
-  { id: 'steady_recovery', name: ['LAST-SECOND SAVE', '悬崖勒马'], detail: ['Duck through a wobble and bring the rider home.', '单胖或单人顶王摇晃时缩头救回，到站。'], icon: 'crouch', color: '#bb6455' },
-  { id: 'fallen_king', name: ['FAREWELL, MAJESTY', '陛下走好！'], detail: ['Earn S or SS after losing a King.', '国王摔飞，其余乘客拿到 S 或 SS。'], icon: 'crown', color: '#765686' },
-  { id: 'hairline_triple', name: ['HAIRLINE HAT TRICK', '贴脸死神'], detail: ['Duck under three black bridges by a hair.', '同一趟三次贴脸缩头过黑桥。'], icon: 'crouch', color: '#76514c' },
-  { id: 'double_skywalk', name: ['SKYWALK REGULAR', '无桥不欢'], detail: ['Deliver a Sprinter who ran two yellow bridges.', '同一位跑酷仔跑过两座黄桥并到站。'], icon: 'skywalk', color: '#2b7d9a' },
-  { id: 'perfect_express', name: ['PERFECT EXPRESS', '零损特快'], detail: ['Clear a chapter 2 or 3 station with SS and zero losses.', '二区或三区零掉人拿到 SS。'], icon: 'train', color: '#3e8060' },
+export const RUN_MOMENTS = [
+  { id: 'royal_rivals', name: ['ROYAL REFEREE', '劝架大师'], color: '#be7835' },
+  { id: 'needle_tower', name: ['SKYLINE OUTLAW', '违章建筑师'], color: '#3086a2' },
+  { id: 'royal_circus', name: ['ROYAL CIRCUS', '皇家马戏团'], color: '#35826b' },
+  { id: 'sumo_mountain', name: ['SUMO MOUNTAIN', '肉山大魔王'], color: '#b9623b' },
+  { id: 'cannonball', name: ['HUMAN CANNONBALL', '人体炮弹'], color: '#de8e2e' },
+  { id: 'steady_recovery', name: ['LAST-SECOND SAVE', '悬崖勒马'], color: '#bb6455' },
+  { id: 'fallen_king', name: ['FAREWELL, MAJESTY', '陛下走好！'], color: '#765686' },
+  { id: 'hairline_triple', name: ['HAIRLINE HAT TRICK', '贴脸死神'], color: '#76514c' },
+  { id: 'double_skywalk', name: ['SKYWALK REGULAR', '无桥不欢'], color: '#2b7d9a' },
+  { id: 'perfect_express', name: ['PERFECT EXPRESS', '零损特快'], color: '#3e8060' },
 ];
 
-export const STAMP_GOLD = 20;
-export const SCENE_STAMP_BY_ID = Object.fromEntries(SCENE_STAMPS.map(stamp => [stamp.id, stamp]));
+export const RUN_MOMENT_BY_ID = Object.fromEntries(RUN_MOMENTS.map(moment => [moment.id, moment]));
 
-export function sceneStampsAtArrival(world) {
+export function runMomentsAtArrival(world) {
   const crew = world.people.filter(p => !p.fallen && !p.returning && !p.bridgeRun && !p.grabbed && !p.flying);
   const riders = new Map(crew.map(p => [p.id, p]));
   const score = world.rankOf(world.finalScore).idx;
@@ -41,13 +40,10 @@ export function sceneStampsAtArrival(world) {
     perfect_express: world.level.world >= 2 && !world.level.isDaily && !world.level.isEndless && score === 4 &&
       world.fallenTotal === 0 && world.finalCount === world.departCount,
   };
-  return SCENE_STAMPS.filter(stamp => facts[stamp.id]).map(stamp => stamp.id);
+  return RUN_MOMENTS.filter(moment => facts[moment.id]).map(moment => moment.id);
 }
 
-const SHUTTER = {
-  regular: { duration: 0.15, factor: 0.28, frames: 2 },
-  unlock: { duration: 0.26, factor: 0.18, frames: 3 },
-};
+const SHUTTER = { duration: 0.15, factor: 0.28, frames: 2 };
 
 export class SceneCamera {
   constructor() { this.reset(); }
@@ -81,10 +77,9 @@ export class SceneCamera {
       this.pending = null;
       const free = this.shots < 2 && this.clock - this.lastShot >= 3.5;
       if (free && !reduceMotion) {
-        const timing = shot.first ? SHUTTER.unlock : SHUTTER.regular;
         this.shots++;
         this.lastShot = this.clock;
-        this.active = { ...timing, elapsed: 0 };
+        this.active = { ...SHUTTER, elapsed: 0 };
         animated = true;
       }
     }

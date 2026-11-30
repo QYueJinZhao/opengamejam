@@ -419,6 +419,7 @@ export class StageRenderer {
     this.motionLook = 0;
     this.riderSkins = {};
     this.viewTop = 0;
+    this.viewWidth = VW;
     this.reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     this.smoke = [];
     this.sparks = [];
@@ -524,6 +525,7 @@ export class StageRenderer {
     this.camTimer = 0;
     this.camZoom = 1;
     this.shake = 0;
+    this.motionLook = 0;
     this.towerFrameScale = 1;
     this.towerMissingTime = 0;
   }
@@ -554,6 +556,17 @@ export class StageRenderer {
         size: 4 + _rn() * 3,
         color: i % 2 ? _C2 : '#4ADE80',
         kind: 'star', life: 0.48, max: 0.48,
+      });
+    }
+  }
+
+  burstCrate(localX, localY) {
+    for (let i = 0; i < 12; i++) {
+      this.sparks.push({
+        x: ORIGIN_X + localX, y: GROUND_Y + localY,
+        vx: (_rn() - 0.35) * 340, vy: -55 - _rn() * 150,
+        size: 5 + _rn() * 7, color: i % 2 ? '#b46b39' : '#f4bb68',
+        kind: 'wood', life: 0.52, max: 0.52,
       });
     }
   }
@@ -627,7 +640,7 @@ export class StageRenderer {
     const shakeY = shake ? (_rn() - 0.5) * shake : 0;
     this.camera = {
       scale: this.towerZoom * impact,
-      x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.motionLook * 34,
+      x: (1 - this.towerZoom) * ORIGIN_X + this.towerZoom * ((1 - impact) * this.camFocusX + shakeX) - this.motionLook * this.viewWidth * 0.10,
       y: (1 - this.towerZoom) * GROUND_Y + this.towerZoom * ((1 - impact) * this.camFocusY + shakeY),
     };
   }
@@ -759,6 +772,7 @@ export class StageRenderer {
     const { x, y, scale } = this.camera;
     const viewLeft = opts.leftV ?? 0;
     const viewRight = opts.rightV ?? VW;
+    this.viewWidth = viewRight - viewLeft;
     this.viewTop = opts.topV ?? 0;
     const leftV = (viewLeft - x) / scale;
     const rightV = (viewRight - x) / scale;
@@ -1341,12 +1355,21 @@ export class StageRenderer {
     const w = (rightV - leftV) + 320;
 
     const yAt = x => this.trackGround(world, world.trainX + x - ORIGIN_X);
+    const railAt = x => world.track.railAt(world.trainX + x - ORIGIN_X);
     const points = [];
-    for (let x = x0; x <= x0 + w + 14; x += 14) points.push([x, yAt(x)]);
-    const trace = offset => {
+    for (let x = x0; x <= x0 + w + 14; x += 14) {
+      const rail = railAt(x);
+      points.push([x, rail === null ? yAt(x) : GROUND_Y + rail - this.railFocusY, rail !== null]);
+    }
+    const trace = (offset, railOnly = false) => {
       _bp(ctx);
-      _mt(ctx, points[0][0], points[0][1] + offset);
-      for (let i = 1; i < points.length; i++) _lt(ctx, points[i][0], points[i][1] + offset);
+      let connected = false;
+      for (const [x, y, supported] of points) {
+        if (railOnly && !supported) { connected = false; continue; }
+        if (connected) _lt(ctx, x, y + offset);
+        else _mt(ctx, x, y + offset);
+        connected = true;
+      }
     };
     const fillGround = (offset, color) => {
       trace(offset);
@@ -1377,18 +1400,20 @@ export class StageRenderer {
         _rf(ctx, x - 16, y + 25, 32, 156, embCurb);
         _rf(ctx, x + 5, y + 30, 11, 150, theme.ballast);
       }
-      trace(23); _st(ctx, theme.ballast, 24);
-      trace(36); _st(ctx, embCurb, 5);
+      trace(23, true); _st(ctx, theme.ballast, 24);
+      trace(36, true); _st(ctx, embCurb, 5);
       _r(ctx);
     }
 
     const tieOff = -(world.trainX % 44);
     _fs(ctx, 'rgba(87,68,56,0.58)');
     for (let x = _fl((x0 - tieOff) / 44) * 44 + tieOff; x < rightV + 160; x += 44) {
-      _rr(ctx, x, yAt(x) + 3, 25, 6, 2); _f0(ctx);
+      const rail = railAt(x);
+      if (rail !== null) { _rr(ctx, x, GROUND_Y + rail - this.railFocusY + 3, 25, 6, 2); _f0(ctx); }
     }
-    trace(0); _ss(ctx, _C14); _lw(ctx, 6); _s0(ctx);
-    trace(-2); _ss(ctx, _H7); _lw(ctx, 2); _s0(ctx);
+    trace(0, true); _ss(ctx, _C14); _lw(ctx, 6); _s0(ctx);
+    trace(-2, true); _ss(ctx, _H7); _lw(ctx, 2); _s0(ctx);
+    this.drawTerrainFeatures(ctx, world, leftV, rightV, yAt, bottomV);
 
     const stX = ORIGIN_X - world.trainX;
     const finX = ORIGIN_X + world.level.distance - world.trainX;
@@ -1799,6 +1824,44 @@ export class StageRenderer {
     _r(ctx);
   }
 
+  drawTerrainFeatures(ctx, world, left, right, ground, bottom) {
+    const origin = ORIGIN_X - world.trainX;
+    for (const feature of world.track.features) {
+      const x = origin + feature.x;
+      const len = feature.kind === 'wash' ? (feature.count - 1) * feature.spacing + feature.width : feature.len;
+      if (x + len < left - 20 || x > right + 60) continue;
+      const center = x + len / 2;
+      const y = ground(center);
+      if (feature.kind === 'gap') {
+        _rf(ctx, x + 2, _mn(ground(x), ground(x + len)) + 7, len - 4, bottom - y + 180, '#1d3540');
+        _ln(ctx, x, ground(x), x, ground(x) + 24, '#c57549', 5);
+        _ln(ctx, x + len, ground(x + len), x + len, ground(x + len) + 24, '#c57549', 5);
+      } else if (feature.kind === 'crate') {
+        if (feature.broken) continue;
+        const floor = ground(x);
+        _sv(ctx);
+        _tr(ctx, x + (feature.cleared ? 17 : 0), floor);
+        if (feature.cleared) _rt(ctx, 0.42);
+        _rb(ctx, -len / 2, -feature.height, len, feature.height, 4, '#b96d35', '#402e26', 2.5);
+        _ln(ctx, -len / 2 + 4, -feature.height + 7, len / 2 - 4, -6, '#f4bb66', 4.2);
+        _ln(ctx, -len / 2 + 4, -5, len / 2 - 4, -feature.height + 7, '#e3a35c', 3.2);
+        _r(ctx);
+      } else if (feature.kind === 'seesaw') {
+        const dy = Math.sin(feature.angle) * len / 2;
+        _ln(ctx, center, y + 4, center, y + 82, '#75543c', 13);
+        _ln(ctx, x, y - dy + 9, x + len, y + dy + 9, '#886043', 11);
+        _ci(ctx, center, y + 10, 6, '#edd38c', '#3c3032', 2);
+      } else if (feature.kind === 'rock') {
+        _el(ctx, center, y + 5, 18, 8, -0.1, '#78858b', '#3c535a', 2);
+      } else if (feature.kind === 'counter' || feature.kind === 'wash') {
+        for (let i = 0; i < (feature.count || 1); i++) {
+          const start = x + i * (feature.spacing || 0);
+          _ln(ctx, start + 9, ground(start + 9) + 5, start + 26, ground(start + 26) + 5, '#e4a54b', 3.4);
+        }
+      }
+    }
+  }
+
   trainPreview(skin) {
     if (this.previewPaints.has(skin.id)) return this.previewPaints.get(skin.id);
     const canvas = document.createElement('canvas');
@@ -1816,10 +1879,10 @@ export class StageRenderer {
     const height = floorY - roofY;
     const ink = '#26303a';
     const onRoute = world.phase === _S0 || world.phase === 'arrived';
-    const angle = onRoute ? world.tilt : 0;
+    const angle = world.tilt || 0;
     const c = _cs(angle), s = _sn(angle);
     const reduceMotion = this.reduceMotion;
-    const baseY = onRoute ? world.trainBaseY() : 0;
+    const baseY = world.suspension ? world.trainBaseY() : 0;
     const skid = world.phase === _S0 && world.speed > 40 ? _mn(1, _mx(0, (_ab(angle) - TRAIN_TILT_WARNING) / 0.075)) : 0;
     const loadedSide = onRoute ? Math.sign(angle + world.slopePitch) || Math.sign(angle) : 0;
     const shadowY = onRoute ? world.trackY(world.trainX) - baseY : 0;
@@ -1828,16 +1891,22 @@ export class StageRenderer {
     if (onRoute) _rt(ctx, -angle - world.slopePitch);
     _el(ctx, 4, -2, halfW + 46, 11, 0, 'rgba(15, 23, 42, 0.32)');
     _r(ctx);
-    for (const x of [-halfW + 42, halfW - 42]) {
+    const suspension = world.suspension?.wheels;
+    for (const [index, x] of [-halfW + 42, halfW - 42].entries()) {
       let wx = x, wy = -16;
-      if (onRoute && !world.rampFlight) {
-        const dx = x * c + 16 * s;
-        const lift = Math.sign(x) === loadedSide ? 0 : skid * (reduceMotion ? 4 : 4 + 2 * _sn(world.time * 24));
-        const dy = world.trackY(world.trainX + dx) - baseY - 16 - lift;
+      const wheel = suspension?.[index];
+      if (wheel && Number.isFinite(wheel.x)) {
+        const dx = wheel.x - world.trainX;
+        const dy = wheel.y - baseY;
         wx = dx * c + dy * s;
         wy = dy * c - dx * s;
         _ln(ctx, x, floorY - 8, wx, wy, ink, 10);
-        _ln(ctx, x, floorY - 8, wx, wy, '#806c56', 3.4);
+        _bp(ctx); _mt(ctx, x, floorY - 8);
+        for (let turn = 1; turn <= 6; turn++) {
+          const t = turn / 7;
+          _lt(ctx, x + (wx - x) * t + (turn % 2 ? -5 : 5), (floorY - 8) * (1 - t) + wy * t);
+        }
+        _lt(ctx, wx, wy); _st(ctx, wheel.compression > 15 ? '#ffba56' : '#c7ad88', 2.6);
       }
       _sv(ctx);
       _tr(ctx, wx, wy);
@@ -2730,7 +2799,7 @@ export class StageRenderer {
       if (right < leftV - 100 || left > rightV + 140) continue;
 
       const ground = this.trackGround(world, tun.x);
-      const beamBottom = ground + tun.clearY;
+      const beamBottom = ground + world.tunnelClearY(tun);
       _sv(ctx);
       // 桥面、横梁与警戒边共用同一限高位置。
       const depth = tun.depth ?? BRIDGE_DEPTH;
@@ -2837,6 +2906,9 @@ export class StageRenderer {
           i ? _lt(ctx,_cs(ang) * r, _sn(ang) * r) : _mt(ctx,_cs(ang) * r, _sn(ang) * r);
         }
         _cp(ctx); _f0(ctx);
+      } else if (p.kind === 'wood') {
+        _tr(ctx, p.x, p.y); _rt(ctx, p.life * p.vx * 0.06);
+        _fr(ctx, -p.size, -2, p.size * 2, 4);
       } else {
         _ci(ctx, p.x, p.y, p.size * a, ctx.fillStyle);
       }

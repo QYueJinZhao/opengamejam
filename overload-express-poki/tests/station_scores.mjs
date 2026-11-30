@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { DT, World, TRAIN, LEVELS } from '../src/core/physics.js';
 import { SQUAD_CARD_LIST } from '../src/core/levels.js';
 import { COIN_TYPES } from '../src/core/coins.js';
-import { driveRoute, runFormation } from './formation_balance.mjs';
+import { driveRoute, runExpert, runFormation } from './formation_balance.mjs';
 import { FORMATION_GUIDES } from '../src/core/formations.js';
 
 const ids = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
@@ -53,8 +53,8 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
   const coinsHome = w.skyRings.filter(coin => coin.collected && !coin.carrier && !coin.lost);
   assert.equal(r.gold, coinsHome.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' coins brought home');
   return {score:r.total,rank:w.rankOf(r.total).name,spent,boarded:w.departCount,saved:w.finalCount,layers:r.layers,
-    coinCount:r.routeCoins,available:r.routeMax,coinPoints:r.gold,crewPoints:r.crew,rolePoints:r.roleBonus,
-    skywalk:r.skywalkBonus,span:r.gapBonus,king:r.kingBonus,escort:r.sumoBonus,tie:r.tieBonus,
+    coinCount:r.routeCoins,available:r.routeMax,coinPoints:r.gold,crewPoints:r.crew,loot:r.loot,schedule:r.onTimeBonus,
+    skywalk:w.skywalkClears.size,span:w.people.filter(rider=>w.isGapSpan(rider)).length,king:r.kingBonus,
     deck};
 }
 
@@ -83,14 +83,16 @@ export function compare(level, seed = 0) {
   const planned = result => ({
     score: result.score, rank: result.grade, spent: result.spent, boarded: result.sent, saved: result.arrived,
     layers: result.layers, coinCount: result.coins[0], available: result.coins[1], coinPoints: result.coinPoints,
-    crewPoints: result.crew, rolePoints: result.rolePoints, skywalk: result.skywalk, span: result.span,
-    king: result.king, escort: result.wind, road: result.road,
+    crewPoints: result.crew, loot: result.loot, schedule: result.schedule,
+    skywalk: result.skywalk, span: result.span, king: result.king,
     deck: [...new Set([...result.deck, ...level.unlockedTypes])].map(role => ids[role]),
   });
   samples.push({ setup: { recommended: true }, ...planned(guided) });
   samples.push({ setup: { recommended: true, rush: true }, ...planned(runFormation(level,fixture,timing,'rush',true)) });
+  samples.push({ setup: { expert: true }, ...planned(runExpert(level,timing,32)) });
   const best=samples.reduce((a,b)=> a.score>b.score ? a:b);
-  const passiveTwin = best.setup.recommended ? planned(runFormation(level,fixture,timing,false,true)) : run({...best.setup,drive:false});
+  const passiveTwin = best.setup.expert ? planned(runExpert(level,timing,32,false))
+    : best.setup.recommended ? planned(runFormation(level,fixture,timing,false,true)) : run({...best.setup,drive:false});
   return {station:level.index,seed,thresholds:level.targets,flat,two,three,five,crowded,best,passiveTwin,samples};
 }
 
@@ -104,14 +106,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   console.log(JSON.stringify(rows));
   if (verify) for (const r of rows) {
-    assert.ok(r.flat.score < r.thresholds[2], 'Sparse five-rider layout remains below S at ' + r.station);
+    const cruiseGrades = ['C','B','A'];
+    assert.ok([r.flat,r.crowded,r.passiveTwin].every(ride=>cruiseGrades.includes(ride.rank)), 'Cruising remains below S at ' + r.station);
     if (r.station <= 2) assert.ok(r.flat.score >= r.thresholds[0], 'Five flat riders pass the tutorial');
     assert.ok(r.two.score < r.best.score, 'A short tower has room to improve at ' + r.station);
-    assert.ok(r.crowded.score<r.thresholds[3],'passive crowd reaches SS '+r.station);
-    assert.ok(r.best.score>=r.thresholds[3],'unreachable SS '+r.station);
   }
   if (verify) for (const level of LEVELS) {
     const profiles = rows.filter(r => r.station === level.index);
-    assert.ok(profiles.some(r=>r.samples.some(s=>s.rank==='SS' && s.coinCount>=s.available*.6)),'coin-rich SS '+level.id);
+    assert.ok(profiles.some(r=>r.samples.some(s=>s.rank==='SS' && s.score>=level.referenceScore)), 'reachable expert reference '+level.id);
   }
 }

@@ -91,14 +91,12 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
   head.x = foot.x - p.spec.bone * sin;
   head.y = foot.y - p.spec.bone * cos;
   if (run.x > run.end + Math.max(p.spec.r0, p.spec.r1) + 4) {
-    if (p.typeId === 'thin' && world.skywalkAwards) {
+    if (p.typeId === 'thin' && world.skywalkClears) {
       (p.skywalks ??= new Set()).add(run.bridgeX);
-      const score = 6;
-      const previous = world.skywalkAwards.get(run.bridgeX) || 0;
-      if (score > previous) {
-        world.skywalkAwards.set(run.bridgeX, score);
+      if (!world.skywalkClears.has(run.bridgeX)) {
+        world.skywalkClears.add(run.bridgeX);
         world.bumpCombo(1);
-        world.events?.push({ type: 'skywalkScore', x: p.p0.x, y: p.p0.y, points: score - previous });
+        world.events?.push({ type: 'skywalkClear', x: p.p0.x, y: p.p0.y });
       }
     }
     if (run.timedJump && run.phase === 'exit' && run.vy > 0 && run.exitT < 1.5) {

@@ -372,6 +372,8 @@ def run(out):
             page.keyboard.up('ArrowLeft')
             advance_until(page, '^CRUISE$', 500, 50)
             page.keyboard.down('ArrowRight')
+            advance_until(page, '^CRATE SMASH!$', 6000, 50)
+            shot(page, 'qa-crate-smash')
             advance_until(page, '^LOW BRIDGE · HOLD A$', 9500)
             page.keyboard.up('ArrowRight')
             page.keyboard.down('a')
@@ -386,12 +388,15 @@ def run(out):
             page.keyboard.up('a')
             label(page, '^GRADE$')
             label(page, '^LOOKS GOLD ')
+            label(page, '^ROUTE LOOT$')
+            label(page, '^ON-TIME BONUS$')
             assert not page.evaluate("frameLabels.some(a => /pick a card|mystery card/i.test(a.text))")
             shot(page, 'qa-arrival-ticket')
             press_label(page, 'NEXT STATION')
             advance_until(page, '^CREW SPOTS LEFT$', 1200)
             assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).unlockedIdx") == 1
             checks.append('keyboard launch, toy chain, opposite keys, blur release, braking and direct next station')
+            checks.append('a driving impact breaks a crate and the arrival ticket shows loot and schedule')
             ctx.close()
 
             ctx, page = make(1280, 720)
@@ -406,6 +411,7 @@ def run(out):
             shot(page, 'shot-2-stacking')
 
             page.goto(origin + '/?level=2&lang=en')
+            label(page, '^LIFT GATE$')
             board_first(page)
             press_label(page, 'GO!')
             label(page, '^THROTTLE$')
