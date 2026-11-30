@@ -2116,6 +2116,19 @@ export class StageRenderer {
       this.drawSinglePerson(ctx, p, 1.0, world.time, world.speed, world, pose.supporting, pose, rivalIds.has(p.id));
       for (const hand of pose.palms) drawPalm(ctx, hand.owner.spec, hand.x, hand.y);
     }
+    if (world.isBoardingPhase()) {
+      for (const p of world.people) {
+        if (!p.boardingLocked) continue;
+        const { p0, p1 } = byPerson.get(p);
+        const x = (p0.x + p1.x) / 2 + 8;
+        const y = (p0.y + p1.y) / 2 + 3;
+        _rr(ctx, x - 3.3, y - 7.5, 6.6, 9, 3);
+        _st(ctx, CHAR_INK, 2.7); _st(ctx, '#fff0b5', 1.2);
+        _rr(ctx, x - 5, y - 2.4, 10, 8, 2);
+        _fi(ctx, '#ffce70'); _st(ctx, CHAR_INK, 1.35);
+        _ln(ctx, x, y + 0.4, x, y + 2.5, CHAR_INK, 1.35);
+      }
+    }
     _r(ctx);
   }
 

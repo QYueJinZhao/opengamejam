@@ -634,7 +634,7 @@ test('Arrival tickets expose the correct actions for campaign, daily, endless an
 });
 
 test('Campaign population follows the authored curve and all four roles consume one place each', () => {
-  assert.deepEqual(LEVELS.map(level => level.maxPop), [5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 9, 10, 10, 10]);
+  assert.deepEqual(LEVELS.map(level => level.maxPop), [7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 13, 14, 14, 14, 14]);
   assert.equal(WORLDS.length, 3);
   assert.equal(DECK_MAX, 4);
   const world = new World('s10', 17);
@@ -1422,6 +1422,8 @@ test('All modes score the same roster, immediate loot and schedule', () => {
 
 test('Endless clears trip-specific scoring and tips when advancing a wave', () => {
   const w = new World(buildEndlessLevel(1), 51);
+  w.launchAt(0, TRAIN.roofY - 12);
+  assert.ok(w.depart());
   w.closeCallCount = 2;
   w.hairlineCount = 1;
   w.perfectStop = true;
@@ -1432,7 +1434,10 @@ test('Endless clears trip-specific scoring and tips when advancing a wave', () =
   assert.equal(w.stationScore().onTimeBonus, 14);
   assert.equal(w.stationScore().crates, 16);
   assert.equal(w.arrivalTip(), 'accelerate');
-  w.continueEndlessWave(buildEndlessLevel(2));
+  w.phase = 'arrived';
+  w.computeArrivalBreakdown();
+  assert.ok(w.continueEndlessWave(buildEndlessLevel(2)));
+  assert.equal(w.scoreReceipt, null);
   assert.equal(w.stationScore().onTimeBonus, 0);
   assert.equal(w.stationScore().crates, 0);
   assert.equal(w.arrivalTip(), 'board');
@@ -1706,20 +1711,91 @@ test('Sumo pyramid keeps both shoulder anchors when departing', () => {
   assert.equal(single.people[1].legoTag, 'WOBBLY STACK');
 });
 
-test('Endless survivors use part of the next wave capacity without bonuses or gifts', () => {
-  assert.equal(buildEndlessLevel(1).maxPop, 6);
-  assert.equal(buildEndlessLevel(12).maxPop, 12);
-  assert.equal(buildEndlessLevel(40).maxPop, 12);
+test('Endless locks the arrival formation, allows new attachments and only refunds recruits', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 40].map(wave => buildEndlessLevel(wave).maxPop), [6, 9, 12, 15, 18, 18, 18]);
   const world = new World(buildEndlessLevel(1), 15);
-  for (const x of [-108, 108]) {
+  for (const x of [-52, 0, 52]) {
     world.launchAt(x, TRAIN.roofY - 12);
     stepSec(world, 0.35);
   }
-  world.continueEndlessWave(buildEndlessLevel(2));
-  assert.deepEqual([world.onBoardCount(), world.remainingPopulation()], [2, 5]);
-  assert.ok(world.startGrabCrew(world.people[0]));
+  const [left, lost, right] = world.people;
+  world.launchAt(left.p1.x, left.p1.y - 48);
+  stepSec(world, 0.35);
+  const top = world.people.at(-1);
+  assert.ok(world.depart());
+  lost.fallen = true;
+  world.phase = 'arrived';
+  world.onTimeBonus = 20;
+  world.computeArrivalBreakdown();
+  const pose = () => [left, right, top].map(({ p0, p1 }) => [p0.x, p0.y, p1.x, p1.y]);
+  const arrived = pose();
+  stepSec(world, 0.3);
+  assert.ok(world.continueEndlessWave(buildEndlessLevel(2)));
+  assert.ok(!world.continueEndlessWave(buildEndlessLevel(3)));
+  assert.deepEqual(world.people.map(p => p.id), [left.id, right.id, top.id]);
+  assert.deepEqual([world.onBoardCount(), world.remainingPopulation()], [3, 3]);
+  assert.ok(top.grips.some(grip => grip.targetId === left.id));
+  assert.equal(world.pickCrewAt(left.p1.x, left.p1.y), left);
+  assert.ok(!world.startGrabCrew(left));
+  assert.equal(world.undoLastBatch(), 0);
+  assert.equal(world.launchAt(top.p1.x, top.p1.y - 48), 1);
+  stepSec(world, 0.45);
+  const recruit = world.people.at(-1);
+  assert.ok(recruit.grips.some(grip => grip.targetId === top.id));
+  assert.ok(world.startGrabCrew(recruit));
   assert.ok(world.releaseGrabCrew(TRAIN.halfW + 70, -80).dismissed);
-  assert.deepEqual([world.onBoardCount(), world.remainingPopulation()], [1, 6]);
+  assert.equal(world.remainingPopulation(), 3);
+  assert.equal(world.launchAt(right.p1.x, right.p1.y - 48), 1);
+  assert.equal(world.undoLastBatch(), 1);
+  assert.ok(world.selectSquad('acrobat'));
+  const tieY = TRAIN.roofY - 38;
+  assert.equal(world.launchAt(0, tieY), 1);
+  stepSec(world, 0.35);
+  assert.deepEqual(world.people.at(-1).grips.filter(g => g.kind === 'tie').map(g => g.targetId).sort(), [left.id, right.id]);
+  assert.equal(world.undoLastBatch(), 1);
+  assert.ok(world.selectSquad('fat'));
+  assert.equal(world.launchAt(-115, TRAIN.roofY - 12), 1);
+  stepSec(world, 0.35);
+  assert.equal(world.people.at(-1).typeId, 'fat');
+  assert.equal(world.undoLastBatch(), 1);
+  assert.deepEqual(pose(), arrived);
+  assert.ok(world.depart());
+  assert.ok(world.people.every(p => !p.boardingLocked));
+  stepSec(world, 0.15);
+  assert.notDeepEqual(pose(), arrived);
+});
+
+test('Endless reserves space at the 18-rider ceiling and empty arrivals fail even with loot', async () => {
+  const world = new World(buildEndlessLevel(5), 19);
+  for (let i = 0; i < 18; i++) assert.equal(world.launchAt(-115 + i % 6 * 46, TRAIN.roofY - 12), 1);
+  assert.equal(world.launchAt(0, TRAIN.roofY - 12), 0);
+  assert.ok(world.depart());
+  world.people[0].fallen = true;
+  world.phase = 'arrived';
+  world.onTimeBonus = 20;
+  world.computeArrivalBreakdown();
+  assert.ok(world.continueEndlessWave(buildEndlessLevel(6)));
+  assert.deepEqual([world.onBoardCount(), world.remainingPopulation()], [17, 1]);
+  assert.equal(world.launchAt(0, TRAIN.roofY - 12), 1);
+  assert.ok(world.depart());
+  for (const rider of world.people) rider.fallen = true;
+  world.phase = 'arrived';
+  world.cratesBroken = 20;
+  world.computeArrivalBreakdown();
+  assert.ok(world.finalScore > world.level.targets[0]);
+  assert.equal(world.rankOf(world.finalScore).name, 'C');
+  assert.ok(!world.continueEndlessWave(buildEndlessLevel(7)));
+  const store = new ProgressStore();
+  const result = await store.settleArrival(world.level, world.rankScore(world.finalScore), 'C', world.finalCount);
+  assert.equal(result.earnedGold, 0);
+  const ui = new PokiUI();
+  const texts = [];
+  ui.beginResult();
+  ui.skipResult();
+  ui.draw({ ...mockCtx(), fillText: value => texts.push(value) },
+    { world, modal: 'result', progress: store, viewScale: 0.5 });
+  assert.ok(texts.includes('NO CREW ARRIVED'));
+  assert.equal(ui.hitboxes.find(box => box.primary).id, 'retry');
 });
 
 test('An unducked tall tower hits a low bridge at cruising speed', () => {

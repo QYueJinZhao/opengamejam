@@ -807,14 +807,16 @@ export class PokiUI {
       _tx(ctx, L('TOTAL SCORE', '总分'), left, y + 345, PETROL, F(21), _AL);
       _tx(ctx, String(world.finalScore), left, y + 390, INK, F(53), _AL);
       const progressX = left + 166, progressW = totalX - progressX;
-      const goal = needsDriving ? L('DRIVE FOR B OR ABOVE', '参与驾驶可获 B 及以上')
+      const goal = world.endlessCrewLost ? L('NO CREW ARRIVED', '没有乘客到站')
+        : needsDriving ? L('DRIVE FOR B OR ABOVE', '参与驾驶可获 B 及以上')
         : needsSchedule ? L('ON TIME FOR S / SS', '准点可获 S / SS')
         : gap ? L(gap.need + ' PTS TO ' + gap.label, '距 ' + gap.label + ' 还差 ' + gap.need + ' 分')
         : L('SS TARGET REACHED', '已达到 SS 目标');
       ctx.font = F(19); ctx.fillStyle = PETROL; ctx.textAlign = _AL;
       ctx.fillText(goal, progressX, y + 351, progressW);
       _bx(ctx, progressX, y + 365, progressW, 12, 6, '#e7e5d8');
-      const ratio = needsDriving ? world.rankScore(world.finalScore) / level.targets[0]
+      const ratio = world.endlessCrewLost ? 0
+        : needsDriving ? world.rankScore(world.finalScore) / level.targets[0]
         : world.finalScore / (gap?.target || level.targets[3]);
       const filled = Math.min(1, ratio) * progressW;
       if (filled > 0) _bx(ctx, progressX, y + 365, filled, 12, Math.min(6, filled / 2), PETROL);
@@ -915,7 +917,7 @@ export class PokiUI {
   drawResultActions(ctx, world, progress, meta, passed, left, right, y) {
     const { level } = world;
     let next = { id: 'next_level', label: L('NEXT STATION  ▶', '下一站  ▶') };
-    const restart = { id: 'retry', label: world.phase === 'crashed' ? L('RETRY SAME CREW', '原阵重来') : L('RESTART', '重来') };
+    const restart = { id: 'retry', label: world.phase === 'crashed' && !level.isEndless ? L('RETRY SAME CREW', '原阵重来') : L('RESTART', '重来') };
     let other = restart;
     if (!passed) {
       next = other;

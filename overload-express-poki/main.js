@@ -211,7 +211,7 @@ function startLevelObj(levelObj, { showTitle = false, layout = null } = {}) {
 
 function launchNextEndlessWave() {
   const nextWave = (world.level.wave || 1) + 1;
-  world.continueEndlessWave(buildEndlessLevel(nextWave));
+  if (!world.continueEndlessWave(buildEndlessLevel(nextWave))) return;
 
   resultMeta = {};
 
@@ -219,7 +219,6 @@ function launchNextEndlessWave() {
   uiMode = 'play';
   resetTripEffects();
   audio.fanfare();
-  _toast(L(`WAVE ${nextWave} — LET'S ROLL!`, `第 ${nextWave} 波 — 准备出发！`));
   resumeGameplay();
 }
 
@@ -363,7 +362,7 @@ async function handleTapButton(box) {
       restartStation();
       break;
     case 'retry':
-      if (world.phase === 'crashed') startLevelObj(world.level, { layout: world.departureLayout });
+      if (world.phase === 'crashed' && !world.level.isEndless) startLevelObj(world.level, { layout: world.departureLayout });
       else restartStation();
       break;
     case 'next_level': {
@@ -435,7 +434,9 @@ platform.onPointerDown((pts) => {
       const scene = stage.virtualToScene(vx, vy);
       const groundY = scene.y - GROUND_Y;
       const picked = world.pickCrewAt(local.x, local.y, scene.x - ORIGIN_X, groundY);
-      if (picked && world.startGrabCrew(picked)) {
+      if (picked?.boardingLocked) {
+        _toast(L('VETERAN · SEAT LOCKED', '老乘客 · 位置已锁定'), 1.4);
+      } else if (picked && world.startGrabCrew(picked)) {
         grabPtrId = pt.id;
         grabScreenStart = { x: pt.x, y: pt.y };
         if (picked.waiting) world.moveGrabCrew(local.x, local.y, groundY);
@@ -794,7 +795,8 @@ function handleEvents() {
       audio.whistle();
       _shk(7);
     } else if (ev.type === 'endlessWave') {
-      _toast(L('WAVE ' + ev.wave + ' · ' + ev.population + ' CREW SPOTS', '第 ' + ev.wave + ' 波 · 可上车 ' + ev.population + ' 人'), 1.8);
+      _toast(L(`WAVE ${ev.wave} · ${ev.veterans} LOCKED · +${ev.population} SEATS`,
+        `第 ${ev.wave} 波 · ${ev.veterans} 人锁定 · 新增 ${ev.population} 位`), 2);
     } else if (ev.type === 'rollRisk') {
       audio.fall();
     } else if (ev.type === 'crash' && uiMode === 'play') {
@@ -972,7 +974,8 @@ function tick(now) {
     if (!world.grabbedPerson && ui.isInPlayArea(vx, vy)) {
       const loc = stage.virtualToTrain(vx, vy, world);
       const scene = stage.virtualToScene(vx, vy);
-      if (world.pickCrewAt(loc.x, loc.y, scene.x - ORIGIN_X, scene.y - GROUND_Y)) cursor = 'grab';
+      const picked = world.pickCrewAt(loc.x, loc.y, scene.x - ORIGIN_X, scene.y - GROUND_Y);
+      if (picked) cursor = picked.boardingLocked ? 'not-allowed' : 'grab';
       else if (world.crewDropZone(loc.x, loc.y, scene.y - GROUND_Y) !== 'platform') previewPt = loc;
     }
   }

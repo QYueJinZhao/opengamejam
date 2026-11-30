@@ -1148,7 +1148,7 @@ test('a boosted crest sends the train off the rails into the air and braking tak
 });
 
 test('campaign populations, first launch opportunities, and black-bridge variety follow the driving layout', () => {
-  const limits = [[5, 7], [7, 9], [8, 10]];
+  const limits = [[7, 10], [10, 13], [13, 14]];
   for (const level of LEVELS) {
     const [low, high] = limits[level.world - 1];
     assert.ok(level.maxPop >= low && level.maxPop <= high, level.id);

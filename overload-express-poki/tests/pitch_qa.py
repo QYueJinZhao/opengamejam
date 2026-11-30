@@ -175,7 +175,7 @@ def run(out):
             ctx, page = make(640, 360)
             page.goto(origin + '/?lang=en')
             advance_until(page, '^CLICK THE ROOF$', 1000)
-            assert seats(page) == '5'
+            assert seats(page) == '7'
             assert not page.evaluate("frameLabels.some(a => /BANKED|HELD|COINS|ROW 3/.test(a.text))")
             shot(page, 'boarding-640')
             checks.append('first visit boards directly with one unlocked role and a single-line HUD')
@@ -272,7 +272,7 @@ def run(out):
             for x in (249, 276, 300, 326, 350):
                 page.mouse.click(x, 181)
                 page.clock.run_for(350)
-            assert seats(page) == '0'
+            assert seats(page) == '2'
             for y in range(171, 197, 2):
                 page.mouse.move(300, y)
                 page.clock.run_for(32)
@@ -307,9 +307,9 @@ def run(out):
             press_label(page, '^RESTART$')
             page.clock.run_for(300)
             label(page, '^CLICK THE ROOF$')
-            assert seats(page) == '5'
+            assert seats(page) == '7'
             page.clock.run_for(800)
-            assert seats(page) == '5'
+            assert seats(page) == '7'
             assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).unlockedIdx") == 1
             checks.append('a real D plus S drive unlocks the next station and Restart returns to empty boarding')
             page.goto(origin + '/?lang=en')
@@ -320,13 +320,58 @@ def run(out):
             checks.append('returning title exposes a riveted sign, ticket and icon navigation')
             ctx.close()
 
+            ctx, page = make(640, 360, save=dict(scoreVersion=15, unlockedIdx=6, hasPlayed=True))
+            page.goto(origin + '/?lang=en')
+            advance_until(page, '^▶  PLAY$', 1000)
+            toolbar(page, 'map')
+            press_label(page, 'ENDLESS MODE')
+            advance_until(page, '^SEATS$', 700)
+            assert seats(page) == '6'
+            for x in (249, 300, 350):
+                page.mouse.click(x, 181)
+                page.clock.run_for(350)
+            assert seats(page) == '3'
+            page.keyboard.press('Space')
+            page.keyboard.down('d')
+            page.keyboard.down('s')
+            advance_until(page, '^GRADE$', 40000, 200)
+            page.keyboard.up('d')
+            page.keyboard.up('s')
+            page.clock.run_for(1250)
+            press_label(page, '^NEXT WAVE')
+            advance_until(page, r'^WAVE 2 · 3 LOCKED · \+3 SEATS$', 800)
+            assert seats(page) == '3'
+            for y in range(146, 198, 3):
+                page.mouse.move(300, y)
+                page.clock.run_for(32)
+                if page.locator('#game').evaluate('(canvas) => canvas.style.cursor') == 'not-allowed':
+                    break
+            else:
+                raise AssertionError('Expected to find the locked rider on the next wave')
+            page.mouse.down()
+            page.mouse.move(318, 113, steps=4)
+            page.mouse.up()
+            advance_until(page, 'SEAT LOCKED', 700)
+            assert seats(page) == '3'
+            page.mouse.click(225, 181)
+            page.clock.run_for(350)
+            assert seats(page) == '2'
+            page.keyboard.press('z')
+            page.clock.run_for(100)
+            assert seats(page) == '3'
+            page.mouse.move(600, 326)
+            page.clock.run_for(32)
+            shot(page, 'endless-locked-crew-640')
+            checks.append('Endless carries three actual survivors, blocks a veteran drag and only undoes a recruit')
+            ctx.close()
+
             ctx, page = make(640, 360)
             page.goto(origin + '/?lang=en')
             advance_until(page, '^CLICK THE ROOF$', 1000)
             for x in (228, 251, 274):
                 page.mouse.click(x, 180)
                 page.clock.run_for(350)
-            assert seats(page) == '2'
+            assert seats(page) == '4'
             page.keyboard.press('Space')
             page.keyboard.down('d')
             page.clock.run_for(1500)

@@ -191,6 +191,7 @@ function checkCampaign() {
     const world = new World(level, 1000 + 97 * level.index);
     buildFormation(world, FORMATION_GUIDES[level.id].recipe, true);
     assert.ok(world.depart(), level.id);
+    assert.equal(world.departCount, level.maxPop, level.id + ' full campaign crew');
     const samplePhysics = recordRide(world);
     const interactions = [{ time: 0, type: 'depart' }];
     const crossed = new Set();
@@ -253,12 +254,8 @@ function checkIdleSumos() {
     assert.ok(world.depart(), level.id);
     assert.equal(world.departCount, level.maxPop, level.id);
     assert.ok(world.people.every(rider => rider.boardingLayer === 1 && rider.typeId === 'fat'), level.id);
-    if (drive) {
-      world.setDriveInput(1);
-      advance(world, Math.ceil(.08 / DT));
-      world.setDriveInput(0);
-    }
     for (let tick = 0; tick < 180 / DT && world.phase === 'running'; tick++) {
+      if (drive) referenceDrive(world);
       world.step(DT);
       world.drainEvents();
     }
