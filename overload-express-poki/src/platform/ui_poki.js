@@ -401,7 +401,7 @@ export class PokiUI {
     else if (modal === 'score_guide') this.drawScoreGuide(ctx, leftV, rightV, Boolean(world.level.trackDecisions));
     else if (modal === 'garage') this.drawGarageModal(ctx, progress, leftV, rightV, world.level);
     else if (modal === 'result') this.drawResultModal(ctx, world, progress, resultMeta, leftV, rightV);
-    else if (modal === 'pause') this.drawPauseModal(ctx, muted, bgmMuted, leftV, rightV, world);
+    else if (modal === 'pause') this.drawPauseModal(ctx, muted, bgmMuted, leftV, rightV);
     if (this.panelScale > 1) ctx.restore();
 
     if (this.toast && modal !== 'result' && (modal || world.phase !== 'running')) {
@@ -822,7 +822,7 @@ export class PokiUI {
     this.drawResultPhoto(ctx, split + 24, right, y, rank, stamp);
     this.drawResultWallet(ctx, progress, meta, level.isEndless, split + 16, right, y, w > 704);
     this.resultSeam(ctx, left, y + 454, right - left);
-    if (this.resultReady()) this.drawResultActions(ctx, world, progress, meta, passed, rank, left, right, y);
+    if (this.resultReady()) this.drawResultActions(ctx, world, progress, meta, passed, left, right, y);
     ctx.restore();
 
     const focus = this.hitboxes[this.resultFocus];
@@ -902,13 +902,13 @@ export class PokiUI {
     }
   }
 
-  drawResultActions(ctx, world, progress, meta, passed, rank, left, right, y) {
+  drawResultActions(ctx, world, progress, meta, passed, left, right, y) {
     const { level } = world;
     let next = { id: 'next_level', label: L('NEXT STATION  ▶', '下一站  ▶') };
-    let other = { id: 'retry', label: rank.idx < 3 ? L('REPLAY FOR S', '原阵冲 S') : L('BEAT RECORD', '再刷纪录') };
+    let other = { id: 'retry', label: L('RESTART', '重来') };
     if (!passed) {
-      next = { id: 'retry', label: L('SAME CREW AGAIN', '原阵再来') };
-      other = { id: 'adjust_formation', label: L('ADJUST CREW', '调整阵型') };
+      next = other;
+      other = null;
     } else if (meta.gate) {
       next = { id: 'open_gate_map', label: L('FIND S MEDALS', '去补 S 勋章') };
       if (meta.gateAdAvailable) other = { id: 'ad_chapter_gate', label: L('AD · OPEN CHAPTER', '看广告提前解锁'), station: meta.gate.station };
@@ -1206,7 +1206,7 @@ export class PokiUI {
     this.resultAction(ctx, 'equip_cosmetic', text, x, y, 208, 46, 'ticket', { skinId: skin.id });
   }
 
-  drawPauseModal(ctx, muted, bgmMuted, leftV, rightV, world) {
+  drawPauseModal(ctx, muted, bgmMuted, leftV, rightV) {
     this.drawBackdrop(ctx, leftV, rightV);
     const w = 580, h = 548;
     const x = (VW - w) / 2, y = (VH - h) / 2;
@@ -1215,7 +1215,7 @@ export class PokiUI {
     this.drawTicket(ctx, x + 24, y + 68, w - 48, 72, L('▶  RESUME', '▶  继续'));
     this.addBox('close_modal', x + 24, y + 68, w - 48, 72);
     _tx(ctx, L('A / D  ·  BRAKE / THROTTLE', 'A / D  ·  刹车 / 油门'), VW / 2, y + 168, INK, F(19), _AC);
-    _tx(ctx, L('W / SPACE  ·  JUMP     S  ·  DUCK', 'W / 空格  ·  跳跃     S  ·  缩头'), VW / 2, y + 195, INK, F(19), _AC);
+    _tx(ctx, L('W / SPACE  ·  TOP SPRINTER JUMPS     S  ·  DUCK', 'W / 空格  ·  顶层跑酷仔跳跃     S  ·  缩头'), VW / 2, y + 195, INK, F(19), _AC);
     const options = [
       ['open_stations', L('ROUTE MAP', '站点地图'), 'train'],
       ['open_garage', L('GARAGE', '车库'), 'wrench'],
@@ -1229,7 +1229,6 @@ export class PokiUI {
       const bx = x + 24 + (i % 2) * (half + 12);
       this.drawTool(ctx, id, bx + half, y + 218 + Math.floor(i / 2) * 72, half, 60, label, icon);
     });
-    const replay = world?.phase === 'running' && !world.level.isEndless && world.departSnapshot;
-    this.drawTool(ctx, 'reset', x + w - 24, y + 452, w - 48, 69, replay ? L('REPLAY THIS CREW', '用原阵型重跑') : L('RESTART STATION', '重新开始本站'), 'reset');
+    this.drawTool(ctx, 'reset', x + w - 24, y + 452, w - 48, 69, L('RESTART STATION', '重新开始本站'), 'reset');
   }
 }

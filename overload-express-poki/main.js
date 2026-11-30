@@ -228,12 +228,7 @@ function startMainLevel(idx, showTitle = false, preview = false) {
 }
 
 function restartStation() {
-  const snapshot = world.phase === 'running' && !world.level.isEndless ? world.departSnapshot : null;
   startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level);
-  if (snapshot) {
-    world.departSnapshot = snapshot;
-    if (world.restoreDepartSnapshotToLoading()) world.depart();
-  }
 }
 
 function pauseForAd() {
@@ -361,23 +356,10 @@ async function handleTapButton(box) {
       _toast(audio.bgmMuted ? L('MUSIC OFF', '背景音乐已关') : L('MUSIC ON', '背景音乐已开'), 1.2);
       break;
     case 'reset':
+    case 'retry':
       // Poki QA Rule: Mid-run reset NEVER fires an interstitial Commercial Break!
       restartStation();
       break;
-    case 'adjust_formation':
-    case 'retry': {
-      if (world.restoreDepartSnapshotToLoading()) {
-        clearDriveInput();
-        modal = null;
-        resultMeta = {};
-        resetTripEffects();
-        resumeGameplay();
-        if (box.id === 'retry') world.depart();
-      } else {
-        startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level);
-      }
-      break;
-    }
     case 'next_level': {
       const index = box.idx ?? LEVELS.findIndex(level => level.id === world.level.id) + 1;
       if (index > 0 && index < LEVELS.length && progress.isLevelUnlocked(index)) {
@@ -960,7 +942,9 @@ function tick(now) {
 
   // Hover preview for physical placement on the roof.
   const grabbed = world.grabbedPerson;
-  let previewPt = grabbed ? { x: grabbed.p0.x, y: grabbed.p0.y + grabbed.spec.bone / 2 } : sprayPt;
+  let previewPt = grabbed
+    ? (grabbed.dragZone === 'train' ? { x: grabbed.p1.x, y: grabbed.p1.y + grabbed.spec.bone / 2 } : null)
+    : sprayPt;
   let cursor = grabbed ? 'grabbing' : '';
   if (!previewPt && uiMode === 'play' && !modal && world.phase === _S1 && platform.hover.active) {
     const { vx, vy } = screenToVirtual(platform.hover.x, platform.hover.y);

@@ -81,12 +81,19 @@ function checkInput() {
   jump.setJumpHeld(true);
   assert.ok(jump.requestJump());
   let ticks = 0;
-  while (!jump.suspension.airborne && ticks < 12) {
+  const runner = jump.people[0];
+  while (!(runner.hopOffset < 0) && ticks < 12) {
     jump.step(DT);
     ticks++;
   }
-  const delayMs = jump.suspension.airborne ? ticks * DT * 1000 : null;
-  check('jump', delayMs !== null && delayMs <= limits.jumpMs, { delayMs, ticks });
+  const delayMs = runner.hopOffset < 0 ? ticks * DT * 1000 : null;
+  let height = 0;
+  for (let tick = 0; tick < 48; tick++) {
+    height = Math.max(height, -runner.hopOffset);
+    jump.step(DT);
+  }
+  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 18 && height <= 22 && !jump.suspension.airborne,
+    { delayMs, ticks, height });
 }
 
 function recordRide(world) {
@@ -143,7 +150,7 @@ function referenceDrive(world) {
   const jump = (bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182) ||
     world.level.ramps.some(ramp => world.trainX >= ramp.x - 112 && world.trainX < ramp.x - 38);
   world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
-  if (jump && world.jumpCooldown <= 0 && !world.jumpConsumed) {
+  if (jump && world.jumpCooldown <= 0) {
     world.setJumpHeld(true);
     world.requestJump();
   }
@@ -218,7 +225,7 @@ function checkCampaign() {
     const arrived = world.phase === 'arrived';
     const physics = samplePhysics();
     check('interaction-density', arrived && longest.seconds <= limits.gap + 1e-9 && actions >= limits.actions,
-      { station: level.id, arrived, actions, interactions: interactions.length - 2, longest });
+      { station: level.id, arrived, actions, interactions: interactions.length - 2, runTime: world.runTime, longest });
     check('physical-consistency', arrived && !physics.unsupported.length && physics.maxAirAccel === 0 &&
       physics.maxAirSpeedChange === 0, { station: level.id, ...physics });
   }

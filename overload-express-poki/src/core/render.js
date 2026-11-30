@@ -869,6 +869,9 @@ export class StageRenderer {
     _sv(ctx);
     _tr(ctx,ORIGIN_X, this.trainBaseY(world));
     _rt(ctx,world.tilt);
+    for (const p of world.people) {
+      if (p.fallMotion?.alpha > 0) this.drawSinglePerson(ctx, p, p.fallMotion.alpha, world.time, 0, world);
+    }
     this.drawTrainBody(ctx, world, skin);
     this.drawAnchors(ctx, world);
     const royalRivals = world.kingRivals();
@@ -876,20 +879,6 @@ export class StageRenderer {
     this.drawPeople(ctx, world, rivalIds);
     if (showPlayHud) this.drawRoyalRivals(ctx, world, royalRivals, rivalIds);
     this.drawLooseCrowns(ctx, world);
-    if (world.grabbedPerson) {
-      const gp = world.grabbedPerson;
-      _sv(ctx);
-      if (gp.waiting) this.drawSinglePerson(ctx, gp, 1, world.time, 0, world);
-      if (gp.dragZone !== 'train') {
-        const refund = gp.dragZone === 'refund';
-        _rb(ctx, gp.p1.x - 49, gp.p1.y - 45, 98, 26, 8, refund ? '#923d34' : '#195959', _C0, 2);
-        _fs(ctx,_C1); _fn(ctx,'800 16px ' + FONT); _ta(ctx,_AC);
-        _ft(ctx,refund ? L('REMOVE RIDER', '移出乘客') : L('PLATFORM', '站台暂放'), gp.p1.x, gp.p1.y - 26);
-      } else {
-        _el(ctx, gp.p0.x, _mn(TRAIN.roofY, gp.p0.y + 4), 16, 5, 0, 'rgba(250,204,21,0.32)', _C2, 2);
-      }
-      _r(ctx);
-    }
     if (showPlayHud && world.isBoardingPhase()) {
       // Subtle cyan sweat-drop warning on fragile high-stack crew with <= 1 grip
       for (const p of world.people) {
@@ -1049,6 +1038,20 @@ export class StageRenderer {
     }
     this.drawSparksAndConfetti(ctx);
     if (showPlayHud) this.drawPops(ctx);
+    if (world.grabbedPerson && showPlayHud) {
+      const p = world.grabbedPerson;
+      _sv(ctx);
+      _tr(ctx, ORIGIN_X, this.trainBaseY(world));
+      _rt(ctx, world.tilt);
+      this.drawSinglePerson(ctx, p, 1, world.time, 0, world);
+      if (p.dragZone !== 'train') {
+        const refund = p.dragZone === 'refund';
+        _rb(ctx, p.p1.x - 49, p.p1.y - 45, 98, 26, 8, refund ? '#923d34' : '#195959', _C0, 2);
+        _fs(ctx, _C1); _fn(ctx, '800 16px ' + FONT); _ta(ctx, _AC);
+        _ft(ctx, refund ? L('REMOVE RIDER', '移出乘客') : L('PLATFORM', '站台暂放'), p.p1.x, p.p1.y - 26);
+      }
+      _r(ctx);
+    }
     _r(ctx);
 
   }
@@ -1983,6 +1986,7 @@ export class StageRenderer {
 
     _sv(ctx);
     for (const p of world.people) {
+      if (p.grabbed || p.fallen) continue;
       const pose = byPerson.get(p);
       this.drawSinglePerson(ctx, p, 1.0, world.time, world.speed, world, pose.supporting, pose, rivalIds.has(p.id));
       for (const hand of pose.palms) drawPalm(ctx, hand.owner.spec, hand.x, hand.y);
@@ -1997,8 +2001,11 @@ export class StageRenderer {
     const dy = p1.y - p0.y;
     const bodyLen = _mx(8, _hy(dx, dy));
     const ang = Math.atan2(dy, dx) + _PI / 2;
+    const rightX = _cs(ang), rightY = _sn(ang);
+    const seated = Boolean(p.fallMotion?.landed);
+    const mounted = !p.fallen && !p.grabbed && !p.flying && p.grips.some(g => g.kind === 'shoulder');
     const swaying = p.swayUntil > (world?.runTime ?? Infinity);
-    const taut = spec.id === _S4 && (p.geckoMode === 'tie' || p.geckoMode === 'span');
+    const taut = !p.fallen && !p.grabbed && spec.id === _S4 && (p.geckoMode === 'tie' || p.geckoMode === 'span');
     const strained = swaying || world?.tipWarning?.riderId === p.id || rival ||
       pose?.carriesKing || (p.strainMax || 0) > (taut ? 0.4 : 0.74);
     const mood = p.fallen || p.grabbed ? 'panic' : p.mood === 'cheer' ? 'victory'
@@ -2084,30 +2091,61 @@ export class StageRenderer {
     }
 
     // 随速度和姿态变化的腿部动作。
-    const kickFreq = p.fallen ? 24 : cheering ? 11 : isWaiter ? (speed > 40 ? 14 : 3) : (speed > 80 ? 15 : 5);
-    const kickAmp = p.fallen ? 10 : cheering ? 4 : isWaiter ? (speed > 40 ? 6 : 0.6) : (p.grips && p.grips.length === 0 ? 7 : speed > 120 ? 5 : 1.5);
+    const kickFreq = p.fallen ? 9 : cheering ? 11 : isWaiter ? (speed > 40 ? 14 : 3) : (speed > 80 ? 15 : 5);
+    const kickAmp = this.reduceMotion || seated || mounted || taut ? 0 : p.fallen ? 3 : cheering ? 4
+      : isWaiter ? (speed > 40 ? 6 : 0.6) : (p.grips.length === 0 ? 7 : speed > 120 ? 5 : 1.5);
     const legLen = legLength(spec);
     const cycle = spec.id === _T0 && p.grabbed && !this.reduceMotion;
     const crossed = spec.id === _T3 && p.royalSeat === 'iron' && !p.grabbed && !p.fallen;
-    const phase = time * (cycle ? 28 : kickFreq) + (p.id || 0) * 1.7;
+    const phase = time * (cycle ? 15 : kickFreq) + (p.id || 0) * 1.7;
+    const nearRoof = world && !p.grabbed && !p.fallen && !p.flying && !p.bridgeRun && !p.returning && !isWaiter && !mounted &&
+      _ab(p0.x) <= TRAIN.halfW && _ab(p0.y - (TRAIN.roofY - spec.r0)) <= 8 &&
+      !(world.level.roofGap && p0.x > world.level.roofGap.minX && p0.x < world.level.roofGap.maxX);
+    _sv(ctx);
+    if (mounted) {
+      for (const grip of p.grips) {
+        const support = grip.kind === 'shoulder' && grip.targetPart === 1 && this.gripPoses.byId.get(grip.targetId);
+        if (!support || support.grabbed || support.fallen) continue;
+        const tx = support.p1.x - support.p0.x, ty = support.p1.y - support.p0.y;
+        const length = _hy(tx, ty) || 1;
+        const radius = support.spec.r1;
+        const x = support.p1.x + tx / length * radius * .48;
+        const y = support.p1.y + ty / length * radius * .48 + cheerOffset(support, time);
+        // Paint the climbing boots behind the supporting rider's face.
+        _bp(ctx);
+        ctx.rect(p0.x - 130, y0 - 130, 260, 260);
+        _mt(ctx, x + radius, y);
+        _el(ctx, x, y, radius, radius * .88, 0, 0, PI2);
+        ctx.clip('evenodd');
+      }
+    }
     _lc(ctx,_RD);
     ctx.lineJoin = _RD;
     for (const side of [-1, 1]) {
-      const hipX = p0.x + side * (spec.id === _T1 ? 12.5 : spec.id === _T0 ? 4.8 : spec.r0 * 0.44);
-      const hipY = y0 + spec.r0 * 0.30;
+      const hipSide = side * (spec.id === _T1 ? 12.5 : spec.id === _T0 ? 4.8 : spec.r0 * 0.44);
+      const hipDrop = mounted || seated || taut ? spec.r0 * 0.12 : spec.r0 * 0.30;
       const swing = _sn(phase + (side > 0 ? _PI : 0)) * kickAmp;
-      const footX = crossed ? p0.x - side * 6 : hipX + side * (spec.id === _T1 ? 3.5 : cheering ? 5 : 2.5) + swing * (cycle ? 1.65 : 1) - (isWaiter ? 0 : _mn(6, speed * 0.012));
-      const footY = crossed ? hipY + legLen - (side > 0 ? 8 : 4)
-        : runningOnDeck ? y0 + spec.r0 - 5 - _mx(0, swing)
-        : hipY + legLen - (cycle ? 5 + 5 * _cs(phase + side * Math.PI / 2) : 0);
-      _ln(ctx, hipX, hipY, footX, footY, CHAR_INK, spec.id === _T1 ? 11.4 : 6);
-      _ln(ctx, hipX, hipY, footX, footY, spec.pants, spec.id === _T1 ? 7.2 : 3.2);
+      const footSide = crossed ? -side * 5 : hipSide + side * (seated ? 6 : mounted || taut ? 3.5 : cheering ? 5 : 2.5)
+        + swing - (isWaiter || mounted || seated ? 0 : _mn(6, speed * 0.012));
+      const footDrop = crossed ? hipDrop + 4 : mounted || taut ? hipDrop + 4.5 : seated ? hipDrop + 4
+        : runningOnDeck ? spec.r0 - 5 - _mx(0, swing)
+        : hipDrop + legLen - (cycle ? 5 + 4 * _cs(phase + side * _PI / 2) : 0);
+      const hipX = p0.x + hipSide * rightX - hipDrop * rightY;
+      const hipY = y0 + hipSide * rightY + hipDrop * rightX;
+      const footX = p0.x + footSide * rightX - footDrop * rightY;
+      const footY = nearRoof && !cheering ? _mn(TRAIN.roofY - 6, y0 + footSide * rightY + footDrop * rightX)
+        : y0 + footSide * rightY + footDrop * rightX;
+      const kneeX = (hipX + footX) * 0.5 + (mounted || seated || taut ? side * rightX * 4 : 0);
+      const kneeY = (hipY + footY) * 0.5 - (mounted || seated || taut ? rightX * 3.5 : 0);
+      _m2(ctx, hipX, hipY, kneeX, kneeY); _lt(ctx, footX, footY); _st(ctx, CHAR_INK, spec.id === _T1 ? 11.4 : 6);
+      _m2(ctx, hipX, hipY, kneeX, kneeY); _lt(ctx, footX, footY); _st(ctx, spec.pants, spec.id === _T1 ? 7.2 : 3.2);
       // 统一暖复古绘本厚底圆头鞋
       _fs(ctx,spec.id === _T0 ? '#D9534F' : spec.id === _S4 ? '#FFF7E8' : spec.id === _T1 ? (spec.shoe || '#3F322D') : '#232738');
       _ss(ctx,CHAR_INK); _lw(ctx,2.1);
-      _bp(ctx); _el(ctx,footX + side * 1.8, footY + 1.2, spec.id === _T1 ? 8.2 : spec.id === _S4 ? 7 : 5.6, spec.id === _T1 ? 4.4 : 3.8, 0, 0, PI2); _f0(ctx); _s0(ctx);
+      _bp(ctx); _el(ctx,footX + side * 1.8, footY + 1.2, spec.id === _T1 ? 8.2 : spec.id === _S4 ? 7 : 5.6, spec.id === _T1 ? 4.4 : 3.8, seated ? -(world?.tilt || 0) : ang * .55, 0, PI2); _f0(ctx); _s0(ctx);
       if (spec.id === _S4) _ln(ctx, footX - 4, footY + 3, footX + 4, footY + 3, '#4cba73', 1.7);
     }
+    _r(ctx);
 
     // 2) 全员统一厚实绘本摆动手臂（胖叔托举队友/欢呼时双臂高举）
     const fatLifting = spec.id === _T1 && !p.fallen && (supporting || cheering);
@@ -2117,11 +2155,14 @@ export class StageRenderer {
     for (const side of [-1, 1]) {
       const hand = pose && pose.hands[side < 0 ? 0 : 1];
       const attached = hand && hand.grip;
-      const shX = hand ? hand.sx : p1.x + side * shoulderSpan(spec);
-      const shY = hand ? hand.sy : y1 + (spec.id === _T1 ? 5 : 4);
+      const shX = hand ? hand.sx : p1.x + side * shoulderSpan(spec) * rightX - 4 * rightY;
+      const shY = hand ? hand.sy : y1 + side * shoulderSpan(spec) * rightY + 4 * rightX;
       let handX; let handY; let elbowX; let elbowY;
       if (attached) {
         handX = hand.x; handY = hand.y; elbowX = hand.ex; elbowY = hand.ey;
+      } else if (seated) {
+        handX = p0.x + side * (spec.r0 * 0.66 + 4); handY = y0 + 1;
+        elbowX = (shX + handX) * .5 + side * 4; elbowY = (shY + handY) * .5;
       } else if (spec.id === _T1 && p.grabbed) {
         handX = mx + side * 6; handY = my + 7;
         elbowX = mx + side * 23; elbowY = my + 5;
@@ -2137,7 +2178,7 @@ export class StageRenderer {
         elbowY = (shY + handY) * 0.5 + 3.5;
       } else {
         const waveA = waving
-          ? _PI * 0.42 * side + _sn(time * 20 + (p.id || 0) + side) * 0.45
+          ? _PI * 0.42 * side + _sn(time * (p.fallen ? 9 : 20) + (p.id || 0) + side) * (p.fallen ? 0.16 : 0.45)
           : side * (spec.id === _T1 ? 0.72 : 0.65);
         handX = shX + _sn(waveA) * armLen;
         handY = shY + (waving ? -_ab(_cs(waveA)) * armLen * 0.65 : _cs(waveA) * armLen * 0.72);
@@ -2257,7 +2298,7 @@ export class StageRenderer {
 
     // 6) 头部（全员统一绘本头身比例，不再偏移缩放胖叔头部！）
     _sv(ctx);
-    _tr(ctx,p1.x, y1 - spec.r1 * 0.48);
+    _tr(ctx, p1.x + rightY * spec.r1 * 0.48, y1 - rightX * spec.r1 * 0.48);
     _rt(ctx,ang * 0.45);
     const hr = spec.id === _T1 ? spec.r1 * 0.86 : _mx(10.2, spec.r1 * 0.90);
     const quiver = this.reduceMotion || !strained ? 0 : _sn(time * 40 + p.id) * (taut ? 2 : 1);
@@ -2361,6 +2402,7 @@ export class StageRenderer {
       _s0(ctx);
       _r(ctx);
 
+      if (moved || slot.support || slot.shoulderPair || slot.cableSeat) continue;
       const spec = TYPE_MAP[slot.typeId];
       const sway = wobblySumo ? _sn(world.time * 16) * 4 : 0;
       this.drawSinglePerson(ctx, {

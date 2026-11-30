@@ -5,6 +5,12 @@ const TRACKS = [
   'rdyfpyrb', 'rwuldrwu', 'rudwpkdu', 'ryusdyrw', 'rujryjdu', 'rgyfkhsL',
 ];
 
+const EXTENDED_BEATS = [
+  'wu', 'dw', 'wd', 'fw', 'dw', 'ws',
+  'sw', 'wf', 'dw', 'uw', 'sw', 'ws',
+  'fw', 'sw', 'dw', 'ws', 'sw', 'wf',
+];
+
 const CRATE_BEATS = {
   1: [1.63, 4.58, 6.55], 4: [1.74, 3.52, 6.52], 6: [2.7, 3.55, 5.7, 6.55],
   7: [1.73, 2.62, 5.62, 6.5], 8: [2.24, 2.65, 3.14, 6.65],
@@ -21,8 +27,10 @@ export function campaignTrack(level) {
   const slopes = [], ramps = [], tunnels = [], terrain = [];
   let passingExpress;
 
-  const distance = Math.round(maxSpeed * 17.05);
-  const route = TRACKS[index - 1];
+  const baseRoute = TRACKS[index - 1];
+  const extra = EXTENDED_BEATS[index - 1];
+  const route = baseRoute.slice(0, -1) + extra + baseRoute.at(-1);
+  const distance = Math.round(maxSpeed * 17.05) + extra.length * spacing;
   const hill = (center, len, grade) => slopes.push({ x: Math.round(center - len / 2), len: Math.round(len), grade });
   for (const [slot, beat] of [...route].entries()) {
     const center = starts + slot * spacing;
@@ -60,7 +68,7 @@ export function campaignTrack(level) {
     });
     if (beat === 'p' || (index === 18 && beat === 'f')) passingExpress = { x: center, ...level.passingExpress };
   }
-  for (const beat of (CRATE_BEATS[index] || [2.62, 5.58])) {
+  for (const beat of [...(CRATE_BEATS[index] || [2.62, 5.58]), 8.6]) {
     const x = Math.round(starts + spacing * beat);
     if (!tunnels.some(t => x > t.x - 140 && x < t.x + t.len + 140) &&
         !terrain.some(t => t.kind === 'gap' && x > t.x - 75 && x < t.x + t.len + 75)) {
@@ -76,7 +84,7 @@ export function campaignTrack(level) {
     trackDecisions: decisions,
     coinStairsX: Math.round(starts + spacing * 1.4),
     coinRuns: [2.6, 4.7, 6.6].map(beat => Math.round(starts + spacing * beat)),
-    onTimeTarget: index === 18 ? 28 : index === 2 || index === 5 ? 26 :
-      21.5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65,
+    onTimeTarget: 5 + (index === 18 ? 28 : index === 2 || index === 5 ? 26 :
+      21.5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65),
   };
 }

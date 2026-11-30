@@ -6,7 +6,7 @@ const HOP_TIME = 0.18;
 export function tryBridgeRun(world, p, deck, cos, sin) {
   if (world.crouching || p.fallen || p.returning) return;
   if (p.typeId !== 'thin') return;
-  const jumpActive = (world.jumpBoostTimer || 0) > 0;
+  const jumpActive = world.jumpRiderId === p.id && world.jumpBoostTimer > 0;
   if (!jumpActive) return;
   const x = world.trainX + p.p0.x * cos - p.p0.y * sin;
   const lead = deck.x - x;
@@ -27,6 +27,8 @@ export function tryBridgeRun(world, p, deck, cos, sin) {
   if (hasRider || !world.beginSkywalk(p, deck.x)) return;
 
   const shoulder = p.grips.find(grip => grip.kind === 'shoulder');
+  p.hopTime = null;
+  p.hopOffset = 0;
   p.grips.length = 0;
   p.airTime = p.airSpin = 0;
   p.lastAng = null;

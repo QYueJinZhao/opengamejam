@@ -30,7 +30,7 @@ export function runMomentsAtArrival(world) {
     royal_rivals: [...world.rivalSeconds.values()].some(pair => pair.seconds >= 0.8 && riders.has(pair.a) && riders.has(pair.b)),
     needle_tower: crew.some(p => p.boardingLayer >= 6),
     royal_circus: crew.some(highCable),
-    sumo_mountain: world.departSnapshot?.people.filter(p => p.typeId === 'fat').length >= 5 && crew.some(pyramid),
+    sumo_mountain: world.departSumoCount >= 5 && crew.some(pyramid),
     steady_recovery: crew.some(p => p.savedWobble && p.grips.length),
     fallen_king: Boolean(world.kingLoss) && score >= 3,
     hairline_triple: world.hairlineCount >= 3,

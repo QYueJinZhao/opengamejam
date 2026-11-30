@@ -99,11 +99,11 @@ export class GripPoses {
     }
 
     for (const p of world.people) {
-      if (p.fallen || p.flying) continue;
+      if (p.fallen || p.flying || p.grabbed) continue;
       const pose = this.byPerson.get(p);
       for (const grip of p.grips) {
         const target = grip.kind === 'anchor' ? null : this.byId.get(grip.targetId);
-        if (grip.kind !== 'anchor' && (!target || target.fallen || target.flying)) continue;
+        if (grip.kind !== 'anchor' && (!target || target.fallen || target.flying || target.grabbed)) continue;
         const receiver = target && this.byPerson.get(target);
         const end = receiver ? (grip.targetPart === 0 ? receiver.p0 : receiver.p1) : grip.anchor;
         const start = grip.myPart === 0 ? pose.p0 : pose.p1;

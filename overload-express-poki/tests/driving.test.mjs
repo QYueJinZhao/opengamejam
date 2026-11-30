@@ -142,70 +142,36 @@ test('the suspension publishes bounded whole-step acceleration to the riders', (
   assert.ok(Math.abs(suspension.angularAccel) <= 12, suspension.angularAccel);
 });
 
-test('a standing train can jump on flat rail and one request produces one hop', () => {
-  const world = addRiders(track());
-  world.speed = 12;
+test('only the exposed Sprinter on the highest layer hops, within one tick and under 24 px', () => {
+  const world = linkedWorld();
+  const top = world.people[1];
+  const otherTop = world.people[3];
+  const lower = world.people[0];
+  otherTop.typeId = 'fat';
+  const initialFoot = top.p0.y;
   world.drainEvents();
   assert.ok(world.requestJump());
   world.step(DT);
-  assert.ok(world.suspension.vy < -100);
-  let jumps = world.drainEvents().filter(event => event.type === 'jump').length;
-  let lift = 0;
-  for (let i = 0; i < 180; i++) {
+  assert.equal(world.drainEvents().find(e => e.type === 'jump')?.riderId, top.id);
+  assert.ok(top.p0.y < initialFoot && top.hopOffset < 0);
+  assert.equal(lower.hopOffset, undefined);
+  assert.equal(otherTop.hopOffset, undefined);
+  assert.equal(world.suspension.airborne, false);
+  world.requestJump();
+  let peak = 0;
+  for (let i = 0; i < 72; i++) {
+    peak = Math.max(peak, -top.hopOffset);
     world.step(DT);
-    lift = Math.max(lift, world.airLift);
-    jumps += world.drainEvents().filter(event => event.type === 'jump').length;
   }
-  assert.equal(jumps, 1);
-  assert.ok(lift > 25);
-  world.setDriveInput(1);
-  world.setCrouching(true);
-  for (let i = 0; i < 100; i++) world.step(DT);
-  assert.ok(world.crouchBlend > 0.9 && world.speed > 300);
-  world.setDriveInput(-1);
-  world.setCrouching(false);
-  for (let i = 0; i < 80; i++) world.step(DT);
-  assert.equal(world.crouchBlend, 0);
-});
+  assert.ok(peak >= 20 && peak <= 22);
+  assert.equal(top.hopOffset, 0);
+  assert.ok(!world.drainEvents().some(e => e.type === 'jump'));
 
-test('jump accepts a 120 ms coyote window and cannot be spent twice in the air', () => {
-  for (const elapsed of [0.10, 0.115, 0.13]) {
-    const world = addRiders(track());
-    world.suspension.y = -180;
-    world.suspension.vy = 30;
-    world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
-    world.lastGroundedAt = world.time - elapsed;
-    world.drainEvents();
-    world.requestJump(); world.step(DT);
-    assert.equal(world.drainEvents().filter(event => event.type === 'jump').length, elapsed < 0.12 ? 1 : 0);
-    if (elapsed < 0.12) {
-      world.requestJump(); world.step(DT);
-      assert.ok(!world.drainEvents().some(event => event.type === 'jump'));
-    }
-  }
+  top.typeId = 'fat';
+  assert.ok(world.requestJump());
+  world.step(DT);
+  assert.ok(!world.drainEvents().some(e => e.type === 'jump'));
 });
-
-test('a near-landing jump is buffered and an expired or cleared request stays inactive', () => {
-  for (const [height, clear, expected] of [[-42, false, 1], [-220, false, 0], [-42, true, 0]]) {
-    const world = addRiders(track());
-    world.suspension.y = height;
-    world.suspension.vy = 80;
-    world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
-    world.lastGroundedAt = world.time - 1;
-    world.lastJumpAt = world.time - 1;
-    world.jumpConsumed = true;
-    world.drainEvents();
-    world.requestJump();
-    if (clear) world.clearActions();
-    let jumps = 0;
-    for (let i = 0; i < 150; i++) {
-      world.step(DT);
-      jumps += world.drainEvents().filter(event => event.type === 'jump').length;
-    }
-    assert.equal(jumps, expected, [height, clear]);
-  }
-});
-
 test('throttle approaches top speed and a sustained brake slows a moving train to its target', () => {
   const cases = [[1, 580], [-1, 72]];
   for (const [drive, expectedSpeed] of cases) {
@@ -353,28 +319,39 @@ test('normal driving tension can bend and warn without silently snapping a grip'
   assert.ok(!world.drainEvents().some(e => e.type === 'towerBreak' || e.type === 'snap'));
 });
 
-test('manual jump height follows held input and release never cuts a natural ramp flight', () => {
-  const heights = [];
-  for (const hold of [0, 0.11, 0.5]) {
-    const world = addRiders(track());
-    world.speed = 12;
-    world.jumpHeld = true;
-    world.requestJump();
-    let peak = 0;
-    for (let i = 0; i < 180; i++) {
-      world.jumpHeld = i * DT < hold;
-      world.step(DT);
-      peak = Math.max(peak, world.airLift);
-    }
-    heights.push(peak);
-  }
-  assert.ok(heights[0] > 20 && heights[1] > heights[0] + 5 && heights[2] > heights[1] + 10, heights);
+test('a Sprinter hop leaves natural ramp flight on the suspension trajectory', () => {
   const world = addRiders(track());
-  world.suspension.y = -180; world.suspension.vy = -200;
+  world.suspension.y = -180;
+  world.suspension.vy = -200;
   world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
-  world.jumpHeld = false;
+  world.requestJump();
   world.step(DT);
+  assert.ok(world.people[0].hopOffset < 0);
   assert.ok(Math.abs(world.suspension.vy - (-200 + 760 * DT)) < 1e-6);
+});
+
+test('a detached rider sheds forward speed, lands upright and fades out on the track', () => {
+  const world = addRiders(track());
+  const rider = world.people[0];
+  world.speed = 590;
+  for (const part of [rider.p0, rider.p1]) {
+    part.x += 340;
+    part.ox = part.x - 24;
+    part.oy = part.y + 8;
+  }
+  world.finishPhysics(DT, false);
+  assert.ok(rider.fallen && rider.fallMotion);
+  const fall = rider.fallMotion, startX = fall.x, startY = fall.y;
+  let highest = startY;
+  for (let i = 0; i < 180; i++) {
+    world.step(DT);
+    highest = Math.min(highest, fall.y);
+  }
+  assert.ok(fall.x - startX > 0 && fall.x - startX < 52);
+  assert.ok(startY - highest < 5);
+  assert.ok(fall.landed && Math.abs(fall.lean) < 0.35);
+  assert.equal(fall.alpha, 0);
+  assert.equal(world.fallenTotal, 1);
 });
 
 test('landing assist only contributes a small torque inside the approach envelope', () => {
@@ -807,9 +784,9 @@ test('a crate needs speed or a front Sumo and resets with the train', () => {
     assert.deepEqual(impacts.map(event => event.type), [expected], [pedal, frontSumo, entrySpeed]);
     assert.ok(world.trainX >= 1080, 'wheel contact provides a way over an intact crate');
     assert.equal(world.stationScore().crates, expected === 'crateSmash' ? 8 : 0);
-    assert.ok(world.restoreDepartSnapshotToLoading());
-    assert.equal(world.stationScore().crates, 0);
-    assert.ok(!world.track.features[0].cleared);
+    const fresh = new World(level, 78);
+    assert.equal(fresh.stationScore().crates, 0);
+    assert.ok(!fresh.track.features[0].cleared);
   }
 });
 
@@ -820,8 +797,7 @@ test('the lift gate changes physical clearance on its cycle and resets on retry'
   world.runTime = gate.lift.period / 2;
   assert.equal(world.tunnelClearY(gate), gate.clearY);
   assert.equal(gate.clearY - open, gate.lift.travel);
-  assert.ok(world.restoreDepartSnapshotToLoading());
-  assert.equal(world.tunnelClearY(gate), open);
+  assert.equal(new World(world.level, 21).tunnelClearY(gate), open);
 });
 
 test('the schedule rewards a faster arrival and every pedal position can finish the track', () => {
@@ -872,8 +848,7 @@ test('a boosted crest sends the train off the rails into the air and braking tak
       assert.equal(lift, 0);
       assert.equal(touches, 0);
     }
-    assert.ok(world.restoreDepartSnapshotToLoading());
-    assert.equal(world.airLift, 0);
+    assert.equal(new World(world.level, 21).airLift, 0);
   }
 });
 

@@ -273,6 +273,22 @@ def run(out):
                 page.mouse.click(x, 181)
                 page.clock.run_for(350)
             assert seats(page) == '0'
+            for y in range(171, 197, 2):
+                page.mouse.move(300, y)
+                page.clock.run_for(32)
+                if page.locator('#game').evaluate('(canvas) => canvas.style.cursor') == 'grab':
+                    break
+            else:
+                raise AssertionError('Expected to be able to grab a boarded rider')
+            page.mouse.down()
+            page.mouse.move(315, 114, steps=4)
+            page.clock.run_for(80)
+            assert page.locator('#game').evaluate('(canvas) => canvas.style.cursor') == 'grabbing'
+            shot(page, 'dragged-rider-640')
+            page.evaluate("window.dispatchEvent(new Event('blur'))")
+            page.mouse.up()
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            page.clock.run_for(80)
             page.keyboard.press('Space')
             page.keyboard.down('d')
             page.keyboard.down('s')
@@ -287,11 +303,15 @@ def run(out):
             checks.append('the actual Polaroid copies contain zero outlined floating texts')
             assert not page.evaluate("frameLabels.some(a => /LOOKS GOLD|BANKED|HELD/.test(a.text))")
             shot(page, 'result-640')
-            press_label(page, 'NEXT STATION')
+            label(page, 'NEXT STATION')
+            press_label(page, '^RESTART$')
             page.clock.run_for(300)
-            label(page, '^SEATS$')
+            label(page, '^CLICK THE ROOF$')
+            assert seats(page) == '5'
+            page.clock.run_for(800)
+            assert seats(page) == '5'
             assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).unlockedIdx") == 1
-            checks.append('a real D plus S drive reaches the ticket and unlocks the next station')
+            checks.append('a real D plus S drive unlocks the next station and Restart returns to empty boarding')
             page.goto(origin + '/?lang=en')
             advance_until(page, 'PLAY', 1000)
             shot(page, 'title-640')

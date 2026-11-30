@@ -25,6 +25,8 @@ const CRAWL_SPEED = 12;
 const MIN_DRIVING_TIME = 0.08;
 const COACH_CENTER_Y = -90;
 const RIDER_SOLVER_ITERATIONS = 12;
+const FALL_MAX_SPEED_X = 180;
+const FALL_REST_TIME = 0.72;
 const SHOULDER_RISE = 18 * RIDER_SCALE;
 const ON_TIME_POINTS = 20;
 const MAX_BOARD_HEIGHT = 550;
@@ -155,7 +157,6 @@ function buildTrainAnchors() {
 }
 
 export const TRAIN_ANCHORS = buildTrainAnchors();
-const ANCHOR_MAP = Object.fromEntries(TRAIN_ANCHORS.map((a) => [a.id, a]));
 
 const EMPTY_EVENTS = Object.freeze([]);
 
@@ -337,7 +338,7 @@ export class World {
     this._struckTunnels = new Set();
     this._tightTunnels = new Set();
     this.undoStack = [];
-    this.departSnapshot = null;
+    this.departSumoCount = 0;
 
     this._squadFilter = this.getInitialSquad();
 
@@ -402,12 +403,8 @@ export class World {
     this.suspension = new TrainSuspension(this.track, this.trainX, TRAIN);
     this.driveInput = 0;
     this.jumpBufferedUntil = -Infinity;
-    this.jumpRequestedAt = -Infinity;
     this.jumpHeld = false;
-    this.manualJumpActive = false;
-    this.jumpCut = false;
-    this.lastGroundedAt = this.time;
-    this.jumpConsumed = false;
+    this.jumpRiderId = null;
     this.lastJumpAt = -Infinity;
     this.gripImpact = null;
     this.hardBraking = false;
@@ -476,7 +473,6 @@ export class World {
   requestJump() {
     if (this.phase !== _S0) return false;
     this.jumpBufferedUntil = this.time + 0.15;
-    this.jumpRequestedAt = this.time;
     return true;
   }
 
@@ -488,29 +484,9 @@ export class World {
   }
 
   stepJumpInput() {
-    if (this.phase !== _S0) return;
-    if (!this.suspension.airborne) {
-      this.lastGroundedAt = this.time;
-      if (this.time - this.lastJumpAt > 0.18) {
-        this.jumpConsumed = false;
-        this.manualJumpActive = false;
-      }
-    }
-    if (this.jumpBufferedUntil >= this.time && !this.jumpConsumed && this.jumpRequestedAt - this.lastGroundedAt <= 0.12) {
-      this.jumpBufferedUntil = -Infinity;
-      this.jumpConsumed = true;
-      this.manualJumpActive = true;
-      this.jumpCut = false;
-      this.lastJumpAt = this.time;
-      this.jumpCooldown = 0;
-      this.suspension.jump(this.massStats(this._stepStats).totalMass, gravityFor(this.level));
-      this.droveThisRun = true;
-      this.triggerJump();
-    }
-    if (this.manualJumpActive && !this.jumpHeld && !this.jumpCut) {
-      if (this.suspension.vy < 0) this.suspension.vy *= 0.65;
-      this.jumpCut = true;
-    }
+    if (this.phase !== _S0 || this.jumpBufferedUntil < this.time || !this.triggerJump()) return;
+    this.jumpBufferedUntil = -Infinity;
+    this.droveThisRun = true;
   }
 
   registerGripImpact(reason, strength, rider = null) {
@@ -749,9 +725,11 @@ export class World {
         pt.t += dt;
         const dur = pt.duration ?? 0.68;
         const prog = _mn(1, pt.t / dur);
-        this.passingActive = { prog, force: pt.force ?? 225, pressure: pt.pressure ?? 1 };
-        if (!this.crouching && !pt.unbraced) this.registerGripImpact('express', pt.force ?? 225);
-        pt.unbraced = !this.crouching;
+        const force = (pt.force ?? 225) * Math.sin(Math.PI * prog);
+        this.passingActive = { prog, force, pressure: pt.pressure ?? 1 };
+        const exposed = !this.crouching && force >= (pt.force ?? 225) * 0.35;
+        if (exposed && !pt.unbraced) this.registerGripImpact('express', force);
+        pt.unbraced = exposed;
         this.passingAlert = { dist: 0, active: true };
         if (pt.t >= dur) {
           pt.state = 'done';
@@ -1261,58 +1239,44 @@ export class World {
     return '';
   }
 
-  /** Top riders can jump into a skywalk or boost off a ramp. */
-  triggerJump({ ramp, skywalk } = {}) {
+  /** Only an exposed Sprinter on the highest occupied layer can jump. */
+  triggerJump() {
     if (this.phase !== _S0 || this.jumpCooldown > 0) return false;
-    const ta = this.tunnelAlert;
-    const perfect = skywalk ?? Boolean(ta && ta.walkableDeck && ta.dist >= -25 && ta.dist <= 285);
-    if (perfect) {
-      if (ta?.walkableDeck) this.boostedSkywalks.add(ta.x);
-      this.perfectJumpCount = (this.perfectJumpCount || 0) + 1;
-    }
-    const ramps = this.level?.ramps || EMPTY_EVENTS;
-    const nearRamp = ramp ?? ramps.some(item => _ab(this.trainX - item.x) <= 210);
-    this.jumpCooldown = 0.50;
-    this.jumpBoostTimer = perfect ? 0.85 : 0.68;
-    this.jumpAnimTimer = 0.42;
-
-    if (nearRamp) this.rampSuperJumpCount = (this.rampSuperJumpCount || 0) + 1;
-
-    const towerSupports = new Set();
-    if (perfect) {
-      for (const rider of this.people) {
-        if (!onTrain(rider)) continue;
-        for (const grip of rider.grips) if (grip.kind === 'shoulder') towerSupports.add(grip.targetId);
+    const crew = this.people.filter(p => onTrain(p) && !p.flying && !p.grabbed);
+    const supports = new Set();
+    for (const rider of crew) {
+      for (const grip of rider.grips) {
+        if (grip.kind === 'shoulder' || grip.kind === 'tie') supports.add(grip.targetId);
       }
     }
-    let jumpedCount = 0;
-    for (let i = 0; i < this.people.length; i++) {
-      const p = this.people[i];
-      if (!onTrain(p) || p.flying) continue;
-
-      if (towerSupports.has(p.id) || p.typeId === _T1 || p.typeId === _T3 ||
-          p.geckoMode === 'span' || p.geckoMode === 'tie') continue;
-
-      const heightAboveRoof = _mx(0, TRAIN.roofY - p.p0.y);
-      const layerMult = heightAboveRoof >= 24 ? 1.25 : 0.85;
-      const typeMult = p.typeId === _T0 ? 1.42 : 0.72;
-      const rampMult = nearRamp ? 1.32 : 1.0;
-      const spring = p.typeId === _T0 ? 1.25 : 1;
-      const downhill = 1 + _mx(0, -this.slopePitch) * 0.65;
-      const kick = 3.2 * layerMult * typeMult * rampMult * spring * downhill * (perfect ? 1.12 : 1);
-      p.p0.oy = p.p0.y + kick * 0.82;
-      p.p1.oy = p.p1.y + kick * 1.05;
-      jumpedCount++;
+    let topLayer = 0, runner = null;
+    for (const rider of crew) {
+      const layer = this.passengerLayer(rider);
+      if (layer < topLayer) continue;
+      if (layer > topLayer) runner = null;
+      topLayer = layer;
+      if (rider.typeId === _T0 && rider.grips.length && !supports.has(rider.id) &&
+          (!runner || rider.p1.y < runner.p1.y)) runner = rider;
     }
+    if (!runner) return false;
 
-    this._ep({
-      type: 'jump',
-      count: jumpedCount,
-      superJump: nearRamp,
-      perfectJump: perfect,
-      x: 0,
-      y: TRAIN.roofY - 70,
-    });
+    const bridge = this.tunnelAlert;
+    const skywalk = Boolean(bridge?.walkableDeck && bridge.dist >= -25 && bridge.dist <= 285);
+    if (skywalk) {
+      this.boostedSkywalks.add(bridge.x);
+      this.perfectJumpCount++;
+    }
+    const nearRamp = (this.level.ramps || EMPTY_EVENTS).some(ramp => _ab(this.trainX - ramp.x) <= 210);
+    if (nearRamp) this.rampSuperJumpCount++;
+    this.jumpCooldown = 0.50;
+    this.jumpBoostTimer = skywalk ? 0.85 : 0.32;
+    this.jumpAnimTimer = 0.32;
+    this.jumpRiderId = runner.id;
+    this.lastJumpAt = this.time;
+    runner.hopTime = 0;
+    runner.hopOffset = 0;
+    this._ep({ type: 'jump', count: 1, riderId: runner.id, superJump: nearRamp,
+      perfectJump: skywalk, x: runner.p1.x, y: runner.p1.y - 12 });
     return true;
   }
 
@@ -1353,7 +1317,7 @@ export class World {
     this.runTime = 0;
     this.crouchBlend = 0;
     this.perfectJumpCount = 0;
-    this.departSnapshot = null;
+    this.departSumoCount = 0;
     this.undoStack.length = 0;
     this.lastLaunchTime = this.time || 0;
 
@@ -1365,6 +1329,8 @@ export class World {
       p.grips = p.grips.filter((g) => g.kind === 'anchor' || survivorIds.has(g.targetId));
       p.flying = false;
       p.screamed = false;
+      p.hopTime = null;
+      p.hopOffset = 0;
       delete p.routeImpact;
       delete p.boardingLayer;
       delete p.boardingColumn;
@@ -1392,87 +1358,12 @@ export class World {
     this._ep({ type: 'endlessWave', wave: nextLevel.wave, population: this.populationLeft });
   }
 
-  captureDepartSnapshot() {
-    this.departSnapshot = {
-      nextPersonId: this.nextPersonId,
-      tilt: this.tilt,
-      populationLeft: this.populationLeft,
-      activeSlotIdx: this.activeSlotIdx,
-      people: this.people.filter((p) => !p.fallen).map((p) => ({
-        id: p.id,
-        typeId: p.typeId,
-        cardId: p.cardId || null,
-        geckoMode: p.geckoMode,
-        usesPopulation: p.usesPopulation,
-        flyToX: p.flyToX, flyToY: p.flyToY,
-        flags: [p.isBaseLocked, p.isEdgeGuard, p.isParkourReady].map(Boolean),
-        p0: { x: p.p0.x, y: p.p0.y },
-        p1: { x: p.p1.x, y: p.p1.y },
-        grips: p.grips.map((g) => (g.kind === 'anchor'
-          ? { kind: 'anchor', anchorId: g.anchor.id, myPart: g.myPart, restLen: g.restLen }
-          : { kind: g.kind, targetId: g.targetId, targetPart: g.targetPart, myPart: g.myPart, restLen: g.restLen, side: g.side || 0, triangle: g.triangle })),
-      })),
-    };
-  }
-
   maxPopulation() {
     return this.level.maxPop;
   }
 
   remainingPopulation() {
     return this.populationLeft;
-  }
-
-  /** Restore the departure formation and its occupied population slots. */
-  restoreDepartSnapshotToLoading() {
-    const snap = this.departSnapshot;
-    if (!snap || !snap.people.length) return false;
-    this.phase = 'loading';
-    this.events.length = 0;
-    this.nextPersonId = snap.nextPersonId;
-    this.tilt = snap.tilt; this.tiltV = 0;
-    this.speed = 0; this.accelX = 0; this.trainX = 0;
-    this.braking = false; this.brakeAlerted = false; this.terminalBrakeActive = false; this.crouching = false;
-    this.activeSlope = null; this.slopePitch = 0;
-    this._triggeredRamps = new Set();
-    this.settleTime = 0; this.runTime = 0; this.crouchBlend = 0;
-    this.skywalkClears.clear();
-    this.skywalkDepartures.clear();
-    this.track = trackProfile(this.level.slopes, this.level.ramps, this.level.terrain);
-    this.resetArrivalFeedback();
-    this.tunnelBonkTotal = 0;
-    this.tunnelAlert = null;
-    this.jumpCooldown = 0; this.jumpBoostTimer = 0; this.jumpAnimTimer = 0;
-    this.bridgeRunCount = 0; this.rampSuperJumpCount = 0; this.perfectJumpCount = 0;
-    this.closeCallCount = 0; this._passedTunnels.clear(); this._struckTunnels.clear(); this._tightTunnels.clear();
-    this.passingTrains = this._buildPassingTrains(this.level); this.passingAlert = null; this.passingActive = null;
-    this.resetMail();
-    this.skyRings = this._buildSkyRings(this.level); this.skyRingsCollected = 0;
-    this.finalCount = 0; this.finalScore = 0; this.mechanicBonusScore = 0;
-    this.scoreReceipt = null;
-    this.flawless = false; this.hairlineCount = 0; this.strikeCount = 0;
-    this.stationLine = [];
-    this.populationLeft = snap.populationLeft;
-    this.squadFilter = this.runCards[snap.activeSlotIdx].typeId;
-    this.people = snap.people.map((sp) => ({
-      id: sp.id, typeId: sp.typeId, cardId: sp.cardId || null,
-      spec: TYPE_MAP[sp.typeId], flying: false, flyT: 0, flyDur: 0.13, flyFromX: 0, flyFromY: 0, flyToX: sp.flyToX, flyToY: sp.flyToY,
-      p0: { x: sp.p0.x, y: sp.p0.y, ox: sp.p0.x, oy: sp.p0.y },
-      p1: { x: sp.p1.x, y: sp.p1.y, ox: sp.p1.x, oy: sp.p1.y },
-      grips: sp.grips.map((g) => (g.kind === 'anchor'
-        ? (ANCHOR_MAP[g.anchorId] ? { kind: 'anchor', anchor: ANCHOR_MAP[g.anchorId], myPart: g.myPart, restLen: g.restLen, strain: 0, breakT: 0 } : null)
-        : { kind: g.kind, targetId: g.targetId, targetPart: g.targetPart, myPart: g.myPart, restLen: g.restLen, side: g.side || 0, triangle: g.triangle, strain: 0, breakT: 0 })).filter(Boolean),
-      usesPopulation: sp.usesPopulation,
-      airTime: 0, fallen: false, bridgeRun: null, returning: false, returnContact: false,
-      screamed: false, perfect: true, strainMax: 0, mood: 'happy', tiltHint: 0,
-      isBaseLocked: sp.flags[0], isEdgeGuard: sp.flags[1], isParkourReady: sp.flags[2], geckoMode: sp.geckoMode,
-    }));
-    this._indexDirty = true;
-    this.departSnapshot = null;
-    this.undoStack.length = 0;
-    this.lastLaunchTime = this.time || 0;
-    this._ep({ type: 'restoreLoading' });
-    return true;
   }
 
   canDeploy(typeId) {
@@ -1591,7 +1482,7 @@ export class World {
     const st = this.massStats(this._stepStats);
     this.peakHeight = _mx(this.peakHeight, st.maxHeight);
     this.perfectJumpCount = 0;
-    this.captureDepartSnapshot();
+    this.departSumoCount = this.people.filter(p => onTrain(p) && p.typeId === _T1).length;
     this.phase = 'running';
     this.undoStack.length = 0;
     this.lastLaunchTime = this.time || 0;
@@ -2368,6 +2259,10 @@ export class World {
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
       if (p.grabbed) continue;
+      if (p.fallen) {
+        if (p.fallMotion?.alpha > 0) this.advanceRiderFall(p, dt, cos, sin);
+        continue;
+      }
       if (p.flying) {
         p.flyT += dt;
         const u = _mn(1, p.flyT / p.flyDur);
@@ -2380,6 +2275,15 @@ export class World {
         if (u >= 1) this.finishFly(p);
       }
       if (!p.flying) {
+        if (p.hopTime != null) {
+          const u = _mn(1, (p.hopTime += dt) / 0.32);
+          const lift = p.grips.length && u < 1 ? -88 * u * (1 - u) : 0;
+          const shift = p.grips.length ? lift - p.hopOffset : 0;
+          p.p0.y += shift; p.p0.oy += shift;
+          p.p1.y += shift; p.p1.oy += shift;
+          p.hopOffset = lift;
+          if (u === 1 || !p.grips.length) p.hopTime = null;
+        }
         if (deck && !p.bridgeRun) tryBridgeRun(this, p, deck, cos, sin);
         if (p.bridgeRun) {
           advanceBridgeRun(this, p, dt, cos, sin, TRAIN);
@@ -2450,7 +2354,7 @@ export class World {
     for (let i = 0; i < activeCount; i++) {
       const p = active[i];
       if (p.grabbed) continue;
-      const damp = p.fallen ? 0.996 : (cb > 0.1 ? 0.968 : p.grips.some(g => g.kind === 'shoulder') ? 0.980 : 0.985);
+      const damp = cb > 0.1 ? 0.968 : p.grips.some(g => g.kind === 'shoulder') ? 0.980 : 0.985;
 
       const x = p.p0.x;
       const front = frontAnchor && frontAnchor !== p && frontAnchor.p0.x > _mx(45, x);
@@ -2460,7 +2364,7 @@ export class World {
       const height = _mx(0, TRAIN.roofY - p.p1.y);
       const leverage = _mn(1.55, _mx(0, (height - 48) / 100));
       const push = p.fallen ? 0
-        : -passingForce * _mn(1.45, height / 92) * (1 - 0.75 * cb) * (shielded ? 0.20 : 1.22) / _mx(0.68, _sq(p.spec.mass));
+        : -passingForce * _mn(1.45, height / 92) * (1 - 0.75 * cb) * (shielded ? 0.20 : 1) / _mx(1, p.spec.mass);
       const effGx = gx;
       this.boardingSway(p, this.phase === _S0 && weightShift ? gx / 660 + this.tiltV * 0.58 : 0);
       p.routeLoad = _ab(push) / 225 * leverage * (this.passingActive?.pressure ?? 1);
@@ -2493,7 +2397,7 @@ export class World {
       p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
       const omega = this.tiltV, alpha = this.suspension.angularAccel;
       const footArmY = p.p0.y - COACH_CENTER_Y;
-      p.p0.x += vx + (effGx + push * 0.45 + alpha * footArmY + omega * omega * p.p0.ox + 2 * omega * vy / dt - postureX * 0.45) * dt2;
+      p.p0.x += vx + (effGx + push * 0.72 + alpha * footArmY + omega * omega * p.p0.ox + 2 * omega * vy / dt - postureX * 0.45) * dt2;
       p.p0.y += vy + (gy - alpha * p.p0.ox + omega * omega * footArmY - 2 * omega * vx / dt - postureY * 0.45 + upright * (0.45 / 0.55)) * dt2;
 
       // p1
@@ -2516,7 +2420,48 @@ export class World {
       this.solvePairs(isLast);
       this.solveSurfaces(cos, sin);
     }
-    this.finishPhysics(dt, activeCrouch);
+    this.finishPhysics(dt, activeCrouch, cos, sin);
+  }
+
+  startRiderFall(p, dt, cos, sin) {
+    const { p0, p1 } = p;
+    const dx = (p0.x - p0.ox + p1.x - p1.ox) * 0.5 / dt;
+    const dy = (p0.y - p0.oy + p1.y - p1.oy) * 0.5 / dt;
+    const vx = _mx(-FALL_MAX_SPEED_X, _mn(FALL_MAX_SPEED_X, this.speed + dx * cos - dy * sin));
+    const vy = _mx(-55, _mn(220, this.suspension.vy + dx * sin + dy * cos));
+    const lean = Math.atan2(p1.x - p0.x, p0.y - p1.y) + this.tilt;
+    p.fallMotion = {
+      x: this.trainX + p0.x * cos - p0.y * sin,
+      y: this.trainBaseY() + p0.x * sin + p0.y * cos,
+      vx, vy, lean, restLean: (Math.sign(vx) || 1) * -0.28,
+      landed: false, groundAge: 0, alpha: 1,
+    };
+  }
+
+  advanceRiderFall(p, dt, cos, sin) {
+    const fall = p.fallMotion;
+    fall.x += fall.vx * dt;
+    fall.vx *= Math.exp(-dt * (fall.landed ? 11 : 3.8));
+    if (!fall.landed) {
+      fall.vy += gravityFor(this.level) * dt;
+      fall.y += fall.vy * dt;
+    }
+    const rail = this.track.railAt(fall.x);
+    const seatY = (rail ?? this.trackY(fall.x) + 42) - (p.spec.r0 * 0.42 + 8);
+    if (fall.landed || fall.y >= seatY) {
+      fall.y = seatY;
+      fall.landed = true;
+      fall.groundAge += dt;
+      fall.alpha = _mx(0, _mn(1, (FALL_REST_TIME - fall.groundAge) / 0.28));
+    }
+    const leanError = fall.restLean - fall.lean;
+    fall.lean += Math.atan2(_sn(leanError), _cs(leanError)) * (1 - Math.exp(-dt * (fall.landed ? 21 : 9)));
+    const x = fall.x - this.trainX, y = fall.y - this.trainBaseY();
+    const hx = x + _sn(fall.lean) * p.spec.bone, hy = y - _cs(fall.lean) * p.spec.bone;
+    p.p0.x = p.p0.ox = x * cos + y * sin;
+    p.p0.y = p.p0.oy = y * cos - x * sin;
+    p.p1.x = p.p1.ox = hx * cos + hy * sin;
+    p.p1.y = p.p1.oy = hy * cos - hx * sin;
   }
 
   boardingSway(rider, load) {
@@ -2603,7 +2548,7 @@ export class World {
         }
 
         const dx = tx - pt.x;
-        const dy = ty - pt.y;
+        const dy = ty + (p.hopOffset || 0) - pt.y;
         const scale = _mx(_ab(dx), _ab(dy)) || 1;
         const nx = dx / scale, ny = dy / scale;
         const d = _sq(nx * nx + ny * ny) * scale || 0.001;
@@ -2734,7 +2679,14 @@ export class World {
                 pt.oy = pt.y;
                 continue;
               }
-              pt.ox = pt.x + 8.5;
+              // Move the Verlet history by the same penetration correction before applying a small impact.
+              pt.ox += clearance * sin;
+              pt.oy += clearance * cos;
+              if (p.lastBridgeImpactAt !== this.time) {
+                p.lastBridgeImpactAt = this.time;
+                const knock = _mn(1.5, this.speed * DT * 0.24);
+                for (const part of [p.p0, p.p1]) part.ox = _mx(part.ox, part.x + knock);
+              }
               this.registerGripImpact('bridge', this.speed, p);
               const link = p.grips.find(grip => this.isTowerJoint(p, grip));
               p.grips.length = 0;
@@ -2770,7 +2722,7 @@ export class World {
     }
   }
 
-  finishPhysics(dt, activeCrouch) {
+  finishPhysics(dt, activeCrouch, cos = _cs(this.tilt), sin = _sn(this.tilt)) {
     const active = this._active, n = this._activeCount;
     if (this._bonkBurstTimer > 0) {
       this._bonkBurstTimer = _mx(0, this._bonkBurstTimer - dt);
@@ -2784,14 +2736,7 @@ export class World {
     for (let i = 0; i < n; i++) {
       const p = active[i];
       if (p.grabbed) continue;
-      if (p.fallen) {
-        if (this.phase === _S0) {
-          const shift = this.speed * dt * 0.75;
-          p.p0.x -= shift; p.p1.x -= shift;
-          p.p0.ox -= shift; p.p1.ox -= shift;
-        }
-        continue;
-      }
+      if (p.fallen) continue;
 
       for (let gi = p.grips.length - 1; gi >= 0; gi--) {
         const g = p.grips[gi];
@@ -2825,6 +2770,12 @@ export class World {
         }
       }
 
+      if (!p.grips.length && !p.returning && this.gripImpactFor(p)) {
+        for (const part of [p.p0, p.p1]) {
+          part.ox = part.x - _mx(-200 * dt, _mn(200 * dt, part.x - part.ox));
+          part.oy = _mn(part.oy, part.y + 155 * dt);
+        }
+      }
       const cx = (p.p0.x + p.p1.x) * 0.5;
       const cy = (p.p0.y + p.p1.y) * 0.5;
       const fell = cy > -22 || cx < -TRAIN.halfW - 140 || cx > TRAIN.halfW + 150;
@@ -2836,6 +2787,7 @@ export class World {
         p.fallen = true;
         p.returning = false;
         p.grips.length = 0;
+        this.startRiderFall(p, dt, cos, sin);
         this.fallenTotal++;
         this.noteRouteLoss(p);
         this._fallBurstTimer = 1.0;
@@ -2870,16 +2822,6 @@ export class World {
       }
     }
 
-    // 清理甩出视野外的落车乘客
-    if (this.people.length > 105) {
-      let kept = 0;
-      for (let i = 0; i < this.people.length; i++) {
-        const p = this.people[i];
-        if (!p.fallen || p.p0.x > -900) this.people[kept++] = p;
-      }
-      if (kept !== this.people.length) this._indexDirty = true;
-      this.people.length = kept;
-    }
   }
 
   drainEvents(consume) {
