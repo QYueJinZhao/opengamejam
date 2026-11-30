@@ -1,45 +1,37 @@
 // 跑桥时用地面坐标保存位置。车厢的倾斜、颠簸只影响乘客离车和回车的交接。
 export const BRIDGE_DEPTH = 78;
-const STEP_UP = 20;
+const STEP_UP = 10;
 const HOP_TIME = 0.18;
 
 export function tryBridgeRun(world, p, deck, cos, sin) {
-  if (world.crouching || p.fallen || p.returning) return;
-  if (p.typeId !== 'thin') return;
-  const jumpActive = world.jumpRiderId === p.id && world.jumpBoostTimer > 0;
-  if (!jumpActive) return;
+  if (world.crouching || world.speed <= 0 || p.returning || p.typeId !== 'thin' || !p.grips.length) return false;
   const x = world.trainX + p.p0.x * cos - p.p0.y * sin;
   const lead = deck.x - x;
-  const maxLead = jumpActive
-    ? Math.min(82, world.speed * HOP_TIME * 1.05)
-    : Math.min(54, world.speed * HOP_TIME * 0.72);
+  const maxLead = Math.min(82, world.speed * HOP_TIME * 1.05);
   // 在桥头前一步起跳，错过入口后不会从梁中穿上去。
-  if (lead < 0 || lead > maxLead) return;
+  if (lead < 0 || lead > maxLead) return false;
   const y = world.trainBaseY() + p.p0.x * sin + p.p0.y * cos;
   const top = world.trackY(deck.x) + deck.clearY - (deck.depth ?? BRIDGE_DEPTH);
   const soles = y + p.spec.r0;
-  const stepAllowance = STEP_UP + (jumpActive ? (p.typeId === 'thin' ? 48 : 34) : 0);
-  if (soles > top + stepAllowance || (!jumpActive && p.p1.y > p.p0.y)) return;
+  if (soles > top + STEP_UP) return false;
 
   const hasRider = world.people.some(rider => !rider.fallen && !rider.bridgeRun && !rider.flying &&
-    rider.grips.some(grip => grip.kind === 'shoulder' && grip.targetId === p.id));
+    rider.grips.some(grip => (grip.kind === 'shoulder' || grip.kind === 'tie') && grip.targetId === p.id));
   // The top runner leaves once. Lower riders keep their shoulder chain on the train.
-  if (hasRider || !world.beginSkywalk(p, deck.x)) return;
+  if (hasRider || !world.beginSkywalk(p, deck.x)) return false;
 
   const shoulder = p.grips.find(grip => grip.kind === 'shoulder');
-  p.hopTime = null;
-  p.hopOffset = 0;
   p.grips.length = 0;
   p.airTime = p.airSpin = 0;
   p.lastAng = null;
   p.mood = 'happy';
   p.bridgeRun = { phase: 'hop', bridgeX: deck.x, x, y, startY: y, top, end: deck.x + deck.len,
-    vx: world.speed, t: 0, vy: 0, timedJump: jumpActive, shoulder,
-    hopTime: Math.max(HOP_TIME, Math.sqrt(2 * Math.max(0, top - soles) / 760)) };
+    vx: world.speed, t: 0, vy: 0, shoulder, hopTime: HOP_TIME };
   world.bridgeRunCount = (world.bridgeRunCount || 0) + 1;
   if (world.events) {
     world.events.push({ type: 'bridgeRun', x: p.p0.x, y: p.p0.y, typeId: p.typeId, count: world.bridgeRunCount });
   }
+  return true;
 }
 
 export function advanceBridgeRun(world, p, dt, cos, sin, train) {
@@ -64,7 +56,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
       run.landX = canRejoin ? support.p1.x : Math.max(-train.halfW + 38, Math.min(train.halfW - 38, localX));
       run.exitT = 0;
       const safeX = run.landX;
-      const delta = run.timedJump ? (safeX - localX) / flight : 45;
+      const delta = (safeX - localX) / flight;
       const canReach = Math.abs(delta) < 210;
       run.phase = 'exit';
       run.vy = canReach ? -105 : -40;
@@ -76,7 +68,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
     run.exitT += dt;
     run.vy += gravity * dt;
     run.y += run.vy * dt;
-    if (run.timedJump && run.x > run.end + p.spec.r0) {
+    if (run.x > run.end + p.spec.r0) {
       const dx = (canRejoin ? support.p1.x : run.landX) - (run.x - world.trainX);
       const approach = Math.max(-160, Math.min(160, dx * 4));
       run.vx += (world.speed + approach - run.vx) * Math.min(1, dt * 12);
@@ -100,7 +92,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
         world.events?.push({ type: 'skywalkClear', x: p.p0.x, y: p.p0.y });
       }
     }
-    if (run.timedJump && run.phase === 'exit' && run.vy > 0 && run.exitT < 1.5) {
+    if (run.phase === 'exit' && run.vy > 0 && run.exitT < 1.5) {
       if (canRejoin && Math.abs(foot.x - support.p1.x) <= 32 &&
         Math.abs(foot.y - support.p1.y + 26) <= 22) {
         // Catch the same shoulder the Sprinter jumped from if it is in reach.
@@ -125,7 +117,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
         part.ox += (part.x - part.ox) * 0.72;
         part.oy += (part.y - part.oy) * 0.72;
       }
-    } else if (run.timedJump && run.phase === 'exit' && run.vy <= 0) {
+    } else if (run.phase === 'exit' && run.vy <= 0) {
       return;
     }
     p.bridgeRun = null;

@@ -429,9 +429,11 @@ test('Timed braking protects mail through both black bridges and throttle sends 
   const ui = new PokiUI(), ctx = mockCtx();
   const progress = new ProgressStore({ get: () => null, set() {} });
   buildFormation(world, FORMATION_GUIDES.s2.recipe, true);
-  let drewAfterLastBridge = false, sawSkywalkCue = false;
+  let drewAfterLastBridge = false, sawSkywalkCue = false, runner = null, rejoined = false;
   const events = rideMail(world, 'idle', w => {
     driveRoute(w, 0, true);
+    runner ??= w.people.find(rider => rider.bridgeRun && !rider.grips.length);
+    rejoined ||= Boolean(runner && !runner.bridgeRun && !runner.returning && runner.grips.length);
     if (!sawSkywalkCue && w.drivingCue()?.kind === 'skywalk') {
       const words = [];
       ui.draw({ ...ctx, fillText: text => words.push(String(text)) }, { world: w, uiMode: 'play', modal: null, progress });
@@ -444,7 +446,7 @@ test('Timed braking protects mail through both black bridges and throttle sends 
       drewAfterLastBridge = true;
     }
   });
-  assert.ok(drewAfterLastBridge && sawSkywalkCue);
+  assert.ok(drewAfterLastBridge && sawSkywalkCue && rejoined);
   assert.equal(events.filter(e => e === 'mailCatch').length, 2);
   assert.equal(events.filter(e => e === 'mailClear').length, world.mailbags.reduce((sum, bag) => sum + bag.gates.length, 0));
   assert.equal(world.scoreReceipt.mail, 20);
@@ -1188,8 +1190,7 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
     w3.step(DT);
   }
   const manualHops = w3.events.filter(event => event.type === 'jump');
-  assert.equal(manualHops.length, 1);
-  assert.equal(manualHops[0].count, 1);
+  assert.deepEqual(manualHops, [{ type: 'jump' }]);
   assert.ok(w3.events.some(event => event.type === 'rampLaunch'));
 
   const stack = new World('s3', 202, { deck: ['sumo_anchor', 'sprinter_trio'] });

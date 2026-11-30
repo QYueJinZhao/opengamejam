@@ -81,7 +81,7 @@ function checkInput() {
   jump.setJumpHeld(true);
   assert.ok(jump.requestJump());
   let ticks = 0;
-  const runner = jump.people[0];
+  const baseY = jump.trainBaseY();
   while (!jump.suspension.airborne && ticks < 12) {
     jump.step(DT);
     ticks++;
@@ -90,11 +90,11 @@ function checkInput() {
   let height = 0;
   let landed = false;
   for (let tick = 0; tick < 90; tick++) {
-    height = Math.max(height, -runner.hopOffset);
+    height = Math.max(height, baseY - jump.trainBaseY());
     jump.step(DT);
     landed ||= jump.suspension.landed;
   }
-  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 18 && height <= 22 && landed,
+  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 30 && height <= 60 && landed,
     { delayMs, ticks, height, landed });
 }
 
@@ -152,7 +152,7 @@ function referenceDrive(world) {
   world.setCrouching(Boolean(low || passing || caution || approachingStop));
   const jump = bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182;
   world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
-  if (jump && world.jumpCooldown <= 0) {
+  if (jump && world.time - world.lastJumpAt >= 0.5) {
     world.setJumpHeld(true);
     world.requestJump();
   }

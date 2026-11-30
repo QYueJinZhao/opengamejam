@@ -429,7 +429,6 @@ export class StageRenderer {
     this.skidUntil = -Infinity;
     this.boostUntil = -Infinity;
     this.hopAt = -Infinity;
-    this.hopRider = null;
     this.smoke = [];
     this.sparks = [];
     this.confetti = [];
@@ -455,7 +454,6 @@ export class StageRenderer {
     this.wheelRollX = null;
     this.skidUntil = this.boostUntil = this.hopAt = -Infinity;
     this.cleanTrailUntil = -Infinity;
-    this.hopRider = null;
     this.landingDustWheels = 0;
     this.driveLead = 0;
     this.driveZoom = 0;
@@ -715,18 +713,16 @@ export class StageRenderer {
     };
   }
 
-  hop(riderId) {
+  hop() {
     this.hopAt = this.fxTime;
-    this.hopRider = riderId;
   }
 
-  springShape(riderId = null) {
+  springShape() {
     if (this.reduceMotion) return 0;
-    if (riderId === null && this.landingAge < 0.15) {
+    if (this.landingAge < 0.15) {
       const u = this.landingAge / 0.15;
       return -0.06 * (1 - u) ** 2 * _cs(_PI * 1.45 * u);
     }
-    if (riderId !== null && riderId !== this.hopRider) return 0;
     const age = this.fxTime - this.hopAt;
     if (age < 0.033) return -0.045 * _sn(age / 0.033 * _PI / 2);
     const u = (age - 0.033) / 0.15;
@@ -2142,9 +2138,8 @@ export class StageRenderer {
     _sv(ctx);
     _ga(ctx,alpha);
     const stance = p.stanceBlend ?? world?.crouchBlend ?? 0;
-    const shape = p.fallen || p.grabbed ? 0 : this.springShape(p.id);
-    if (!p.fallen && !p.grabbed && !taut && (stance > 0 || shape)) {
-      _tr(ctx, p0.x, y0); _sc(ctx, 1 + _mx(0, stance) * 0.14 - shape * (2 / 3), 1 + shape); _tr(ctx, -p0.x, -y0);
+    if (!p.fallen && !p.grabbed && !taut && stance > 0) {
+      _tr(ctx, p0.x, y0); _sc(ctx, 1 + stance * 0.14, 1); _tr(ctx, -p0.x, -y0);
     }
     if (runningOnDeck && !this.reduceMotion) {
       for (let i = 1; i <= 3; i++) {

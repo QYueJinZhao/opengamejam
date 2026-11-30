@@ -671,10 +671,8 @@ function handleEvents() {
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, trTag(ev.text), _C3, 18);
     } else if (ev.type === 'jump') {
       audio.jump();
-      stage.hop(ev.riderId);
-      const cos = Math.cos(world.tilt), sin = Math.sin(world.tilt);
-      _pop(ORIGIN_X + ev.x * cos - ev.y * sin, stage.trainBaseY(world) + ev.x * sin + ev.y * cos,
-        L('JUMP!', '跳跃！'), _C0, 18);
+      stage.hop();
+      _pop(ORIGIN_X, stage.trainBaseY(world) + TRAIN.roofY - 24, L('JUMP!', '跳跃！'), _C0, 18);
     } else if (ev.type === 'closeCall') {
       audio.skillChime();
       stage.pulseZoom(1.055, 0.28, ev.x, ev.y);
@@ -943,7 +941,7 @@ function tick(now) {
         world.setDriveInput(bufferedDrive.shift() ?? pedal);
         world.setCrouching(uiMode === 'play' ? heldDuck() : world.drivingCue()?.pedal === 'brake');
         world.setJumpHeld(uiMode === 'play' ? heldJump() : world.time - world.lastJumpAt < 0.3);
-        if (uiMode === 'title' && ['ramp', 'skywalk'].includes(world.drivingCue()?.kind) && world.jumpCooldown <= 0) world.requestJump();
+        if (uiMode === 'title' && ['ramp', 'skywalk'].includes(world.drivingCue()?.kind) && world.time - world.lastJumpAt >= 0.5) world.requestJump();
         world.step(DT);
         acc -= DT;
         if (uiMode === 'play' && !reducedMotion.matches &&

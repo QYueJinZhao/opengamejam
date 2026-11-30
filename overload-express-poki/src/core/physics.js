@@ -354,8 +354,6 @@ export class World {
     this.shopLvUpTimer = 0;
 
     this.crouching = false;
-    this.jumpCooldown = 0;
-    this.jumpBoostTimer = 0;
     this.jumpAnimTimer = 0;
     this.runTime = 0;
     this.crouchBlend = 0;
@@ -412,10 +410,10 @@ export class World {
     this.driveInput = 0;
     this.jumpBufferedUntil = -Infinity;
     this.jumpHeld = false;
-    this.jumpRiderId = null;
     this.lastJumpAt = -Infinity;
     this.lastRailSupportAt = -Infinity;
     this.ollieUsed = false;
+    this.ollieBoardedSkywalk = false;
     this.departureLayout = null;
     this.gripImpact = null;
     this.hardBraking = false;
@@ -423,7 +421,6 @@ export class World {
     this.rampFlight = null;
     this.airLift = 0;
     this.cratesBroken = 0;
-    this.boostedSkywalks = new Set();
     this.onTime = false;
     this.onTimeBonus = 0;
     this.terminalBrakeHeld = false;
@@ -570,7 +567,7 @@ export class World {
       return { pedal: 'brake', kind: 'tension' };
     }
     if (deck?.walkableDeck && deck.dist > -8 && deck.dist <= (deck.jumpAt ?? 125) + _mx(150, this.speed * 0.48) &&
-        !this.boostedSkywalks.has(deck.x)) return { pedal: 'boost', kind: 'skywalk' };
+        !this.skywalkDepartures.has(deck.x)) return { pedal: 'boost', kind: 'skywalk' };
     if (!this.rampFlight && (this.level.ramps || []).some((ramp, i) => !this._triggeredRamps.has(i) &&
         ramp.x >= this.trainX - 36 && ramp.x <= this.trainX + _mx(345, this.speed * 0.90))) {
       return { pedal: 'boost', kind: 'ramp' };
@@ -1280,42 +1277,16 @@ export class World {
     return '';
   }
 
-  /** The exposed Sprinter on the highest layer leads the ollie. */
   triggerJump() {
-    if (this.phase !== _S0 || this.jumpCooldown > 0 || this.ollieUsed ||
+    if (this.phase !== _S0 || this.ollieUsed ||
         this.time - this.lastRailSupportAt > 0.12) return false;
-    const crew = this.people.filter(p => onTrain(p) && !p.flying && !p.grabbed);
-    const supports = new Set();
-    for (const rider of crew) {
-      for (const grip of rider.grips) {
-        if (grip.kind === 'shoulder' || grip.kind === 'tie') supports.add(grip.targetId);
-      }
-    }
-    let topLayer = 0, runner = null;
-    for (const rider of crew) {
-      const layer = this.passengerLayer(rider);
-      if (layer < topLayer) continue;
-      if (layer > topLayer) runner = null;
-      topLayer = layer;
-      if (rider.typeId === _T0 && rider.grips.length && !supports.has(rider.id) &&
-          (!runner || rider.p1.y < runner.p1.y)) runner = rider;
-    }
-    if (!runner) return false;
-
-    const bridge = this.tunnelAlert;
-    const skywalk = Boolean(bridge?.walkableDeck && bridge.dist >= -25 && bridge.dist <= 285);
-    if (skywalk) this.boostedSkywalks.add(bridge.x);
-    this.jumpCooldown = 0.50;
-    this.jumpBoostTimer = skywalk ? 0.85 : 0.32;
     this.jumpAnimTimer = 0.32;
-    this.jumpRiderId = runner.id;
     this.lastJumpAt = this.time;
     this.ollieUsed = true;
+    this.ollieBoardedSkywalk = false;
     this.suspension.ollie();
     this.tiltV = _mn(this.tiltV, -1.31);
-    runner.hopTime = 0;
-    runner.hopOffset = 0;
-    this._ep({ type: 'jump', count: 1, riderId: runner.id, x: runner.p1.x, y: runner.p1.y - 12 });
+    this._ep({ type: 'jump' });
     return true;
   }
 
@@ -1329,8 +1300,6 @@ export class World {
     this.scoreReceipt = null;
     this.resetArrivalFeedback();
     this.terminalBrakeActive = false;
-    this.jumpCooldown = 0;
-    this.jumpBoostTimer = 0;
     this.jumpAnimTimer = 0;
     this._fallBurstCount = 0;
     this._fallBurstTimer = 0;
@@ -1367,8 +1336,6 @@ export class World {
       p.grips = p.grips.filter((g) => g.kind === 'anchor' || survivorIds.has(g.targetId));
       p.flying = false;
       p.screamed = false;
-      p.hopTime = null;
-      p.hopOffset = 0;
       delete p.routeImpact;
       delete p.boardingLayer;
       delete p.boardingColumn;
@@ -1978,7 +1945,6 @@ export class World {
       this.speed = 0; this.accelX = 0; this.braking = false;
       if (this.shopLvUpTimer > 0) this.shopLvUpTimer = _mx(0, this.shopLvUpTimer - dt);
     } else if (this.phase === _S0) {
-      if (this.jumpCooldown > 0) this.jumpCooldown = _mx(0, this.jumpCooldown - dt);
       if (this.suspension.wheels.some(wheel => wheel.contact)) {
         this.lastRailSupportAt = this.time;
         this.ollieUsed = false;
@@ -2001,7 +1967,6 @@ export class World {
     }
 
     const activeCrouch = this.phase === _S0 && this.crouching;
-    if (this.jumpBoostTimer > 0) this.jumpBoostTimer = _mx(0, this.jumpBoostTimer - dt);
     if (this.jumpAnimTimer > 0) this.jumpAnimTimer = _mx(0, this.jumpAnimTimer - dt);
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
@@ -2372,7 +2337,8 @@ export class World {
     const active = this._active;
     const byId = this.syncPeopleIndex();
     let activeCount = 0;
-    const deck = this.phase === _S0 && this.tunnelAlert?.walkableDeck ? this.tunnelAlert : null;
+    const deck = this.phase === _S0 && this.suspension.ollieTime !== null && this.tunnelAlert?.walkableDeck
+      ? this.tunnelAlert : null;
     const cos = _cs(this.tilt), sin = _sn(this.tilt);
 
     for (let i = 0; i < this.people.length; i++) {
@@ -2394,16 +2360,9 @@ export class World {
         if (u >= 1) this.finishFly(p);
       }
       if (!p.flying) {
-        if (p.hopTime != null) {
-          const u = _mn(1, (p.hopTime += dt) / 0.32);
-          const lift = p.grips.length && u < 1 ? -88 * u * (1 - u) : 0;
-          const shift = p.grips.length ? lift - p.hopOffset : 0;
-          p.p0.y += shift; p.p0.oy += shift;
-          p.p1.y += shift; p.p1.oy += shift;
-          p.hopOffset = lift;
-          if (u === 1 || !p.grips.length) p.hopTime = null;
+        if (deck && !this.ollieBoardedSkywalk && !p.bridgeRun && tryBridgeRun(this, p, deck, cos, sin)) {
+          this.ollieBoardedSkywalk = true;
         }
-        if (deck && !p.bridgeRun) tryBridgeRun(this, p, deck, cos, sin);
         if (p.bridgeRun) {
           advanceBridgeRun(this, p, dt, cos, sin, TRAIN);
           continue;
@@ -2691,7 +2650,7 @@ export class World {
         }
 
         const dx = tx - pt.x;
-        const dy = ty + (p.hopOffset || 0) - pt.y;
+        const dy = ty - pt.y;
         const scale = _mx(_ab(dx), _ab(dy)) || 1;
         const nx = dx / scale, ny = dy / scale;
         const d = _sq(nx * nx + ny * ny) * scale || 0.001;

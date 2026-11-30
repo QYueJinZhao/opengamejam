@@ -12,7 +12,7 @@ const timingCases = [[-16, 30], [0, 32], [18, 35]];
 
 function holdHop(world, ready) {
   world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
-  if (ready && world.jumpCooldown <= 0) {
+  if (ready && world.time - world.lastJumpAt >= 0.5) {
     world.setJumpHeld(true);
     world.requestJump();
   }

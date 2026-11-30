@@ -141,35 +141,51 @@ test('the suspension publishes bounded whole-step acceleration to the riders', (
   assert.ok(Math.abs(suspension.angularAccel) <= 12, suspension.angularAccel);
 });
 
-test('only the exposed Sprinter on the highest layer hops, within one tick and under 24 px', () => {
-  const world = linkedWorld();
-  const top = world.people[1];
-  const otherTop = world.people[3];
-  const lower = world.people[0];
-  otherTop.typeId = 'fat';
-  const initialFoot = top.p0.y;
-  world.drainEvents();
-  assert.ok(world.requestJump());
-  world.step(DT);
-  assert.equal(world.drainEvents().find(e => e.type === 'jump')?.riderId, top.id);
-  assert.ok(top.p0.y < initialFoot && top.hopOffset < 0);
-  assert.equal(lower.hopOffset, undefined);
-  assert.equal(otherTop.hopOffset, undefined);
-  assert.equal(world.suspension.airborne, true);
-  world.requestJump();
-  let peak = 0;
-  for (let i = 0; i < 72; i++) {
-    peak = Math.max(peak, -top.hopOffset);
+test('the whole train ollies in one tick with a King on top, all Sumos, all Acrobats, or no riders', () => {
+  const fixture = track({ unlockedTypes: ['thin', 'fat', 'acrobat', 'vip'] });
+  for (const formation of ['vip', 'fat', 'acrobat', 'empty']) {
+    const world = new World(fixture, 21);
+    const role = ['vip', 'empty'].includes(formation) ? 'thin' : formation;
+    for (const x of [-96, 96]) {
+      assert.ok(world.launchAt(x, TRAIN.roofY - 12, 0, { free: true, typeId: role }));
+      for (let i = 0; i < 40; i++) world.step(DT);
+    }
+    if (formation === 'vip') {
+      const base = world.people[0];
+      assert.ok(world.launchAt(base.p1.x, base.p1.y - 48, 0, { free: true, typeId: 'vip' }));
+      for (let i = 0; i < 40; i++) world.step(DT);
+      assert.equal(world.passengerLayer(world.people[2]), 2);
+    }
+    assert.ok(world.depart());
+    if (formation === 'empty') world.people.length = 0;
+    const grips = world.people.map(rider => [...rider.grips]);
+    assert.ok(grips.every(links => links.length > 0));
+    world.drainEvents();
+    world.setJumpHeld(true);
+    assert.ok(world.requestJump());
     world.step(DT);
+    assert.ok(world.suspension.airborne && world.tiltV < 0, formation);
+    for (let i = 0; i < 90; i++) world.step(DT);
+    assert.ok(world.people.every((rider, i) => grips[i].every(grip => rider.grips.includes(grip))), formation);
+    assert.deepEqual(world.drainEvents().filter(e => e.type === 'jump' || e.type === 'bridgeRun'), [{ type: 'jump' }]);
   }
-  assert.ok(peak >= 20 && peak <= 22);
-  assert.equal(top.hopOffset, 0);
-  assert.ok(!world.drainEvents().some(e => e.type === 'jump'));
+});
 
-  top.typeId = 'fat';
-  assert.ok(world.requestJump());
+test('a Sprinter who cannot reach the yellow deck keeps their grip through the ollie', () => {
+  const deck = { x: 350, len: 260, clearY: -260, depth: 22, walkableDeck: true, sideDeck: true };
+  const world = addRiders(track({ tunnels: [deck] }));
+  world.trainX = 230;
+  world.suspension.place(world.track, world.trainX);
+  world.speed = 340;
+  world.setJumpHeld(true);
+  world.requestJump();
   world.step(DT);
-  assert.ok(!world.drainEvents().some(e => e.type === 'jump'));
+  assert.ok(world.suspension.airborne && world.tunnelAlert?.walkableDeck);
+  const grip = world.people[0].grips[0];
+  for (let tick = 0; tick < 90; tick++) world.step(DT);
+  assert.ok(world.trainX > deck.x);
+  assert.ok(world.people[0].grips.includes(grip));
+  assert.equal(world.bridgeRunCount, 0);
 });
 test('throttle approaches top speed and a sustained brake slows a moving train to its target', () => {
   const cases = [[1, 580], [-1, 72]];
@@ -327,7 +343,7 @@ test('the launch buffer and coyote window accept one ollie just after losing rai
   for (let i = 0; i < 10; i++) world.step(DT);
   world.requestJump();
   world.step(DT);
-  assert.ok(world.people[0].hopOffset < 0);
+  assert.equal(world.lastJumpAt, world.time);
   assert.ok(world.suspension.vy < -190 && world.tiltV < 0);
   world.requestJump();
   for (let i = 0; i < 31; i++) world.step(DT);
@@ -510,20 +526,17 @@ test('duck, release and wood impacts synthesize distinct, finite non-silent PCM 
   assert.equal(played.length, 3);
 });
 
-test('short-hop and landing deformation affect the intended drawings and expire', () => {
+test('coach ollie and landing deformation expire', () => {
   const stage = new StageRenderer();
-  stage.hop(3);
+  stage.hop();
   stage.fxTime += 0.033;
   assert.equal(stage.springShape(), -0.045);
-  assert.equal(stage.springShape(3), -0.045);
-  assert.equal(stage.springShape(4), 0);
   stage.fxTime += 0.075;
   assert.ok(stage.springShape() > 0.079 && stage.springShape() <= 0.08);
   stage.fxTime += 0.10;
   assert.equal(stage.springShape(), 0);
   stage.land(310);
   assert.equal(stage.springShape(), -0.06);
-  assert.equal(stage.springShape(3), 0);
   stage.reduceMotion = true;
   assert.equal(stage.springShape(), 0);
 });
