@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, DT, TRAIN, TYPE_MAP, LEVELS, DRIVE_SPEED } from '../src/core/physics.js';
-import { TRAIN_TILT_LIMIT, TrainSuspension } from '../src/core/suspension.js';
-import * as suspensionFns from '../src/core/suspension.js';
+import { TrainSuspension } from '../src/core/suspension.js';
 import { trackProfile } from '../src/core/terrain.js';
 import * as webInput from '../src/platform/input_web.js';
 import { ProgressStore } from '../src/core/progress.js';
@@ -107,7 +106,7 @@ test('terminal braking and both pedals preserve horizontal speed throughout free
     const world = addRiders(track());
     world.trainX = world.level.distance - 130;
     world.suspension.place(world.track, world.trainX);
-    world.suspension.y -= 170;
+    world.suspension.y -= 360;
     world.suspension.sample(world.track, world.trainX, 0, 0, false);
     world.speed = 510;
     world.accelX = -350;
@@ -354,15 +353,54 @@ test('a detached rider sheds forward speed, lands upright and fades out on the t
   assert.equal(world.fallenTotal, 1);
 });
 
-test('landing assist only contributes a small torque inside the approach envelope', () => {
-  assert.equal(typeof suspensionFns.landingAssistTorque, 'function');
-  const assist = suspensionFns.landingAssistTorque;
-  assert.ok(assist(-0.15, 0, 0, 20, 180) > 0);
-  assert.ok(assist(0.15, 0, 0, 20, 180) < 0);
-  assert.ok(Math.abs(assist(-0.20, -1, 0, 1, 300)) < 2);
-  assert.equal(assist(-0.15, 0, 0, 36, 180), 0);
-  assert.equal(assist(-0.23, 0, 0, 20, 180), 0);
-  assert.equal(assist(-0.15, 0, 0, 20, -30), 0);
+test('neutral air controls never level the coach or change horizontal momentum', () => {
+  const rail = trackProfile();
+  const suspension = new TrainSuspension(rail, 1000, TRAIN);
+  suspension.y = -195;
+  suspension.vy = 120;
+  suspension.sample(rail, 1000, 0.46, 0, false, 360);
+  const pose = suspension.advance(rail, DT, 1000, 0.46, 0, {
+    gravity: 760, mass: { totalMass: 4, comX: -82, norm: -0.51 }, drive: 0, speed: 360, motor: 580,
+  });
+  assert.equal(pose.tilt, 0.46);
+  assert.equal(pose.tiltV, 0);
+  assert.equal(pose.speed, 360);
+  assert.equal(pose.x, 1003);
+  assert.ok(Math.abs(suspension.vy - (120 + 760 * DT)) < 1e-9);
+});
+
+test('the S14 train can drive from the station, rotate fully and land under player countersteer', () => {
+  const world = addRiders('s14');
+  const gap = world.track.features.find(feature => feature.kind === 'gap' && feature.drop);
+  assert.ok(gap);
+  let lastTilt = world.tilt, rotation = world.tilt, peak = 0, countering = false, levelled = false, landed = false;
+  for (let tick = 0; tick < 2000 && world.phase === 'running'; tick++) {
+    let drive = world.rollWarning && world.tilt < 0 ? -1 : 1;
+    if (world.trainX > gap.x + 85) {
+      if (rotation < -2 * Math.PI + world.tiltV ** 2 / 39 - 0.65) countering = true;
+      if (countering && world.tiltV >= 0) levelled = true;
+      drive = levelled ? 0 : countering ? -1 : 1;
+    }
+    world.setDriveInput(drive);
+    world.step(DT);
+    const delta = world.tilt - lastTilt;
+    rotation += Math.atan2(Math.sin(delta), Math.cos(delta));
+    peak = Math.max(peak, -rotation);
+    lastTilt = world.tilt;
+    if (world.suspension.landed && world.trainX > gap.x + gap.len - 145) {
+      landed = true;
+      break;
+    }
+  }
+  assert.ok(peak >= 2 * Math.PI && landed, [peak, rotation, world.phase]);
+  assert.ok(world.phase === 'running' && Math.abs(world.tilt) < 0.35);
+  world.setDriveInput(0);
+  let bothWheels = false;
+  for (let tick = 0; tick < 72 && world.phase === 'running'; tick++) {
+    world.step(DT);
+    bothWheels ||= world.suspension.wheels.every(wheel => wheel.contact);
+  }
+  assert.ok(bothWheels && world.phase === 'running');
 });
 
 test('crate hitstop uses 25 ms and upgrades to a tower break without stacking clocks', () => {
@@ -777,28 +815,17 @@ test('a grade changes cruise speed and braking counters downhill acceleration', 
   }
 });
 
-test('releasing the brake on a steep slope keeps moving from a near stop even with a weak engine', () => {
-  for (const grade of [0.28, -0.28]) {
-    const world = addRiders(track({ accel: 70, slopes: [{ x: 800, len: 2500, grade }] }));
-    world.trainX = 1600;
-    world.speed = 0.5;
-    world.accelX = -200;
-    world.setDriveInput(-1);
-    for (let i = 0; i < 100; i++) world.step(DT);
-    world.setDriveInput(0);
-    const position = world.trainX;
-    for (let i = 0; i < 240; i++) {
-      const previous = world.trainX;
-      world.step(DT);
-      assert.ok(world.trainX > previous && world.speed > 0, [grade, i]);
-    }
-    assert.ok(world.trainX > position + 20, [grade, world.trainX - position]);
-    if (grade > 0) assert.ok(world.speed < 35, 'The weak engine crawls uphill without throttle');
-    const crawlSpeed = world.speed;
-    world.setDriveInput(1);
-    for (let i = 0; i < 80; i++) world.step(DT);
-    assert.ok(world.speed > crawlSpeed + 100, [grade, world.speed]);
-  }
+test('a weak engine can roll backward on a steep climb and throttle recovers it', () => {
+  const world = addRiders(track({ accel: 70, slopes: [{ x: 800, len: 2500, grade: 0.28 }] }));
+  world.trainX = 1600;
+  world.suspension.place(world.track, world.trainX);
+  world.speed = 0.5;
+  for (let i = 0; i < 90; i++) world.step(DT);
+  assert.ok(world.speed < 0 && world.trainX < 1600, [world.speed, world.trainX]);
+  const low = world.trainX;
+  world.setDriveInput(1);
+  for (let i = 0; i < 110; i++) world.step(DT);
+  assert.ok(world.speed > 100 && world.trainX > low + 25, [world.speed, world.trainX]);
 });
 
 test('campaign slopes finish before the marked station braking zone', () => {
@@ -901,7 +928,7 @@ test('the schedule rewards a faster arrival and every pedal position can finish 
       if (world.phase === 'running' && world.trainX < world.level.distance - 20) {
         minAdvance = Math.min(minAdvance, world.trainX - x);
       }
-      assert.ok(Math.abs(world.tilt) <= TRAIN_TILT_LIMIT + 1e-9);
+      assert.ok(Number.isFinite(world.tilt));
     }
     assert.equal(world.phase, 'arrived');
     assert.equal(world.speed, 0);
@@ -1053,7 +1080,7 @@ test('loaded suspension settles without contact chatter at several integration i
       ({ tilt, tiltV } = suspension.advance(rail, dt, 0, tilt, tiltV, {
         gravity: 760, mass: { totalMass: 20, comX: 12, norm: 0.075 }, drive: 0, accelX: 0,
       }));
-      assert.ok(Number.isFinite(suspension.y) && Math.abs(tilt) <= TRAIN_TILT_LIMIT);
+      assert.ok(Number.isFinite(suspension.y) && Number.isFinite(tilt));
       if (i * dt > 7) settled.push(suspension.y);
     }
     assert.ok(Math.max(...settled) - Math.min(...settled) < 0.02);

@@ -21,6 +21,11 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
 
   function yAt(x) {
     let y = 0;
+    for (const gap of gaps) {
+      if (!gap.drop) continue;
+      const u = Math.max(0, Math.min(1, (x - gap.x) / gap.len));
+      y += gap.drop * u * u * (3 - 2 * u);
+    }
     for (const slope of segments) {
       const { len, edge, grade } = slope;
       const t = Math.max(0, Math.min(len, x - slope.x));
@@ -44,6 +49,10 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
 
   function gradeAt(x) {
     let grade = 0;
+    for (const gap of gaps) {
+      const u = (x - gap.x) / gap.len;
+      if (gap.drop && u > 0 && u < 1) grade -= gap.drop * 6 * u * (1 - u) / gap.len;
+    }
     for (const slope of segments) {
       const t = x - slope.x;
       const blend = Math.max(0, Math.min(1, t / slope.edge, (slope.len - t) / slope.edge));
@@ -69,8 +78,8 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
     const bridge = seesawAt(x);
     let y = yAt(x) + (bridge ? Math.sin(bridge.angle) * (x - bridge.x - bridge.len / 2) : 0);
     for (const crate of crates) {
-      const t = (x - crate.x) / (crate.len + 64) + 0.5;
-      if (!crate.broken && t > 0 && t < 1) y -= crate.height * Math.sin(Math.PI * t) ** 2;
+      const t = (x - crate.x) / crate.len + 0.5;
+      if (!crate.cleared && t > 0 && t < 1) y -= crate.height * Math.sin(Math.PI * t) ** 2;
     }
     return y;
   }
@@ -78,9 +87,9 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
   function contactGradeAt(x) {
     let grade = gradeAt(x);
     for (const crate of crates) {
-      const span = crate.len + 64;
+      const span = crate.len;
       const t = (x - crate.x) / span + 0.5;
-      if (!crate.broken && t > 0 && t < 1) grade += crate.height * Math.PI / span * Math.sin(2 * Math.PI * t);
+      if (!crate.cleared && t > 0 && t < 1) grade += crate.height * Math.PI / span * Math.sin(2 * Math.PI * t);
     }
     return grade;
   }

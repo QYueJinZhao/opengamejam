@@ -37,7 +37,10 @@ export function campaignTrack(level) {
     decisions.push(center);
     const grade = 0.16 + world * 0.022 + (slot % 3) * 0.014;
     if (beat === 'u') hill(center, spacing * 0.69, grade);
-    if (beat === 'd') hill(center, spacing * 0.71, index === 3 ? -0.28 : -grade - 0.02);
+    if (beat === 'd') {
+      const afterFlight = index === 14 && route[slot - 1] === 'l';
+      hill(center + (afterFlight ? spacing * 0.23 : 0), spacing * (afterFlight ? 0.35 : 0.71), index === 3 ? -0.28 : -grade - 0.02);
+    }
     if (beat === 'w') {
       hill(center - spacing * 0.165, spacing * 0.33, grade);
       hill(center + spacing * 0.165, spacing * 0.33, -grade);
@@ -46,9 +49,12 @@ export function campaignTrack(level) {
     if (beat === 'k') terrain.push({ kind: 'rock', x: center + 148, len: 65, height: 16 });
     if ('jL'.includes(beat)) terrain.push({ kind: 'gap', x: center + 102, len: beat === 'L' ? 180 : 150 });
     if ('lL'.includes(beat)) {
-      const x = center + (beat === 'L' ? 282 : 147);
-      slopes.push({ x, len: 248, grade: 0.18 });
-      terrain.push({ kind: 'landing', x, len: 248 });
+      const longFlight = index === 14 && beat === 'l';
+      const x = center + (longFlight ? 770 : beat === 'L' ? 282 : 147);
+      const len = longFlight ? 148 : 248;
+      if (longFlight) terrain.push({ kind: 'gap', x: center + 20, len: 750, drop: 340 });
+      slopes.push({ x, len, grade: 0.18 });
+      terrain.push({ kind: 'landing', x, len });
     }
     if (beat === 's') terrain.push({ kind: 'seesaw', x: center - 176, len: 352 });
     if (beat === 'f') terrain.push({ kind: 'wash', x: center - 260, count: 3, spacing: 236, width: 60, height: 11 });

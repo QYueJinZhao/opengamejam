@@ -1,7 +1,7 @@
 // Fixed-step rider, train, and route simulation shared by the web modes.
 import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
-import { RIDE_HEIGHT, TrainSuspension, WHEEL_RADIUS } from './suspension.js';
+import { RIDE_HEIGHT, TrainSuspension, TRAIN_ROLL_WARNING, WHEEL_RADIUS } from './suspension.js';
 import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, buildDailyLevel, buildEndlessLevel } from './levels.js';
 import { advanceBridgeRun, BRIDGE_DEPTH, tryBridgeRun } from './bridge_run.js';
 const _rn=Math.random;
@@ -400,6 +400,9 @@ export class World {
   }
 
   resetArrivalFeedback() {
+    this.motorAccel = 0;
+    this.wreckTime = 0;
+    this.rollWarned = false;
     this.crouchBlend = 0;
     this.crouchTransitions = [{ at: this.time, from: 0, down: false }];
     this.flatSumoDeparture = false;
@@ -446,6 +449,7 @@ export class World {
   }
 
   arrivalTip() {
+    if (this.phase === 'crashed') return 'crash';
     if (this.kingLoss) return this.kingLoss;
     if (this.arrivalLoss && this.arrivalLoss.reason !== 'fall') return this.arrivalLoss.reason;
     if (Number.isFinite(this.lastBonkAt)) return 'bridge';
@@ -547,6 +551,7 @@ export class World {
 
   drivingCue() {
     if (this.phase !== _S0) return null;
+    if (this.rollWarning) return { pedal: this.tilt < 0 ? 'brake' : 'boost', kind: 'rollover' };
     const deck = this.tunnelAlert;
     if (deck && !deck.walkableDeck && deck.dist <= _mx(110, this.speed * 0.42)) {
       return { pedal: 'brake', kind: 'bridge' };
@@ -1924,6 +1929,10 @@ export class World {
 
   step(dt = DT) {
     this.time += dt;
+    if (this.phase === 'crashed') {
+      this.stepWreck(dt);
+      return;
+    }
     this.bpm = this.phase === _S0
       ? 106 + 44 * _mn(1, this.speed / _mx(1, this.level.maxSpeed))
       : 104;
@@ -1934,6 +1943,8 @@ export class World {
       this._ep({ type: 'beat', tick: this.railTick, running: this.phase === _S0 });
     }
 
+    const running = this.phase === _S0;
+    this.track.advance(dt, this.suspension.wheels);
     if (this.isBoardingPhase()) {
       // 去掉无谓的装车倒计时焦虑，让玩家自由策略布阵，满意后随时点发车；同时驱动站台排队队伍往前补位！
       this.speed = 0; this.accelX = 0; this.braking = false;
@@ -1944,6 +1955,7 @@ export class World {
         this.droveThisRun = this.drivingTime >= MIN_DRIVING_TIME;
       }
       this.stepTrainMotion(dt);
+      if (this.phase === 'crashed') return;
       const hardBrake = !this.crouching && this.driveInput < 0 && this.braking &&
         !this.terminalBrakeActive && this.accelX <= -MANUAL_BRAKE_LIMIT * 0.96 && this.speed > this.level.maxSpeed * 0.65;
       if (hardBrake && !this.hardBraking) this.registerGripImpact('brake', -this.accelX);
@@ -1965,13 +1977,13 @@ export class World {
     this.advanceCrouch(dt, activeCrouch);
     const stats = this.massStats(this._stepStats);
     this.stepJumpInput();
-    this.track.advance(dt, this.suspension.wheels);
     const moving = this.phase === _S0;
-    const pose = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
-      gravity: gravityFor(this.level), mass: stats, drive: moving ? this.driveInput : 0,
-      accelX: this.accelX, terminalBrake: this.terminalBrakeActive, speed: moving ? this.speed : 0,
-    });
-    this.tilt = pose.tilt; this.tiltV = pose.tiltV;
+    if (!running) {
+      const pose = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
+        gravity: gravityFor(this.level), mass: stats, drive: 0,
+      });
+      this.tilt = pose.tilt; this.tiltV = pose.tiltV;
+    }
     this.airLift = this.suspension.airborne ? _mx(0, this.trackY(this.trainX) - this.suspension.y) : 0;
     if (moving && this.suspension.tookOff && this.suspension.airborne && !this.rampFlight) {
       const index = (this.level.ramps || EMPTY_EVENTS).findIndex((ramp, i) =>
@@ -2075,6 +2087,52 @@ export class World {
     return warning;
   }
 
+  get rollWarning() {
+    return this.phase === _S0 && _ab(this.tilt) >= TRAIN_ROLL_WARNING;
+  }
+
+  crash(dt) {
+    this.phase = 'crashed';
+    this.wreckTime = 0;
+    this.tunnelAlert = this.passingAlert = this.passingActive = null;
+    this.terminalBrakeActive = false;
+    this.braking = false;
+    this.clearActions();
+    const cos = _cs(this.tilt), sin = _sn(this.tilt);
+    const crew = this.people.filter(p => !p.fallen);
+    for (const [index, rider] of crew.entries()) {
+      this.startRiderFall(rider, dt, cos, sin);
+      const fall = rider.fallMotion;
+      fall.x += (index - (crew.length - 1) * 0.5) * 9;
+      fall.y = _mn(fall.y, this.trackY(fall.x) - 32 - (index % 3) * 14);
+      fall.vx = (index - (crew.length - 1) * 0.5) * 30 + _mx(-55, _mn(55, this.speed * 0.12));
+      fall.vy = -95 - (index % 3) * 25;
+      rider.fallen = true;
+      rider.bridgeRun = null;
+      rider.returning = rider.flying = false;
+      rider.grips.length = 0;
+    }
+    this.fallenTotal += crew.length;
+    this.finalCount = this.finalScore = 0;
+    this.scoreReceipt = { layers: [0, 0, 0, 0, 0], crew: 0, loot: 0, onTimeBonus: 0, total: 0 };
+    this._ep({ type: 'crash', x: 0, y: TRAIN.roofY * 0.3 });
+  }
+
+  stepWreck(dt) {
+    this.wreckTime += dt;
+    const oldX = this.trainX;
+    this.speed *= Math.exp(-8 * dt);
+    this.trainX = _mx(0, this.trainX + this.speed * dt);
+    this.suspension.trainX = this.trainX;
+    this.suspension.y += this.trackY(this.trainX) - this.trackY(oldX);
+    this.suspension.y -= this.suspension.roofPenetration(this.track, this.trainX, this.tilt);
+    this.suspension.sample(this.track, this.trainX, this.tilt, 0, false, this.speed);
+    const cos = _cs(this.tilt), sin = _sn(this.tilt);
+    for (const rider of this.people) {
+      if (rider.fallMotion?.alpha > 0) this.advanceRiderFall(rider, dt, cos, sin);
+    }
+  }
+
   isTowerJoint(rider, grip) {
     if (this.phase !== _S0 || (grip.kind !== 'shoulder' && grip.kind !== 'tie')) return false;
     const target = this._byId.get(grip.targetId);
@@ -2111,7 +2169,8 @@ export class World {
     const rem = lv.distance - this.trainX;
     const airborne = this.suspension.airborne;
     const gradeAccel = airborne ? 0 : this.suspension.groundAccelX;
-    const mass = this.massStats(this._stepStats).totalMass;
+    const stats = this.massStats(this._stepStats);
+    const mass = stats.totalMass;
     const tb = lv.terminalBrake;
     const maxDecel = tb?.decel ?? 520;
     const termBrakeSpan = _mx(tb?.dist || lv.brakeDist || 460, this.speed ** 2 / (2 * maxDecel) + this.speed * 0.2 + 100);
@@ -2124,7 +2183,7 @@ export class World {
     let targetAccel = 0;
     if (airborne) {
       this.braking = false;
-      this.accelX = 0;
+      targetAccel = this.motorAccel;
     } else if (this.terminalBrakeActive || rem <= termBrakeSpan) {
       if (!this.terminalBrakeActive) this.terminalFallsBefore = this.fallenTotal;
       this.braking = true;
@@ -2138,9 +2197,10 @@ export class World {
       const desiredV = _mn(limit, _mx(22, _sq(_mx(0, rem - 8) * maxDecel * 0.94)));
       const speedError = (desiredV - this.speed) * 6.5 - gradeAccel;
       const motorCommand = this.driveInput < 0 ? _mn(0, speedError) : speedError;
-      targetAccel = _mx(-maxDecel, _mn(lv.accel / (1 + mass / 16), motorCommand)) + gradeAccel;
-      if (rem <= 12 && this.speed <= 25) {
+      targetAccel = _mx(-maxDecel, _mn(lv.accel / (1 + mass / 16), motorCommand));
+      if (rem <= 12 && _ab(this.speed) <= 25) {
         this.trainX = lv.distance;
+        this.suspension.place(this.track, this.trainX);
         this.speed = 0; this.accelX = 0; this.braking = false;
         this.terminalBrakeActive = false;
         this.phase = 'arrived';
@@ -2170,7 +2230,8 @@ export class World {
       this.braking = pedal < 0;
       this.terminalBrakeActive = false;
       if (pedal < 0) {
-        targetAccel = _mx(-MANUAL_BRAKE_LIMIT, _mn(-BRAKE_CREEP_DECEL, (lv.maxSpeed * DRIVE_SPEED.brake - this.speed) * 4));
+        targetAccel = this.speed < 0 ? _mn(MANUAL_BRAKE_LIMIT, -this.speed * 7)
+          : _mx(-MANUAL_BRAKE_LIMIT, _mn(-BRAKE_CREEP_DECEL, (lv.maxSpeed * DRIVE_SPEED.brake - this.speed) * 4));
       } else if (pedal > 0) {
         const peak = _mx(580, _mn(680, 510 + lv.accel * 0.65)) / (1 + mass / 12);
         const speedGap = lv.maxSpeed * DRIVE_SPEED.boost - this.speed;
@@ -2180,31 +2241,35 @@ export class World {
         const response = speedGap > 0 ? _mn(1.5, lv.accel / 140) / (1 + mass / 22) : 0.14 + 0.00025 * this.speed;
         targetAccel = speedGap * response;
       }
-      targetAccel += gradeAccel;
     }
 
-    if (airborne) {
-      this.trainX += this.speed * dt;
-    } else {
+    const crawl = this.terminalBrakeActive || _ab(this.track.gradeAt(this.trainX)) < 0.08;
+    if (!airborne) {
       for (const feature of this.track.features) {
         if (feature.crushEnd > this.trainX) targetAccel -= 4500 / (feature.len * (1 + mass / 12));
       }
-      if (this.speed < CRAWL_SPEED) {
-        targetAccel = _mx(targetAccel, (CRAWL_SPEED - this.speed) * 6);
-      } else if (this.driveInput < 0) {
-        // Gravity can ease braking, but the pedal cancels any remaining drive or downhill acceleration.
-        targetAccel = _mn(-BRAKE_CREEP_DECEL, targetAccel);
-        this.accelX = _mn(0, this.accelX);
+      if (crawl && this.speed >= 0 && this.speed < CRAWL_SPEED) {
+        targetAccel = _mx(targetAccel, (CRAWL_SPEED - this.speed) * 6 - gradeAccel);
+      } else if (this.driveInput < 0 && this.speed >= CRAWL_SPEED) {
+        targetAccel = _mn(-BRAKE_CREEP_DECEL - gradeAccel, targetAccel);
+        this.motorAccel = _mn(-gradeAccel, this.motorAccel);
       }
       const response = this.terminalBrakeActive ? 16 : this.driveInput < 0 ? 12 : 26;
-      this.accelX += (targetAccel - this.accelX) * (1 - Math.exp(-dt * response));
-      const previousSpeed = this.speed;
-      const unconstrainedSpeed = previousSpeed + this.accelX * dt;
-      this.speed = _mx(_mn(previousSpeed, CRAWL_SPEED), unconstrainedSpeed);
-      if (dt > 0 && this.speed !== unconstrainedSpeed) this.accelX = (this.speed - previousSpeed) / dt;
-      this.trainX += _mn(_mx(0, rem), this.speed * dt);
+      this.motorAccel += (targetAccel - this.motorAccel) * (1 - Math.exp(-dt * response));
     }
+    const motion = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
+      gravity: gravityFor(lv), mass: stats, drive: this.driveInput, accelX: this.accelX,
+      terminalBrake: this.terminalBrakeActive, speed: this.speed, motor: this.motorAccel, crawlSpeed: crawl ? CRAWL_SPEED : 0,
+    });
+    this.trainX = motion.x; this.speed = motion.speed; this.accelX = motion.accelX;
+    this.tilt = motion.tilt; this.tiltV = motion.tiltV;
     this.runTime += dt;
+    if (this.suspension.crashed) {
+      this.crash(dt);
+      return;
+    }
+    if (this.rollWarning && !this.rollWarned) this._ep({ type: 'rollRisk' });
+    this.rollWarned = this.rollWarning;
 
     // A clean duck under a black bridge banks the riders' unbanked coins.
     const tuns = lv.tunnels || EMPTY_EVENTS;
@@ -2402,7 +2467,7 @@ export class World {
       if (p.grabbed) continue;
       const cb = _mx(0, p.stanceBlend);
       const damp = cb > 0.1 ? 0.968 : p.grips.some(g => g.kind === 'shoulder') ? 0.980 : 0.985;
-      const lateralDamp = p.duckSupports?.length ? damp * (1 - 0.17 * cb) : damp;
+      const lateralDamp = p.duckSupports?.length ? damp * (1 - 0.19 * cb) : damp;
 
       const x = p.p0.x;
       const front = frontAnchor && frontAnchor !== p && frontAnchor.p0.x > _mx(45, x);

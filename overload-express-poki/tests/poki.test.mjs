@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { LEVELS, WORLDS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, TRAIN_SKINS, RIDER_SKINS, stationReward, DECK_MAX, STATION_CARD_REWARDS, buildEndlessLevel, buildDailyLevel, pickRunTitle } from '../src/core/levels.js';
 import { World, DT, TRAIN, TRAIN_ANCHORS, layerPoints } from '../src/core/physics.js';
-import { RIDE_HEIGHT, TRAIN_TILT_LIMIT } from '../src/core/suspension.js';
+import { RIDE_HEIGHT } from '../src/core/suspension.js';
 import { stationMechanics, counterForRole } from '../src/core/formations.js';
 import { FORMATION_GUIDES } from './station_formations.mjs';
 import { COIN_TYPES, routeCoinBudget } from '../src/core/coins.js';
@@ -386,9 +386,9 @@ function rideMail(world, mode, onTick) {
   const tickLimit = mode === 'early' ? Math.ceil((world.level.distance / 12 + 8) / DT) : 32000;
   for (let i = 0; world.phase === 'running' && i < tickLimit; i++) {
     const alert = world.tunnelAlert;
-    const brake = mode === 'early' || (mode === 'timed' && alert && !alert.walkableDeck && alert.dist <= 160);
+    const brake = mode === 'timed' && alert && !alert.walkableDeck && alert.dist <= 160;
     world.setDriveInput(brake ? -1 : 0);
-    world.setCrouching(brake);
+    world.setCrouching(mode === 'early' || brake);
     onTick?.(world);
     world.step(DT);
     for (const event of world.drainEvents()) {
@@ -1903,30 +1903,34 @@ test('Campaign routes reserve low bridges for clearance challenges', () => {
   assert.equal(LEVELS[17].tunnels.filter(bridge => !bridge.walkableDeck).length, 2);
 });
 
-test('Train pitch stops at 30 degrees even when the suspension overshoots', () => {
-  const limit = TRAIN_TILT_LIMIT;
-  for (const side of [-1, 1]) {
-    const world = new World('s3', 68);
-    world.launchAt(0, TRAIN.roofY - 12);
-    stepSec(world, 0.3);
-    world.depart();
-    world.trainX = 3000;
-    world.speed = 400;
-    world.suspension.place(world.track, world.trainX);
-    world.suspension.y -= 230;
-    world.tilt = side * (limit - 0.01);
-    world.tiltV = side * 4;
-    world.step(DT);
-    assert.ok(Math.abs(world.tilt) <= limit);
-    assert.ok(world.tiltV * side <= 0);
-    world.suspension.place(world.track, world.trainX);
-    world.tilt = side * limit;
-    stepSec(world, 0.3);
-    const x = side > 0 ? TRAIN.halfW + TRAIN.noseW : -TRAIN.halfW - TRAIN.tailW;
-    const c = Math.cos(world.tilt), s = Math.sin(world.tilt);
-    const railX = world.trainX + x * c - TRAIN.floorY * s;
-    assert.ok(world.trainBaseY() + x * s + TRAIN.floorY * c < world.trackY(railX));
-  }
+test('passing vertical in free flight is recoverable until the roof actually hits', () => {
+  const level = { ...LEVELS[0], ramps: [], slopes: [], terrain: [], tunnels: [] };
+  const world = new World(level, 68);
+  world.launchAt(0, TRAIN.roofY - 12);
+  world.launchAt(85, TRAIN.roofY - 12);
+  stepSec(world, 0.3);
+  assert.ok(world.depart());
+  world.trainX = 1000;
+  world.speed = 420;
+  world.suspension.place(world.track, world.trainX);
+  world.suspension.y = -600;
+  world.tilt = Math.PI / 2 - 0.01;
+  world.tiltV = 5;
+  world.suspension.sample(world.track, world.trainX, world.tilt, world.tiltV, false, world.speed);
+  world.step(DT);
+  assert.ok(world.rollWarning && world.tilt > Math.PI / 2 && world.phase === 'running');
+  assert.ok(world.drainEvents().some(event => event.type === 'rollRisk'));
+  world.suspension.y = -48;
+  world.suspension.vy = 120;
+  world.step(DT);
+  assert.equal(world.phase, 'crashed');
+  assert.equal(world.onBoardCount(), 0);
+  assert.equal(world.finalScore, 0);
+  assert.ok(world.people.every(rider => rider.fallen && !rider.grips.length && rider.fallMotion));
+  assert.deepEqual(world.drainEvents().map(event => event.type), ['crash']);
+  stepSec(world, 0.3);
+  assert.ok(world.wreckTime > 0.25 && Math.abs(world.speed) < 80);
+  assert.ok(!world.drainEvents().some(event => event.type === 'arrived' || event.type === 'crash'));
 });
 
 test('Tower warnings follow joint strain and high pitch alone never spends a release countdown', () => {

@@ -320,6 +320,29 @@ def run(out):
             checks.append('returning title exposes a riveted sign, ticket and icon navigation')
             ctx.close()
 
+            ctx, page = make(640, 360)
+            page.goto(origin + '/?lang=en')
+            advance_until(page, '^CLICK THE ROOF$', 1000)
+            for x in (228, 251, 274):
+                page.mouse.click(x, 180)
+                page.clock.run_for(350)
+            assert seats(page) == '2'
+            page.keyboard.press('Space')
+            page.keyboard.down('d')
+            advance_until(page, '^A ◀$', 3500, 16)
+            advance_until(page, '^TRAIN WRECK$', 2500, 16)
+            page.keyboard.up('d')
+            label(page, '^RESTART$')
+            photos = page.evaluate('window.photoTelemetry')
+            assert photos['captures'] and not any(photos['captures']), photos
+            assert page.evaluate("!JSON.parse(localStorage.getItem('overload_express_poki_v2') || '{}').bestByLevel?.s1")
+            shot(page, 'wreck-640')
+            press_label(page, '^RESTART$')
+            advance_until(page, '^CLICK THE ROOF$', 700)
+            assert seats(page) == '5'
+            checks.append('tail-loaded throttle can wreck, takes a clean crash photo and restarts with an empty roof')
+            ctx.close()
+
             for width, height in [(844, 390), (390, 844)]:
                 ctx, page = make(width, height, True)
                 page.goto(origin + '/?lang=en')

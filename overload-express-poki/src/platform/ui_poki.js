@@ -108,6 +108,7 @@ function drawCrewGlyph(ctx, x, y, r, color = _C12) {
 function arrivalTipText(reason, hasSumo) {
   const base = hasSumo ? L(' Use Sumo as the base.', ' · 可用胖叔打底') : '';
   switch (reason) {
+    case 'crash': return L('Countersteer when the red warning appears.', '出现红色预警时反打，把车轮压回轨道。');
     case 'king_fell': return L('The King fell. Seat him on a stable tower.', '国王摔落 · 让国王坐稳塔顶') + base;
     case 'king_clash': return L('Rival kings clashed. Seat them apart.', '王不见王 · 将两位国王分开');
     case 'slope': return L('A tower shifted on the hill. Build a wider base.', '坡道甩散了人塔 · 加宽塔底') + base;
@@ -577,6 +578,16 @@ export class PokiUI {
   }
 
   drawDrivingCue(ctx, world, cue) {
+    if (cue.kind === 'rollover') {
+      const inset = 5, width = this.visibleRight - this.visibleLeft, height = this.visibleBottom - this.visibleTop;
+      const flicker = this.stage?.reduceMotion ? 0.70 : 0.63 + 0.22 * Math.sin(world.time * 14);
+      _bx(ctx, this.visibleLeft, this.visibleTop + 54, inset, Math.max(0, height - 100), 2, `rgba(239,68,68,${flicker})`);
+      _bx(ctx, this.visibleLeft + width - inset, this.visibleTop + 54, inset, Math.max(0, height - 100), 2, `rgba(239,68,68,${flicker})`);
+      const x = this.visibleRight - 76, y = this.visibleTop + height * 0.27;
+      this.drawToyCard(ctx, x, y, 60, 53, { fill: '#EF4444', radius: 16, shadow: 3 });
+      _tx(ctx, cue.pedal === 'brake' ? 'A ◀' : 'D ▶', x + 30, y + 33, PAPER, F(21), _AC);
+      return;
+    }
     const jump = ['ramp', 'gap', 'skywalk', 'rock', 'rattle', 'seesaw'].includes(cue.kind);
     const bob = this.stage?.reduceMotion ? 0 : Math.sin(world.time * 6) * 4;
     const size = 54, x = this.visibleRight - size - 14;

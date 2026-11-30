@@ -107,7 +107,7 @@ function recordRide(world) {
     const inAir = this.suspension.airborne;
     const speed = this.speed;
     stepTrainMotion.call(this, dt);
-    if (!inAir) return;
+    if (!inAir || !this.suspension.airborne || this.suspension.landed || this.suspension.crashed) return;
     airFrames++;
     maxAirAccel = Math.max(maxAirAccel, Math.abs(this.accelX));
     maxAirSpeedChange = Math.max(maxAirSpeedChange, Math.abs(this.speed - speed));
@@ -145,7 +145,8 @@ function referenceDrive(world) {
   const manualStop = approachingStop && stoppingDistance > 130 && stoppingDistance < 390;
   const braking = passing || manualStop || (caution && world.speed > world.level.maxSpeed * 0.85) ||
     (downhill && world.speed > world.level.maxSpeed * 1.18);
-  world.setDriveInput(braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
+  world.setDriveInput(cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1)
+    : braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
   world.setCrouching(Boolean(low || passing || caution || approachingStop));
   const jump = (bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182) ||
     world.level.ramps.some(ramp => world.trainX >= ramp.x - 112 && world.trainX < ramp.x - 38);
@@ -268,8 +269,9 @@ function checkIdleSumos() {
     const world = flatSumoRide(level);
     const rank = world.rankOf(world.finalScore);
     const ratingScore = world.rankScore(world.finalScore);
-    check('idle-sumos', world.phase === 'arrived' && rank.name === 'C' && ratingScore < level.targets[0],
-      { station: level.id, arrived: world.phase === 'arrived', score: world.finalScore, ratingScore, rank: rank.name, cutoff: level.targets[0] });
+    const arrived = world.phase === 'arrived';
+    check('idle-sumos', !arrived || (rank.name === 'C' && ratingScore < level.targets[0]),
+      { station: level.id, arrived, outcome: world.phase, score: world.finalScore, ratingScore, rank: rank.name, cutoff: level.targets[0] });
   }
 
   const driven = flatSumoRide(LEVELS[0], true);

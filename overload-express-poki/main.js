@@ -798,6 +798,21 @@ function handleEvents() {
       _shk(7);
     } else if (ev.type === 'endlessWave') {
       _toast(L('WAVE ' + ev.wave + ' · ' + ev.population + ' CREW SPOTS', '第 ' + ev.wave + ' 波 · 可上车 ' + ev.population + ' 人'), 1.8);
+    } else if (ev.type === 'rollRisk') {
+      audio.fall();
+    } else if (ev.type === 'crash' && uiMode === 'play') {
+      poki.gameplayStop();
+      sceneCamera.reset();
+      towerImpact.reset();
+      queuedPhoto = null;
+      photoPriority = 0;
+      const title = { en: 'TRAIN WRECK', zh: '翻车了！', color: '#E46C59' };
+      resultMeta = { sceneTitle: title };
+      finishFrame = { age: 0, shown: false, crash: true };
+      audio.crateCrack();
+      audio.brakeScreech();
+      stage.burstCrate(ev.x, ev.y, world);
+      if (!reducedMotion.matches) _shk(8);
     } else if (ev.type === 'arrived') {
       finishArrival(world);
     }
@@ -902,18 +917,19 @@ function tick(now) {
         if (viewfinder.animated) stage.pulseZoom(1.04, 0.34, shot.x, shot.y);
       }
       if (viewfinder.animated) audio.shutterSnap();
-      if (finishFrame?.shown) {
+      if (finishFrame?.crash || finishFrame?.shown) {
         finishFrame.age += rawDt;
-        if (!sceneCamera.active && finishFrame.age >= 0.08) {
+        if (finishFrame.shown && !sceneCamera.active && finishFrame.age >= (finishFrame.crash ? 0.25 : 0.08)) {
           openResult();
+          if (finishFrame.crash) ui.skipResult();
           finishFrame = null;
           computeViewport();
         }
       }
     }
-    const simDt = duringTowerImpact ? _mn(rawDt, impactDt) : rawDt * (viewfinder.scale ?? 1);
+    const simDt = duringTowerImpact ? _mn(rawDt, impactDt) : rawDt * (finishFrame?.crash && !reducedMotion.matches ? 0.42 : (viewfinder.scale ?? 1));
     if (!modal) {
-      if (uiMode === 'title' && world.phase === 'arrived' && world.settleTime >= 0.7) {
+      if (uiMode === 'title' && ((world.phase === 'arrived' && world.settleTime >= 0.7) || (world.phase === 'crashed' && world.wreckTime >= 0.7))) {
         startLevelObj(world.level, { showTitle: true });
       }
       const pedal = uiMode === 'title' && world.phase === _S0
@@ -973,7 +989,8 @@ function tick(now) {
   const topV = -viewOffY / viewScale;
   const bottomV = (platform.winH - viewOffY) / viewScale;
   const rotateFooter = platform.winH > platform.winW && platform.isTouchDevice ? 54 / viewScale : 0;
-  const cleanPhoto = !modal && Boolean(queuedPhoto || viewfinder.shot);
+  const crashPhoto = !modal && finishFrame?.crash && !finishFrame.shown && finishFrame.age >= 0.13;
+  const cleanPhoto = !modal && Boolean(crashPhoto || queuedPhoto || viewfinder.shot);
   stage.draw(ctx, world, previewPt, {
     topV, bottomV,
     showPlayHud: uiMode === 'play' && !modal && !cleanPhoto,
@@ -983,6 +1000,11 @@ function tick(now) {
     leftV,
     rightV,
   });
+  if (crashPhoto) {
+    rememberPhoto({ id: 'train-wreck', caption: L('TRAIN WRECK', '翻车了！'), priority: 5, arrival: true });
+    finishFrame.shown = true;
+    if (!reducedMotion.matches) audio.shutterSnap();
+  }
   if (!modal && queuedPhoto) {
     rememberPhoto(queuedPhoto);
     queuedPhoto = null;

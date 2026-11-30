@@ -526,12 +526,14 @@ export class StageRenderer {
       const crew = world.people.filter(rider => !rider.fallen && !rider.flying);
       const top = Math.min(TRAIN.roofY - 44, ...crew.map(rider => rider.p1.y - rider.spec.r1 * 2.5));
       const low = TRAIN.roofY + 38;
-      const sceneX = ORIGIN_X + (subject?.x ?? 0) * 0.76;
-      const sceneY = this.trainBaseY(world) + (subject ? (subject.y + low) * 0.5 : (top + low) * 0.5);
+      const wreck = world.phase === 'crashed';
+      const sceneX = ORIGIN_X + (wreck ? -TRAIN.roofY * Math.sin(world.tilt) * 0.5 : (subject?.x ?? 0) * 0.76);
+      const sceneY = this.trainBaseY(world) + (wreck ? (TRAIN.roofY + TRAIN.floorY) * 0.5 * Math.cos(world.tilt)
+        : subject ? (subject.y + low) * 0.5 : (top + low) * 0.5);
       const { x, y } = this.sceneToVirtual(sceneX, sceneY);
       const transform = srcCanvas.getContext('2d').getTransform();
       const width = Math.min(srcCanvas.width, srcCanvas.height * ratio,
-        Math.max(subject ? 400 : 390, (low - top + 45) * ratio) * transform.a * this.camera.scale);
+        Math.max(wreck ? 555 : subject ? 400 : 390, (low - top + 45) * ratio) * transform.a * this.camera.scale);
       const height = width / ratio;
       const left = Math.max(0, Math.min(srcCanvas.width - width, x * transform.a + transform.e - width / 2));
       const upper = Math.max(0, Math.min(srcCanvas.height - height, y * transform.d + transform.f - height / 2));
@@ -837,15 +839,16 @@ export class StageRenderer {
     const climbing = grade > 0.12;
     const ground = this.trainBaseY(world);
     const c = _cs(world.tilt), s = _sn(world.tilt);
-    const smokeRate = world.boosting ? 48 : climbing ? 27 : running ? 15 : 4;
+    const wreck = world.phase === 'crashed';
+    const smokeRate = wreck ? 74 : world.boosting ? 48 : climbing ? 27 : running ? 15 : 4;
     if (_rn() < 1 - Math.exp(-smokeRate * dt)) {
       const x = TRAIN.halfW - 33, y = TRAIN.roofY - 22;
       this.smoke.push({
         x: ORIGIN_X + x * c - y * s, y: ground + x * s + y * c,
         vx: -28 - world.speed * 0.38 - _rn() * 25,
         vy: -52 - _rn() * 42,
-        r: (world.boosting || climbing ? 13 : 8) + _rn() * 7,
-        life: 1.05, max: 1.05,
+        r: (wreck || world.boosting || climbing ? 13 : 8) + _rn() * 7,
+        life: 1.05, max: 1.05, black: wreck,
       });
     }
 
@@ -1735,7 +1738,7 @@ export class StageRenderer {
         _ln(ctx, x, ground(x), x, ground(x) + 24, '#c57549', 5);
         _ln(ctx, x + len, ground(x + len), x + len, ground(x + len) + 24, '#c57549', 5);
       } else if (feature.kind === 'crate') {
-        if (feature.broken) continue;
+        if (feature.cleared) continue;
         const floor = ground(x);
         _sv(ctx);
         _tr(ctx, x, floor);
@@ -1775,7 +1778,7 @@ export class StageRenderer {
     const { halfW, roofY, floorY, noseW, noseY, tailW, tailY } = TRAIN;
     const height = floorY - roofY;
     const ink = '#26303a';
-    const onRoute = world.phase === _S0 || world.phase === 'arrived';
+    const onRoute = world.phase === _S0 || world.phase === 'arrived' || world.phase === 'crashed';
     const angle = world.tilt || 0;
     const c = _cs(angle), s = _sn(angle);
     const reduceMotion = this.reduceMotion;
@@ -2708,7 +2711,7 @@ export class StageRenderer {
     for (const s of this.smoke) {
       const a = _mx(0, s.life / s.max);
       _bp(ctx); _ar(ctx,s.x, s.y, s.r, 0, PI2);
-      ctx.fillStyle = s.white ? `rgba(255, 255, 255, ${(a * 0.80).toFixed(3)})` : theme.isNight
+      ctx.fillStyle = s.black ? `rgba(37, 39, 43, ${(a * 0.76).toFixed(3)})` : s.white ? `rgba(255, 255, 255, ${(a * 0.80).toFixed(3)})` : theme.isNight
         ? `rgba(241, 245, 249, ${(a * 0.38).toFixed(3)})`
         : `rgba(255, 255, 255, ${(a * 0.65).toFixed(3)})`;
       _f0(ctx);
