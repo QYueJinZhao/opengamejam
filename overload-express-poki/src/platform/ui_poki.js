@@ -117,13 +117,13 @@ function arrivalTipText(reason, hasSumo) {
     case 'tip': return L('The tower tipped. Brake and duck as it wobbles.', '高塔翻散了 · 摇晃时刹车并缩头') + base;
     case 'bridge': return L('Duck before the low bridge reaches the roof.', '撞到限高桥 · 桥到车头前按住缩头');
     case 'landing': return L('Hard landing. Level out before contact.', '落地震散高塔 · 轻调车头后再着地');
-    case 'rock': return L('A wheel hit the rock. Jump earlier.', '车轮磕上暗石 · 提前起跳越过');
-    case 'crate': return L('Crate hit. Accelerate or jump.', '木箱颠散高塔 · 加速撞碎或起跳越过');
+    case 'rock': return L('A wheel hit the rock. Build speed before the crest.', '车轮磕上暗石 · 到坡顶前加速');
+    case 'crate': return L('Crate hit. Accelerate to smash it.', '木箱颠散高塔 · 提前加速撞碎木箱');
     case 'accelerate': return L('The launch threw riders back. Ease off the throttle.', '起步甩落乘客 · 适时松开油门') + base;
     case 'fall': return L('A rider fell. Try a wider base.', '有人跌落 · 把底层摆稳些');
     case 'board': return L('No riders arrived. Start with riders on the roof.', '没人到站 · 先把乘客放到车顶');
     case 'mail_ducked': return L('Passed under the mail. Stand up to catch it.', '缩头错过邮袋 · 接袋时先站起');
-    case 'coins': return L('Stack higher or jump from a ramp to reach the toys.', '错过高处玩具 · 叠高一点，或冲坡起跳');
+    case 'coins': return L('Stack higher or build speed before the ramp.', '错过高处玩具 · 叠高一点，或在坡前加速');
     case 'stack_two': return L('Stack a rider on another rider’s shoulders.', '把一名乘客放到另一名乘客肩上');
     case 'stack_three': return L('Try a third layer for more points.', '试着把乘客叠到第三层');
     default: return L('Keep a taller stack intact to the station.', '试着把更高的塔完整送到站');
@@ -905,7 +905,8 @@ export class PokiUI {
   drawResultActions(ctx, world, progress, meta, passed, left, right, y) {
     const { level } = world;
     let next = { id: 'next_level', label: L('NEXT STATION  ▶', '下一站  ▶') };
-    let other = { id: 'retry', label: L('RESTART', '重来') };
+    const restart = { id: 'retry', label: L('RESTART', '重来') };
+    let other = restart;
     if (!passed) {
       next = other;
       other = null;
@@ -938,6 +939,9 @@ export class PokiUI {
     if (other) this.resultAction(ctx, other.id, other.label, left + primaryW + 10, y + 466, width - primaryW - 10, 55, 'outline', { station: other.station });
     if (next.id !== 'open_stations') this.resultAction(ctx, 'open_stations', L('Map', '选关'), left, y + 524, 132, 45, 'outline');
     if (meta.endlessOpened) this.resultAction(ctx, 'start_endless', L('Try Endless', '试试无尽'), left + 138, y + 524, 154, 45);
+    if (other?.id === 'ad_chapter_gate') {
+      this.resultAction(ctx, restart.id, restart.label, right - 276, y + 524, 132, 45, 'outline');
+    }
     this.resultAction(ctx, 'open_garage', L('Garage', '车库'), right - 136, y + 524, 136, 45, 'outline');
     const canBuy = [...RIDER_SKINS, ...TRAIN_SKINS].some(skin => progress.cosmeticState(skin.id, level.isEndless)?.canBuy);
     if (canBuy) {

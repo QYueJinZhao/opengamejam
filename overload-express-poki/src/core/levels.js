@@ -41,7 +41,7 @@ function role(id, typeId, station, specialty) {
   return { id, typeId, station, name, short: name.toUpperCase(), rarity, specialty };
 }
 export const SQUAD_CARD_LIST = [
-  role('sprinter_trio', 'thin', 1, ['Spring high · run yellow skywalks', '高弹起跳，能跑黄桥']),
+  role('sprinter_trio', 'thin', 1, ['Short hop from the top · run yellow skywalks', '顶层短跳，能跑黄桥']),
   role('sumo_anchor', 'fat', 3, ['Two-wide pyramid · sturdy base', '双胖金字塔 · 稳住高塔']),
   role('gecko_pair', 'acrobat', 6, ['Tie two towers · span a roof gap', '双端拉索稳塔 · 横跨车顶断口']),
   role('king_vip', 'vip', 10, ['Ride on shoulders · ×1.5 layer · royal ×2', '抬轿封顶 · 自身层分 ×1.5 · 皇室 ×2']),

@@ -617,6 +617,18 @@ test('Arrival tickets expose the correct actions for campaign, daily, endless an
     assert.equal(ui.hitboxes[ui.resultFocus].id,
       passed ? level.isEndless ? 'start_endless' : 'retry' : 'open_stations');
   }
+
+  const world = new World(LEVELS[5], 81);
+  world.finalScore = world.level.targets[0];
+  const ui = new PokiUI();
+  const resultMeta = { gate: { station: 7, medals: 2, required: 3 }, gateAdAvailable: true, endlessOpened: true };
+  ui.beginResult(resultMeta);
+  ui.skipResult();
+  ui.draw(mockCtx(), { world, uiMode: 'play', modal: 'result', progress: store, resultMeta, viewScale: 0.5 });
+  assert.deepEqual(ui.hitboxes.map(box => box.id),
+    ['open_gate_map', 'ad_chapter_gate', 'open_stations', 'start_endless', 'retry', 'open_garage']);
+  const [endless, restart, garage] = ui.hitboxes.slice(-3);
+  assert.ok(endless.x + endless.w < restart.x && restart.x + restart.w < garage.x);
 });
 
 test('Campaign population follows the authored curve and all four roles consume one place each', () => {
@@ -1175,7 +1187,9 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
     }
     w3.step(DT);
   }
-  assert.equal(w3.rampSuperJumpCount, 1);
+  const manualHops = w3.events.filter(event => event.type === 'jump');
+  assert.equal(manualHops.length, 1);
+  assert.equal(manualHops[0].count, 1);
   assert.ok(w3.events.some(event => event.type === 'rampLaunch'));
 
   const stack = new World('s3', 202, { deck: ['sumo_anchor', 'sprinter_trio'] });

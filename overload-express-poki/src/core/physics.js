@@ -350,7 +350,6 @@ export class World {
 
     this.crouching = false;
     this.jumpCooldown = 0;
-    this.perfectJumpCount = 0;
     this.jumpBoostTimer = 0;
     this.jumpAnimTimer = 0;
     this.runTime = 0;
@@ -364,7 +363,6 @@ export class World {
     this.skywalkDepartures = new Map();
     this.bridgeRunCount = 0;
     this.legoSnapCount = 0;
-    this.rampSuperJumpCount = 0;
     this.terminalBrakeActive = false;
     this.departCount = 0;
     this.peakHeight = 0;
@@ -1262,12 +1260,7 @@ export class World {
 
     const bridge = this.tunnelAlert;
     const skywalk = Boolean(bridge?.walkableDeck && bridge.dist >= -25 && bridge.dist <= 285);
-    if (skywalk) {
-      this.boostedSkywalks.add(bridge.x);
-      this.perfectJumpCount++;
-    }
-    const nearRamp = (this.level.ramps || EMPTY_EVENTS).some(ramp => _ab(this.trainX - ramp.x) <= 210);
-    if (nearRamp) this.rampSuperJumpCount++;
+    if (skywalk) this.boostedSkywalks.add(bridge.x);
     this.jumpCooldown = 0.50;
     this.jumpBoostTimer = skywalk ? 0.85 : 0.32;
     this.jumpAnimTimer = 0.32;
@@ -1275,8 +1268,7 @@ export class World {
     this.lastJumpAt = this.time;
     runner.hopTime = 0;
     runner.hopOffset = 0;
-    this._ep({ type: 'jump', count: 1, riderId: runner.id, superJump: nearRamp,
-      perfectJump: skywalk, x: runner.p1.x, y: runner.p1.y - 12 });
+    this._ep({ type: 'jump', count: 1, riderId: runner.id, x: runner.p1.x, y: runner.p1.y - 12 });
     return true;
   }
 
@@ -1316,7 +1308,6 @@ export class World {
     this.crouching = false;
     this.runTime = 0;
     this.crouchBlend = 0;
-    this.perfectJumpCount = 0;
     this.departSumoCount = 0;
     this.undoStack.length = 0;
     this.lastLaunchTime = this.time || 0;
@@ -1481,7 +1472,6 @@ export class World {
       this.people.filter(onTrain).every(p => p.typeId === _T1 && p.boardingLayer === 1);
     const st = this.massStats(this._stepStats);
     this.peakHeight = _mx(this.peakHeight, st.maxHeight);
-    this.perfectJumpCount = 0;
     this.departSumoCount = this.people.filter(p => onTrain(p) && p.typeId === _T1).length;
     this.phase = 'running';
     this.undoStack.length = 0;

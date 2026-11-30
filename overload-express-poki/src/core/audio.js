@@ -543,19 +543,12 @@ export class AudioEngine {
     });
   }
 
-  /** 行车期点按【起跳】弹簧蓄力跃起音效 */
-  jump(isSuper = false, isPerfect = false) {
-    this.platform.vibrate(isSuper || isPerfect ? 'medium' : 'light');
+  /** 跑酷仔短跳的轻音效 */
+  jump() {
+    this.platform.vibrate('light');
     if (!this.allow('jump', 120)) return;
-    const key = isPerfect ? 'jump_perfect' : (isSuper ? 'jump_super' : 'jump_norm');
-    this.playBuf(key, 0.22, (ch, sr) => {
-      _mt(ch, sr, { type: _W1, f0: 210, f1: isSuper ? 780 : 590, delay: 0, dur: 0.15, vol: 0.24, decayK: 4.2 });
-      if (isSuper || isPerfect) {
-        _mt(ch, sr, { type: _W0, f0: 659.25, f1: 1318.5, delay: 0.07, dur: 0.14, vol: 0.19, decayK: 4.5 });
-      }
-      if (isPerfect) {
-        _mt(ch, sr, { type: _W1, f0: 1046.5, f1: 1568, delay: 0.12, dur: 0.16, vol: 0.18, decayK: 4.2 });
-      }
+    this.playBuf('jump', 0.15, (ch, sr) => {
+      _mt(ch, sr, { type: _W1, f0: 210, f1: 590, delay: 0, dur: 0.15, vol: 0.24, decayK: 4.2 });
     });
   }
 

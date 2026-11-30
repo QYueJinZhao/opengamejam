@@ -666,14 +666,10 @@ function handleEvents() {
       _shk(4);
       _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 26, trTag(ev.text), _C3, 18);
     } else if (ev.type === 'jump') {
-      audio.jump(ev.superJump, ev.perfectJump);
-      _shk(ev.superJump || ev.perfectJump ? 6.5 : 3.5);
-      if (ev.perfectJump) {
-        stage.pulseZoom(1.05, 0.26, 0, TRAIN.roofY - 56);
-        _bg(0, TRAIN.roofY - 12);
-      }
-      const txt = ev.perfectJump ? L('PERFECT JUMP!', '完美起跳！') : ev.superJump ? L('MEGA JUMP!', '超级跳跃！') : L('JUMP!', '跳跃！');
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 78, txt, _C0, 22);
+      audio.jump();
+      const cos = Math.cos(world.tilt), sin = Math.sin(world.tilt);
+      _pop(ORIGIN_X + ev.x * cos - ev.y * sin, stage.trainBaseY(world) + ev.x * sin + ev.y * cos,
+        L('JUMP!', '跳跃！'), _C0, 18);
     } else if (ev.type === 'closeCall') {
       audio.skillChime();
       stage.pulseZoom(1.055, 0.28, ev.x, ev.y);
