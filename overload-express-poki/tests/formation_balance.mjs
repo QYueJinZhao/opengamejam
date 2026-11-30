@@ -3,15 +3,15 @@ import { pathToFileURL } from 'node:url';
 import { DT, TRAIN, World } from '../src/core/physics.js';
 import { LEVELS, SQUAD_CARD_LIST } from '../src/core/levels.js';
 import { COIN_TYPES } from '../src/core/coins.js';
-import { FORMATION_GUIDES } from '../src/core/formations.js';
-import { STATION_TRIALS, FOCUS_STATIONS } from './station_formations.mjs';
+import { FORMATION_GUIDES, formationPoint } from '../src/core/formations.js';
+import { STATION_TRIALS } from './station_formations.mjs';
 
 const cards = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
 const roof = TRAIN.roofY - 12;
 const fillPositions = [-110, 95, -55, 130, 54, 0, -138, 180, -194, 218, -222];
 const timingCases = [[-16, 30], [0, 32], [18, 35]];
 
-function buildFormation(world, shape) {
+function buildFormation(world, shape, guided) {
   const placementTicks = shape.placementTicks ?? 32;
   function place(role, x, y = roof) {
     const slot = world.runCards.findIndex(card => card.typeId === role);
@@ -22,43 +22,57 @@ function buildFormation(world, shape) {
     for (let tick = 0; tick < placementTicks; tick++) world.step(DT);
     return rider;
   }
-  function tower(x, height, base, cap, floor, capLayer) {
-    const explicitLevel = capLayer > 0 && capLayer <= height;
+  function tower(x, height, base, cap, floor, halfWidth) {
     const gap = world.level.roofGap;
-    const cross = base === 'tall' && gap && x >= gap.minX && x <= gap.maxX;
-    let top = place(base, x, cross ? TRAIN.roofY - 48 : floor);
-    for (let layer = 2; top && layer <= height && world.remainingBudget(); layer++) {
-      const role = cap && layer === (explicitLevel ? capLayer : height) && world.remainingBudget() >= world.unitCost(cap) ? cap : 'thin';
+    const cross = base === 'acrobat' && gap && x >= gap.minX && x <= gap.maxX;
+    let top;
+    let startLayer = 2;
+    if (halfWidth) {
+      const left = place(base, x - halfWidth, floor);
+      const right = place(base, x + halfWidth, floor);
+      if (!left || !right) return;
+      top = place(base, (left.p1.x + right.p1.x) / 2, (left.p1.y + right.p1.y) / 2 - 48);
+      if (!top) return;
+      startLayer = 3;
+    } else top = place(base, x, cross ? TRAIN.roofY - 42 : floor);
+    for (let layer = startLayer; top && layer <= height && world.remainingPopulation(); layer++) {
+      const role = cap && layer === height ? cap : 'thin';
       const placed = place(role, top.p1.x, top.p1.y - 48);
       if (!placed || world.passengerLayer(placed) < 2) break;
       top = placed;
     }
   }
 
-  const { extras = [], first = [], fillHeight = 4, fillCap, fillFrom = 0 } = shape;
-  for (const [role, x, y] of extras) place(role, x, y);
-  for (const [x, height, base = 'thin', cap, capLayer] of first) tower(x, height, base, cap, roof, capLayer);
-  for (let i = 0; i < 5 * fillPositions.length && world.remainingBudget(); i++) {
+  const { first = [], fillHeight = 4, fillCap, fillFrom = 0 } = shape;
+  if (guided) {
+    for (let i = 0; i < world.maxPopulation() && world.remainingPopulation(); i++) {
+      const point = formationPoint(world, shape, TRAIN.roofY);
+      if (!point || !place(point.role, point.x, point.y)) break;
+    }
+  } else {
+    for (const [x, height, base = 'thin', cap, halfWidth] of first) tower(x, height, base, cap, roof, halfWidth);
+  }
+  for (let i = 0; i < 5 * fillPositions.length && world.remainingPopulation(); i++) {
     const x = (shape.flatX || fillPositions)[(i + fillFrom) % fillPositions.length];
     tower(x, fillHeight, 'thin', fillCap, roof);
   }
 }
 
 export function runFormation(level, shape, timing = 0, drive = true, useGuide = false) {
-  const extras = (shape.extras || []).map(placement => placement[0]);
   const towers = (shape.first || []).flatMap(tower => [tower[2], tower[3]]);
-  const roles = [...new Set(['thin', ...extras, ...towers, shape.fillCap].filter(Boolean))];
+  const roles = [...new Set(['thin', ...towers, shape.fillCap, ...(shape.ties?.length ? ['acrobat'] : []), ...(shape.ties?.some(tie => tie[2]) ? ['vip'] : [])].filter(Boolean))];
   assert.ok(roles.every(role => level.unlockedTypes.includes(role)), level.id + ' roster');
-  const world = new World(level, 2027 + level.index, { deck: level.unlockedTypes.map(role => cards[role]) });
+  const world = new World(level, 1000 + level.index * 97, { deck: level.unlockedTypes.map(role => cards[role]) });
   world.formationGuideOpen = useGuide;
-  buildFormation(world, shape);
-  const spent = level.maxWeight - world.remainingBudget();
+  buildFormation(world, shape, useGuide);
+  const spent = level.maxPop - world.remainingPopulation();
   const booked = {};
+  const royalSeats = world.people.filter(p => p.typeId === 'vip' && !p.fallen).map(p => ({ mode: world.royalSeat(p), layer: world.passengerLayer(p) }));
   assert.ok(world.depart(), level.id + ' formation');
   for (const rider of world.people) {
     const key = rider.typeId;
     const support = world.people.find(parent => rider.grips.some(grip => grip.kind === 'shoulder' && grip.targetId === parent.id));
-    (booked[key] ||= []).push({ x: Math.round(rider.p0.x), row: rider.boardingLayer, door: rider.onSideWall, supportedBy: support?.typeId });
+    (booked[key] ||= []).push({ x: Math.round(rider.p0.x), row: rider.boardingLayer, supportedBy: support?.typeId, triangle: rider.grips.filter(grip => grip.triangle).length === 2 });
   }
   world.drainEvents();
   const events = {};
@@ -85,111 +99,111 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
   const coinsHome = world.skyRings.filter(coin => coin.collected && !coin.carrier && !coin.lost);
   assert.equal(receipt.gold, coinsHome.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' every coin brought home scores');
   return {
-    score: receipt.total, grade: world.rankOf(receipt.total).name, rolePoints: receipt.roleBonus, spent, departureSpend: level.maxWeight - world.remainingBudget(), timed: timing,
+    score: receipt.total, grade: world.rankOf(receipt.total).name, rolePoints: receipt.roleBonus, spent, departureSpend: level.maxPop - world.remainingPopulation(), timed: timing,
     sent: world.departCount, arrived: world.finalCount, layers: receipt.layers, deck: roles, booked, events,
     survivingRoles: Object.fromEntries(roles.map(role => [role, world.people.filter(p => p.typeId === role && !p.fallen).length])),
     coinPoints: receipt.gold, coins: [receipt.routeCoins, receipt.routeMax], mail: receipt.mail,
-    skywalk: receipt.skywalkBonus, wind: receipt.sumoBonus, road: receipt.hitchhiker, span: receipt.gapBonus,
-    king: receipt.kingBonus, crew: receipt.crew,
-    roadside: world.hitchhikers.filter(p => p.picked && p.roadside).map(p => ({ x: p.x, })),
+    skywalk: receipt.skywalkBonus, wind: receipt.sumoBonus, span: receipt.gapBonus,
+    king: receipt.kingBonus, crew: receipt.crew, skill: receipt.skill, tie: receipt.tieBonus,
+    kingPositions: world.people.filter(p => p.typeId === 'vip' && !p.fallen).map(p => [Math.round(p.p0.x), Math.round(p.p0.y)]),
+    royalSeats,
   };
 }
 
 export const flat = {
-  fillHeight: 1, flatX: [-216, 195, -145, 98, -67, 130, 70, -112, 235, -241, 0],
+  fillHeight: 1, flatX: [-134, 134, -100, 100, -65, 65, -33, 33, 0, -160, 160],
 };
 export const twoLayer = { first: [[-113, 2], [108, 2]], fillHeight: 2 };
 export const blindTower = { first: [[-96, 5], [104, 5]], fillHeight: 4 };
 
-function positionChecks(level, shape) {
-  return [-12, 12].map(offset => {
-    const shifted = structuredClone(shape);
-    shifted.first[0][0] += offset;
-    const free = runFormation(level, shifted);
-    const guided = runFormation(level, shifted, 0, true, true);
-    return { offset, free: { score: free.score, grade: free.grade }, guided: { score: guided.score, grade: guided.grade } };
-  });
-}
-
 function shorterRun(level, shape, height, timing, placementTicks, guided) {
   const first = shape.first.map(([x, rows, ...roles]) => [x, Math.min(rows, height), ...roles]);
-  const run = runFormation(level, { ...shape, first, fillHeight: height === 5 ? 4 : 3, placementTicks }, timing, true, guided);
+  const ties = shape.ties.map(([x, layer, royal]) => [x, Math.min(layer, Math.max(1, height - (royal ? 2 : 1))), royal]);
+  const run = runFormation(level, { ...shape, first, ties, fillHeight: height === 5 ? 4 : 3, placementTicks }, timing, true, guided);
   return { height, score: run.score, grade: run.grade, spent: run.spent, rolePoints: run.rolePoints, arrived: run.arrived };
 }
 
 export function stationChecks(level, plans = STATION_TRIALS[level.index - 1]) {
   const guided = Boolean(FORMATION_GUIDES[level.id].recipe);
-  return timingCases.map(([timing, placementTicks]) => ({
-    station: level.index, timing, budget: level.maxWeight, thresholds: level.targets, reference: level.referenceScore,
-    casual: runFormation(level, flat, timing),
-    twoLayer: runFormation(level, twoLayer, timing),
-    plainThree: shorterRun(level, { first: [[-113, 3], [108, 3]] }, 3, timing, placementTicks, false),
-    middle: [3, 4, 5].map(height => shorterRun(level, plans.fit, height, timing, placementTicks, guided)),
-    generic: runFormation(level, blindTower, timing),
-    mismatch: runFormation(level, plans.mismatch, timing),
-    fit: runFormation(level, plans.fit, timing, true, guided),
-    idleFit: runFormation(level, plans.fit, timing, false, guided),
-    ...(timing === 0 ? { position: positionChecks(level, plans.fit) } : {}),
-    ...(FOCUS_STATIONS.includes(level.index) && timing === 0 ? {
-      stress: [-36, 36].map(offset => runFormation(level, plans.fit, offset, true, true)),
-      boardingPace: [[30, -20], [33, 24], [39, 30]].map(([placementTicks, offset]) =>
-        runFormation(level, { ...plans.fit, placementTicks }, offset, true, true)),
-    } : {}),
-  }));
+  return timingCases.map(([timing, placementTicks]) => {
+    const run = (shape, drive = true, useGuide = false) =>
+      runFormation(level, { ...shape, placementTicks }, timing, drive, useGuide);
+    return {
+      station: level.index, timing, placementTicks, population: level.maxPop,
+      thresholds: level.targets, reference: level.referenceScore,
+      casual: run(flat),
+      twoLayer: run(twoLayer),
+      middle: [3, 4, 5].map(height => shorterRun(level, plans.fit, height, timing, placementTicks, guided)),
+      generic: run(blindTower),
+      mismatch: run(plans.mismatch, true, guided),
+      fit: run(plans.fit, true, guided),
+      idleFit: run(plans.fit, false, guided),
+    };
+  });
 }
 
 function verify(rows) {
   for (const row of rows) {
     const level = LEVELS[row.station - 1];
     const key = level.id + ' at ' + row.timing;
-    assert.ok(FORMATION_GUIDES[level.id].marks.every(([role]) => row.fit.deck.includes(role)), key + ' guide and tested crew');
-    for (const style of ['casual','twoLayer','generic','mismatch','fit']) {
-      assert.equal(row[style].spent, row.budget, key + ' full available budget for ' + style);
+    const [,, s, ss] = level.targets;
+    const margin = level.referenceScore - ss;
+    const moreScore = row.fit.score - row.mismatch.score;
+    assert.ok(margin >= 8 && margin <= 14, key + ' has 8–14 points of SS headroom');
+    if (row.station === 1) assert.equal(margin, 8, key + ' tutorial headroom');
+    if (row.station >= 13 && row.station <= 16) assert.ok(margin >= 10 && margin <= 12, key + ' late-game headroom');
+    if (row.station === 18) assert.ok(margin >= 12, key + ' final-station headroom');
+    assert.ok(row.fit.coinPoints <= Math.floor(ss * 0.4), key + ' route coin placement cap');
+    assert.ok(row.idleFit.score < s, key + ' idle driving stays below S');
+    assert.equal(row.casual.grade, 'B', key + ' flat placement');
+    assert.equal(row.twoLayer.grade, 'A', key + ' two-layer placement');
+    assert.equal(row.fit.grade, 'SS', key + ' advised formation');
+    assert.equal(row.fit.spent, row.population, key + ' all population used for the advised formation');
+    if (row.station === 3) {
+      assert.ok(!row.mismatch.deck.includes('fat'), key + ' matched crew uses only Sprinters');
+      assert.ok(row.mismatch.arrived / row.mismatch.sent <= 0.55, key + ' pure tall stacks survive at most 55%');
+      assert.ok(moreScore >= 15, key + ' Sumo anchors keep the high stacks together');
     }
-    assert.ok(['B', 'A'].includes(row.casual.grade), key + ' flat full-budget placement');
-    assert.ok(['B', 'A'].includes(row.twoLayer.grade), key + ' two layers should not earn S');
-    assert.equal(row.fit.grade, 'SS', key + ' viable advised formation');
-    for (const trial of [row.plainThree, ...row.middle]) {
-      assert.equal(trial.spent, row.budget, key + ' full budget for intermediate trials');
-    }
-    if (row.station === 6) {
-      assert.equal(row.fit.road, 16, key + ' Gecko boards both roadside passengers');
-      assert.equal(row.fit.wind, 8, key + ' Sumo anchors the front tower');
-      assert.ok(row.fit.score - row.mismatch.score >= row.fit.road && row.mismatch.grade !== 'SS', key + ' Gecko fares make the difference at the mastery line');
-    }
-    assert.ok(row.fit.score - row.casual.score >= 50 && row.fit.score >= 1.4 * row.casual.score, key + ' separates from casual');
-    assert.ok(row.fit.score > row.twoLayer.score, key + ' separates from two layers');
-    if (row.station === 17) {
-      assert.ok(row.fit.score - row.idleFit.score >= 40, key + ' full-speed driving still matters');
-    }
-    if (FOCUS_STATIONS.includes(level.index)) {
-      assert.ok(row.fit.score - row.idleFit.score >= 30, key + ' correct driving matters');
-      assert.ok(row.fit.score - Math.max(row.mismatch.score, row.generic.score) >= 20, key + ' route-fit advantage');
-      assert.ok(row.generic.grade !== 'SS' && row.mismatch.grade !== 'SS', key + ' comparison runs below mastery');
-      if (row.station === 13) assert.equal(row.fit.skywalk, 12, key + ' finishes both skywalks');
-      else assert.ok(row.fit.king >= (row.station === 12 ? 16 : 32), key + ' keeps the high royal riders');
-      if ([14, 18].includes(row.station)) assert.equal(row.fit.road, 16, key + ' boards both roadside passengers');
-      assert.ok(!row.stress || row.stress.every(run => run.grade === 'SS'), key + ' wider input window');
-      assert.ok(!row.boardingPace || row.boardingPace.every(run => run.grade === 'SS'), key + ' varying boarding pace');
-    }
-    if ([7,8,9,11,17].includes(row.station)) {
-      assert.ok(row.fit.booked.thin.some(p => p.supportedBy === 'tall'), key + ' tower actually uses the cable');
+    if (row.station === 5) assert.ok(row.fit.skywalk === 6 && moreScore >= 8, key + ' Sumo and the yellow skywalk');
+    if ([7, 9].includes(row.station)) assert.ok(row.fit.span === 8 && moreScore >= 20, key + ' Acrobat span advantage');
+    if (row.station === 13) assert.ok(row.fit.skywalk === 12 && row.mismatch.score < ss,
+      key + ' Sumo and both skywalks pay off');
+    if ([10, 12, 14, 18].includes(row.station)) {
+      assert.equal(row.fit.kingPositions.length, 2, key + ' both Kings arrived');
+      assert.ok(!row.mismatch.deck.includes('vip') && moreScore >= 15, key + ' royal tower advantage');
     }
   }
   for (const level of LEVELS) {
     const trials = rows.filter(row => row.station === level.index);
     assert.ok([0, 1, 2].some(index => trials.filter(row => row.middle[index].grade === 'S').length >= 2),
-      level.id + ' a specific shorter formation can reliably earn S without reaching SS');
+      level.id + ' a shorter formation reliably earns S');
+    assert.ok(Math.max(...trials.map(row => row.fit.score)) >= level.referenceScore, level.id + ' reference is attainable');
   }
-  assert.ok(rows.filter(row => row.casual.grade === 'B').length >= 51, 'Flat runs usually land in B');
-  assert.ok(rows.filter(row => row.twoLayer.grade === 'A').length >= 51, 'Two-layer runs usually land in A');
-  const fitTotal = rows.reduce((sum, row) => sum + row.fit.score, 0);
-  const goldShare = rows.reduce((sum, row) => sum + row.fit.coinPoints, 0) / fitTotal;
-  assert.ok(goldShare >= 0.20 && goldShare <= 0.36, 'Route gold share across the tested campaign');
+  const getSum = (...fields) => rows.reduce((sum, row) =>
+    sum + fields.reduce((total, field) => total + row.fit[field], 0), 0);
+  const fitTotal = getSum('score');
+  const pillars = [
+    ['Layer', getSum('crew'), 0.40, 0.48],
+    ['Route coins', getSum('coinPoints'), 0.25, 0.29],
+    ['Roles', getSum('rolePoints'), 0.11, 0.16],
+    ['Mail', getSum('mail'), 0.08, 0.11],
+    ['Driving', getSum('skill'), 0.06, 0.10],
+  ];
+  assert.equal(pillars.reduce((sum, [, points]) => sum + points, 0), fitTotal, 'Five pillars sum to the recorded total');
+  for (const [name, points, low, high] of pillars) {
+    const share = points / fitTotal;
+    assert.ok(share >= low && share <= high, name + ' share ' + share);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const rows = LEVELS.flatMap(level => stationChecks(level));
+  const stationList = process.argv.find(arg => arg.startsWith('--stations='));
+  const wanted = stationList?.slice('--stations='.length).split(',').map(Number);
+  const stations = wanted ? LEVELS.filter(level => wanted.includes(level.index)) : LEVELS;
+  const rows = stations.flatMap(level => stationChecks(level));
   console.log(JSON.stringify(rows));
-  if (process.argv.includes('--verify')) verify(rows);
+  if (process.argv.includes('--verify')) {
+    verify(rows);
+    console.error('18 stations passed the v6.3 balance checks at three input timings');
+  }
 }

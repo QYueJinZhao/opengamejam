@@ -5,15 +5,16 @@
 // - 导出 drawPortrait() 供底部立体角色卡绘制真实迷你头像
 // - 短视频爆点导演：撞洞 1.18x 动态镜头特写 + 夸张厚描边大字吐槽横幅
 
-import { TRAIN, TRAIN_ANCHORS, TYPE_MAP, DOOR_BAR_XS, PLATFORM_FLOOR, legLength, jumpAssist } from './physics.js';
+import { TRAIN, TRAIN_ANCHORS, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength, jumpAssist } from './physics.js';
 import { COIN_TYPES } from './coins.js';
 import { BRIDGE_DEPTH } from './bridge_run.js';
 import { TRAIN_SKINS } from './levels.js';
-import { PLACEMENT_NAMES } from './formations.js';
 import { L, trRole, trTag, trStationTitle, trSkinName } from './i18n.js';
 import { armReach, cheerOffset, GripPoses, shoulderSpan } from './grip_pose.js';
+import { formationPoint } from './formations.js';
+const TRAIN_DOORS = [-Math.round(TRAIN.halfW * 0.47), Math.round(TRAIN.halfW * 0.47)];
 const _X0='rgba(255, 255, 255, 0.88)',_X1='rgba(250, 204, 21, 0.45)',_X2='rgba(254, 240, 138, 0.22)',_X3='rgba(30, 41, 59, 0.45)',_X4='rgba(255,255,255,0.22)';
-const _T0='thin',_T1='fat',_T2='tall',_T3='vip';
+const _T0='thin',_T1='fat',_T3='vip';
 const _S0='running',_S1='loading',_S2='waystation',_S4='acrobat';
 const _AC='center',_AL='left',_AR='right',_RD='round';
 const _C0='#0F172A',_C1='#FFFFFF',_C2='#FACC15',_C3='#38BDF8',_C4='#22C55E',_C5='#FEF08A',_C6='#F59E0B',_C7='#EF4444',_C8='#1E293B',_C9='#E2E8F0',_C10='#CBD5E1',_C11='#64748B',_C12='#475569',_C13='#334155',_C14='#94A3B8',_C15='#0EA5E9',_C16='#F97316',_C17='#E0F2FE';
@@ -222,197 +223,94 @@ function _ci(c, x, y, r, fill, st, lw) {
   if (st) { c.strokeStyle = st; if (lw) c.lineWidth = lw; c.stroke(); }
 }
 
-const CHAR_INK = '#232738';
+const CHAR_INK = '#192B38';
 
-/** 共享暖复古绘本卡通头部绘制（五位角色统一表情与绘制逻辑） */
-function drawCharacterHead(ctx, spec, hr, mood, time = 0, id = 0, isPortrait = false) {
+function drawCrown(ctx, r, alarm = false) {
+  _m2(ctx, -r * .92, -r * .42, -r * 1.04, -r * 1.29);
+  _lt(ctx, -r * .43, -r * .88);
+  _lt(ctx, 0, -r * 1.58);
+  _lt(ctx, r * .43, -r * .88);
+  _lt(ctx, r * 1.04, -r * 1.29);
+  _lt(ctx, r * .92, -r * .42);
+  _cp(ctx); _fi(ctx, alarm ? '#EF4444' : '#F59E0B'); _st(ctx, CHAR_INK, 2.4);
+  _ln(ctx, -r * .73, -r * .55, r * .73, -r * .55, alarm ? '#ffc4a7' : '#FFE396', 1.6);
+  _ci(ctx, 0, -r * .83, r * .16, '#fffae1', CHAR_INK, 1.4);
+}
+
+function drawCostumeTail(ctx, x, y, length, width, wave, color) {
+  const tailX = x - length;
+  _m2(ctx, x, y - width * .5, x, y + width * .5);
+  _qc(ctx, x - length * .55, y + width * .8, tailX, y + wave + width * .65);
+  _lt(ctx, tailX + width * .75, y + wave);
+  _lt(ctx, tailX - 2, y + wave - width * .48);
+  _qc(ctx, x - length * .57, y - width * .35, x, y - width * .5);
+  _cp(ctx); _fi(ctx, color); _st(ctx, CHAR_INK, 2.4);
+}
+
+function drawCharacterHead(ctx, spec, hr, mood, { time = 0, id = 0, speed = 0, outfit, alarm, detached } = {}) {
+  const r = hr, bracing = mood === 'brace', strained = mood === 'strain';
+  const panicking = mood === 'panic', cheering = mood === 'victory';
+  const sumo = spec.id === _T1, king = spec.id === _T3;
+  const tone = panicking || strained ? '#ffb9a6' : spec.skin;
+  const slip = Math.min(1, speed / 300), flutter = _sn(time * 14 + id) * slip * 6;
   _sv(ctx);
-  _lc(ctx,_RD);
+  _lc(ctx, _RD);
   ctx.lineJoin = _RD;
+  if (spec.id === _T0) drawCostumeTail(ctx, -r * .72, -r * .25, r * (1.4 + slip), r * .34, flutter, outfit || '#FACC15');
+  if (spec.id === _S4) drawCostumeTail(ctx, -r * .65, r * .40, r * (1.1 + slip), r * .38, flutter, outfit || '#EF4444');
 
-  // 挂壁娃双条红飘带。
-  if (spec.id === _S4) {
-    const fl1 = isPortrait ? 0 : _sn(time * 18 + id) * 5.0;
-    const fl2 = isPortrait ? 2 : _cs(time * 16 + id) * 4.2;
-    _ss(ctx,CHAR_INK); _lw(ctx,5.4);
-    _bp(ctx);
-    _mt(ctx,-hr * 0.72, -hr * 0.34);
-    _qc(ctx,-hr * 1.58, -hr * 0.62 + fl1 * 0.5, -hr * 2.40, -hr * 0.24 + fl1);
-    _mt(ctx,-hr * 0.70, -hr * 0.10);
-    _qc(ctx,-hr * 1.48, -hr * 0.04 + fl2 * 0.5, -hr * 2.22, hr * 0.28 + fl2);
-    _s0(ctx);
-    _st(ctx,'#E04F45',2.9);
-  }
+  for (const side of [-1, 1]) _ci(ctx, side * r * .94, r * .09, r * (sumo ? .29 : .23), tone, CHAR_INK, 2.4);
+  _el(ctx, 0, r * .03, r * (sumo ? 1.15 : 1), r, 0, tone, CHAR_INK, 2.4);
+  _el(ctx, -r * .42, -r * .30, r * .30, r * .18, -.28, 'rgba(255,250,236,.34)');
 
-  // 2) 耳朵 + 差异化圆润绘本脸型（统一暖肤色 + 粗炭蓝描边）
-  _fs(ctx,mood === 'panic' ? '#FECACA' : spec.skin);
-  _ss(ctx,CHAR_INK); _lw(ctx,2.3);
-
-  const earR = spec.id === _T0 ? hr * 0.34 : spec.id === _T1 ? hr * 0.27 : hr * 0.23;
-  const earX = spec.id === _T1 ? hr * 1.06 : hr * 0.96;
-  _ci(ctx, -earX, hr * 0.06, earR, ctx.fillStyle); _s0(ctx);
-  _ci(ctx, earX, hr * 0.06, earR, ctx.fillStyle); _s0(ctx);
-
-  if (spec.id === _T1) {
-    // 胖叔：宽厚福相方圆脸 + 温和下巴笑纹（与全队完全统一的绘本正面/微3/4 Q版比例）
-    _bp(ctx);
-    _el(ctx,0, hr * 0.08, hr * 1.12, hr * 1.00, 0, 0, PI2);
-    _f0(ctx); _s0(ctx);
-    // 慈祥下巴弧线
-    _ss(ctx,'rgba(138, 82, 48, 0.38)'); _lw(ctx,1.6);
-    _bp(ctx); _ar(ctx,0, hr * 0.66, hr * 0.42, 0.16 * _PI, 0.84 * _PI); _s0(ctx);
-  } else if (spec.id === _T2) {
-    _bp(ctx);
-    _el(ctx,0, 0, hr * 0.86, hr * 1.10, 0, 0, PI2);
-    _f0(ctx); _s0(ctx);
-  } else {
-    _cs2(ctx,0,0,hr);
-  }
-
-  // 3) 角色专属发型与标志帽饰（6 人 6 种顶饰，手机端一眼分清）
   if (spec.id === _T0) {
-    // 瘦猴：复古双色反戴鸭舌帽（靛蓝帽顶 + 奶白前片 + 俏皮后帽檐）+ 额前呆毛
-    _fs(ctx,'#2B6CB0'); _ss(ctx,CHAR_INK); _lw(ctx,2.2);
-    _bp(ctx); _ar(ctx,0, -hr * 0.16, hr * 1.02, _PI, 0); _cp(ctx); _f0(ctx); _s0(ctx);
-    _fs(ctx,'#FFF6E5');
-    _bp(ctx); _ar(ctx,0, -hr * 0.16, hr * 0.98, _PI * 1.24, _PI * 1.76); _cp(ctx); _f0(ctx);
-    _ss(ctx,CHAR_INK); _lw(ctx,2.0);
-    _bp(ctx); _ar(ctx,0, -hr * 0.16, hr * 1.02, _PI, 0); _cp(ctx); _s0(ctx);
-    _rb(ctx, -hr * 1.46, -hr * 0.34, hr * 0.86, hr * 0.28, 4, '#1E4E8C'); _s0(ctx);
-    _fs(ctx,CHAR_INK);
-    _m2(ctx,-hr * 0.36, -hr * 0.18,-hr * 0.08, -hr * 0.46); _lt(ctx,hr * 0.22, -hr * 0.14); _cp(ctx); _f0(ctx);
-  } else if (spec.id === _T1) {
-    // Sumo: bold dark topknot + fiery orange/red headband
-    _el(ctx, 0, -hr * 1.15, hr * 0.36, hr * 0.28, 0, _C0, CHAR_INK, 2.0);
-    _fs(ctx,_C0);
-    _bp(ctx); _ar(ctx,0, -hr * 0.26, hr * 0.98, _PI, 0); _cp(ctx); _f0(ctx);
-    _rb(ctx, -hr * 1.06, -hr * 0.62, hr * 2.12, hr * 0.32, 4, _C7, CHAR_INK, 2.0);
-    _ci(ctx, 0, -hr * 0.46, hr * 0.14, _C2);
+    _fs(ctx, '#38BDF8'); _ss(ctx, CHAR_INK); _lw(ctx, 2.4);
+    _bp(ctx); _ar(ctx, 0, -r * .17, r * 1.02, _PI, 0); _cp(ctx); _f0(ctx); _s0(ctx);
+    _ln(ctx, -r * .35, -r * .92, r * .25, -r * .78, '#C9F3FF', r * .10);
+    _rb(ctx, -r * 1.46, -r * .32, r * .90, r * .29, 3, '#0284C7', CHAR_INK, 2.4);
+    _ln(ctx, -.55 * r, -.2 * r, .72 * r, -.2 * r, outfit || '#FACC15', r * .21);
+  } else if (sumo) {
+    _el(ctx, 0, -r * 1.16, r * .37, r * .29, 0, CHAR_INK, CHAR_INK, 2.4);
+    _fs(ctx, CHAR_INK);
+    _bp(ctx); _ar(ctx, 0, -r * .22, r * 1.01, _PI, 0); _cp(ctx); _f0(ctx);
+    _rb(ctx, -r, -r * .56, r * 2, r * .24, 3, '#F97316', CHAR_INK, 2.4);
   } else if (spec.id === _S4) {
-    // Gecko: spiky ninja hair + bright red headband
-    _fs(ctx,CHAR_INK);
-    _m2(ctx,-hr * 0.98, -hr * 0.28,-hr * 0.72, -hr * 1.24); _lt(ctx,-hr * 0.22, -hr * 0.84);
-    _lt(ctx,0, -hr * 1.38); _lt(ctx,hr * 0.30, -hr * 0.84);
-    _lt(ctx,hr * 0.78, -hr * 1.20); _lt(ctx,hr * 0.98, -hr * 0.28);
-    _cp(ctx); _f0(ctx);
-    _rb(ctx, -hr * 1.04, -hr * 0.54, hr * 2.08, hr * 0.34, 3.5, _C7, CHAR_INK, 1.9);
-  } else if (spec.id === _T2) {
-    // Stretchy: electric purple hair + bright yellow pilot goggles on forehead!
-    _fs(ctx,'#581C87');
-    _bp(ctx); _ar(ctx,0, -hr * 0.24, hr * 1.02, _PI, 0); _cp(ctx); _f0(ctx);
-    _rb(ctx, -hr * 1.05, -hr * 0.68, hr * 2.10, hr * 0.22, 3, _C2, CHAR_INK, 2.0);
-    for (const gx of [-hr * 0.40, hr * 0.40]) {
-      _ci(ctx, gx, -hr * 0.58, hr * 0.34, _C3, CHAR_INK, 2.1);
-      _ci(ctx, gx - hr * 0.1, -hr * 0.66, hr * 0.10, _C1);
-    }
-  } else if (spec.id === _T3) {
-    // King: shiny 3-point gold crown with ruby gem!
-    _fs(ctx,_C2); _ss(ctx,CHAR_INK); _lw(ctx,2.2);
-    _m2(ctx,-hr * 0.92, -hr * 0.42,-hr * 1.06, -hr * 1.38);
-    _lt(ctx,-hr * 0.42, -hr * 0.88);
-    _lt(ctx,0, -hr * 1.56);
-    _lt(ctx,hr * 0.42, -hr * 0.88);
-    _lt(ctx,hr * 1.06, -hr * 1.38);
-    _lt(ctx,hr * 0.92, -hr * 0.42);
-    _cp(ctx); _f0(ctx); _s0(ctx);
-    _ci(ctx, 0, -hr * 0.72, hr * 0.20, _C7, CHAR_INK, 1.4);
+    _m2(ctx, -r, -r * .27, -r * .62, -r * 1.02);
+    _qc(ctx, -r * .36, -r * 1.49, r * .32, -r * 1.56);
+    _lt(ctx, r * .84, -r * .26);
+    _cp(ctx); _fi(ctx, '#22C55E'); _st(ctx, CHAR_INK, 2.4);
+    _ci(ctx, r * .35, -r * 1.54, r * .19, '#EF4444', CHAR_INK, 1.6);
+    _rb(ctx, -r, -r * .48, r * 1.91, r * .23, 3, outfit || '#EF4444', CHAR_INK, 1.8);
+    for (const side of [-1, 1]) _ci(ctx, side * r * .44, -r * .43, r * .19, '#cef4ed', CHAR_INK, 1.8);
+  } else if (king && !detached) {
+    ctx.save(); _rt(ctx, _sn(time * 4 + id) * .075);
+    drawCrown(ctx, r, alarm && _sn(time * 26 + id) > -.35);
+    ctx.restore();
   }
 
-  // 4) 统一暖珊瑚腮红 + 可爱绘本小圆鼻
-  _fs(ctx,'rgba(232, 108, 102, 0.28)');
-  _bp(ctx);
-  _el(ctx,-hr * 0.56, hr * 0.24, hr * 0.22, hr * 0.14, 0, 0, PI2);
-  _el(ctx,hr * 0.56, hr * 0.24, hr * 0.22, hr * 0.14, 0, 0, PI2);
-  _f0(ctx);
-
-  if (mood !== 'panic') {
-    _ss(ctx,'#8F5B3C'); _lw(ctx,1.7);
-    _bp(ctx);
-    _ar(ctx,0, hr * 0.10, spec.id === _T1 ? hr * 0.15 : hr * 0.10, 0.1 * _PI, 0.9 * _PI);
-    _s0(ctx);
-  }
-
-  // 5) 统一绘本风五官与 4 态神情（白眼白+灵动瞳孔+粗眉，全员风格彻底一致！）
-  if (spec.id === _T3 && mood !== 'panic') {
-    _rb(ctx, -hr * 0.74, -hr * 0.24, hr * 0.64, hr * 0.42, 3.5, '#171B26', '#0F131C', 1.4);
-    rrect(ctx, hr * 0.10, -hr * 0.24, hr * 0.64, hr * 0.42, 3.5); _f0(ctx); _s0(ctx);
-    _fr(ctx,-hr * 0.12, -hr * 0.10, hr * 0.24, 2.2);
-    _ss(ctx,'rgba(255,250,235,0.72)'); _lw(ctx,1.6);
-    _m2(ctx,-hr * 0.56, -hr * 0.16,-hr * 0.36, hr * 0.06);
-    _mt(ctx,hr * 0.26, -hr * 0.16); _lt(ctx,hr * 0.46, hr * 0.06);
-    _s0(ctx);
-    if (mood === 'cheer') {
-      _fs(ctx,'#DC4C46'); _ss(ctx,CHAR_INK); _lw(ctx,1.7);
-      _bp(ctx); _ar(ctx,0, hr * 0.32, hr * 0.30, 0, _PI); _cp(ctx); _f0(ctx); _s0(ctx);
+  for (const side of [-1, 1]) {
+    const ex = side * r * .34;
+    if (bracing || cheering) {
+      _bp(ctx); _ar(ctx, ex, 0, .20 * r, Math.PI * 1.12, Math.PI * 1.88);
+      _st(ctx, CHAR_INK, 2.2);
     } else {
-      _ss(ctx,CHAR_INK); _lw(ctx,1.9);
-      _bp(ctx); _ar(ctx,0, hr * 0.28, hr * 0.26, 0.12 * _PI, 0.85 * _PI); _s0(ctx);
+      const wide = panicking || strained;
+      const ey = -r * .01;
+      _el(ctx, ex, ey, r * (wide ? .25 : .20), r * (wide ? .28 : .23), 0, '#fffdf3', CHAR_INK, 1.65);
+      _ci(ctx, ex + r * (wide ? .01 : .06), ey, r * (wide ? .09 : .12), CHAR_INK);
+      _ln(ctx, ex - r * .13, ey - r * .33, ex + r * .13, ey - r * (wide ? .36 : .28), CHAR_INK, 2);
     }
-  } else if (mood === 'cheer') {
-    _ss(ctx,CHAR_INK); _lw(ctx,2.3);
-    _bp(ctx);
-    _ar(ctx,-hr * 0.35, -hr * 0.04, hr * 0.21, _PI * 1.1, _PI * 1.9); _s0(ctx);
-    _bp(ctx);
-    _ar(ctx,hr * 0.35, -hr * 0.04, hr * 0.21, _PI * 1.1, _PI * 1.9); _s0(ctx);
-    _fs(ctx,'#DC4C46'); _ss(ctx,CHAR_INK); _lw(ctx,1.7);
-    _bp(ctx); _ar(ctx,0, hr * 0.28, hr * 0.34, 0, _PI); _cp(ctx); _f0(ctx); _s0(ctx);
-    _rf(ctx, -hr * 0.22, hr * 0.28, hr * 0.44, hr * 0.10, '#FFF7EA');
-  } else if (mood === 'panic') {
-    _ci(ctx, -hr * 0.35, -hr * 0.08, hr * 0.29, '#FFFDF7', CHAR_INK, 1.8);
-    _ci(ctx, hr * 0.35, -hr * 0.08, hr * 0.29, ctx.fillStyle); _s0(ctx);
-    _fs(ctx,CHAR_INK);
-    _bp(ctx); _ar(ctx,-hr * 0.35, -hr * 0.08, hr * 0.12, 0, PI2); _ar(ctx,hr * 0.35, -hr * 0.08, hr * 0.12, 0, PI2); _f0(ctx);
-    _el(ctx, 0, hr * 0.42, hr * 0.24, hr * 0.30, 0, '#7A2E2B', CHAR_INK, 1.7);
-    _el(ctx, hr * 0.84, -hr * 0.16, hr * 0.14, hr * 0.23, 0, _C3);
-  } else if (mood === 'crouch') {
-    _ss(ctx,CHAR_INK); _lw(ctx,2.2);
-    _m2(ctx,-hr * 0.54, -hr * 0.18,-hr * 0.20, -hr * 0.02); _lt(ctx,-hr * 0.54, hr * 0.12);
-    _mt(ctx,hr * 0.54, -hr * 0.18); _lt(ctx,hr * 0.20, -hr * 0.02); _lt(ctx,hr * 0.54, hr * 0.12);
-    _s0(ctx);
-    _rb(ctx, -hr * 0.32, hr * 0.30, hr * 0.64, hr * 0.24, 3, '#FFFDF7', CHAR_INK, 1.7);
+    _el(ctx, side * r * .64, r * .27, r * .16, r * .11, 0, strained ? '#e86b5b' : 'rgba(232,108,102,.36)');
+  }
+  if (panicking) _el(ctx, 0, r * .48, r * .22, r * .27, 0, '#763b39', CHAR_INK, 1.6);
+  else if (bracing || strained) {
+    _rb(ctx, -r * .31, r * .35, r * .63, r * .23, 2.5, '#FFF7ED', CHAR_INK, 1.7);
+    _ln(ctx, -r * .22, r * .46, r * .21, r * .46, '#9a6656', 1);
+  } else if (cheering) {
+    _bp(ctx); _ar(ctx, 0, r * .33, r * .29, 0, _PI);
+    _cp(ctx); _fi(ctx, '#d8624f'); _st(ctx, CHAR_INK, 1.6);
   } else {
-    // 统一绘本大眼（白眼白 + 深瞳孔 + 高光 + 个性眉毛）
-    for (const sx of [-1, 1]) {
-      const ex = sx * hr * 0.34;
-      const ey = -hr * 0.08;
-      _el(ctx, ex, ey, hr * 0.21, hr * 0.25, 0, '#FFFDF7', CHAR_INK, 1.5);
-      _ci(ctx, ex + hr * 0.04, ey, hr * 0.12, CHAR_INK);
-      _ci(ctx, ex - hr * 0.01, ey - hr * 0.08, hr * 0.055, _C1);
-    }
-    // 角色个性眉毛
-    _ss(ctx,CHAR_INK);
-    _lw(ctx,spec.id === _T1 ? 2.5 : 2.0);
-    _bp(ctx);
-    if (spec.id === _S4) {
-      // 挂壁娃：酷酷斜飞剑眉
-      _mt(ctx,-hr * 0.56, -hr * 0.36); _lt(ctx,-hr * 0.15, -hr * 0.24);
-      _mt(ctx,hr * 0.56, -hr * 0.36); _lt(ctx,hr * 0.15, -hr * 0.24);
-    } else if (spec.id === _T1) {
-      // 胖叔：厚实和善弯浓眉（独立路径杜绝连线）
-      _ar(ctx,-hr * 0.35, -hr * 0.24, hr * 0.20, _PI * 1.18, _PI * 1.82);
-      _s0(ctx);
-      _bp(ctx);
-      _ar(ctx,hr * 0.35, -hr * 0.24, hr * 0.20, _PI * 1.18, _PI * 1.82);
-    } else {
-      _mt(ctx,-hr * 0.50, -hr * 0.36); _lt(ctx,-hr * 0.18, -hr * 0.38);
-      _mt(ctx,hr * 0.18, -hr * 0.38); _lt(ctx,hr * 0.50, -hr * 0.36);
-    }
-    _s0(ctx);
-
-    // 灿烂微笑
-    _ss(ctx,CHAR_INK); _lw(ctx,2.0);
-    _bp(ctx);
-    _ar(ctx,0, hr * 0.25, spec.id === _T1 ? hr * 0.34 : hr * 0.27, 0.12 * _PI, 0.88 * _PI);
-    _s0(ctx);
-  }
-
-  // 竹竿：标志性复古大黑框圆眼镜
-  if (spec.id === _T2) {
-    _fs(ctx,'rgba(255, 253, 247, 0.35)');
-    _ss(ctx,CHAR_INK); _lw(ctx,2.1);
-    _ci(ctx, -hr * 0.36, -hr * 0.06, hr * 0.34, ctx.fillStyle); _s0(ctx);
-    _ci(ctx, hr * 0.36, -hr * 0.06, hr * 0.34, ctx.fillStyle); _s0(ctx);
-    _ln(ctx, -hr * 0.02, -hr * 0.06, hr * 0.02, -hr * 0.06);
+    _bp(ctx); _ar(ctx, 0, r * .25, r * .27, _PI * .11, _PI * .85); _st(ctx, CHAR_INK, 2);
   }
   _r(ctx);
 }
@@ -438,7 +336,7 @@ export function drawCollectibleCoin(ctx, type, x, y, radius) {
   _ci(ctx, x, y, radius * 0.26, gem ? '#fae4ff' : '#e7ffde');
 }
 
-export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0) {
+export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0, outfit) {
   _sv(ctx);
   _tr(ctx,cx, cy);
   _sc(ctx,scale, scale);
@@ -447,7 +345,11 @@ export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0) {
   if (!spec) { _r(ctx); return; }
 
   // 身体肩部 + 专属服装细节（和场上角色共用配色）
-  const bodyW = spec.id === _T1 ? 14.5 : spec.id === _T2 ? 8.8 : 10.6;
+  const bodyW = spec.id === _T1 ? 14.5 : 10.6;
+  if (spec.id === _T3) {
+    _m2(ctx, 0, 1, -14, 14); _lt(ctx, 14, 14); _cp(ctx);
+    _fi(ctx, outfit || '#DC2626'); _st(ctx, CHAR_INK, 2.4);
+  }
   _fs(ctx,spec.shirt);
   _ss(ctx,CHAR_INK); _lw(ctx,2.2);
   _bp(ctx);
@@ -473,26 +375,22 @@ export function drawPortrait(ctx, typeId, cx, cy, scale = 1.0) {
     _m2(ctx,-4, 4,4, 4); _lt(ctx,0, 11); _cp(ctx); _f0(ctx);
     _fs(ctx,'#DC4C46');
     _m2(ctx,0, 5,-2.2, 11); _lt(ctx,0, 14); _lt(ctx,2.2, 11); _cp(ctx); _f0(ctx);
-  } else if (spec.id === _T2) {
-    // 竹竿：丁香紫+奶白横条纹针织毛衣
-    _ss(ctx,'#FFF8EC'); _lw(ctx,2.4);
-    _m2(ctx,-7, 8.5,7, 8.5); _mt(ctx,-8, 12.5); _lt(ctx,8, 12.5); _s0(ctx);
   } else if (spec.id === _T0) {
-    // 瘦猴：姜黄围巾 + 焦糖斜挎包带
+    // 跑酷仔：姜黄围巾 + 焦糖斜挎包带
     _ln(ctx, -6, 6, 5, 14, '#D97706', 2.2);
     _rb(ctx, -6.5, 4.5, 13, 4.2, 2, '#F5B82E', CHAR_INK, 1.5);
   } else if (spec.id === _S4) {
-    // 挂壁娃：松石绿运动卫衣 + 奶白肩条 + 胸前斜拉链
+    // 杂技娃：松石绿运动卫衣 + 奶白肩条 + 胸前斜拉链
     _ln(ctx, -4.5, 5, 3.5, 13.5, '#FFF7E8', 1.8);
     _rf(ctx, -7, 11.5, 14, 2.5, '#E04F45');
   }
 
   // 头部（全员同比例绘本正面头，100% 同步！）
   const hr = spec.id === _T1 ? 10.2 : 9.2;
-  const hy = spec.id === _T2 ? -4 : -1.5;
+  const hy = -1.5;
   _sv(ctx);
   _tr(ctx,0, hy);
-  drawCharacterHead(ctx, spec, hr, 'happy', 0, 0, true);
+  drawCharacterHead(ctx, spec, hr, 'calm', { outfit });
   _r(ctx);
 
   _r(ctx);
@@ -502,7 +400,7 @@ function drawPalm(ctx, spec, x, y, glue) {
   if (glue) {
     _ci(ctx, x, y, 6.4, 'rgba(250, 204, 21, 0.55)');
   }
-  const radius = spec.id === _T1 ? 5.2 : spec.id === _S4 ? 4.9 : 3.8;
+  const radius = spec.id === _T1 ? 5.2 : spec.id === _S4 ? 6.1 : 3.8;
   _fs(ctx,glue ? '#FDE047' : spec.id === _S4 ? '#FFF7E8' : spec.skin);
   _ss(ctx,CHAR_INK); _lw(ctx,1.9);
   _bp(ctx); _el(ctx,x, y, radius * (spec.id === _T1 ? 1.17 : 1), radius * 0.91, 0, 0, PI2);
@@ -534,7 +432,8 @@ export class StageRenderer {
     this.camTimer = 0;
     this.camDur = 0.7;
     this.banner = null;
-    this.photoFlash = 0;
+    this.crownDrops = [];
+    this.crownWarnings = new Map();
     this.previewPaints = new Map();
   }
 
@@ -584,21 +483,31 @@ export class StageRenderer {
     this.banner = { text, color, life: dur, max: dur };
   }
 
-  triggerPhotoFinish() {
-    this.photoFlash = 0.48;
-    this.triggerImpactZoom(0, TRAIN.roofY - 30);
+  releaseCrown(king, world) {
+    this.crownDrops.push({ x: world.trainX + king.p1.x, y: king.p1.y, size: king.spec.r1 * .9, age: 0 });
   }
 
-  capturePolaroid(srcCanvas) {
+  capturePolaroid(srcCanvas, world, subject) {
     if (!srcCanvas || typeof document === 'undefined') return null;
     try {
-      const c = document.createElement('canvas');
-      c.width = 180; c.height = 112;
-      const g = c.getContext('2d');
-      const sw = srcCanvas.width || 1280; const sh = srcCanvas.height || 720;
-      const cw = sw * 0.46; const ch = sh * 0.44;
-      g.drawImage(srcCanvas, (sw - cw) * 0.5, sh * 0.30, cw, ch, 0, 0, 180, 112);
-      return c;
+      const photo = document.createElement('canvas');
+      photo.width = 288; photo.height = 158;
+      const context = photo.getContext('2d');
+      const ratio = photo.width / photo.height;
+      const crew = world.people.filter(rider => !rider.fallen && !rider.flying);
+      const top = Math.min(TRAIN.roofY - 44, ...crew.map(rider => rider.p1.y - rider.spec.r1 * 2.5));
+      const low = TRAIN.roofY + 38;
+      const sceneX = ORIGIN_X + (subject?.x ?? 0) * 0.76;
+      const sceneY = this.trainBaseY(world) + (subject ? (subject.y + low) * 0.5 : (top + low) * 0.5);
+      const { x, y } = this.sceneToVirtual(sceneX, sceneY);
+      const transform = srcCanvas.getContext('2d').getTransform();
+      const width = Math.min(srcCanvas.width, srcCanvas.height * ratio,
+        Math.max(subject ? 400 : 390, (low - top + 45) * ratio) * transform.a * this.camera.scale);
+      const height = width / ratio;
+      const left = Math.max(0, Math.min(srcCanvas.width - width, x * transform.a + transform.e - width / 2));
+      const upper = Math.max(0, Math.min(srcCanvas.height - height, y * transform.d + transform.f - height / 2));
+      context.drawImage(srcCanvas, left, upper, width, height, 0, 0, photo.width, photo.height);
+      return photo;
     } catch { return null; }
   }
 
@@ -607,6 +516,8 @@ export class StageRenderer {
     this.pops.length = 0;
     this.sparks.length = 0;
     this.confetti.length = 0;
+    this.crownDrops.length = 0;
+    this.crownWarnings.clear();
     this.banner = null;
     this.camTimer = 0;
     this.camZoom = 1;
@@ -669,7 +580,12 @@ export class StageRenderer {
   }
 
   updateFx(dt, world) {
-    if (this.photoFlash > 0) this.photoFlash = _mx(0, this.photoFlash - dt);
+    for (const crown of this.crownDrops) crown.age += dt;
+    if (this.crownDrops.some(crown => crown.age >= 0.85)) this.crownDrops = this.crownDrops.filter(crown => crown.age < 0.85);
+    for (const [id, age] of this.crownWarnings) {
+      if (age <= dt) this.crownWarnings.delete(id);
+      else this.crownWarnings.set(id, age - dt);
+    }
     this.shake *= Math.exp(-9 * dt);
     if (this.shake < 0.1) this.shake = 0;
 
@@ -697,7 +613,7 @@ export class StageRenderer {
     }
 
     const tallTower = world.people.some(p => !p.fallen && !p.flying && !p.grabbed &&
-      !p.onSideWall && !p.bridgeRun && p.p1.y < TRAIN.roofY - 115 &&
+      !p.bridgeRun && p.p1.y < TRAIN.roofY - 115 &&
       (p.boardingLayer >= 4 || world.passengerLayer(p) >= 4));
     const height = world.trackY(world.trainX);
     if (this.railFocusLevel !== world.level || world.isBoardingPhase()) {
@@ -823,7 +739,6 @@ export class StageRenderer {
     const rightV = (viewRight - x) / scale;
     const topV = (this.viewTop - y) / scale;
     const bottomV = ((opts.bottomV ?? VH) - y) / scale;
-    const doorHintTimer = opts.doorHintTimer || 0;
     const theme = getSkyTheme(world.level);
 
     _sv(ctx);
@@ -835,9 +750,10 @@ export class StageRenderer {
     this.drawPassingExpress(ctx, world, leftV, rightV);
     this.drawMidStopSignals(ctx, world, leftV, rightV);
     this.drawRouteBridges(ctx, world, leftV, rightV, true);
-    if (world.mail && world.phase === 'running') {
-      const x = ORIGIN_X + world.level.mailX - world.trainX;
-      const mailGround = this.trackGround(world, world.level.mailX);
+    for (const mail of world.mailbags) {
+      if (world.phase !== _S0 || mail.state !== 'waiting') continue;
+      const x = ORIGIN_X + mail.x - world.trainX;
+      const mailGround = this.trackGround(world, mail.x);
       const y = mailGround + TRAIN.roofY - 151;
       if (x > leftV - 70 && x < rightV + 50) {
         _ln(ctx, x + 44, mailGround - 14, x + 44, y, '#527070', 8);
@@ -850,11 +766,16 @@ export class StageRenderer {
     _sv(ctx);
     _tr(ctx,ORIGIN_X, this.trainBaseY(world));
     _rt(ctx,world.tilt);
-    this.drawTrainBody(ctx, world, skin, doorHintTimer);
+    this.drawTrainBody(ctx, world, skin);
     this.drawAnchors(ctx, world, showPlayHud);
-    this.drawPeople(ctx, world);
+    const royalRivals = world.kingRivals();
+    const rivalIds = new Set(royalRivals.flatMap(({ a, b }) => [a.id, b.id]));
+    this.drawPeople(ctx, world, rivalIds);
+    this.drawRoyalRivals(ctx, world, royalRivals, rivalIds);
+    this.drawLooseCrowns(ctx, world);
+    const hasRoyalRivalry = royalRivals.length > 0;
     const formation = showPlayHud && world.phase === _S1 && opts.formationGuide;
-    if (formation && !world.grabbedPerson) this.drawFormationMarks(ctx, world, formation);
+    if (formation && !world.grabbedPerson) this.drawRoutePlacement(ctx, world, formation.recipe);
     // Cliffhanger Human-Chain Rescue Arm + Pulsing TAP JUMP Cue!
     if (world.phase === _S0) {
       const byId = world.syncPeopleIndex();
@@ -878,7 +799,7 @@ export class StageRenderer {
         const refund = gp.dragZone === 'refund';
         _rb(ctx, gp.p1.x - 49, gp.p1.y - 45, 98, 26, 8, refund ? '#923d34' : '#195959', _C0, 2);
         _fs(ctx,_C1); _fn(ctx,'800 16px ' + FONT); _ta(ctx,_AC);
-        _ft(ctx,refund ? L('RETURN TICKET', '退回乘车券') : L('PLATFORM', '站台暂放'), gp.p1.x, gp.p1.y - 26);
+        _ft(ctx,refund ? L('REMOVE RIDER', '移出乘客') : L('PLATFORM', '站台暂放'), gp.p1.x, gp.p1.y - 26);
       } else {
         _el(ctx, gp.p0.x, _mn(TRAIN.roofY, gp.p0.y + 4), 16, 5, 0, 'rgba(250,204,21,0.32)', _C2, 2);
       }
@@ -887,7 +808,7 @@ export class StageRenderer {
     if (showPlayHud && (world.phase === _S1 || world.phase === _S2)) {
       // Subtle cyan sweat-drop warning on fragile high-stack crew with <= 1 grip
       for (const p of world.people) {
-        if (p.fallen || p.flying || p.onSideWall || p.grips.length > 1) continue;
+        if (p.fallen || p.flying || p.grips.length > 1) continue;
         if ((TRAIN.roofY - p.p0.y) < 42) continue;
         const wy = p.p1.y - 24 + _sn((world.time || 0) * 10 + p.id) * 2;
         _sv(ctx);
@@ -917,7 +838,7 @@ export class StageRenderer {
         // Crisp red clearance pill anchored outside right roof edge (single unified count badge, zero roof clutter!)
         let overCount = 0;
         for (const p of world.people) {
-          if (!p.fallen && !p.flying && !p.onSideWall && p.p1.y - 10 < minClear) {
+          if (!p.fallen && !p.flying && p.p1.y - 10 < minClear) {
           overCount++;
           const wy = p.p1.y - 26 + _sn((world.time || 0) * 12) * 3;
           _fs(ctx,'#EF4444'); _bp(ctx); _mt(ctx,p.p1.x, wy + 7); _lt(ctx,p.p1.x - 6, wy - 3); _lt(ctx,p.p1.x + 6, wy - 3); _cp(ctx); _f0(ctx);
@@ -954,7 +875,7 @@ export class StageRenderer {
       // Sumo braces the crew on the hill, at the brake, and during a train pass.
       if (world.activeSlope || world.passingActive || world.terminalBrakeActive) {
         for (const p of world.people) {
-          if (p.fallen || p.flying || p.onSideWall || p.typeId !== _T1 || !p.anchoring) continue;
+          if (p.fallen || p.flying || p.typeId !== _T1 || !p.anchoring) continue;
           const sx = p.p0.x + 22;
           const sy = (p.p0.y + p.p1.y) * 0.5;
           const pulse = 0.65 + 0.35 * _sn(t * 14);
@@ -1016,7 +937,7 @@ export class StageRenderer {
       let spire = null;
       for (let i = 0; i < world.people.length; i++) {
         const pp = world.people[i];
-        if (!pp.fallen && !pp.flying && !pp.onSideWall && (!spire || pp.p1.y < spire.p1.y)) spire = pp;
+        if (!pp.fallen && !pp.flying && (!spire || pp.p1.y < spire.p1.y)) spire = pp;
       }
       if (spire && spire.p1.y < TRAIN.roofY - 108) {
         const crown = spire.p1.y < TRAIN.roofY - 148;
@@ -1033,7 +954,7 @@ export class StageRenderer {
     const idleSec = _mx(0, (world.time || 0) - (world.lastLaunchTime || 0));
     const onBoardScore = world.onBoardScore();
     const targetB = (world.level.targets && world.level.targets[0]) || 6;
-    const hasWaiting = world.poolTotal() > 0;
+    const hasWaiting = world.remainingPopulation() > 0;
     // 前 3 关智能空等引导（左右分流专列禁点车顶，不弹出车顶引导）：
     // - 0 人上车时立刻显示；
     // - 放了人但还没达 B 级过关线，只要玩家停手发呆 >= 3.2 秒，立刻在车顶弹出「上车标记 + 动态点击小手」，不打扰顺手连点、卡壳立刻救场！
@@ -1064,8 +985,7 @@ export class StageRenderer {
       _bp(ctx); _el(ctx, 0, TRAIN.roofY - 9, 12 + ripple * 24, 5 + ripple * 10, 0, 0, PI2); _s0(ctx);
       _r(ctx);
       const roleHint = {
-        fat: L('ANCHOR THE FRONT', '放车头稳住全车'), acrobat: L('HOOK THE DOOR', '挂车门，顺路捞客'),
-        tall: world.level.roofGap ? L('BRIDGE THE GAP', '横跨中央断口') : L('BUILD A SPRINGBOARD', '在竹竿肩上起跳'),
+        fat: L('ANCHOR THE FRONT', '放车头稳住全车'), acrobat: L('TIE TWO STACKS', '把两座塔拉在一起'),
         vip: L('STACK THE KING', '先叠塔，再托国王'),
       }[role];
       const guide = roleHint || (cnt ? L('STACK MORE', '继续叠放') : (opts.isTouch ? L('TAP THE ROOF', '轻点车顶上客') : L('CLICK THE ROOF', '点击车顶上客')));
@@ -1125,7 +1045,6 @@ export class StageRenderer {
     this.drawSkyRings(ctx, world, leftV, rightV);
     this.drawRouteBridges(ctx, world, leftV, rightV);
     this.drawForegroundVerge(ctx, world, leftV, rightV);
-    this.drawHitchhikers(ctx, world, leftV, rightV);
     if (this.motionLook > 0.04) this.drawSpeedLines(ctx, world, leftV, rightV);
     // Canyon Updraft rising warm air ribbons!
     if (world.level && world.level.canyonUpdraft) {
@@ -1220,7 +1139,8 @@ export class StageRenderer {
       _r(ctx);
     }
     // One-time gentle tactile micro-hints (auto-dismiss forever once player uses the mechanic!)
-    if (showPlayHud && world.phase === _S1 && world.squadFilter !== 'thin' && world.people.length >= 2 && !world.hasDraggedCrew && world.time < 9) {
+    if (showPlayHud && !hasActionPreview && !hasRoyalRivalry && world.phase === _S1 &&
+        world.squadFilter !== 'thin' && world.people.length >= 2 && !world.hasDraggedCrew && world.time < 9) {
       const topP = world.people[world.people.length - 1];
       if (topP && !topP.fallen && !topP.flying) {
         const hx = ORIGIN_X + topP.p1.x; const hy = GROUND_Y + topP.p1.y - 46 + _sn(world.time * 5) * 4;
@@ -1254,9 +1174,6 @@ export class StageRenderer {
     this.drawSparksAndConfetti(ctx);
     if (showPlayHud) {
       this.drawPops(ctx, Boolean(formation?.recipe && this.recommendedPoint));
-    }
-    if (this.photoFlash > 0) {
-      _rf(ctx,leftV - 40,-20,rightV - leftV + 80,VH + 40,`rgba(255, 255, 255, ${_mn(0.82, (this.photoFlash / 0.48) * 0.85).toFixed(2)})`);
     }
     _r(ctx);
 
@@ -1553,7 +1470,7 @@ export class StageRenderer {
       // 蓝底「进站口 · 检票」站牌
       _rb(ctx, -504, -142, 102, 24, 6, '#0284C7', _C8, 1.8);
       _fs(ctx,_C1); _fn(ctx,`900 11.5px ${FONT}`); _ta(ctx,_AC);
-      _ft(ctx,L('TICKETS', '售票处'), -453, -126);
+      _ft(ctx,L('BOARD HERE', '上车处'), -453, -126);
       // 左侧玻璃窗 + 站房检票小闸机立柱
       _rb(ctx, -546, -112, 38, 52, 6, theme.isNight ? 'rgba(254, 240, 138, 0.35)' : '#BAE6FD', hallTrim, 2);
       for (const gx of [-474, -432]) {
@@ -1902,7 +1819,7 @@ export class StageRenderer {
     return canvas;
   }
 
-  drawTrainBody(ctx, world, skin = TRAIN_SKINS[0], doorHintTimer = 0) {
+  drawTrainBody(ctx, world, skin = TRAIN_SKINS[0]) {
     const { halfW, roofY, floorY, noseW, noseY, tailW, tailY } = TRAIN;
     const height = floorY - roofY;
     const ink = '#26303a';
@@ -1951,7 +1868,7 @@ export class StageRenderer {
     for (let i = 0; i < windows; i++) {
       const x = start + i * (winW + gap);
       const mid = x + winW / 2;
-      if (DOOR_BAR_XS.some(door => _ab(mid - door) < winW / 2 + 18)) continue;
+      if (TRAIN_DOORS.some(door => _ab(mid - door) < winW / 2 + 18)) continue;
       _sv(ctx);
       _rb(ctx, x, winY, winW, winH, 4, '#352e30', ink, 3);
       _rr(ctx, x + 2, winY + 2, winW - 4, winH - 4, 3); _cl(ctx);
@@ -1969,16 +1886,13 @@ export class StageRenderer {
       _r(ctx);
     }
 
-    const showDoor = world.isBoardingPhase?.() && world.squadFilter === _S4;
-    for (const x of DOOR_BAR_XS) {
+    for (const x of TRAIN_DOORS) {
       _rb(ctx, x - 18, roofY + 26, 36, height - 30, 4, skin.door, ink, 2.4);
       _rf(ctx, x - 16, roofY + 38, 12, 4, skin.stripe);
       _rf(ctx, x - 16, floorY - 22, 12, 4, skin.stripe);
       _sv(ctx);
       _lc(ctx, _RD);
-      if (showDoor || doorHintTimer > 0) _ln(ctx, x, -118, x, -56, 'rgba(132,248,178,.56)', 17);
-      _ln(ctx, x, -118, x, -56, ink, 8);
-      _st(ctx, skin.stripe, 3.5);
+      _ln(ctx, x + 4, -101, x + 11, -101, skin.stripe, 3);
       _r(ctx);
     }
     _fs(ctx, skin.stripe);
@@ -1992,7 +1906,7 @@ export class StageRenderer {
     const gap = world.level && world.level.roofGap;
     const isBoarding = world.phase === _S1 || world.phase === _S2;
 
-    // 1) 若本关存在「车顶通风天窗断口」（第4/7/10关），在车顶中央绘制醒目的天窗百叶禁区（提示需竹竿跨缝拉索！）
+    // 1) 若本关存在「车顶通风天窗断口」，在车顶中央绘制百叶并提示杂技娃搭桥
     if (gap) {
       const gx = gap.minX;
       const gw = gap.maxX - gap.minX;
@@ -2017,7 +1931,7 @@ export class StageRenderer {
         _fs(ctx,_C5);
         _fn(ctx,`900 10px ${FONT}`);
         _ta(ctx,_AC);
-        _ft(ctx,(span ? L('BRIDGE READY', '竹桥已就位') : L('GAP · SPAN WITH STRETCHY', '车顶缺口 · 用竹竿搭桥')), 0, gy - 4);
+        _ft(ctx,(span ? L('BRIDGE READY', '吊桥已就位') : L('GAP · SPAN WITH ACROBAT', '车顶断口 · 杂技娃搭桥')), 0, gy - 4);
       }
       _r(ctx);
     }
@@ -2030,11 +1944,8 @@ export class StageRenderer {
       _st(ctx, '#B45309', 1.2);
     }
 
-    // 3) 布阵期：仅当角色有库存且负重允许时，绘制未被占用的空卡槽（放人后自动隐藏，绝不穿帮！）
     const selId = world.squadFilter;
-    const canPlaceSel = selId && selId !== 'mix'
-      && (typeof world.getStock !== 'function' || world.getStock(selId) > 0)
-      && (typeof world.canAffordWeight !== 'function' || world.canAffordWeight(selId));
+    const canPlaceSel = world.canDeploy(selId);
     if (showPlayHud && isBoarding && canPlaceSel && selId !== 'thin' && typeof world.getLegoSlots === 'function') {
       const slots = world.getLegoSlots(selId);
       if (slots && slots.length) {
@@ -2044,7 +1955,7 @@ export class StageRenderer {
         for (let i = 0; i < slots.length; i++) {
           const sl = slots[i];
           const occupied = world.people && world.people.some(
-            (p) => !p.fallen && !p.onSideWall && _hy(p.p0.x - sl.x, p.p0.y - sl.y) < 42
+            (p) => !p.fallen && _hy(p.p0.x - sl.x, p.p0.y - sl.y) < 42
           );
           if (occupied) continue;
           _sv(ctx);
@@ -2080,18 +1991,79 @@ export class StageRenderer {
     }
   }
 
-  drawPeople(ctx, world) {
+  drawRoyalRivals(ctx, world, pairs, rivals) {
+    _sv(ctx);
+    for (const king of world.people) {
+      if (king.typeId !== _T3 || king.fallen || king.flying || king.grabbed) continue;
+      const { x, y } = king.p1;
+      const rival = rivals.has(king.id);
+      _ci(ctx, x, y - 10, 16, rival ? '#ff574546' : '#ffdb5742');
+      if (king.royalSeat === 'iron' || king.royalSeat === 'soft') {
+        _ss(ctx, king.royalSeat === 'iron' ? '#ffe089' : '#74f3a9');
+        _lw(ctx, 3);
+        _bp(ctx); _el(ctx, king.p0.x, king.p0.y + 5, 23, 6, 0, 0, PI2); _s0(ctx);
+      }
+      if (king.royalSeat === 'iron') {
+        for (const side of [-1, 1]) {
+          const sparkleY = y - 7 + _sn(world.time * 8 + side * 2) * 4;
+          _ln(ctx, x + side * 23 - 3, sparkleY, x + side * 23 + 3, sparkleY, '#ffed9c', 2);
+          _ln(ctx, x + side * 23, sparkleY - 3, x + side * 23, sparkleY + 3, '#ffed9c', 2);
+        }
+      }
+      const badgeY = y + (rival ? 9 : -41);
+      _rb(ctx, x - 19, badgeY, 38, 15, 7, _C2, _C8, 1.8);
+      _fs(ctx, '#111827'); _fn(ctx, '900 10px ' + MONO); _ta(ctx, _AC);
+      _ft(ctx, world.level.royalBonus ? '×2' : '×1.5', x, badgeY + 11);
+    }
+    for (const { a, b } of pairs) {
+      const ax = a.p1.x, ay = a.p1.y - 9;
+      const bx = b.p1.x, by = b.p1.y - 9;
+      _ss(ctx, '#ff534c'); _lw(ctx, 3.2);
+      _m2(ctx, ax, ay, ax + (bx - ax) * 0.28, ay + (by - ay) * 0.28 - 8);
+      _lt(ctx, ax + (bx - ax) * 0.55, ay + (by - ay) * 0.55 + 8);
+      _lt(ctx, bx, by); _s0(ctx);
+      const label = L('RIVAL KINGS!', '王不见王！');
+      const x = (ax + bx) / 2, y = Math.min(ay, by) - 16;
+      _fn(ctx, '900 18px ' + FONT); _ta(ctx, _AC);
+      const width = _mt2(ctx, label).width + 18;
+      _rb(ctx, x - width / 2, y - 17, width, 23, 8, '#4b1720', '#f78d7d', 1.5);
+      _fs(ctx, '#ffb2a3');
+      _ft(ctx, label, x, y);
+      if (world.phase === _S0 && _sn(world.time * 16) > 0) {
+        _ci(ctx, ax + 11, ay - 5, 4, '#ffb08a', '#e83a2f', 2);
+        _ci(ctx, bx - 11, by - 5, 4, '#ffb08a', '#e83a2f', 2);
+        _ci(ctx, (ax + bx) / 2 - 7, (ay + by) / 2 + 18, 6, '#fff8e2c9');
+        _ci(ctx, (ax + bx) / 2 + 2, (ay + by) / 2 + 15, 4, '#fff8e2a8');
+      }
+    }
+    _r(ctx);
+  }
+
+  drawLooseCrowns(ctx, world) {
+    for (const crown of this.crownDrops) {
+      const elapsed = Math.max(0, crown.age - 0.2);
+      _sv(ctx);
+      _tr(ctx, crown.x - world.trainX - elapsed * 125, crown.y - 6 + elapsed ** 2 * 770);
+      _rt(ctx, crown.age * 8.5);
+      drawCrown(ctx, crown.size);
+      _r(ctx);
+    }
+  }
+
+  drawPeople(ctx, world, rivalIds) {
     this.gripPoses.prepare(world);
     const byPerson = this.gripPoses.byPerson;
     for (const p of world.people) {
       const pose = byPerson.get(p);
       for (let i = 0; i < pose.linkCount; i++) {
         const { grip: g, x, y, tx, ty, target, contact } = pose.links[i];
-        if (contact || g.anchor?.kind === 'door') continue;
+        if (contact) continue;
         const s = _mn(1.2, g.strain);
         const slack = _mn(4, _hy(tx - x, ty - y) * 0.12);
         const mx = (x + tx) * 0.5 + (s > 0.7 ? (_rn() - 0.5) * slack : 0);
-        const my = (y + ty) * 0.5 + slack + (s > 0.7 ? (_rn() - 0.5) * slack : 0);
+        const braced = g.kind === 'tie' || p.geckoMode === 'span';
+        const tremor = braced ? _sn(world.time * 36 + p.id) * s * 3 : 0;
+        const my = (y + ty) * 0.5 + (braced ? slack * (1 - _mn(1, s)) : slack) + tremor;
         _sv(ctx);
         _lc(ctx,_RD);
         _bp(ctx);
@@ -2102,14 +2074,10 @@ export class StageRenderer {
         let ropeCol = _C1;
         if (s > 0.82) ropeCol = '#FF3B4E';
         else if (target && target.typeId === _T1) ropeCol = _C2;
-        else if (p.typeId === _T2 && g.kind === 'person') ropeCol = '#C084FC';
+        else if (g.kind === 'tie' || p.geckoMode === 'span') ropeCol = '#5df0a9';
         else if (s > 0.45) ropeCol = '#FDE047';
 
         _st(ctx,ropeCol,(target && target.typeId === _T1) ? 4.0 : (s > 0.82 ? 4.2 : 3.2));
-        // 肉鸽【竹竿钢筋】进化：紫色跨堆拉索内置高亮银白钢筋芯线！
-        if (p.typeId === _T2 && g.kind === 'person' && world.hasPerk && world.hasPerk('steelTall')) {
-          _st(ctx,_H7,1.6);
-        }
         _r(ctx);
       }
     }
@@ -2118,28 +2086,35 @@ export class StageRenderer {
     _sv(ctx);
     for (const p of world.people) {
       const pose = byPerson.get(p);
-      this.drawSinglePerson(ctx, p, 1.0, world.time, world.speed, world, pose.supporting, pose);
+      this.drawSinglePerson(ctx, p, 1.0, world.time, world.speed, world, pose.supporting, pose, rivalIds.has(p.id));
       for (const hand of pose.palms) drawPalm(ctx, hand.owner.spec, hand.x, hand.y, glue);
     }
     _r(ctx);
   }
 
-  drawSinglePerson(ctx, p, alpha = 1.0, time = 0, speed = 0, world = null, supporting = false, pose = null) {
+  drawSinglePerson(ctx, p, alpha = 1.0, time = 0, speed = 0, world = null, supporting = false, pose = null, rival = false) {
     const { spec } = p;
     const { p0, p1 } = pose || p;
     const hasIronFat = spec.id === _T1 && Boolean(world?.level?.icyRoof || world?.hasPerk?.('ironFat'));
-    const hasSteelTall = Boolean(world && world.hasPerk && world.hasPerk('steelTall') && spec.id === _T2);
     const hasGlue502 = Boolean(world && world.hasPerk && world.hasPerk('glue502'));
     const hasEnergyDrink = Boolean(world && world.hasPerk && world.hasPerk('energyDrink'));
-    const perkLv = (world && world.getPerkLevel)
-      ? (hasIronFat ? world.getPerkLevel('ironFat') : hasSteelTall ? world.getPerkLevel('steelTall') : 0)
-      : 0;
+    const perkLv = hasIronFat ? world.getPerkLevel('ironFat') : 0;
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;
     const bodyLen = _mx(8, _hy(dx, dy));
     const ang = Math.atan2(dy, dx) + _PI / 2;
-    const mood = p.fallen ? 'panic' : p.mood;
-    const cheering = mood === 'cheer';
+    const swaying = p.swayUntil > (world?.runTime ?? Infinity);
+    const taut = spec.id === _S4 && (p.geckoMode === 'tie' || p.geckoMode === 'span');
+    const strained = swaying || rival || pose?.carriesKing || (p.strainMax || 0) > (taut ? 0.4 : 0.74);
+    const mood = p.fallen || p.grabbed ? 'panic' : p.mood === 'cheer' ? 'victory'
+      : p.mood === 'crouch' ? 'brace' : strained ? 'strain'
+      : p.mood === 'panic' ? 'panic' : 'calm';
+    const cheering = mood === 'victory';
+    const runningOnDeck = p.bridgeRun?.phase === 'run';
+    const launchAge = (world?.runTime ?? Infinity) - p.bellyLaunchAt;
+    const bounceAge = time - p.bellyBounceAt;
+    const launchStretch = launchAge >= 0 && launchAge < 0.24 ? Math.sin(launchAge / 0.24 * Math.PI) : 0;
+    const bounceStretch = bounceAge >= 0 && bounceAge < 0.32 ? Math.sin(bounceAge / 0.32 * Math.PI * 2) * (1 - bounceAge / 0.32) : 0;
     const isWaiter = Boolean(p.waiting);
     // 胜利欢呼原地快乐蹦跳！
     const cheerJump = cheerOffset(p, time);
@@ -2150,6 +2125,17 @@ export class StageRenderer {
 
     _sv(ctx);
     _ga(ctx,alpha);
+    if (runningOnDeck && !this.reduceMotion) {
+      for (let i = 1; i <= 3; i++) {
+        _ln(ctx, p0.x - 15 * i, y0 - 12 + i * 4, p0.x - 9 - 15 * i, y0 - 11 + i * 4, '#7fe5ff', 5 - i);
+      }
+      _tr(ctx, p0.x, y0); _rt(ctx, Math.PI / 4); _tr(ctx, -p0.x, -y0);
+    }
+    if ((launchStretch || bounceStretch) && !this.reduceMotion) {
+      _tr(ctx, p0.x, y0);
+      _sc(ctx, 1 - 0.20 * launchStretch + 0.19 * bounceStretch, 1 + 0.31 * launchStretch - 0.20 * bounceStretch);
+      _tr(ctx, -p0.x, -y0);
+    }
 
     // 0) 乐高积木卡扣落座回弹（1.18x -> 0.90x -> 1.0x）+ 金色铆钉锁死扩散光环！
     if (p.snapTimer > 0 && !p.fallen) {
@@ -2189,41 +2175,24 @@ export class StageRenderer {
         _rr(ctx, p0.x + 6, y0 + 5, 10, 5, 2); _f0(ctx); _s0(ctx);
       }
     }
-    const outfit = this.riderSkins[spec.id];
-    if (outfit && !p.fallen && !isWaiter) {
-      const color = outfit.color;
-      if (spec.id === 'vip') {
-        const tail = p1.x - 42;
-        const drift = this.reduceMotion ? 0 : _sn(time * 11 + p.id) * 5;
-        _m2(ctx, p1.x - 4, y1 + 5, tail + 10, y1 + 18);
-        _qc(ctx, tail + 3, my + 8, tail, y0 + drift);
-        _lt(ctx, p0.x - 5, y0 + 5); _cp(ctx); _fi(ctx, color); _st(ctx, CHAR_INK, 2.4);
-      } else if (spec.id === 'fat') {
-        _rb(ctx, mx - 12, my - 5, 24, 23, 6, color, CHAR_INK, 1.8);
-        _ln(ctx, mx - 5, my + 5, mx + 5, my + 5, '#a87542', 2);
-      } else if (spec.id === 'tall') {
-        _ci(ctx, p1.x - 17, my + 4, 6, color, CHAR_INK, 1.6);
-        _ci(ctx, p1.x + 17, my + 4, 6, color, CHAR_INK, 1.6);
-      } else if (spec.id === 'acrobat') {
-        _ln(ctx, p1.x - 8, y1 + 8, p1.x + 8, y1 + 8, color, 4);
-        _ln(ctx, p1.x - 4, y1 + 9, p1.x - 22, my + 4, color, 5);
-      } else {
-        _ln(ctx, p1.x - 8, y1 - 9, p1.x + 13, y1 - 9, color, 4);
-      }
+    const outfit = this.riderSkins[spec.id]?.color;
+    const flutter = this.reduceMotion ? 0 : _sn(time * 13 + p.id) * _mn(10, 2 + speed / 35);
+    if (spec.id === _T3) {
+      const tail = p1.x - 34 - _mn(26, speed * .07);
+      _m2(ctx, p1.x - 6, y1 + 3, p1.x + 9, y1 + 8);
+      _qc(ctx, p0.x + 5, y0 + 13, tail, y0 + 11 + flutter);
+      _qc(ctx, tail + 14, my + 1 + flutter * .35, p1.x - 6, y1 + 3);
+      _cp(ctx); _fi(ctx, outfit || '#DC2626'); _st(ctx, CHAR_INK, 2.4);
+      _ln(ctx, p1.x - 4, y1 + 6, tail + 9, y0 + 8 + flutter, '#fca89c', 2);
     }
-
-    // - 挂壁娃：车门外侧下方青色倒挂金钩救援圈
-    if (spec.id === _S4 && p.onSideWall && !p.fallen && !isWaiter) {
-      const hookPulse = 0.36 + 0.22 * _sn(time * 8 + (p.id || 0));
-      _sv(ctx);
-      _ss(ctx,`rgba(45, 212, 191, ${hookPulse.toFixed(2)})`);
-      _lw(ctx,2.0);
-      _ld(ctx,[4, 3]);
-      _bp(ctx);
-      _ar(ctx,p0.x, y0 + 18, 22, 0, PI2);
-      _s0(ctx);
-      _ld(ctx,[]);
-      _r(ctx);
+    if (spec.id === _T1) {
+      drawCostumeTail(ctx, p0.x - 8, y0 + 4, 22 + _mn(18, speed * .047), 7, flutter, outfit || '#F97316');
+      const supports = p.grips.filter(g => g.triangle).map(g => this.gripPoses.byId.get(g.targetId));
+      if (supports.length === 2 && supports.every(base => base && !base.fallen)) {
+        const [a, b] = supports;
+        _m2(ctx, p0.x, y0 + 6, a.p1.x, a.p1.y + 4);
+        _lt(ctx, b.p1.x, b.p1.y + 4); _cp(ctx); _st(ctx, '#ffd973', 3.6);
+      }
     }
 
     // 肉鸽【冰镇功能饮】进化：全员环绕冰蓝能量护体光环
@@ -2250,20 +2219,21 @@ export class StageRenderer {
     const kickFreq = p.fallen ? 24 : cheering ? 11 : isWaiter ? (speed > 40 ? 14 : 3) : (speed > 80 ? 15 : 5);
     const kickAmp = p.fallen ? 10 : cheering ? 4 : isWaiter ? (speed > 40 ? 6 : 0.6) : (p.grips && p.grips.length === 0 ? 7 : speed > 120 ? 5 : 1.5);
     const legLen = legLength(spec);
-    const phase = time * kickFreq + (p.id || 0) * 1.7;
-    const runningOnDeck = p.bridgeRun?.phase === 'run';
+    const cycle = spec.id === _T0 && p.grabbed && !this.reduceMotion;
+    const crossed = spec.id === _T3 && p.royalSeat === 'iron' && !p.grabbed && !p.fallen;
+    const phase = time * (cycle ? 28 : kickFreq) + (p.id || 0) * 1.7;
     _lc(ctx,_RD);
     ctx.lineJoin = _RD;
     for (const side of [-1, 1]) {
       const hipX = p0.x + side * (spec.id === _T1 ? 12.5 : spec.id === _T0 ? 4.8 : spec.r0 * 0.44);
       const hipY = y0 + spec.r0 * 0.30;
       const swing = _sn(phase + (side > 0 ? _PI : 0)) * kickAmp;
-      const footX = hipX + side * (spec.id === _T1 ? 3.5 : cheering ? 5 : 2.5) + swing - (isWaiter ? 0 : _mn(6, speed * 0.012));
-      const footY = runningOnDeck
-        ? y0 + spec.r0 - 5 - _mx(0, swing)
-        : hipY + legLen;
-      _ln(ctx, hipX, hipY, footX, footY, CHAR_INK, spec.id === _T1 ? 11.4 : spec.id === _T2 ? 5.2 : 6.0);
-      _ln(ctx, hipX, hipY, footX, footY, spec.pants, spec.id === _T1 ? 7.2 : spec.id === _T2 ? 2.6 : 3.2);
+      const footX = crossed ? p0.x - side * 6 : hipX + side * (spec.id === _T1 ? 3.5 : cheering ? 5 : 2.5) + swing * (cycle ? 1.65 : 1) - (isWaiter ? 0 : _mn(6, speed * 0.012));
+      const footY = crossed ? hipY + legLen - (side > 0 ? 8 : 4)
+        : runningOnDeck ? y0 + spec.r0 - 5 - _mx(0, swing)
+        : hipY + legLen - (cycle ? 5 + 5 * _cs(phase + side * Math.PI / 2) : 0);
+      _ln(ctx, hipX, hipY, footX, footY, CHAR_INK, spec.id === _T1 ? 11.4 : 6);
+      _ln(ctx, hipX, hipY, footX, footY, spec.pants, spec.id === _T1 ? 7.2 : 3.2);
       if (hasIronFat) {
         // 铁鞋胖叔：脚底蓝色磁力吸盘光圈 + 银白重装甲铁靴
         _el(ctx, footX + 2.5, footY + 3.5, 11.0, 3.6, 0, 'rgba(56, 189, 248, 0.45)');
@@ -2274,13 +2244,14 @@ export class StageRenderer {
         _ci(ctx, footX + 2.5, footY + 1.5, 1.8, '#617388');
       } else {
         // 统一暖复古绘本厚底圆头鞋
-        _fs(ctx,spec.id === _T0 ? '#D9534F' : spec.id === _S4 ? '#FFF7E8' : spec.id === _T1 ? (spec.shoe || '#3F322D') : spec.id === _T2 ? '#4A3728' : '#232738');
+        _fs(ctx,spec.id === _T0 ? '#D9534F' : spec.id === _S4 ? '#FFF7E8' : spec.id === _T1 ? (spec.shoe || '#3F322D') : '#232738');
         _ss(ctx,CHAR_INK); _lw(ctx,2.1);
-        _bp(ctx); _el(ctx,footX + side * 1.8, footY + 1.2, spec.id === _T1 ? 8.2 : 5.6, spec.id === _T1 ? 4.4 : 3.8, 0, 0, PI2); _f0(ctx); _s0(ctx);
+        _bp(ctx); _el(ctx,footX + side * 1.8, footY + 1.2, spec.id === _T1 ? 8.2 : spec.id === _S4 ? 7 : 5.6, spec.id === _T1 ? 4.4 : 3.8, 0, 0, PI2); _f0(ctx); _s0(ctx);
+        if (spec.id === _S4) _ln(ctx, footX - 4, footY + 3, footX + 4, footY + 3, '#4cba73', 1.7);
       }
     }
 
-    // 2) 全员统一厚实绘本摆动手臂（胖叔托举队友/欢呼时双臂高举，竹竿钢筋进化机械臂，502胶双手泛金光！）
+    // 2) 全员统一厚实绘本摆动手臂（胖叔托举队友/欢呼时双臂高举，502胶双手泛金光！）
     const fatLifting = spec.id === _T1 && !p.fallen && (supporting || cheering);
     const waving = cheering || fatLifting || p.fallen || (!isWaiter && p.grips && p.grips.length === 0) || mood === 'panic';
     const armLen = pose ? pose.reach : armReach(spec);
@@ -2293,6 +2264,9 @@ export class StageRenderer {
       let handX; let handY; let elbowX; let elbowY;
       if (attached) {
         handX = hand.x; handY = hand.y; elbowX = hand.ex; elbowY = hand.ey;
+      } else if (spec.id === _T1 && p.grabbed) {
+        handX = mx + side * 6; handY = my + 7;
+        elbowX = mx + side * 23; elbowY = my + 5;
       } else if (runningOnDeck) {
         const swing = _sn(phase) * side;
         elbowX = shX - 4 + 8 * swing; elbowY = shY + armLen * 0.55;
@@ -2309,8 +2283,8 @@ export class StageRenderer {
           : side * (spec.id === _T1 ? 0.72 : 0.65);
         handX = shX + _sn(waveA) * armLen;
         handY = shY + (waving ? -_ab(_cs(waveA)) * armLen * 0.65 : _cs(waveA) * armLen * 0.72);
-        elbowX = (shX + handX) * 0.5 + side * (spec.id === _T2 ? 8 : spec.id === _T1 ? 4 : 2);
-        elbowY = (shY + handY) * 0.5 + (spec.id === _T2 ? 6 : 1.5);
+        elbowX = (shX + handX) * 0.5 + side * (spec.id === _T1 ? 4 : 2);
+        elbowY = (shY + handY) * 0.5 + 1.5;
       }
       if (pose && !attached) {
         // 松手的那一帧也沿用同一肩膀，倒挂时按身体朝向摆臂。
@@ -2321,8 +2295,8 @@ export class StageRenderer {
         elbowX = shX + ex * pose.rightX - ey * pose.rightY;
         elbowY = shY + ex * pose.rightY + ey * pose.rightX;
       }
-      const armOuterW = spec.id === _T1 ? 9.6 : (hasSteelTall ? 7.4 : (spec.id === _T2 ? 5.2 : 6.4));
-      const armInnerW = spec.id === _T1 ? 5.6 : (hasSteelTall ? 4.0 : (spec.id === _T2 ? 2.8 : 3.4));
+      const armOuterW = spec.id === _T1 ? 9.6 : 6.4;
+      const armInnerW = spec.id === _T1 ? 5.6 : 3.4;
       if (spec.id === _T1) {
         // 胖叔挽起米白长袖上臂 + 结实裸露前臂（对齐 depot-worker 挽袖造型！）
         _ln(ctx, shX, shY, elbowX, elbowY, CHAR_INK, armOuterW);
@@ -2332,32 +2306,14 @@ export class StageRenderer {
       } else {
         _ss(ctx,CHAR_INK); _lw(ctx,armOuterW);
         _m2(ctx,shX, shY,elbowX, elbowY); _lt(ctx,handX, handY); _s0(ctx);
-        _ss(ctx,hasSteelTall ? _C9 : spec.shirt);
+        _ss(ctx,spec.shirt);
         _lw(ctx,armInnerW);
         _m2(ctx,shX, shY,elbowX, elbowY); _lt(ctx,handX, handY); _s0(ctx);
-        if (attached && hand.grip.anchor?.kind === 'door') {
-          _ss(ctx,spec.skin);
-          _ln(ctx, elbowX, elbowY, handX, handY);
-        }
-      }
-      if (hasSteelTall) {
-        _ci(ctx, elbowX, elbowY, 3.3, _C2, CHAR_INK, 1.4);
       }
       if (!attached) drawPalm(ctx, spec, handX, handY, hasGlue502);
     }
 
-    // 瘦猴专属：脖子后方迎风飘扬的姜黄小围巾
-    if (spec.id === _T0) {
-      const fl = _sn(time * 15 + (p.id || 0)) * (speed > 40 ? 6 : 2.5);
-      _ss(ctx,CHAR_INK); _lw(ctx,6.2); _lc(ctx,_RD);
-      _bp(ctx);
-      _mt(ctx,p1.x - 4, y1 + 1);
-      _qc(ctx,p1.x - 14, y1 + 3 + fl * 0.5, p1.x - 24, y1 + 6 + fl);
-      _s0(ctx);
-      _st(ctx,'#F5B82E',3.4);
-    }
-
-    // 3) 统一暖复古粗描边绘本躯干与职业服装（五位角色各用不同剪影）
+    // 3) 统一暖复古粗描边绘本躯干与职业服装（四位角色各用不同剪影）
     _sv(ctx);
     _tr(ctx,mx, my);
     _rt(ctx,ang);
@@ -2369,7 +2325,7 @@ export class StageRenderer {
       const fh = halfH * 1.04;
       _bp(ctx);
       _mt(ctx,-fw * 0.80, -fh * 0.72);
-      _qc(ctx,0, -fh * 1.02, fw * 0.80, -fh * 0.72);
+      _qc(ctx,0, -fh * 1.08, fw * 0.87, -fh * 0.72);
       _qc(ctx,fw * 1.08, 0, fw * 0.96, fh * 0.72);
       _qc(ctx,0, fh * 1.06, -fw * 0.96, fh * 0.72);
       _qc(ctx,-fw * 1.08, 0, -fw * 0.80, -fh * 0.72);
@@ -2381,7 +2337,7 @@ export class StageRenderer {
       // 下半身深石板灰工装裤（与粗壮双腿同色一体！）
       _rf(ctx, -fw * 1.25, fh * 0.24, fw * 2.5, fh, spec.pants);
       // 裤腰皮带线与铜扣
-      _rf(ctx, -fw * 1.2, fh * 0.18, fw * 2.4, 4.5, '#2B303D');
+      _rf(ctx, -fw * 1.2, fh * 0.18, fw * 2.4, 6, outfit || '#F97316');
       _rb(ctx, -4.5, fh * 0.16, 9, 6.2, 1.5, '#EAB308');
       // 左右对称暖砖红敞开式工装马甲（留出中央暖米白内搭，完美还原 depot-worker 造型！）
       _fs(ctx,spec.vest || '#C8553D');
@@ -2394,27 +2350,14 @@ export class StageRenderer {
       _qc(ctx,fw * 0.22, -fh * 0.15, fw * 0.34, fh * 0.28);
       _lt(ctx,fw * 1.25, fh * 0.28);
       _cp(ctx); _f0(ctx); _s0(ctx);
+      _el(ctx, -fw * .12, -fh * .30, fw * .26, fh * .28, -.16, '#ffffff77');
       // 马甲小暗袋缝线
       _ss(ctx,'rgba(35, 39, 56, 0.35)'); _lw(ctx,1.4);
       _rr(ctx, -fw * 0.82, -fh * 0.08, fw * 0.36, fh * 0.24, 2); _s0(ctx);
       _rr(ctx, fw * 0.46, -fh * 0.08, fw * 0.36, fh * 0.24, 2); _s0(ctx);
       _r(ctx);
 
-      _st(ctx, CHAR_INK, 2.8);
-    } else if (spec.id === _T2) {
-      // 竹竿：筷子般超细长身形 + 丁香紫奶白宽条纹针织毛衣
-      const tw = 7.2;
-      _rr(ctx, -tw, -halfH * 0.90, tw * 2, halfH * 1.85, 6);
-      _fi(ctx,spec.shirt);
-      _sv(ctx); _cl(ctx);
-      _rf(ctx, -tw - 2, halfH * 0.28, tw * 2 + 4, halfH, spec.pants);
-      _fs(ctx,'#FFF8EC');
-      for (let sy = -halfH * 0.70; sy < halfH * 0.24; sy += 12) {
-        _fr(ctx,-tw - 2, sy, tw * 2 + 4, 4.0);
-      }
-      _r(ctx);
-      _st(ctx, CHAR_INK, 2.6);
-
+      _st(ctx, CHAR_INK, 2.4);
     } else {
       const topW = spec.id === _S4 ? spec.r1 * 1.12 : spec.id === _T0 ? spec.r1 * 0.74 : spec.id === _T3 ? spec.r1 * 1.06 : spec.r1 * 0.96;
       const botW = spec.id === _S4 ? spec.r0 * 0.78 : spec.id === _T0 ? spec.r0 * 0.76 : spec.r0 * 0.94;
@@ -2431,13 +2374,13 @@ export class StageRenderer {
       _rf(ctx, -botW * 1.3, halfH * 0.18, botW * 2.6, halfH, spec.pants);
 
       if (spec.id === _T0) {
-        // 瘦猴：焦糖色帆布斜挎快递小包 + 姜黄小领口
+        // 跑酷仔：焦糖色帆布斜挎快递小包 + 姜黄小领口
         _ln(ctx, -topW, -halfH * 0.6, botW, halfH * 0.26, '#D97706', 3.2);
         _rb(ctx, 1, 2, 8.5, 8.5, 2.2, '#F5B82E', CHAR_INK, 1.4);
       } else if (spec.id === _S4) {
-        // 挂壁娃：奶白运动肩斜襟 + 暖红束腰带
-        _ln(ctx, -topW * 0.72, -halfH * 0.6, topW * 0.42, halfH * 0.12, '#FFF7E8', 2.5);
-        _rf(ctx, -botW * 1.2, halfH * 0.10, botW * 2.4, 5.2, '#E04F45');
+        _ln(ctx, -topW * .8, -halfH * .64, botW * .8, halfH * .23, '#FFF7ED', 4.1);
+        _ln(ctx, topW * .8, -halfH * .64, -botW * .8, halfH * .23, '#FFF7ED', 4.1);
+        _rf(ctx, -botW * 1.2, halfH * .21, botW * 2.4, 5, outfit || '#EF4444');
       } else if (spec.id === _T3) {
         // VIP老板：炭黑双排扣礼服 + 香槟金马甲 + 奶白衬衫 + 暖红领带 + 金袋巾
         _fs(ctx,'#EAB308');
@@ -2450,31 +2393,35 @@ export class StageRenderer {
         _m2(ctx,5, -halfH * 0.28,10, -halfH * 0.36); _lt(ctx,10, -halfH * 0.16); _cp(ctx); _f0(ctx);
       }
       _r(ctx);
-      _st(ctx, CHAR_INK, 2.7);
+      _st(ctx, CHAR_INK, 2.4);
     }
     _r(ctx);
-
-    // 5) VIP 闪亮镀金大公文包
-    if (spec.id === _T3) {
-      const cx = p0.x + 18;
-      const cy = y0 + 1;
-      _rb(ctx, cx - 10.5, cy - 7, 21, 15, 3.5, _C2, _C8, 2.4);
-      _ss(ctx,_C8); _lw(ctx,2.0);
-      _bp(ctx); _ar(ctx,cx, cy - 7, 4, _PI, 0); _s0(ctx);
-      _rf(ctx, cx - 2.5, cy - 1, 5, 3.5, _C1);
-    }
 
     // 6) 头部（全员统一绘本头身比例，不再偏移缩放胖叔头部！）
     _sv(ctx);
     _tr(ctx,p1.x, y1 - spec.r1 * 0.48);
     _rt(ctx,ang * 0.45);
     const hr = spec.id === _T1 ? spec.r1 * 0.86 : _mx(10.2, spec.r1 * 0.90);
-    drawCharacterHead(ctx, spec, hr, mood, time, p.id || 0, false);
+    const quiver = this.reduceMotion || !strained ? 0 : _sn(time * 40 + p.id) * (taut ? 2 : 1);
+    const headSpeed = this.reduceMotion ? 0 : speed;
+    _tr(ctx, quiver, 0);
+    if (mood === 'brace') _sc(ctx, 1.07, 0.88);
+    drawCharacterHead(ctx, spec, hr, mood, {
+      time, id: p.id, speed: headSpeed, outfit,
+      alarm: rival || this.crownWarnings.has(p.id), detached: spec.id === _T3 && p.fallen,
+    });
+    if (strained && (taut || spec.id === _T1)) {
+      for (const side of [-1, 1]) {
+        const float = this.reduceMotion ? 0 : 3 * _sn(time * 20 + side);
+        if (taut) _ci(ctx, side * (hr + 8), -hr - 4 + float, 3.5, '#fff7e2ad');
+        _el(ctx, side * (hr + 6), -2 + float, 2.3, 4.1, side * .3, '#76d8ff', CHAR_INK, 1.1);
+      }
+    }
 
-    // 肉鸽专属角色进化星级徽章（铁鞋胖叔 / 竹竿钢筋激活时头顶亮起矢量金星徽章！）
+    // 肉鸽专属角色进化星级徽章（铁鞋胖叔头顶亮起星级徽章！）
     if (perkLv > 0 && alpha > 0.7 && !isWaiter) {
       const nStars = _mn(3, perkLv);
-      _fs(ctx,hasIronFat ? _C7 : hasSteelTall ? '#9333EA' : '#EA580C');
+      _fs(ctx,_C7);
       _rr(ctx, -14, -hr - 25, 28, 13, 6);
       _f0(ctx);
       _st(ctx, _C5, 1.4);
@@ -2508,102 +2455,22 @@ export class StageRenderer {
       _f0(ctx); _s0(ctx);
     }
 
-    if (spec.id === _T3 && alpha > 0.7) {
-      const points = '×1.5';
-      _rb(ctx, -20, -hr - 27, 40, 15, 7, _C2, _C8, 1.8);
-      _fs(ctx,'#111827'); _fn(ctx,`900 10px ${MONO}`); _ta(ctx,_AC);
-      _ft(ctx,points, 0, -hr - 16);
-    }
 
     _r(ctx);
-    _r(ctx);
-  }
-
-  drawFormationMarks(ctx, world, plan) {
-    if (plan.recipe) {
-      this.drawRoutePlacement(ctx, world, plan.recipe);
-      return;
-    }
-    _sv(ctx);
-    _fn(ctx, '800 19px ' + FONT);
-    _ta(ctx, _AC);
-    const readyCrew = world.people.filter(rider => !rider.fallen && !rider.flying && !rider.grabbed);
-    const labels = [];
-    for (const [role, kind, x, layer = 1] of plan.marks) {
-      const roofRiders = readyCrew.filter(rider => !rider.onSideWall && _ab(rider.p0.x - x) < (kind === 'tower' ? 65 : 50));
-      const top = roofRiders.reduce((head, rider) => !head || rider.p1.y < head.p1.y ? rider : head, null);
-      const scoreRider = roofRiders.find(rider => rider.typeId === role && world.passengerLayer(rider) >= layer
-        && (kind !== 'front' || rider.p0.x >= 55));
-      const ready = kind === 'span' ? roofRiders.some(rider => world.isGapSpan(rider))
-        : kind === 'door' ? readyCrew.some(rider => rider.typeId === role && rider.onSideWall && rider.p0.x * x > 0)
-        : Boolean(scoreRider);
-      const high = kind === 'tower' || kind === 'crown';
-      const roof = TRAIN.roofY;
-      const y = kind === 'door' ? -95 : kind === 'span' ? roof - 49
-        : high && top ? Math.max(-421, (scoreRider || top).p1.y - (ready ? 9 : 38))
-        : roof - 14;
-      const label = L(...PLACEMENT_NAMES[kind]) + (layer > 1 ? L(' · L' + layer, ' · ' + layer + '层') : '');
-      const text = ready ? '✓ ' + label : label;
-      const width = ctx.measureText(text).width + 22;
-      const center = kind === 'door' ? x + (x < 0 ? -58 : 58)
-        : kind === 'span' ? x - 65 : kind === 'front' ? x + 43 : x;
-      let labelY = kind === 'door' ? y + 38 : kind === 'span' ? y + 10 : Math.max(-416, y - (kind === 'front' ? 27 : kind === 'crown' && !top ? 94 : 52));
-      if (labels.some(([cx, cy, w]) => _ab(cx - center) < (w + width) / 2 + 7 && _ab(cy - labelY) < 33)) {
-        labelY += labelY > -375 ? -36 : 36;
-      }
-      labels.push([center, labelY, width]);
-      const ink = ready ? '#197965' : '#926127';
-      _ld(ctx, [5, 4]);
-      _ln(ctx, x, y, center, labelY + 11, ink, 2.2);
-      _ld(ctx, []);
-      _ci(ctx, x, y, 10, ready ? '#a9e6c8' : '#ffe3a1', '#263b44', 2.5);
-      _ci(ctx, x, y, 3, '#263b44');
-      _rb(ctx, center - width / 2, labelY - 16, width, 29, 7, ready ? '#cbead7' : '#fff1ce', '#263b44', 2);
-      _fs(ctx, '#263b44');
-      _ft(ctx, text, center, labelY + 4);
-    }
     _r(ctx);
   }
 
   drawRoutePlacement(ctx, world, recipe) {
-    const riders = world.people.filter(p => !p.fallen && !p.flying && !p.grabbed);
-    const crew = recipe.extras.find(([role, x]) => !riders.some(p => p.typeId === role &&
-      (role === 'acrobat' ? p.onSideWall && p.p0.x * x > 0 : Math.abs(p.flyToX - x) < 44)));
-    let point;
-    if (crew) {
-      const [role, x, y] = crew;
-      point = { role, x, y, note: role === 'fat' ? (x > 0 ? L('FRONT', '车头') : L('REAR', '车尾'))
-        : x > 0 ? L('FRONT DOOR', '前车门') : L('REAR DOOR', '后车门') };
-    } else {
-      const columns = recipe.first.map(([x, height, base, cap]) => ({ x, height, base, cap, layer: 0, top: null }));
-      const byId = world.syncPeopleIndex();
-      for (const rider of riders) {
-        if (rider.onSideWall || rider.onUnderCarriage) continue;
-        let root = rider;
-        const layer = world.passengerLayer(rider);
-        for (let i = 1; i < layer; i++) root = byId.get(root.grips.find(g => g.kind === 'shoulder').targetId);
-        const column = columns.reduce((nearest, candidate) =>
-          Math.abs(candidate.x - root.flyToX) < Math.abs(nearest.x - root.flyToX) ? candidate : nearest);
-        if (root.typeId === column.base && Math.abs(column.x - root.flyToX) < 44 && layer > column.layer) {
-          column.layer = layer;
-          column.top = rider;
-        }
-      }
-      const column = columns.find(col => col.layer < col.height || (col.cap && col.top?.typeId !== col.cap));
-      if (!column) return;
-      const { top, layer, height, cap, base } = column;
-      const nextLayer = layer + 1;
-      point = {
-        role: nextLayer === 1 ? base : cap && nextLayer >= height ? cap : 'thin',
-        x: top ? top.p1.x : column.x,
-        y: top ? top.p1.y - 48 : TRAIN.roofY - (base === 'tall' ? 48 : 12),
-        note: L('L' + nextLayer + '/' + height, '第 ' + nextLayer + '/' + height + ' 层'),
-      };
-    }
+    const point = formationPoint(world, recipe, TRAIN.roofY);
+    if (!point) return;
+    const labels = { pyramid: L('PYRAMID', '三角底座'), iron: L('IRON SEAT', '双胖铁轿'),
+      soft: L('CABLE SEAT', '高空软轿'), tie: L('TIE', '拉索') };
+    const note = point.note ? labels[point.note] : L('L' + point.layer + '/' + point.height,
+      '第 ' + point.layer + '/' + point.height + ' 层');
 
     this.recommendedPoint = point;
     _sv(ctx);
-    const text = trRole(point.role) + ' · ' + point.note;
+    const text = trRole(point.role) + ' · ' + note;
     _fn(ctx, '800 19px ' + FONT);
     const w = _mt2(ctx,text).width + 24;
     const labelY = Math.max(-398, point.y - 29);
@@ -2618,33 +2485,55 @@ export class StageRenderer {
   drawPlacementPreview(ctx, world, pt) {
     const cx = _mx(-TRAIN.halfW - 55, _mn(TRAIN.halfW + 65, pt.x));
     const cy = _mx(-440, _mn(-42, pt.y));
-    const form = world.previewFormation(cx, cy);
+    const moved = world.grabbedPerson;
+    const form = world.previewFormation(cx, cy, { moved });
     if (!form.length) return;
 
     _sv(ctx);
     const first = form[0];
     const support = world.syncPeopleIndex().get(first.support);
-    const layer = support ? world.passengerLayer(support) + 1 : 1;
-    const taboo = world.checkPlacementTaboo(first.x, first.y, first.typeId);
+    const layer = first.shoulderPair ? 2 : support ? world.passengerLayer(support) + 1 : 1;
+    const taboo = first.warning || world.checkPlacementTaboo(first.x, first.y, first.typeId);
     const assist = !taboo && jumpAssist(first.typeId, support);
-    const onDoor = first.door;
-    const gap = world.level.roofGap;
-    const spansGap = first.typeId === 'tall' && gap && first.x >= gap.minX && first.x <= gap.maxX;
+    const spansGap = first.geckoMode === 'span';
+    const wobblySumo = !taboo && first.typeId === 'fat' && Boolean(support);
+    if (first.shoulderPair) {
+      const [left, right] = first.shoulderPair;
+      _ln(ctx, first.x, first.y, left.x, left.y, '#ffe089', 4);
+      _ln(ctx, first.x, first.y, right.x, right.y, '#ffe089', 4);
+      _ln(ctx, left.x, left.y, right.x, right.y, '#ffe089', 4);
+    }
+    if (first.warningTarget) {
+      const king = world.syncPeopleIndex().get(first.warningTarget);
+      if (king) {
+        this.crownWarnings.set(king.id, 0.12);
+        _sv(ctx); _tr(ctx, king.p1.x, king.p1.y - king.spec.r1 * .48);
+        drawCrown(ctx, king.spec.r1 * .9, _sn(world.time * 26) > -.35);
+        _r(ctx);
+      }
+    }
+    for (const link of first.links || []) {
+      _ln(ctx, first.x, first.y, link.x, link.y, '#74f3a9', 4);
+      _ci(ctx, link.x, link.y, 5, '#c9ffe2', '#18654d', 2);
+    }
     const color = taboo ? '#ff887a' : assist || layer > 1 ? '#ffe089' : '#9de8cf';
     let label = L('LAYER ' + layer, '第 ' + layer + ' 层');
     if (taboo) label = trTag(taboo);
     else if (assist) {
       const boost = ' +' + Math.round((assist.multiplier - 1) * 100) + '%';
-      label = (assist.kind === 'belly' ? L('BELLY LAUNCH', '肚皮弹射') : L('STRETCHY SPRINGBOARD', '竹竿弹射')) + boost;
+      label = L('BELLY LAUNCH', '肚皮弹射') + boost;
       _ln(ctx, first.x, first.y, support.p1.x, support.p1.y, color, 3);
-    } else if (onDoor) label = L('DOOR HOOK · JUMP TO TOSS', '门钩救援 · 点跳甩回');
-    else if (spansGap) label = L('SPAN GAP · BUILD ABOVE', '搭桥跨断口 · 可在桥上叠塔');
-    else if (first.typeId === 'fat' && first.x >= 55) label = L('FRONT WIND SHIELD', '车头破风');
-    else if (first.typeId === 'vip') label = L('KING SEAT · L' + layer, '国王座位 · 第 ' + layer + ' 层');
+    } else if (spansGap) label = L('SPAN GAP · BUILD ABOVE', '搭桥跨断口 · 可在桥上叠塔');
+    else if (first.geckoMode === 'tie') label = L('TIE BOTH SIDES', '双端拉索 · 稳住两侧');
+    else if (first.shoulderPair) label = first.typeId === 'vip' ? L('IRON PALANQUIN', '双胖铁轿') : L('STEADY PYRAMID', '稳固三角');
+    else if (first.cableSeat) label = L('CABLE PALANQUIN', '高空软轿');
+    else if (wobblySumo) label = trTag('WOBBLY STACK');
+    else if (first.typeId === 'fat' && first.x >= 55) label = L('FRONT ANCHOR', '车头压舱');
+    else if (first.typeId === 'vip') label = L('WOBBLY SEAT · L' + layer, '易晃座位 · 第 ' + layer + ' 层');
 
     _fn(ctx, '900 14px ' + FONT);
     const width = _mt2(ctx,label).width + 20;
-    const action = Boolean(assist || (!taboo && onDoor));
+    const action = Boolean(assist || first.cableSeat || spansGap || first.geckoMode === 'tie' || first.warning || first.shoulderPair || wobblySumo);
     let labelY = first.y - 53;
     // Action cues have their own space above the station nameplate.
     if (action && world.phase === _S1 && Math.abs(first.x) < 169 + width / 2 &&
@@ -2669,9 +2558,10 @@ export class StageRenderer {
       _r(ctx);
 
       const spec = TYPE_MAP[slot.typeId];
+      const sway = wobblySumo ? _sn(world.time * 16) * 4 : 0;
       this.drawSinglePerson(ctx, {
         id: 0, spec,
-        p0: { x: slot.x, y: slot.y }, p1: { x: slot.x, y: slot.y - spec.bone },
+        p0: { x: slot.x, y: slot.y }, p1: { x: slot.x + sway, y: slot.y - spec.bone },
         grips: [], mood: 'happy',
       }, 0.52, world.time, 0);
     }
@@ -2691,7 +2581,7 @@ export class StageRenderer {
     if (world.isBoardingPhase() && !world.level.strictQueue && world.canDeploy('thin') && world.squadFilter === 'thin') {
       let top = null;
       for (const p of world.people) {
-        if (!p.flying && !p.fallen && !p.grabbed && !p.onSideWall && !p.onUnderCarriage && (!top || p.p1.y < top.p1.y)) top = p;
+        if (!p.flying && !p.fallen && !p.grabbed && (!top || p.p1.y < top.p1.y)) top = p;
       }
       if (!top) return;
       const tier = _mn(5, _mx(1, 1 + _rd((TRAIN.roofY - top.p1.y - 24) / 34)));
@@ -2705,26 +2595,33 @@ export class StageRenderer {
       _ln(ctx, x, y, x, top.p1.y - 9, '#a6392a', 2);
       _rb(ctx, x - w / 2, y - 15, w, 28, 8, ready ? '#21615b' : '#a6392a', '#263a40', 2);
       _fs(ctx, '#fff4dc'); _ft(ctx, tag, x, y + 5);
-    } else if (m?.state === 'aboard') {
-      const p = world.syncPeopleIndex().get(m.carrier);
-      if (!p || p.fallen) return;
-      const tucked = world.crouchBlend;
-      const x = p.p1.x + 12, y = p.p1.y - 31 + 25 * tucked;
-      _ln(ctx, p.p1.x, p.p1.y + 5, x, y, '#66332c', 3);
-      this.drawMailBag(ctx, x, y);
+    } else {
+      const byId = world.syncPeopleIndex();
+      const carried = new Map();
+      for (const mail of world.mailbags) {
+        if (mail.state !== 'aboard') continue;
+        const p = byId.get(mail.carrier);
+        if (!p || p.fallen) continue;
+        const offset = carried.get(p.id) || 0;
+        carried.set(p.id, offset + 1);
+        const x = p.p1.x + 12 + offset * 9, y = p.p1.y - 31 + 25 * world.crouchBlend;
+        _ln(ctx, p.p1.x, p.p1.y + 5, x, y, '#66332c', 3);
+        this.drawMailBag(ctx, x, y);
+      }
     }
   }
 
   drawSkyRings(ctx, world, leftV, rightV) {
-    if (world.phase === 'running' && world.mail?.state === 'waiting') {
-      const x = ORIGIN_X + world.level.mailX - world.trainX;
-      const y = this.trackGround(world, world.level.mailX) + TRAIN.roofY - 61;
+    for (const mail of world.mailbags) {
+      if (world.phase !== _S0 || mail.state !== 'waiting') continue;
+      const x = ORIGIN_X + mail.x - world.trainX;
+      const y = this.trackGround(world, mail.x) + TRAIN.roofY - 61;
       if (x > leftV - 45 && x < rightV + 45) {
         _sv(ctx);
         _ln(ctx, x, y - 90, x, y, '#534637', 3);
         _rb(ctx, x - 41, y - 85, 82, 24, 5, '#fbebcd', '#583d36', 2);
         _fs(ctx, '#9a3229'); _fn(ctx, '900 16px ' + FONT); _ta(ctx, _AC);
-        _ft(ctx, L('MAIL +10', '邮袋 +10'), x, y - 68);
+        _ft(ctx, L('MAIL +', '邮袋 +') + MAIL_SCORE, x, y - 68);
         this.drawMailBag(ctx, x, y);
         _r(ctx);
       }
@@ -2758,26 +2655,6 @@ export class StageRenderer {
         _fs(ctx, '#fff0ca'); _fn(ctx, '900 14px ' + FONT); _ta(ctx, _AC);
         _ft(ctx, '+' + COIN_TYPES[type].points, sx, sy - 23);
       }
-      _r(ctx);
-    }
-  }
-
-  drawHitchhikers(ctx, world, leftV, rightV) {
-    const list = world.hitchhikers;
-    if (!list || !list.length) return;
-    const t = world.time || 0;
-    for (const h of list) {
-      if (h.picked) continue;
-      const sx = ORIGIN_X + h.x - world.trainX;
-      if (sx < leftV - 80 || sx > rightV + 80) continue;
-      const sy = this.trackGround(world, h.x) + h.y;
-      const wave = _sn(t * 10 + h.id) * 4;
-      _sv(ctx);
-      _rb(ctx, sx - 18, sy + 14, 36, 16, 4, '#B45309', _C8, 2);
-      drawPortrait(ctx, 'thin', sx, sy - 4 + wave * 0.4, 0.72);
-      _rb(ctx, sx - 24, sy - 38 + wave, 48, 16, 7, _C15, _C5, 1.6);
-      _fs(ctx,_C1); _fn(ctx,`900 9px ${MONO}`); _ta(ctx,_AC);
-      _ft(ctx,(h.roadside ? L('GECKO', '挂壁捞客') : L('PICK UP', '接乘客')), sx, sy - 27 + wave);
       _r(ctx);
     }
   }

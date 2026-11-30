@@ -3,13 +3,11 @@ import { SKILL_FAIL_LINES } from './levels.js';
 import { L, isZh } from './i18n.js';
 
 const BONK_KEY = {
-  tall: 'tall_bonk',
   acrobat: 'acrobat_bonk',
   vip: 'vip_fail',
 };
 
 const BONK_ZH = {
-  tall_bonk: ['太高啦！快缩头!', '低桥小心长脖子!'],
   acrobat_bonk: ['低桥撞头啦!', '咣当！'],
   vip_fail: ['国王跌落!', '快保护国王!'],
 };

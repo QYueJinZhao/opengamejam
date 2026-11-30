@@ -2,10 +2,10 @@
 import { FORMATION_GUIDES } from './formations.js';
 import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
-import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, SHOP_AD_BANK_COINS, SKY_RING_REWARD, buildDailyLevel, buildEndlessLevel } from './levels.js';
+import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, SKY_RING_REWARD, buildDailyLevel, buildEndlessLevel } from './levels.js';
 import { advanceBridgeRun, BRIDGE_DEPTH, tryBridgeRun } from './bridge_run.js';
 const _rn=Math.random;
-const _T0='thin',_T1='fat',_T2='tall',_T3='vip';
+const _T0='thin',_T1='fat',_T3='vip';
 const _S0='running',_S1='loading',_S3='arrived',_S4='acrobat';
 const _P0='#FACC15',_P1='#22C55E',_P2='#38BDF8',_P3='#A855F7',_P4='#F59E0B',_P5='#F97316';
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
@@ -15,18 +15,25 @@ export const DT = 1 / 120;
 export const PLATFORM_FLOOR = 22;
 
 export function legLength(spec) {
-  return spec.id === 'tall' ? 20 : spec.id === 'fat' ? 11 : Math.max(10, spec.r0 * 0.78);
+  return spec.id === _T1 ? 11 : Math.max(10, spec.r0 * 0.78);
 }
 
-export const LAYER_POINTS = Object.freeze([1, 5, 10, 15, 20]);
+export const LAYER_POINTS = Object.freeze([1, 3, 5, 7, 9]);
 export const MAIL_SCORE = 10;
+const DRIVING_LIMITS = [10, 14, 18];
+export const KING_RADIUS = 156;
+const KING_CLOSE_RANGE = 90;
+const CABLE_REACH = 76;
+const SUMO_DOUBLE_GRIP = 1.60;
+const SUMO_SINGLE_GRIP = 0.55;
+const SUMO_SINGLE_SWAY = 1.75;
 
 export function layerPoints(layer) {
   return LAYER_POINTS[Math.min(layer, LAYER_POINTS.length) - 1];
 }
 
 export function kingLayerBonus(points, royal) {
-  return Math.round(points * 0.5) + (royal ? 6 : 0);
+  return Math.round(points * (royal ? 1 : 0.5));
 }
 
 // All paint colors share these physical dimensions and attachment points.
@@ -45,7 +52,7 @@ export const BODY_TYPES = [
     id: 'thin',
     name: PASSENGER_META.thin.name,
     feature: PASSENGER_META.thin.feature,
-    r0: 10.5, r1: 9.5, bone: 18,
+    r0: 9.5, r1: 10.5, bone: 18,
     mass: 0.62,
     roofFric: 0.40,
     gripStrength: 0.80,
@@ -53,7 +60,6 @@ export const BODY_TYPES = [
     maxGrips: 2,
     crouchShrink: 0.50,
     anchorBothEnds: false,
-    sideCling: false,
     shoulderBoost: 1.0,
     scoreWeight: 1,
     shirt: _P2, pants: '#1E293B', skin: '#F9CFA8', hat: '#0284C7', accent: _P0,
@@ -70,7 +76,6 @@ export const BODY_TYPES = [
     maxGrips: 2,
     crouchShrink: 0.46,
     anchorBothEnds: false,
-    sideCling: false,
     shoulderBoost: 1.48,
     scoreWeight: 1,
     shirt: '#FFF7ED', vest: _P5, pants: '#1E293B', skin: '#F6C291', hat: '#EA580C', shoe: '#334155',
@@ -79,35 +84,17 @@ export const BODY_TYPES = [
     id: 'acrobat',
     name: PASSENGER_META.acrobat.name,
     feature: PASSENGER_META.acrobat.role,
-    r0: 10, r1: 9.5, bone: 21,
-    mass: 0.58,
+    r0: 11, r1: 11, bone: 21,
+    mass: 0.64,
     roofFric: 0.50,
     gripStrength: 1.45,
     gripRange: 58,
     maxGrips: 3,
     crouchShrink: 0.50,
     anchorBothEnds: true,
-    sideCling: true,
     shoulderBoost: 1.0,
     scoreWeight: 1,
     shirt: _P1, pants: '#1E293B', skin: '#F9CFA8', hat: '#EF4444', accent: '#DCFCE7',
-  },
-  {
-    id: 'tall',
-    name: PASSENGER_META.tall.name,
-    feature: PASSENGER_META.tall.role,
-    r0: 11.5, r1: 10.5, bone: 50,
-    mass: 1.22,
-    roofFric: 0.64,
-    gripStrength: 1.52,
-    gripRange: 84,
-    maxGrips: 3,
-    crouchShrink: 0.65,
-    anchorBothEnds: false,
-    sideCling: false,
-    shoulderBoost: 1.18,
-    scoreWeight: 1,
-    shirt: _P3, pants: '#3B0764', skin: '#F6C79F', hat: _P0, accent: '#E9D5FF',
   },
   {
     id: 'vip',
@@ -121,15 +108,13 @@ export const BODY_TYPES = [
     maxGrips: 2,
     crouchShrink: 0.50,
     anchorBothEnds: false,
-    sideCling: false,
     shoulderBoost: 1.0,
-    scoreWeight: 3, // 1 人顶 3 分！
-    shirt: '#2A3142', pants: '#1F2533', skin: '#FCD9B6', hat: '#1E2433', accent: '#EAB308',
+    scoreWeight: 3, // Heavy loss feedback. Arrival points use the boarding layer.
+    shirt: '#1E293B', pants: '#1F2533', skin: '#FCD9B6', hat: '#1E2433', accent: '#EAB308',
   },
 ];
 
 export const TYPE_MAP = Object.fromEntries(BODY_TYPES.map((t) => [t.id, t]));
-export const DOOR_BAR_XS = [-_rd(TRAIN.halfW * 0.47), _rd(TRAIN.halfW * 0.47)];
 
 function buildTrainAnchors() {
   const anchors = [];
@@ -138,20 +123,7 @@ function buildTrainAnchors() {
   for (let x = -span; x <= span; x += step) {
     anchors.push({ id: `roof_${_rd(x)}`, x: _rd(x), y: TRAIN.roofY - 3, kind: 'roof' });
   }
-  for (const dx of DOOR_BAR_XS) {
-    anchors.push({ id: `door_${dx}_hi`, x: dx, y: -112, kind: 'door' });
-    anchors.push({ id: `door_${dx}_lo`, x: dx, y: -64, kind: 'door' });
-  }
-  anchors.push({ id: 'nose_top', x: TRAIN.halfW + 4, y: TRAIN.roofY + 26, kind: 'side' });
-  anchors.push({ id: 'nose_mid', x: TRAIN.halfW + 6, y: -102, kind: 'side' });
-  anchors.push({ id: 'nose_bar', x: TRAIN.halfW + _rd(TRAIN.noseW * 0.62), y: TRAIN.noseY - 2, kind: 'nose' });
-  anchors.push({ id: 'nose_bumper', x: TRAIN.halfW + TRAIN.noseW - 4, y: -48, kind: 'nose' });
-  anchors.push({ id: 'tail_top', x: -TRAIN.halfW - 4, y: TRAIN.roofY + 22, kind: 'side' });
-  anchors.push({ id: 'tail_mid', x: -TRAIN.halfW - 6, y: -112, kind: 'side' });
-  anchors.push({ id: 'tail_bar', x: -TRAIN.halfW - _rd(TRAIN.tailW * 0.6), y: TRAIN.tailY - 2, kind: 'tail' });
-  anchors.push({ id: 'tail_low', x: -TRAIN.halfW - _rd(TRAIN.tailW * 0.65), y: -56, kind: 'tail' });
-  anchors.push({ id: 'under_L', x: -48, y: TRAIN.floorY + 2, kind: 'under' });
-  anchors.push({ id: 'under_R', x: 48, y: TRAIN.floorY + 2, kind: 'under' });
+  anchors.push({ id: 'roof_front', x: span, y: TRAIN.roofY - 3, kind: 'roof' });
   return anchors;
 }
 
@@ -165,8 +137,7 @@ function onTrain(p) {
 }
 
 export function jumpAssist(typeId, support) {
-  if (typeId === _T1 || !support || !onTrain(support) || support.flying || support.grabbed || support.onSideWall) return null;
-  if (support.typeId === _T2) return { kind: 'springboard', multiplier: 1.40 };
+  if (typeId === _T1 || !support || !onTrain(support) || support.flying || support.grabbed) return null;
   if (typeId === _T0 && support.typeId === _T1) return { kind: 'belly', multiplier: 1.42 };
   return null;
 }
@@ -293,10 +264,8 @@ export class World {
     this.track = trackProfile(this.level.slopes, this.level.ramps);
     this.seed = seed;
     this.randomWave = Boolean(options.randomWave);
-    this.draftMode = Boolean(options.draftMode);
     this._initDeck = Array.isArray(options.deck) && options.deck.length ? [...options.deck] : null;
     this._squadFilter = 'thin';
-    this._manualFilter = false;
     this.perks = new Set(options.perks || []);
     this.perkLevels = {};
     for (const pid of this.perks) this.perkLevels[pid] = 1;
@@ -322,7 +291,6 @@ export class World {
   _ep(e){this.events.push(e);}
   reset() {
     this._indexDirty = true;
-    this.rng = mulberry32(this.seed);
     this.phase = 'loading';
     this.nextPersonId = 1;
     this.time = 0;
@@ -353,36 +321,23 @@ export class World {
     }));
     this.midStopAlert = null;
 
-    // Limited supplies belong to the alternate modes. Campaign cards draw only from the station budget.
-    this.pool = { thin: 0, fat: 0, acrobat: 0, tall: 0, vip: 0 };
-    for (const [k, v] of Object.entries(this.level.pool || {})) {
-      this.pool[k] = v;
-    }
-    this.initialPool = { ...this.pool };
-    this.poolDepletedNotified = false;
     this.stationLine = [];
-    this.bonusWeight = 0;
     this.comboCount = 0;
     this.peakCombo = 0;
     this.closeCallCount = 0;
     this._passedTunnels = new Set();
     this._struckTunnels = new Set();
+    this._tightTunnels = new Set();
     this.undoStack = [];
-    this.reinforcedUsed = false;
-    this.ticketReinforceUsed = false;
     this.departSnapshot = null;
 
     this._squadFilter = this.getInitialSquad();
-    this._manualFilter = false;
-    this._burstSize = 1;
 
-    // Unified Single-Budget + PvZ 1:1 Custom Loadout state
     this.deckPool = this._resolveDeckPool();
     this.runCards = [];
     this.activeSlotIdx = 0;
-    this.budgetLeft = this.maxBudget();
-    this.adBankUsed = false;
-    this.coinPopTimer = 0;
+    this.populationLeft = this.maxPopulation();
+    this.boardingGift = null;
     this.shopLvUpTimer = 0;
 
     this.crouching = false;
@@ -402,9 +357,7 @@ export class World {
     this.lastLaunchTime = 0;
     this.skywalkAwards = new Map();
     this.skywalkDepartures = new Map();
-    this.tallRescueCount = 0;
     this.bridgeRunCount = 0;
-    this.doorRescueCount = 0;
     this.legoSnapCount = 0;
     this.rampSuperJumpCount = 0;
     this.terminalBrakeActive = false;
@@ -421,24 +374,19 @@ export class World {
     this.finalScore = 0;
     this.mechanicBonusScore = 0;
     this.activeWaystation = null;
-    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
+    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.hairlineCount = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
     this.duckCharge = 0;
     this.coilWindow = 0;
     this.coilJumpCount = 0;
     this._wasCrouching = false;
     this.balancedStart = false;
     this.bellyBounceCount = 0;
-    this.hitchhikers = this._buildHitchhikers(this.level);
-    this.hitchhikersPicked = 0;
-    this.hitchhikerFare = 0;
-    this.hitchhikerScore = 0;
     this.grabbedPerson = null;
     this.grabOrigin = null;
     this.clutchSaveCount = 0;
     this.clutchSaveFare = 0;
     this.feverTimer = 0;
     this.feverCount = 0;
-    this.feverBonusFare = 0;
     this.hairlineCount = 0;
     this.honkCount = 0;
     this.hasDraggedCrew = false;
@@ -458,6 +406,9 @@ export class World {
 
   resetArrivalFeedback() {
     this.arrivalLoss = null;
+    this.rivalSeconds = new Map();
+    this.cannonCoin = false;
+    this.kingLoss = null;
     this.lastBonkAt = -Infinity;
     this.lastExhaustedAt = -Infinity;
     this._staminaWasExhausted = false;
@@ -465,11 +416,13 @@ export class World {
     this.closeCallCount = 0;
     this.hairlineCount = 0;
     this.perfectStop = false;
+    this.terminalFallsBefore = 0;
   }
 
   noteRouteLoss(rider) {
     const impact = rider.routeImpact;
     const reason = impact && this.time - impact.at <= 2.4 ? impact.reason : 'fall';
+    if (rider.typeId === _T3) this.kingLoss = reason === 'king_clash' ? reason : 'king_fell';
     const points = layerPoints(rider.boardingLayer || 1);
     if (!this.arrivalLoss || points > this.arrivalLoss.points ||
         (points === this.arrivalLoss.points && this.arrivalLoss.reason === 'fall')) {
@@ -478,12 +431,13 @@ export class World {
   }
 
   arrivalTip() {
+    if (this.kingLoss) return this.kingLoss;
     if (this.arrivalLoss && this.arrivalLoss.reason !== 'fall') return this.arrivalLoss.reason;
     if (Number.isFinite(this.lastBonkAt)) return 'bridge';
     if (Number.isFinite(this.lastExhaustedAt)) return 'stamina';
     if (this.arrivalLoss) return 'fall';
     if (!this.finalCount) return 'board';
-    if (this.mail?.state === 'ducked') return 'mail_ducked';
+    if (this.mailbags.some(bag => bag.state === 'ducked')) return 'mail_ducked';
     const score = this.scoreReceipt || this.stationScore();
     if (score.layers.slice(2).some(Boolean) && score.routeCoins < score.routeMax) return 'coins';
     return score.layers.slice(2).some(Boolean) ? 'stack' : score.layers[1] ? 'stack_three' : 'stack_two';
@@ -527,8 +481,9 @@ export class World {
     }
     p.waiting = true;
     p.flying = false;
-    p.onSideWall = p.onUnderCarriage = p.returning = false;
+    p.returning = false;
     p.cliffhanger = p.bridgeRun = p.shoulder = null;
+    p.geckoMode = p.geckoLinks = null;
     p.snapTimer = p.strainMax = p.airTime = 0;
     p.screamed = false;
     p.mood = 'happy';
@@ -584,52 +539,43 @@ export class World {
   }
 
   refundCrew(p) {
-    if (p.isHitchhiker) return 0;
-    const refund = p.boardingCost ?? SQUAD_CARDS[p.cardId]?.cost ?? this.unitCost(p.typeId);
-    this.budgetLeft += refund;
-    if (!this.level.fixedBudget && p.boardingStock !== false) {
-      const slot = this.runCards.find(s => p.cardId ? s.cardId === p.cardId : s.typeId === p.typeId);
-      if (!slot || slot.stock < slot.maxStock) {
-        if (slot) slot.stock++;
-        this.pool[p.typeId] = (this.pool[p.typeId] || 0) + 1;
-      }
-      this.poolDepletedNotified = false;
+    if (p.gifted && this.boardingGift?.role === p.typeId) {
+      this.boardingGift.count++;
+      p.gifted = false;
     }
-    return refund;
+    if (!p.usesPopulation) return 0;
+    p.usesPopulation = false;
+    this.populationLeft++;
+    return 1;
   }
 
   releaseGrabCrew(x, y, platformX = x, platformY = y) {
     const p = this.grabbedPerson;
     if (!p) return null;
+    const zone = this.crewDropZone(x, y, platformY);
+    const dropY = _mx(-420, _mn(-22, y + p.spec.bone * 0.5));
+    const [sn] = zone === 'train' ? this.previewFormation(x, dropY, { moved: p }) : [];
+    if (sn?.warning) this._ep({ type: 'legoTaboo', typeId: p.typeId, text: sn.warning, warningTarget: sn.warningTarget, x, y: dropY - 14 });
+    if (sn?.blocked) {
+      this.cancelGrabCrew();
+      return { blocked: true };
+    }
+
     this.grabbedPerson = this.grabOrigin = null;
     p.grabbed = false;
-    const zone = this.crewDropZone(x, y, platformY);
-    if (zone === 'platform' || (zone === 'train' && this.checkPlacementTaboo(x, y, p.typeId) === 'NO GRIP ON GAP!')) {
-      this.parkCrew(p, platformX);
-      return { parked: true };
-    }
     if (zone === 'refund') {
       const list = p.waiting ? this.stationLine : this.people;
       list.splice(list.indexOf(p), 1);
       this._indexDirty = true;
       const refund = this.refundCrew(p);
-      // Later undo snapshots were taken while this seat was still paid for.
-      const slot = this.runCards.findIndex(s => s.cardId === p.cardId);
-      const placed = this.undoStack.findIndex(b => b.ids.includes(p.id));
-      for (const batch of this.undoStack.slice(placed + 1)) {
-        if (!batch.preState) continue;
-        batch.preState.budgetLeft += refund;
-        if (!this.level.fixedBudget && !p.isHitchhiker && p.boardingStock !== false && slot >= 0 && batch.preState.slotStocks[slot] < this.runCards[slot].maxStock) {
-          batch.preState.slotStocks[slot]++;
-        }
-      }
-      if (placed >= 0) {
-        const batch = this.undoStack[placed];
-        batch.ids = batch.ids.filter(id => id !== p.id);
-        if (!batch.ids.length) this.undoStack.splice(placed, 1);
-      }
+      for (const batch of this.undoStack) batch.ids = batch.ids.filter(id => id !== p.id);
+      this.undoStack = this.undoStack.filter(batch => batch.ids.length);
       this._ep({ type: 'crewDismiss', x, y, refund, typeId: p.typeId });
       return { dismissed: true, refund };
+    }
+    if (!sn) {
+      this.parkCrew(p, platformX);
+      return { parked: true };
     }
     if (p.waiting) {
       this.stationLine.splice(this.stationLine.indexOf(p), 1);
@@ -637,15 +583,14 @@ export class World {
       this.people.push(p);
       this._indexDirty = true;
     }
-    const sn = this.snapToLegoSlot(x, y + p.spec.bone * 0.5, p.typeId, p);
-    if (this.level.fixedBudget && p.typeId === _S4 && !sn) {
-      this.parkCrew(p, platformX);
-      return { parked: true };
-    }
     p.boardingLayer = null;
-    p.shoulder = sn?.support;
-    const tx = sn ? sn.x : _mx(-TRAIN.halfW - 24, _mn(TRAIN.halfW + 24, x));
-    const ty = sn ? sn.y : _mx(-420, _mn(TRAIN.roofY - 6, y + p.spec.bone * 0.5));
+    p.shoulder = sn.support;
+    p.cableSeat = sn.cableSeat;
+    p.geckoMode = sn.geckoMode;
+    p.geckoLinks = sn.links;
+    p.shoulderPair = sn.shoulderPair;
+    const tx = _mx(-TRAIN.halfW - 24, _mn(TRAIN.halfW + 24, sn.x));
+    const ty = sn.snapped ? sn.y : _mn(TRAIN.roofY - 6, sn.y);
     p.flyToX = tx; p.flyToY = ty;
     this.finishFly(p);
     this._ep({ type: 'crewDrop', x: tx, y: ty, typeId: p.typeId });
@@ -660,89 +605,8 @@ export class World {
     return { norm, status, count };
   }
 
-  _buildHitchhikers(lv) {
-    const idx = (lv && lv.index) || 1;
-    if (!lv.isDaily && !lv.isEndless) return (lv.roadsideStops || []).map((x, i) =>
-      ({ id: i + 1, x, y: TRAIN.roofY + 26, picked: false, popT: 0, roadside: true }));
-    const dist = lv.distance || 4800;
-    const lowTuns = (lv.tunnels || []).filter((t) => !t.walkableDeck);
-    const nearLow = (x) => lowTuns.some((t) => x >= t.x - 220 && x <= t.x + t.len + 220);
-    const list = [];
-    const sky = (lv.tunnels || []).find((t) => t.walkableDeck);
-    if (sky && (lv?.isDaily || lv?.isEndless || idx >= 3)) {
-      list.push({ id: 1, x: _rd(sky.x + sky.len * 0.5), y: sky.clearY - 82, picked: false, popT: 0, roadside: false });
-    }
-    // Roadside platform-height hitchhiker(s): exclusive high-value scoop (+6 pts) for door-hanging Geckos!
-    for (const frac of [0.36, 0.72]) {
-      if (list.length >= 2) break;
-      const hx = _rd(dist * frac);
-      if (!nearLow(hx) && !list.some((h) => _ab(h.x - hx) < 700)) {
-        list.push({ id: list.length + 1, x: hx, y: TRAIN.roofY + 26, picked: false, popT: 0, roadside: true });
-      }
-    }
-    return list;
-  }
-
   _buildPassingTrains(lv) {
-    const idx = (lv && lv.index) || 1;
-    if (lv.fixedBudget) return lv.passingExpress ? [{ ...lv.passingExpress, warned: false, state: 'idle', t: 0 }] : [];
-    if (!lv?.isDaily && !(lv?.isEndless && (lv.wave || 1) >= 2) && idx < 7) return [];
-    const dist = lv.distance || 6400;
-    const tuns = lv.tunnels || [];
-    const mids = lv.midStops || [];
-    const bad = (x) => tuns.some((t) => _ab(x - (t.x + t.len * 0.5)) < 500) || mids.some((m) => _ab(x - m.x) < 550);
-    for (const frac of [0.52, 0.34, 0.68]) {
-      const px = _rd(dist * frac);
-      if (!bad(px)) return [{ x: px, warned: false, state: 'idle', t: 0 }];
-    }
-    return [{ x: _rd(dist * 0.52), warned: false, state: 'idle', t: 0 }];
-  }
-
-  stepHitchhikers(dt) {
-    const list = this.hitchhikers;
-    if (!list || !list.length) return;
-    for (let i = 0; i < list.length; i++) {
-      const h = list[i];
-      if (h.popT > 0) h.popT = _mx(0, h.popT - dt);
-      if (h.picked || this.phase !== _S0) continue;
-      const hx = h.x - this.trainX;
-      if (_ab(hx) > TRAIN.halfW + 160) continue;
-      const hook = this.people.find(p => onTrain(p) && p.onSideWall && p.typeId === _S4 &&
-        _ab(hx - p.p0.x) <= 120);
-      const hasDoorGecko = Boolean(hook);
-      const ground = this.trackY(h.x);
-      const y = h.y + ground - this.trackY(this.trainX) - this.bumpY;
-      const nearCrew = !h.roadside && this.people.some(p => !p.fallen && !p.flying &&
-        (p.bridgeRun ? _hy(p.bridgeRun.x - h.x, p.bridgeRun.y - h.y - ground) <= 72 : _hy(p.p1.x - hx, p.p1.y - y) <= 62));
-      const canPick = h.roadside
-        ? hasDoorGecko
-        : ((_ab(hx) <= TRAIN.halfW + 34 && (this.jumpAnimTimer || 0) > 0) || hasDoorGecko || nearCrew);
-      if (canPick) {
-        h.picked = true;
-        h.popT = 0.5;
-        this.hitchhikersPicked = (this.hitchhikersPicked || 0) + 1;
-        this.hitchhikerFare = (this.hitchhikerFare || 0) + 8;
-        this.hitchhikerScore = (this.hitchhikerScore || 0) + (h.roadside ? 8 : 6);
-        this.bumpCombo(1);
-        // Board a real free Sprinter onto the train roof!
-        const spec = TYPE_MAP.thin;
-        const bx = _mx(-TRAIN.halfW + 34, _mn(TRAIN.halfW - 34, hx * 0.5));
-        const by = TRAIN.roofY - spec.r0 - 6;
-        const hp = {
-          id: this.nextPersonId++, typeId: 'thin', cardId: 'sprinter_trio', hyperShop: false,
-          spec, flying: false, flyT: 0, flyDur: 0.14, flyFromX: bx, flyFromY: by, flyToX: bx, flyToY: by,
-          p0: { x: bx, y: by, ox: bx, oy: by + 1.5 }, p1: { x: bx, y: by - spec.bone, ox: bx, oy: by - spec.bone + 1.5 },
-          grips: [], onSideWall: false, onUnderCarriage: false, airTime: 0, fallen: false,
-          bridgeRun: null, returning: false, returnContact: false, screamed: false, perfect: true, strainMax: 0,
-          mood: 'cheer', tiltHint: 0, stackTier: 1, isHitchhiker: true, snapTimer: 0.45,
-          boardingLayer: 1,
-        };
-        this.attachInitialGrips(hp);
-        this.people.push(hp);
-        this._indexDirty = true;
-        this._ep({ type: 'hitchhiker', x: hx, y: h.y - 20, gain: 8, scoreGain: h.roadside ? 8 : 6, byGecko: hasDoorGecko, stopX: h.x, pocket: h.pocket });
-      }
-    }
+    return lv.passingExpress ? [{ ...lv.passingExpress, warned: false, state: 'idle', t: 0 }] : [];
   }
 
   stepPassingTrains(dt) {
@@ -774,11 +638,11 @@ export class World {
         this.passingAlert = { dist: 0, active: true };
         if (pt.t >= dur) {
           pt.state = 'done';
-          const hasSumo = this.people.some((p) => onTrain(p) && p.typeId === _T1);
-          if ((this.crouching || this.crouchBlend > 0.35 || hasSumo) && this.onBoardCount() >= 2) {
+          if ((this.crouching || this.crouchBlend > 0.35) && this.onBoardCount() >= 2) {
+            const before = this.drivingScore();
             this.closeCallCount++;
             this.bumpCombo(1);
-            this._ep({ type: 'passingClear', bonus: 2, combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
+            this._ep({ type: 'passingClear', bonus: this.drivingScore() - before, combo: this.comboCount, x: 0, y: TRAIN.roofY - 76 });
           }
         }
       }
@@ -790,7 +654,7 @@ export class World {
     this.honkCount++;
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
-      if (!p.fallen && !p.flying && !p.onSideWall) { p.p0.oy += 5.5; p.p1.oy += 5.5; p.mood = 'panic'; }
+      if (!p.fallen && !p.flying) { p.p0.oy += 5.5; p.p1.oy += 5.5; p.mood = 'panic'; }
     }
     this._ep({ type: 'honk', x: TRAIN.halfW, y: TRAIN.roofY - 36 });
     return true;
@@ -815,26 +679,33 @@ export class World {
   }
 
   resetMail() {
-    this.mail = this.level.mailX ? {
-      state: 'waiting', carrier: null, gates: this.level.tunnels.filter(t => !t.walkableDeck && t.x > this.level.mailX),
+    const stops = this.level.mailStops ?? (this.level.mailX ? [this.level.mailX] : []);
+    this.mailbags = stops.map(x => ({
+      x, state: 'waiting', carrier: null, gates: this.level.tunnels.filter(t => !t.walkableDeck && t.x > x),
       passed: 0, duckedAtPickup: false,
-    } : null;
+    }));
   }
+
+  get mail() { return this.mailbags[0] ?? null; }
+
+  get nextMail() { return this.mailbags.find(bag => bag.state === 'waiting'); }
 
   // The lowest roof row cannot reach the bag. A second rider must actually be underneath the reaching hand.
   canReachMail(p) {
-    if (!onTrain(p) || p.flying || p.onSideWall || p.onUnderCarriage || p.p1.y > TRAIN.roofY - 35) return false;
-    if (p.slungUntil > this.time && p.p0.y < TRAIN.roofY - 42) return true;
+    if (!onTrain(p) || p.flying || p.p1.y > TRAIN.roofY - 35) return false;
     if (p.p0.y < TRAIN.roofY - 84) return false;
-    return this.people.some(base => base !== p && onTrain(base) && !base.flying && !base.onSideWall && !base.onUnderCarriage &&
+    return this.people.some(base => base !== p && onTrain(base) && !base.flying &&
       _ab(base.p1.x - p.p0.x) < 43 && base.p1.y > p.p1.y + 9 && _ab(base.p1.y - p.p0.y) < 52);
   }
 
   stepMail() {
-    const m = this.mail;
-    if (!m || this.phase !== 'running') return;
+    if (this.phase !== _S0) return;
+    for (const bag of this.mailbags) this.updateMailBag(bag);
+  }
+
+  updateMailBag(m) {
     if (m.state === 'waiting') {
-      const dx = this.level.mailX - this.trainX;
+      const dx = m.x - this.trainX;
       if (dx > TRAIN.halfW + 50) return;
       for (const p of this.people) {
         if (p.fallen || p.flying || _ab(p.p1.x - dx) > 30) continue;
@@ -876,8 +747,12 @@ export class World {
     const nearLow = (x) => lowTuns.some((t) => x >= t.x - 190 && x <= t.x + t.len + 190);
     const maxCoinPts = routeCoinBudget(lv);
     // Reserve headroom for rare star (+3) & gem (+7) upgrades while keeping total placed coins <= 40% of SS target.
-    const rareReserve = maxCoinPts >= 25 ? 10 : (maxCoinPts >= 18 ? 3 : 0);
-    const maxCount = Math.min(maxCoinPts, Math.max(15, maxCoinPts - rareReserve));
+    const profile = lv.routeCoins;
+    const rareReserve = profile ? profile.gems * 7 + profile.stars * 3
+      : maxCoinPts >= 25 ? 10 : maxCoinPts >= 18 ? 3 : 0;
+    const available = maxCoinPts - rareReserve;
+    const maxCount = profile ? _mn(profile.count, available >= 8 ? available : maxCoinPts)
+      : _mn(maxCoinPts, _mx(15, maxCoinPts - rareReserve));
     const rings = [];
     let rid = 1;
     const addRing = (x, y, kind = 'sky', val = 1, minGap = 46) => {
@@ -936,30 +811,35 @@ export class World {
       addRing(1890, TRAIN.roofY - 66);
       addRing(1990, TRAIN.roofY - 66);
     }
+    const starts = (lv.coinRuns || EMPTY_EVENTS)
+      .filter(x => x >= 520 && x + 222 <= dist - 500 && clearSpan(x, x + 222));
+    const fillTrail = (start, count) => {
+      const limit = _mn(maxCount, rings.length + count);
+      for (const [row, height] of [110, 144, 178].entries()) {
+        for (let i = 0; i < 5 + row && rings.length < limit; i++) {
+          const x = start + i * 28 + row * 11, y = TRAIN.roofY - height;
+          if (rings.some(coin => _ab(coin.x - x) < 21 && _ab(coin.y - y) < 21)) continue;
+          rings.push({ id: rid++, kind: 'highTrail', tier: row + 3, x, y, r: 10, value: 1,
+            collected: false, popT: 0 });
+        }
+      }
+    };
+    for (let i = 0; i < starts.length && rings.length < maxCount; i++) {
+      fillTrail(starts[i], Math.ceil((maxCount - rings.length) / (starts.length - i)));
+    }
+    if (profile) {
+      for (let x = 600; x + 222 < dist - 500 && rings.length < maxCount; x += 136) {
+        if (clearSpan(x, x + 222)) fillTrail(x, maxCount - rings.length);
+      }
+    }
+
     rings.sort((a, b) => a.x - b.x);
-    assignRouteCoins(rings, lv.id, maxCoinPts);
+    assignRouteCoins(rings, lv.id, maxCoinPts, profile);
     const highRamp = ramps.find(r => r.highCoins);
     if (highRamp) {
       const gem = rings.find(r => r.coinType === 'gem');
       const jump = rings.find(r => r.kind === 'ramp' && Math.abs(r.x - highRamp.x - 155) <= 5);
       if (gem && jump) [gem.coinType, jump.coinType] = [jump.coinType, gem.coinType];
-    }
-
-    // Leave a small share of the route placement budget available for the first combo.
-    const trailBudget = maxCoinPts - 4;
-    let pointsLeft = trailBudget - rings.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType].points, 0);
-    for (const start of lv.coinRuns || EMPTY_EVENTS) {
-      if (pointsLeft <= 0) break;
-      if (start < 520 || start + 190 > dist - 500 || !clearSpan(start, start + 190)) continue;
-      for (const [row, height] of [110, 144, 178].entries()) {
-        for (let i = 0; i < 5 + row && pointsLeft > 0; i++) {
-          const x = start + i * 28 + row * 11, y = TRAIN.roofY - height;
-          if (rings.some(coin => _ab(coin.x - x) < 21 && _ab(coin.y - y) < 21)) continue;
-          rings.push({ id: rid++, kind: 'highTrail', tier: row + 3, x, y, r: 10, value: 1,
-            coinType: 'regular', collected: false, popT: 0 });
-          pointsLeft--;
-        }
-      }
     }
     return rings;
   }
@@ -1039,6 +919,13 @@ export class World {
         if (hit) {
           r.collected = true;
           r.popT = 0.45;
+          const flight = this.runTime - p.bellyLaunchAt;
+          const risingArc = p.bridgeRun?.phase === 'hop' || p.p1.y < p.bellyLaunchY - 12;
+          const nearApex = _ab(p.p1.y - p.p1.oy) <= 1.5;
+          if (!this.cannonCoin && (r.coinType === 'gem' || r.coinType === 'star') && flight >= 0.06 && flight <= 0.58 && risingArc && nearApex) {
+            this.cannonCoin = true;
+            this._ep({ type: 'sceneShot', stamp: 'cannonball', x: p.p0.x, y: p.p1.y });
+          }
           this.skyRingsCollected = (this.skyRingsCollected || 0) + 1;
           if (!r.tier) this.bumpCombo(1);
           const gain = 1;
@@ -1065,7 +952,7 @@ export class World {
 
   _st(p){return this.getPassengerStackTier(p);}
   getPassengerStackTier(p) {
-    if (!p || p.onSideWall || p.onUnderCarriage) return 1;
+    if (!p) return 1;
     const live = this.getStackTierAtY(_mx(p.p0.y, p.p1.y));
     return this.phase === _S0 || this.phase === _S3
       ? _mx(p.stackTier || 1, live)
@@ -1089,53 +976,19 @@ export class World {
     return this.settleTowerCoins();
   }
 
-  resupply(ms) {
-    if (this.level.fixedBudget) return 0;
-    const budgetGain = _mx(5, (ms.resupplyBudget || 4) + 1);
-    this.bonusWeight += budgetGain;
-    this.budgetLeft += budgetGain;
-    for (const s of this.runCards) {
-      s.stock++; s.maxStock++;
-      this.pool[s.typeId] = (this.pool[s.typeId] || 0) + 1;
-    }
-    return budgetGain;
-  }
-
-  get shopCoins() {
-    return this.budgetLeft || 0;
-  }
-
-  set shopCoins(v) {
-    this.budgetLeft = _mx(0, Number(v) || 0);
-  }
-
-  /** 获取开局默认推荐选中的角色（新解锁特殊角色优先，其次为基础或首个可用角色） */
   getInitialSquad() {
-    if (this.level && this.level.strictQueue) return 'mix';
-    if (this.level.fixedBudget) return this.level.newType || 'thin';
-    if (this.level && this.level.newType && (this.pool[this.level.newType] || 0) > 0) {
-      return this.level.newType;
-    }
-    const order = ['fat', 'acrobat', 'tall', 'vip', 'thin'];
-    const unlocked = (this.level && this.level.unlockedTypes) || ['thin'];
-    for (const id of order) {
-      if (unlocked.includes(id) && (this.pool[id] || 0) > 0) return id;
-    }
-    return unlocked.find((id) => (this.pool[id] || 0) > 0) || 'thin';
+    return this.level.newType || 'thin';
   }
 
   get squadFilter() {
     return this._squadFilter;
   }
 
-  set squadFilter(v) {
-    this._squadFilter = v;
-    this._manualFilter = true;
-    if (Array.isArray(this.runCards) && this.runCards.length) {
-      let idx = this.runCards.findIndex((s) => s.typeId === v && s.stock > 0);
-      if (idx < 0) idx = this.runCards.findIndex((s) => s.typeId === v);
-      if (idx >= 0) this.activeSlotIdx = idx;
-    }
+  set squadFilter(typeId) {
+    const index = this.runCards.findIndex(slot => slot.typeId === typeId);
+    if (index < 0) return;
+    this._squadFilter = typeId;
+    this.activeSlotIdx = index;
   }
 
   get activeCardIdx() {
@@ -1165,42 +1018,22 @@ export class World {
   }
 
   buildRunCards() {
-    const cardIds = this._resolveDeckPool();
-    this.deckPool = cardIds;
-    const nextPool = Object.fromEntries(Object.keys(TYPE_MAP).map(type => [type, 0]));
-    this.runCards = cardIds.map(cid => {
-      const card = SQUAD_CARDS[cid];
-      const slot = { cardId: cid, typeId: card.typeId, cost: card.cost };
-      if (!this.level.fixedBudget) {
-        const stock = this.level.pool?.[card.typeId] ?? this.level.maxWeight;
-        nextPool[card.typeId] = stock;
-        Object.assign(slot, { stock, maxStock: stock });
-      }
-      return slot;
-    });
-    this.pool = nextPool;
-    const want = this.getInitialSquad();
-    let idx = this.runCards.findIndex(s => s.typeId === want && (this.level.fixedBudget || s.stock > 0));
-    if (idx < 0) idx = this.runCards.findIndex(s => this.level.fixedBudget || s.stock > 0);
-    this.activeSlotIdx = _mx(0, idx);
-    this._squadFilter = this.runCards[this.activeSlotIdx]?.typeId || want || 'thin';
-    return this.runCards;
+    this.deckPool = this._resolveDeckPool();
+    this.runCards = this.deckPool.map(cardId => ({ cardId, typeId: SQUAD_CARDS[cardId].typeId }));
+    const preferred = this.runCards.findIndex(slot => slot.typeId === this.getInitialSquad());
+    this.activeSlotIdx = Math.max(0, preferred);
+    this._squadFilter = this.runCards[this.activeSlotIdx].typeId;
   }
 
   canDeploySlot(idx) {
-    const slot = this.runCards && this.runCards[idx];
-    return Boolean(slot && (this.level.fixedBudget || slot.stock > 0) && this.remainingBudget() >= slot.cost);
+    const slot = this.runCards[idx];
+    return Boolean(slot && this.canDeploy(slot.typeId));
   }
 
   selectLoadoutSlot(idx) {
-    if (!this.runCards || idx < 0 || idx >= this.runCards.length) return false;
     const slot = this.runCards[idx];
     if (!slot) return false;
-    this.activeSlotIdx = idx;
-    this._squadFilter = slot.typeId;
-    this._manualFilter = true;
-    this._burstSize = 1;
-    this._burstLocked = true;
+    this.squadFilter = slot.typeId;
     this._ep({ type: 'selectSquad', typeId: slot.typeId, slotIdx: idx, cardId: slot.cardId });
     return true;
   }
@@ -1209,33 +1042,12 @@ export class World {
     return this.runCards?.find(slot => slot.typeId === typeId) || null;
   }
 
-  grantAdBankCoins(amount = SHOP_AD_BANK_COINS) {
-    if (this.level.fixedBudget || !this.isBoardingPhase() || this.adBankUsed) return { ok: false, reason: 'BANK USED' };
-    this.adBankUsed = true;
-    this.shopCoins = (this.shopCoins || 0) + amount;
-    this.coinPopTimer = 0.55;
-    this._ep({ type: 'shopCoins', delta: amount, source: 'adBank' });
-    return { ok: true, coins: this.shopCoins, delta: amount };
-  }
-
   isBoardingPhase() {
     return this.phase === _S1 || this.phase === 'waystation';
   }
 
-  /** 切换当前选中的登车角色卡（特殊角色强制单发精准卡扣，瘦猴可按需单发或连发） */
   selectSquad(typeId) {
-    const unlocked = (this.level && this.level.unlockedTypes) || ['thin'];
-    if (!typeId || !unlocked.includes(typeId) || (this.level.fixedBudget && !this.getRoleCard(typeId))) return false;
-    this.squadFilter = typeId;
-    if (Array.isArray(this.runCards) && this.runCards.length) {
-      let sIdx = this.runCards.findIndex((s) => s.typeId === typeId && s.stock > 0);
-      if (sIdx < 0) sIdx = this.runCards.findIndex((s) => s.typeId === typeId);
-      if (sIdx >= 0) this.activeSlotIdx = sIdx;
-    }
-    this._burstSize = 1;
-    this._burstLocked = true;
-    this._ep({ type: 'selectSquad', typeId });
-    return true;
+    return this.selectLoadoutSlot(this.runCards.findIndex(slot => slot.typeId === typeId));
   }
 
   /** 根据当前选中角色，返回车顶/车门上的「乐高推荐磁吸卡槽」列表 */
@@ -1253,23 +1065,8 @@ export class World {
         slots.push({ x: xs[i], y: TRAIN.roofY - 19, w: 54, h: 36, tag: tags[i], color: _P4, kind: 'base' });
       }
     } else if (typeId === _S4) {
-      slots.push({ x: DOOR_BAR_XS[0], y: -96, w: 42, h: 58, tag: 'DOOR L', color: '#2DD4BF', kind: 'door' });
-      slots.push({ x: DOOR_BAR_XS[1], y: -96, w: 42, h: 58, tag: 'DOOR R', color: '#2DD4BF', kind: 'door' });
-    } else if (typeId === _T2) {
-      if (gap) {
-        slots.push({ x: 0, y: TRAIN.roofY - 52, w: 94, h: 34, tag: 'SPAN GAP', color: _P3, kind: 'bridge' });
-      } else {
-        slots.push({ x: 0, y: TRAIN.roofY - 52, w: 78, h: 34, tag: 'BRIDGE', color: _P3, kind: 'bridge' });
-      }
-      slots.push({ x: _rd(-102 * kW), y: TRAIN.roofY - 50, w: 66, h: 32, tag: 'LEFT', color: _P3, kind: 'bridge' });
-      slots.push({ x: _rd(102 * kW), y: TRAIN.roofY - 50, w: 66, h: 32, tag: 'RIGHT', color: _P3, kind: 'bridge' });
-    } else if (typeId === _T3) {
-      const fats = this.people.filter((p) => !p.fallen && p.typeId === _T1);
-      for (let i = 0; i < fats.length; i++) {
-        const f = fats[i];
-        slots.push({ x: f.p0.x, y: f.p1.y - 18, w: 48, h: 32, tag: 'ROYAL THRONE', color: _P0, kind: 'vip' });
-      }
-      slots.push({ x: 0, y: TRAIN.roofY - 50, w: 58, h: 32, tag: 'VIP SEAT', color: _P0, kind: 'vip' });
+      if (gap) slots.push({ x: (gap.minX + gap.maxX) / 2, y: TRAIN.roofY - 42,
+        w: 94, h: 34, tag: 'SPAN GAP', color: '#2DD4BF', kind: 'bridge' });
     } else if (typeId === _T0) {
       slots.push({ x: _rd(-118 * kW), y: TRAIN.roofY - 58, w: 66, h: 30, tag: 'PARKOUR', color: _P2, kind: 'parkour' });
       slots.push({ x: 0, y: TRAIN.roofY - 64, w: 66, h: 30, tag: 'JUMP ZONE', color: _P2, kind: 'parkour' });
@@ -1279,17 +1076,9 @@ export class World {
   }
 
   isLegoSlotTaken(sl) {
-    if (sl.kind === 'door') {
-      let n = 0;
-      for (let i = 0; i < this.people.length; i++) {
-        const p = this.people[i];
-        if (!p.fallen && p.onSideWall && _ab(p.p0.x - sl.x) < 40) n++;
-      }
-      return n >= 2;
-    }
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
-      if (p.fallen || p.onSideWall) continue;
+      if (p.fallen) continue;
       const px = p.flying ? p.flyToX : p.p0.x;
       const py = p.flying ? p.flyToY : p.p0.y;
       if (_hy(px - sl.x, py - sl.y) < 34) return true;
@@ -1297,42 +1086,141 @@ export class World {
     return false;
   }
 
-  /** 乐高磁吸：落点距推荐空槽 38px 内时吸附到槽心（严格队列/混合模式不吸附） */
-  snapToLegoSlot(cx, cy, typeId = this.squadFilter, moved = null) {
-    if (this.level.fixedBudget && typeId === _S4) {
-      // Occupancy comes from the two physical handrails on each door, including riders still boarding.
-      const side = cx < 0 ? -1 : 1;
-      for (const x of [side * 124, -side * 124]) {
-        for (const y of [-96, -68]) {
-          if (!this.people.some(p => p !== moved && !p.fallen && p.typeId === _S4 &&
-              Math.abs((p.flying ? p.flyToX : p.p0.x) - x) < 36 &&
-              Math.abs((p.doorRailY ?? p.flyToY) - y) < 12)) return { x, y };
-        }
+  crownAt(x, y, moved = null) {
+    return this.people.find(p => p !== moved && p.typeId === _T3 && onTrain(p) && !p.grabbed &&
+      _ab(x - (p.flying ? p.flyToX : p.p1.x)) < 30 &&
+      y >= (p.flying ? p.flyToY - p.spec.bone : p.p1.y) - 66 &&
+      y <= (p.flying ? p.flyToY - p.spec.bone : p.p1.y) + 4);
+  }
+
+  sumoPyramid(x, y, moved) {
+    if (y > TRAIN.roofY - 34) return null;
+    const bases = this.people.filter(p => p !== moved && p.typeId === _T1 && onTrain(p) &&
+      !p.flying && !p.grabbed && p.p0.y >= TRAIN.roofY - 38 &&
+      !p.grips.some(g => g.kind === 'shoulder'));
+    let nearest = null, reach = 31;
+    for (let i = 0; i < bases.length; i++) {
+      for (let j = i + 1; j < bases.length; j++) {
+        const a = bases[i], b = bases[j];
+        const width = _ab(a.p1.x - b.p1.x);
+        if (width < 26 || width > 74 || _ab(a.p1.y - b.p1.y) > 24) continue;
+        if (this.people.some(p => p !== moved && onTrain(p) && (p.flying
+          ? p.shoulder === a.id || p.shoulder === b.id || p.shoulderPair?.some(link => link.id === a.id || link.id === b.id)
+          : p.grips.some(grip => grip.kind === 'shoulder' && (grip.targetId === a.id || grip.targetId === b.id))))) continue;
+        const center = (a.p1.x + b.p1.x) / 2;
+        const shouldersY = (a.p1.y + b.p1.y) / 2;
+        const distance = _hy(x - center, y - shouldersY + 48);
+        if (distance >= reach) continue;
+        reach = distance;
+        nearest = {
+          x: center, y: shouldersY - 29,
+          shoulderPair: [a, b].map(p => ({ id: p.id, x: p.p1.x, y: p.p1.y })),
+        };
       }
-      return null;
+    }
+    return nearest;
+  }
+
+  geckoLanding(x, y, moved) {
+    const gap = this.level.roofGap;
+    if (gap && x >= gap.minX && x <= gap.maxX && _ab(y - TRAIN.roofY) < 55 &&
+        !this.people.some(p => p !== moved && !p.grabbed && p.geckoMode === 'span' && (p.flying || this.isGapSpan(p)))) {
+      let left, right;
+      for (const anchor of TRAIN_ANCHORS) {
+        if (anchor.kind !== 'roof') continue;
+        if (anchor.x < gap.minX) left = anchor;
+        if (anchor.x > gap.maxX) { right = anchor; break; }
+      }
+      if (left && right) return { x: (gap.minX + gap.maxX) / 2, y: TRAIN.roofY - 17, geckoMode: 'span', links: [left, right] };
+    }
+    if (y > TRAIN.roofY - 7 || _ab(x) > TRAIN.halfW) return null;
+    // A brace needs one reachable end on each side of the drop.
+    const nearest = [null, null];
+    const distances = [CABLE_REACH, CABLE_REACH];
+    let nearKing = null;
+    for (const rider of this.people) {
+      if (rider === moved || !onTrain(rider) || rider.flying || rider.grabbed || rider.geckoMode === 'tie') continue;
+      const dx = rider.p1.x - x;
+      const dist = _hy(dx, rider.p1.y - y);
+      if (rider.typeId === _T3) {
+        if (dist < CABLE_REACH) nearKing = rider;
+        continue;
+      }
+      if (_ab(dx) < 12) continue;
+      const side = dx < 0 ? 0 : 1;
+      if (dist < distances[side]) {
+        nearest[side] = rider;
+        distances[side] = dist;
+      }
+    }
+    if (!nearest[0] || !nearest[1]) {
+      return nearKing ? { x, y, blocked: true, warning: 'HANDS OFF!', warningTarget: nearKing.id } : null;
+    }
+    if (_ab(nearest[0].p1.y - nearest[1].p1.y) > 42) return null;
+    const links = nearest.map(p => ({ x: p.p1.x, y: p.p1.y, id: p.id }));
+    if (this.people.some(p => p !== moved && this.isRoofTie(p) &&
+        links.every(link => p.grips.some(grip => grip.kind === 'tie' && grip.targetId === link.id)))) {
+      return { x, y, blocked: true, warning: 'CABLE ALREADY SET!' };
+    }
+    return { x: (links[0].x + links[1].x) / 2, y: (links[0].y + links[1].y) / 2,
+      geckoMode: 'tie', links };
+  }
+
+  snapToLegoSlot(cx, cy, typeId = this.squadFilter, moved = null) {
+    const king = this.crownAt(cx, cy, moved);
+    if (king) {
+      if (typeId === _T1) return { x: cx, y: cy, blocked: true, warning: 'TOO HEAVY!', warningTarget: king.id };
+      const kx = king.flying ? king.flyToX : king.p1.x;
+      const dir = cx >= kx ? 1 : -1;
+      const gap = this.level.roofGap;
+      const side = [48 * dir, -48 * dir, 78 * dir, -78 * dir].map(delta => kx + delta).find(x =>
+        _ab(x) < TRAIN.halfW - 12 && (!gap || x < gap.minX || x > gap.maxX || this.people.some(p => this.isGapSpan(p))) &&
+        !this.people.some(p => p !== moved && onTrain(p) &&
+          _ab(x - (p.flying ? p.flyToX : p.p0.x)) < 25 && (p.flying ? p.flyToY : p.p0.y) > TRAIN.roofY - 45));
+      return { x: side ?? cx, y: side == null ? cy : TRAIN.roofY - 12, blocked: side == null,
+        warning: 'CROWN!', warningTarget: king.id };
+    }
+    if (typeId === _T1 || typeId === _T3) {
+      const pyramid = this.sumoPyramid(cx, cy, moved);
+      if (pyramid) return pyramid;
+    }
+    if (cy > TRAIN.roofY + 22 && _ab(cx) <= TRAIN.halfW + TRAIN.noseW) {
+      return { x: cx, y: cy, blocked: true, warning: typeId === _T3 ? 'MY SHOES!' : 'ROOF ONLY!' };
+    }
+    if (typeId === _S4) {
+      const landing = this.geckoLanding(cx, cy, moved);
+      if (landing) return landing;
     }
     if (!this.level.strictQueue && TYPE_MAP[typeId]) {
       let best = null, closest = 32;
       for (const p of this.people) {
-        if (p === moved || !onTrain(p) || p.flying || p.grabbed || p.onSideWall || p.onUnderCarriage) continue;
-        const d = _hy(cx - p.p1.x, cy - (p.p1.y - 48));
-        if (d < closest) { closest = d; best = p; }
+        if (p === moved || p.typeId === _T3 || !onTrain(p) || p.flying || p.grabbed) continue;
+        const cableSeat = typeId === _T3 && this.isRoofCable(p);
+        if (p.geckoMode === 'tie' && !cableSeat) continue;
+        const x = cableSeat ? (p.p0.x + p.p1.x) / 2 : p.p1.x;
+        const y = cableSeat ? (p.p0.y + p.p1.y) / 2 : p.p1.y;
+        if (this.people.some(sitting => sitting !== moved && onTrain(sitting) &&
+            (sitting.flying ? sitting.shoulder === p.id || sitting.shoulderPair?.some(link => link.id === p.id)
+              : sitting.grips.some(grip => grip.kind === 'shoulder' && grip.targetId === p.id)))) continue;
+        const d = _hy(cx - x, cy - (y - 48));
+        if (d < closest) { closest = d; best = { x, y, rider: p, cableSeat }; }
       }
-      if (best) return { x: best.p1.x, y: best.p1.y - 26, support: best.id };
+      if (best) {
+        if (typeId === _T1 && best.rider.typeId !== _T1) return { x: cx, y: cy, blocked: true, warning: 'TOO HEAVY!' };
+        return { x: best.x, y: best.y - 26, support: best.rider.id, cableSeat: best.cableSeat };
+      }
     }
-    if (!typeId || typeId === 'mix' || (this.level && this.level.strictQueue)) return null;
+    if (typeId === _T3) return { x: cx, y: cy, blocked: true, warning: 'MY SHOES!' };
+    if (!typeId || typeId === _S4 || typeId === 'mix' || this.level.strictQueue) return null;
     const formation = !moved && this.formationGuideOpen && FORMATION_GUIDES[this.level.id];
-    const marks = formation?.marks;
-    // Keep shoulder drops and the door grips above in control of their own placement.
-    const guide = marks && _ab(cy - (TRAIN.roofY - 12)) < 22 && marks.find(([role, kind, x]) =>
-      (kind === 'crown' ? typeId === 'thin' : kind !== 'span' && role === typeId) &&
-      _ab(cx - x) < 24 && !this.people.some(p => !p.fallen && !p.onSideWall && p.typeId === typeId &&
-        _ab((p.flying ? p.flyToX : p.p0.x) - x) < 44));
-    if (guide) {
-      cx = guide[2];
-      cy = formation.recipe
-        ? formation.recipe.extras.find(([role, x]) => role === typeId && x === cx)?.[2] ?? TRAIN.roofY - 12
-        : TRAIN.roofY - (guide[1] === 'front' ? 14 : guide[1] === 'spring' ? 10 : 12);
+    // A crown mark displays the cap, but its bottom anchor is the recipe's base.
+    const recipe = formation?.recipe;
+    if (recipe && _ab(cy - (TRAIN.roofY - 12)) < 22) {
+      const positions = recipe.first.flatMap(([x, , role, , halfWidth]) =>
+        role !== typeId ? [] : halfWidth ? [x - halfWidth, x + halfWidth] : [x]);
+      const x = positions.find(position => _ab(cx - position) < 24 && !this.people.some(p =>
+        !p.fallen && p.typeId === typeId && _ab(p.flyToX - position) < 20));
+      if (x !== undefined) return { x, y: TRAIN.roofY - 12 };
     }
     const slots = this.getLegoSlots(typeId);
     let best = null;
@@ -1341,26 +1229,18 @@ export class World {
       const d = _hy(slots[i].x - cx, slots[i].y - cy);
       if (d <= bd) { bd = d; best = slots[i]; }
     }
-    return best ? { x: best.x, y: best.y, slot: best } : guide ? { x: cx, y: cy } : null;
+    return best ? { x: best.x, y: best.y, slot: best } : null;
   }
 
   /** Hover preview placement taboo warning (returns concise English warning or '') */
   checkPlacementTaboo(cx, cy, typeId = this.squadFilter) {
     if (!typeId || typeId === 'mix') return '';
     const gap = this.level && this.level.roofGap;
-    if (gap && typeId !== _T2 && cx >= gap.minX && cx <= gap.maxX && !this.people.some(p => this.isGapSpan(p)) && cy < TRAIN.roofY + 2) return 'NO GRIP ON GAP!';
-    if (typeId === _T1 && cy < TRAIN.roofY - 34) {
-      for (let i = 0; i < this.people.length; i++) {
-        const p = this.people[i];
-        if (p.fallen || p.flying || p.onSideWall) continue;
-        if ((p.typeId === _T0 || p.typeId === _T3) && p.p0.y > cy + 10 && _ab(p.p0.x - cx) < 34) return 'TOO HEAVY ON TOP!';
-      }
-    }
-    if (typeId === _T3 && cx >= 145 && cy >= TRAIN.roofY - 30) return 'SLIPPERY NOSE!';
+    if (gap && typeId !== _S4 && cx >= gap.minX && cx <= gap.maxX && !this.people.some(p => this.isGapSpan(p)) && cy < TRAIN.roofY + 2) return 'NO GRIP ON GAP!';
     return '';
   }
 
-  /** 行车期【▲ 点按起跳】：顶层瘦猴高弹跃上黄顶天桥/飞坡借力、胖叔压舱咬死车顶、车门挂壁娃甩回挂串队友！ */
+  /** Top riders can jump into a skywalk or boost off a ramp. */
   triggerJump() {
     if (this.phase !== _S0) return false;
     const hasCliffhanger = this.hasCliffhanger();
@@ -1405,7 +1285,7 @@ export class World {
     const jumpCues = new Set();
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
-      if (!onTrain(p) || p.flying || p.onUnderCarriage) continue;
+      if (!onTrain(p) || p.flying) continue;
 
       // 0) 绝命拉手悬空救人：1.8s 内点起跳瞬间拉回车顶中央安全区 (+4T + 连击)!
       if (p.cliffhanger) {
@@ -1425,35 +1305,8 @@ export class World {
         continue;
       }
 
-      // 1) 若是被挂壁娃车门救生钩挂在车侧的队友，点按起跳可直接将其甩回车顶安全区！
-      const doorGripIdx = p.grips.findIndex((g) => g.kind === 'doorChain');
-      if (doorGripIdx >= 0) {
-        const g = p.grips[doorGripIdx];
-        const acro = byId.get(g.targetId);
-        removeGrip(p.grips, doorGripIdx);
-        const landX = acro ? _mx(-TRAIN.halfW + 36, _mn(TRAIN.halfW - 36, acro.p0.x * 0.82)) : 0;
-        const landY = TRAIN.roofY - p.spec.r0 - 6;
-        p.p0.x = landX; p.p0.y = landY;
-        p.p0.ox = landX; p.p0.oy = landY + 2.2;
-        p.p1.x = landX; p.p1.y = landY - p.spec.bone;
-        p.p1.ox = landX; p.p1.oy = p.p1.y + 2.4;
-        p.onSideWall = false;
-        delete p.routeImpact;
-        this.attachInitialGrips(p);
-        p.snapTimer = 0.36;
-        if (!jumpCues.has('doorToss')) this._ep({ type: 'doorToss', x: landX, y: landY });
-        jumpCues.add('doorToss');
-        tossedBack++;
-        continue;
-      }
-
-      if (rescueOnly || p.onSideWall || towerSupports.has(p.id)) continue;
-
-      // 2) 胖叔是千斤顶压舱石：起跳时死死咬住车顶底盘不离地，稳住全车重心！
-      if (p.typeId === _T1) {
-        p.snapTimer = 0.25;
-        continue;
-      }
+      if (rescueOnly || towerSupports.has(p.id) || p.typeId === _T1 || p.typeId === _T3 ||
+          p.geckoMode === 'span' || p.geckoMode === 'tie') continue;
 
       let assist = null;
       for (const grip of p.grips) {
@@ -1462,13 +1315,13 @@ export class World {
         const next = jumpAssist(p.typeId, support);
         if (!next || (next.kind === 'belly' && grip.kind !== 'shoulder')) continue;
         assist = next;
-        if (assist.kind === 'springboard') p.slungUntil = this.time + 0.8;
-        else {
-          support.snapTimer = 0.38;
-          this.bellyBounceCount = (this.bellyBounceCount || 0) + 1;
-        }
+        p.bellyLaunchAt = this.runTime;
+        p.bellyLaunchY = p.p1.y;
+        support.bellyBounceAt = this.time;
+        support.snapTimer = 0.38;
+        this.bellyBounceCount = (this.bellyBounceCount || 0) + 1;
         if (!jumpCues.has(assist.kind)) {
-          this._ep({ type: assist.kind === 'belly' ? 'bellyBounce' : 'springboardLaunch',
+          this._ep({ type: 'bellyBounce',
             x: support.p1.x, y: support.p1.y, boost: _rd((assist.multiplier - 1) * 100) });
         }
         jumpCues.add(assist.kind);
@@ -1477,7 +1330,7 @@ export class World {
 
       const heightAboveRoof = _mx(0, TRAIN.roofY - p.p0.y);
       const layerMult = heightAboveRoof >= 24 ? 1.25 : 0.85;
-      const typeMult = p.typeId === _T0 ? 1.42 : p.typeId === _T2 ? 1.08 : p.typeId === _T3 ? 0.55 : 0.72;
+      const typeMult = p.typeId === _T0 ? 1.42 : 0.72;
       const rampMult = nearRamp ? 1.32 : 1.0;
       const spring = p.typeId === _T0 ? 1.25 : 1;
       const downhill = 1 + _mx(0, -this.slopePitch) * 0.65;
@@ -1501,14 +1354,6 @@ export class World {
       y: TRAIN.roofY - 70,
     });
     return true;
-  }
-
-  get burstSize() {
-    return this._burstSize || 1;
-  }
-
-  set burstSize(v) {
-    this._burstSize = _mx(1, Number(v) || 1);
   }
 
   hasPerk(id) {
@@ -1542,12 +1387,12 @@ export class World {
     this._bonkBurstTimer = 0;
     this.tunnelBonkTotal = 0;
     this._passedTunnels.clear();
-    this._struckTunnels.clear();
+    this._struckTunnels.clear(); this._tightTunnels.clear();
     this.tempPerks.clear();
     if (perkId) {
       if (perkId === 'energyDrink') {
         this.tempPerks.add(perkId);
-      } else if (perkId !== 'doorRush' && perkId !== 'vipDrop') {
+      } else if (perkId !== 'tieCrew' && perkId !== 'vipDrop') {
         this.perks.add(perkId);
         this.perkLevels[perkId] = _mn(3, (this.perkLevels[perkId] || 0) + 1);
       }
@@ -1577,8 +1422,6 @@ export class World {
     this.crouchBlend = 0;
     this.stamina = 1.0;
     this.leanInput = 0;
-    this.reinforcedUsed = false;
-    this.ticketReinforceUsed = false;
     this.perfectJumpCount = 0;
     this.departSnapshot = null;
     this.undoStack.length = 0;
@@ -1596,19 +1439,17 @@ export class World {
       delete p.boardingLayer;
       delete p.boardingColumn;
       p.escorted = false;
-      p._feverHit = false;
+      p.usesPopulation = p.gifted = false;
+      delete p.swayZone;
+      delete p.swayUntil;
+      delete p.savedWobble;
+      delete p.swayUnbraced;
+      delete p.bellyLaunchAt;
+      delete p.skywalks;
       p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
       p.p1.ox = p.p1.x; p.p1.oy = p.p1.y;
     }
 
-    for (const [k, v] of Object.entries(nextLevel.pool)) {
-      this.pool[k] = (this.pool[k] || 0) + v;
-    }
-    this.poolDepletedNotified = false;
-    if (perkId === 'doorRush') this.airdropPassengers('acrobat', 5);
-    if (perkId === 'vipDrop') this.airdropPassengers('vip', 2);
-
-    const carryOver = _mn(4, _mx(0, _fl(this.budgetLeft || 0)));
     this.activeWaystation = null;
     this.comboCount = 0;
     this.peakCombo = 0;
@@ -1621,10 +1462,6 @@ export class World {
     this.bellyBounceCount = 0;
     this.skywalkAwards.clear();
     this.skywalkDepartures.clear();
-    this.hitchhikers = this._buildHitchhikers(nextLevel);
-    this.hitchhikersPicked = 0;
-    this.hitchhikerFare = 0;
-    this.hitchhikerScore = 0;
     this.passingTrains = this._buildPassingTrains(nextLevel);
     this.passingAlert = null;
     this.passingActive = null;
@@ -1633,163 +1470,68 @@ export class World {
     this.skyRingsCollected = 0;
     this.skyRingFare = 0;
     this.buildRunCards();
-    this.budgetLeft = this.maxBudget() + carryOver;
-    this.coinPopTimer = 0.55;
-    this.adBankUsed = false;
-
-    this._ep({
-      type: 'endlessWave',
-      wave: nextLevel.wave,
-      perkId,
-      interest: carryOver,
-      budgetLeft: this.budgetLeft,
-    });
+    this.populationLeft = this.maxPopulation();
+    const role = perkId === 'tieCrew' ? _S4 : perkId === 'vipDrop' ? _T3 : null;
+    this.boardingGift = role ? { role, count: 2 } : null;
+    if (role) this.airdropPassengers(role);
+    this._ep({ type: 'endlessWave', wave: nextLevel.wave, population: this.populationLeft });
   }
 
-  /** 站间奖励直接从画面上方落到车上，不占用下一站的普通候车名额。 */
-  airdropPassengers(typeId, count) {
-    const filter = this._squadFilter;
-    const prevManual = this._manualFilter;
-    const prevBurst = this._burstSize;
-    const undoCount = this.undoStack.length;
-    const ids = [];
-    this.pool[typeId] += count;
-    this.squadFilter = typeId;
-    this._burstSize = 1;
-    for (let i = 0; i < count; i++) {
-      const x = typeId === _S4 ? DOOR_BAR_XS[i % 2] : (i === 0 ? -80 : 80);
-      const y = typeId === _S4 ? -112 + _fl(i / 2) * 18 : TRAIN.roofY - 26;
-      if (!this.launchAt(x, y, 0, { free: true })) continue;
-      const p = this.people[this.people.length - 1];
+  airdropPassengers(typeId) {
+    // Unused free places remain selectable until the player builds a legal seat.
+    const targets = typeId === _T3
+      ? this.people.filter(p => onTrain(p) && !p.flying && p.typeId !== _T3)
+        .map(p => this.isRoofCable(p) ? [(p.p0.x + p.p1.x) / 2, (p.p0.y + p.p1.y) / 2 - 48]
+          : [p.p1.x, p.p1.y - 48]).sort((a, b) => _ab(b[0]) - _ab(a[0]))
+      : [[-86, TRAIN.roofY - 38], [86, TRAIN.roofY - 38], [0, TRAIN.roofY - 38]];
+    for (const [x, y] of targets) {
+      if (!this.giftCount(typeId)) break;
+      const [seat] = this.previewFormation(x, y, { typeId });
+      if (!seat || seat.blocked || !this.launchAt(x, y, 0, { typeId })) continue;
+      const p = this.people.at(-1);
       p.flyFromY = -470;
-      p.flyDur = 0.36;
+      p.flyDur = 0.32;
       p.p0.y = p.p0.oy = p.flyFromY;
       p.p1.y = p.p1.oy = p.flyFromY - p.spec.bone;
-      ids.push(p.id);
     }
-    this.undoStack.length = _mn(undoCount, this.undoStack.length);
-    if (ids.length) this.undoStack.push({ ids });
-    this._squadFilter = filter;
-    this._manualFilter = prevManual;
-    this._burstSize = prevBurst;
-  }
-
-  poolTotal() {
-    if (this.level.fixedBudget) return this.remainingBudget();
-    let n = 0;
-    for (const v of Object.values(this.pool)) n += v;
-    return n;
-  }
-
-  availableForFilter(filter = this.squadFilter) {
-    if (filter === 'mix') return this.poolTotal();
-    return this.getStock(filter);
   }
 
   captureDepartSnapshot() {
     this.departSnapshot = {
       nextPersonId: this.nextPersonId,
       tilt: this.tilt,
-      pool: { ...this.pool },
-      budgetLeft: this.budgetLeft,
-      bonusWeight: this.bonusWeight,
-      runCards: this.runCards.map(card => ({ ...card })),
+      populationLeft: this.populationLeft,
+      boardingGift: this.boardingGift && { ...this.boardingGift },
       activeSlotIdx: this.activeSlotIdx,
-      adBankUsed: this.adBankUsed,
-      reinforcedUsed: this.reinforcedUsed,
-      ticketReinforceUsed: this.ticketReinforceUsed,
       airbagCharges: this.gear.airbagCharges,
       people: this.people.filter((p) => !p.fallen).map((p) => ({
         id: p.id,
         typeId: p.typeId,
         cardId: p.cardId || null,
+        geckoMode: p.geckoMode,
         hyperShop: Boolean(p.hyperShop),
-        doorRailY: p.doorRailY, boardingCost: p.boardingCost, boardingStock: p.boardingStock, isHitchhiker: p.isHitchhiker,
-        onSideWall: p.onSideWall,
-        onUnderCarriage: Boolean(p.onUnderCarriage),
-        flags: [p.isBaseLocked, p.isDoorHook, p.isCrossBridge, p.isEdgeGuard, p.isVipLocked, p.isParkourReady].map(Boolean),
+        usesPopulation: p.usesPopulation, gifted: p.gifted,
+        flyToX: p.flyToX, flyToY: p.flyToY,
+        flags: [p.isBaseLocked, p.isEdgeGuard, p.isParkourReady].map(Boolean),
         p0: { x: p.p0.x, y: p.p0.y },
         p1: { x: p.p1.x, y: p.p1.y },
         grips: p.grips.map((g) => (g.kind === 'anchor'
           ? { kind: 'anchor', anchorId: g.anchor.id, myPart: g.myPart, restLen: g.restLen }
-          : { kind: g.kind, targetId: g.targetId, targetPart: g.targetPart, myPart: g.myPart, restLen: g.restLen, side: g.side || 0, chainIdx: g.chainIdx || 0 })),
+          : { kind: g.kind, targetId: g.targetId, targetPart: g.targetPart, myPart: g.myPart, restLen: g.restLen, side: g.side || 0, triangle: g.triangle })),
       })),
     };
   }
 
-  unitCost(typeId) {
-    return PASSENGER_META[typeId]?.cost ?? PASSENGER_META[typeId]?.weight ?? 1;
+  maxPopulation() {
+    return this.level.maxPop;
   }
 
-  maxBudget() {
-    if (this.level.fixedBudget) return this.level.maxWeight;
-    return (this.level.maxWeight || 12) + (this.bonusWeight || 0);
+  remainingPopulation() {
+    return this.populationLeft;
   }
 
-  usedBudget() {
-    return _mx(0, this.maxBudget() - (this.budgetLeft || 0));
-  }
-
-  remainingBudget() {
-    return _mx(0, this.budgetLeft || 0);
-  }
-
-  baseSeats() {
-    return this.maxBudget();
-  }
-
-  maxSeats() {
-    return this.maxBudget();
-  }
-
-  usedSeats() {
-    return this.usedBudget();
-  }
-
-  remainingSeats() {
-    return this.remainingBudget();
-  }
-
-  canAffordCoins(typeId) {
-    return (this.budgetLeft || 0) >= this.unitCost(typeId);
-  }
-
-  canAffordPlace(typeId) {
-    return this.canAffordCoins(typeId);
-  }
-
-  /** Unified Single-Budget aliases */
-  maxWeight() {
-    return this.maxBudget();
-  }
-
-  usedWeight() {
-    return this.usedBudget();
-  }
-
-  remainingWeight() {
-    return this.remainingBudget();
-  }
-
-  canAffordWeight(typeId) {
-    return this.canAffordCoins(typeId);
-  }
-
-  addBonusWeight(delta = 3, mode = 'ticket') {
-    if (this.level.fixedBudget || !this.isBoardingPhase()) return false;
-    if (mode === 'ticket' && this.ticketReinforceUsed) return false;
-    if (mode === 'ad' && this.reinforcedUsed) return false;
-    if (mode === 'ticket') this.ticketReinforceUsed = true;
-    else this.reinforcedUsed = true;
-    this.bonusWeight = (this.bonusWeight || 0) + delta;
-    this.budgetLeft = (this.budgetLeft || 0) + delta;
-    this._ep({ type: 'bonusWeight', delta, mode });
-    return true;
-  }
-
-  /** Keep layout on retry: restore formation without shield & add +3 Budget & +1 Stock */
-  restoreDepartSnapshotToLoading({ withReinforce = true, bonusWeight = 3 } = {}) {
-    if (this.level.fixedBudget) withReinforce = false;
+  /** Restore the departure formation and its occupied population slots. */
+  restoreDepartSnapshotToLoading() {
     const snap = this.departSnapshot;
     if (!snap || !snap.people.length) return false;
     this.phase = 'loading';
@@ -1805,309 +1547,144 @@ export class World {
     this.skywalkAwards.clear();
     this.skywalkDepartures.clear();
     this.resetArrivalFeedback();
-    this.tallRescueCount = 0; this.tunnelBonkTotal = 0;
+    this.tunnelBonkTotal = 0;
     this.tunnelAlert = null;
     this.bridgeBank = null;
     this.jumpCooldown = 0; this.jumpBoostTimer = 0; this.jumpBufferTimer = 0;
-    this.bridgeRunCount = 0; this.doorRescueCount = 0; this.rampSuperJumpCount = 0; this.perfectJumpCount = 0;
-    this.comboCount = 0; this.peakCombo = 0; this.closeCallCount = 0; this._passedTunnels.clear(); this._struckTunnels.clear();
+    this.bridgeRunCount = 0; this.rampSuperJumpCount = 0; this.perfectJumpCount = 0;
+    this.comboCount = 0; this.peakCombo = 0; this.closeCallCount = 0; this._passedTunnels.clear(); this._struckTunnels.clear(); this._tightTunnels.clear();
     this.duckCharge = 0; this.coilWindow = 0; this.coilJumpCount = 0;
     this.balancedStart = false; this.bellyBounceCount = 0;
-    this.hitchhikers = this._buildHitchhikers(this.level); this.hitchhikersPicked = 0; this.hitchhikerFare = 0; this.hitchhikerScore = 0;
     this.passingTrains = this._buildPassingTrains(this.level); this.passingAlert = null; this.passingActive = null;
     this.resetMail();
     this.skyRings = this._buildSkyRings(this.level); this.skyRingsCollected = 0; this.skyRingFare = 0;
     this.finalCount = 0; this.finalScore = 0; this.mechanicBonusScore = 0;
     this.scoreReceipt = null;
-    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.feverBonusFare = 0; this.hairlineCount = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
+    this.flawless = false; this.feverTimer = 0; this.feverCount = 0; this.hairlineCount = 0; this.clutchSaveCount = 0; this.clutchSaveFare = 0; this.strikeCount = 0;
     this.stationLine = [];
-    if (snap.pool) this.pool = { ...snap.pool };
-    if (snap.runCards) {
-      this.budgetLeft = snap.budgetLeft;
-      this.bonusWeight = snap.bonusWeight;
-      this.runCards = snap.runCards.map(card => ({ ...card }));
-      this.activeSlotIdx = snap.activeSlotIdx;
-      this._squadFilter = this.runCards[this.activeSlotIdx]?.typeId || this.getInitialSquad();
-      this.adBankUsed = snap.adBankUsed;
-      this.reinforcedUsed = snap.reinforcedUsed;
-      this.ticketReinforceUsed = snap.ticketReinforceUsed;
-    }
+    this.populationLeft = snap.populationLeft;
+    this.boardingGift = snap.boardingGift && { ...snap.boardingGift };
+    this.squadFilter = this.runCards[snap.activeSlotIdx].typeId;
     this.gear.superGrip = false; this.gear.airbagCharges = snap.airbagCharges || 0;
     this.people = snap.people.map((sp) => ({
       id: sp.id, typeId: sp.typeId, cardId: sp.cardId || null,
-      spec: TYPE_MAP[sp.typeId], flying: false, flyT: 0, flyDur: 0.13, flyFromX: 0, flyFromY: 0, flyToX: 0, flyToY: 0,
+      spec: TYPE_MAP[sp.typeId], flying: false, flyT: 0, flyDur: 0.13, flyFromX: 0, flyFromY: 0, flyToX: sp.flyToX, flyToY: sp.flyToY,
       p0: { x: sp.p0.x, y: sp.p0.y, ox: sp.p0.x, oy: sp.p0.y },
       p1: { x: sp.p1.x, y: sp.p1.y, ox: sp.p1.x, oy: sp.p1.y },
       grips: sp.grips.map((g) => (g.kind === 'anchor'
         ? (ANCHOR_MAP[g.anchorId] ? { kind: 'anchor', anchor: ANCHOR_MAP[g.anchorId], myPart: g.myPart, restLen: g.restLen, strain: 0, breakT: 0 } : null)
-        : { kind: g.kind, targetId: g.targetId, targetPart: g.targetPart, myPart: g.myPart, restLen: g.restLen, side: g.side || 0, chainIdx: g.chainIdx || 0, strain: 0, breakT: 0 })).filter(Boolean),
-      onSideWall: sp.onSideWall, onUnderCarriage: Boolean(sp.onUnderCarriage),
+        : { kind: g.kind, targetId: g.targetId, targetPart: g.targetPart, myPart: g.myPart, restLen: g.restLen, side: g.side || 0, triangle: g.triangle, strain: 0, breakT: 0 })).filter(Boolean),
       hyperShop: Boolean(sp.hyperShop),
-      doorRailY: sp.doorRailY, boardingCost: sp.boardingCost, boardingStock: sp.boardingStock, isHitchhiker: sp.isHitchhiker,
+      usesPopulation: sp.usesPopulation, gifted: sp.gifted,
       airTime: 0, fallen: false, bridgeRun: null, returning: false, returnContact: false,
       screamed: false, perfect: true, strainMax: 0, mood: 'happy', tiltHint: 0,
-      isBaseLocked: Boolean(sp.flags && sp.flags[0]), isDoorHook: Boolean(sp.flags && sp.flags[1]),
-      isCrossBridge: Boolean(sp.flags && sp.flags[2]), isEdgeGuard: Boolean(sp.flags && sp.flags[3]),
-      isVipLocked: Boolean(sp.flags && sp.flags[4]), isParkourReady: Boolean(sp.flags && sp.flags[5]),
+      isBaseLocked: sp.flags[0], isEdgeGuard: sp.flags[1], isParkourReady: sp.flags[2], geckoMode: sp.geckoMode,
     }));
     this._indexDirty = true;
     this.departSnapshot = null;
     this.undoStack.length = 0;
     this.lastLaunchTime = this.time || 0;
-    if (withReinforce) {
-      this.bonusWeight = (this.bonusWeight || 0) + bonusWeight;
-      this.budgetLeft = (this.budgetLeft || 0) + bonusWeight;
-      for (const s of (this.runCards || [])) {
-        s.stock = (s.stock || 0) + 1;
-        s.maxStock = _mx(s.maxStock || 0, s.stock);
-        this.pool[s.typeId] = (this.pool[s.typeId] || 0) + 1;
-      }
-      if (!this.runCards || !this.runCards.length) {
-        for (const tid of (this.level.unlockedTypes || ['thin'])) {
-          this.pool[tid] = (this.pool[tid] || 0) + 1;
-        }
-      }
-    }
-    this._manualFilter = false;
-    this._ep({ type: 'restoreLoading', bonusWeight: withReinforce ? bonusWeight : 0 });
+    this._ep({ type: 'restoreLoading' });
     return true;
   }
 
-  getStock(typeId) {
-    if (this.level.fixedBudget) return this.getRoleCard(typeId) ? Math.floor(this.remainingBudget() / this.unitCost(typeId)) : 0;
-    if (Array.isArray(this.runCards) && this.runCards.length > 0 && !this.draftMode) {
-      let sum = 0;
-      for (const s of this.runCards) {
-        if (s.typeId === typeId) sum += _mx(0, s.stock || 0);
-      }
-      if (sum > 0 || this.runCards.some((s) => s.typeId === typeId)) return sum;
-    }
-    return _mx(0, this.pool[typeId] || 0);
+  giftCount(role) {
+    return this.boardingGift?.role === role ? this.boardingGift.count : 0;
   }
 
   canDeploy(typeId) {
-    return this.getStock(typeId) > 0 && this.canAffordWeight(typeId);
-  }
-
-  takeNextType() {
-    const unlocked = (this.level && this.level.unlockedTypes) || ['thin'];
-    let want = (this.squadFilter && this.squadFilter !== 'mix' && unlocked.includes(this.squadFilter))
-      ? this.squadFilter
-      : unlocked[0];
-    if (!this.canDeploy(want)) return null;
-    if (!this.level.fixedBudget) this.pool[want] = _mx(0, (this.pool[want] || 0) - 1);
-    return want;
+    return (this.remainingPopulation() > 0 || this.giftCount(typeId) > 0) && Boolean(this.getRoleCard(typeId));
   }
 
   undoLastBatch() {
     if (!this.isBoardingPhase() || !this.undoStack.length || this.grabbedPerson) return 0;
     const batch = this.undoStack.pop();
-    const idSet = new Set(batch.ids);
+    const ids = new Set(batch.ids);
     let restored = 0;
     const keep = p => {
-      if (!idSet.has(p.id)) return true;
-      if (!this.level.fixedBudget && p.boardingStock !== false) this.pool[p.typeId] = (this.pool[p.typeId] || 0) + 1;
+      if (!ids.has(p.id)) return true;
+      this.detachCrew(p);
+      this.refundCrew(p);
       restored++;
       return false;
     };
     this.people = this.people.filter(keep);
     this.stationLine = this.stationLine.filter(keep);
     this._indexDirty = true;
-    if (restored > 0) {
-      if (batch.preState) {
-        this.budgetLeft = batch.preState.budgetLeft;
-        if (Array.isArray(batch.preState.slotStocks) && Array.isArray(this.runCards)) {
-          for (let i = 0; i < this.runCards.length && i < batch.preState.slotStocks.length; i++) {
-            this.runCards[i].stock = batch.preState.slotStocks[i];
-          }
-          for (const tid of Object.keys(this.pool)) this.pool[tid] = 0;
-          for (const s of this.runCards) this.pool[s.typeId] = (this.pool[s.typeId] || 0) + s.stock;
-        }
-        this.activeSlotIdx = batch.preState.activeSlotIdx;
-        this._squadFilter = batch.preState.squadFilter;
-      } else {
-        if (batch.spentCoins) this.budgetLeft = (this.budgetLeft || 0) + batch.spentCoins;
-        if (!this._burstLocked) {
-          this._burstSize = _mx(1, _mn(3, batch.waveSize || restored));
-        }
-      }
-      this.poolDepletedNotified = false;
-      this._ep({ type: 'undo', count: restored });
-    }
+    if (restored > 0) this._ep({ type: 'undo', count: restored });
     return restored;
   }
 
-  _activeLoadoutSlotFor(tid, { free = false } = {}) {
-    if (!Array.isArray(this.runCards) || !this.runCards.length) return null;
-    const cur = this.runCards[this.activeSlotIdx];
-    if (cur && cur.typeId === tid && (this.level.fixedBudget || cur.stock > 0) && (free || this.remainingBudget() >= cur.cost)) {
-      return cur;
+  previewFormation(targetX, targetY, { free = false, moved = null, typeId = this.squadFilter } = {}) {
+    const tid = moved?.typeId ?? typeId;
+    if (!TYPE_MAP[tid] || (!moved && !free && !this.canDeploy(tid))) return [];
+    const snap = this.snapToLegoSlot(targetX, targetY, tid, moved);
+    const x = snap?.x ?? targetX, y = snap?.y ?? targetY;
+    const gap = this.level.roofGap;
+    if (tid === _T1 && !snap?.shoulderPair && !snap?.support && gap && x >= gap.minX && x <= gap.maxX) {
+      return [{ typeId: tid, x, y, blocked: true, warning: 'TOO HEAVY!' }];
     }
-    return this.runCards.find(s => s.typeId === tid && (this.level.fixedBudget || s.stock > 0) && (free || this.remainingBudget() >= s.cost)) || null;
+    if (!snap?.blocked && this.checkPlacementTaboo(x, y, tid) === 'NO GRIP ON GAP!') return [];
+    return [{ typeId: tid, x, y, ...snap, snapped: Boolean(snap) }];
   }
 
-  previewFormation(targetX, targetY, { free = false } = {}) {
-    const unlocked = (this.level && this.level.unlockedTypes) || ['thin'];
-    const tid = (this.squadFilter && this.squadFilter !== 'mix' && unlocked.includes(this.squadFilter))
-      ? this.squadFilter : unlocked[0];
-    const rSlot = this._activeLoadoutSlotFor(tid, { free });
-    if (!free && !rSlot && !this.canDeploy(tid)) return [];
-    const sn = this.snapToLegoSlot(targetX, targetY, tid);
-    if (this.level.fixedBudget && tid === _S4 && !sn) return [];
-    if (this.checkPlacementTaboo(sn?.x ?? targetX, sn?.y ?? targetY, tid) === 'NO GRIP ON GAP!') return [];
-    const rc = rSlot || this.getRoleCard(tid);
-    return [{
-      typeId: tid, x: sn?.x ?? targetX, y: sn?.y ?? targetY, snapped: Boolean(sn), support: sn?.support,
-      door: Boolean(sn && tid === 'acrobat' && (this.level.fixedBudget || sn.slot?.label?.startsWith('DOOR'))),
-    }];
-  }
-
-  launchAt(targetX, targetY, angleHint = 0, { free = false } = {}) {
-    if (!this.isBoardingPhase()) return 0;
-    if (!free && this.level.fixedBudget && !this.canDeploySlot(this.activeSlotIdx)) return 0;
-    if (!free && !this.level.fixedBudget && this.poolTotal() <= 0) {
-      if (!this.poolDepletedNotified) {
-        this.poolDepletedNotified = true;
-        this._ep({ type: 'poolEmpty' });
-      }
-      return 0;
-    }
-
+  launchAt(targetX, targetY, angleHint = 0, { free = false, typeId = this.squadFilter } = {}) {
+    if (!this.isBoardingPhase() || (!free && !this.canDeploy(typeId))) return 0;
     const cx = _mx(-TRAIN.halfW - 55, _mn(TRAIN.halfW + 65, targetX));
     const cy = _mx(-440, _mn(-22, targetY));
-    const formation = this.previewFormation(cx, cy, { free });
-    if (!formation.length) return 0;
+    const [slot] = this.previewFormation(cx, cy, { free, typeId });
+    if (!slot) return 0;
+    if (slot.warning) this._ep({ type: 'legoTaboo', typeId, text: slot.warning, warningTarget: slot.warningTarget, x: cx, y: cy - 14 });
+    if (slot.blocked) return 0;
 
-    const draftSnap = null;
-    const preState = {
-      budgetLeft: this.budgetLeft || 0,
-      slotStocks: this.level.fixedBudget ? null : this.runCards.map(s => s.stock),
-      activeSlotIdx: this.activeSlotIdx || 0,
-      squadFilter: this._squadFilter,
-    };
-
-    let launched = 0;
-    let launchedScore = 0;
-    let spentCoins = 0;
-    const batchIds = [];
-
-    for (const slot of formation) {
-      let typeId = null;
-      let cardId = null;
-      let spentStock = true;
-      const hyperShop = false;
-      const unlocked = (this.level && this.level.unlockedTypes) || ['thin'];
-      const wantType = (this.squadFilter && this.squadFilter !== 'mix' && unlocked.includes(this.squadFilter))
-        ? this.squadFilter
-        : unlocked[0];
-      const rSlot = this._activeLoadoutSlotFor(wantType, { free });
-      if (rSlot) {
-        if (!free && (this.budgetLeft || 0) < rSlot.cost) break;
-        typeId = rSlot.typeId;
-        cardId = rSlot.cardId;
-        if (!this.level.fixedBudget) {
-          rSlot.stock--;
-          this.pool[typeId]--;
-        }
-        if (!free) {
-          this.budgetLeft = _mx(0, (this.budgetLeft || 0) - rSlot.cost);
-          spentCoins += rSlot.cost;
-        }
-      } else {
-        if (free) {
-          typeId = wantType;
-          spentStock = !this.level.fixedBudget && this.getStock(typeId) > 0;
-          if (spentStock) this.pool[typeId]--;
-        } else {
-          typeId = this.takeNextType();
-        }
-        if (!typeId) break;
-        const rc = this.getRoleCard(typeId);
-        cardId = rc?.cardId || null;
-        if (!free) {
-          const uCost = this.unitCost(typeId);
-          this.budgetLeft = _mx(0, (this.budgetLeft || 0) - uCost);
-          spentCoins += uCost;
-        }
-      }
-
-      const spec = TYPE_MAP[typeId];
-      const startX = slot.x;
-      const startY = 24;
-      const pid = this.nextPersonId++;
-      this.people.push({
-        id: pid,
-        typeId,
-        cardId,
-        hyperShop,
-        boardingCost: free ? 0 : (rSlot?.cost ?? this.unitCost(typeId)),
-        boardingStock: spentStock,
-        spec,
-        flying: true,
-        flyT: 0,
-        flyDur: 0.12,
-        shoulder: slot.support,
-        flyFromX: startX,
-        flyFromY: startY,
-        flyToX: _mx(-TRAIN.halfW - 44, _mn(TRAIN.halfW + 52, slot.x)),
-        flyToY: _mx(-430, _mn(-22, slot.y)),
-        p0: { x: startX, y: startY, ox: startX, oy: startY },
-        p1: { x: startX, y: startY - spec.bone, ox: startX, oy: startY - spec.bone },
-        grips: [],
-        onSideWall: false,
-        onUnderCarriage: false,
-        airTime: 0,
-        airSpin: 0,
-        lastAng: null,
-
-        fallen: false,
-        bridgeRun: null, returning: false, returnContact: false,
-        screamed: false,
-        perfect: false,
-        strainMax: 0,
-        mood: 'happy',
-        tiltHint: angleHint,
-      });
-      batchIds.push(pid);
-      this.spawnedTotal++;
-      this._indexDirty = true;
-      launched++;
-      launchedScore += spec.scoreWeight;
-    }
-
-    if (launched > 0) {
-      this.lastLaunchTime = this.time || 0;
-      this.undoStack.push({ ids: batchIds, waveSize: launched, draftSnap, spentCoins, preState });
-      if (!this.level.fixedBudget && this.undoStack.length > 24) this.undoStack.shift();
-      this._ep({ type: 'launch', count: launched, score: launchedScore, x: cx, y: cy, perfect: false, spentCoins });
-
-      this.coinPopTimer = 0.28;
-      if (Array.isArray(this.runCards) && this.runCards.length) {
-        const curSlot = this.runCards[this.activeSlotIdx];
-        if (!curSlot || !this.canDeploySlot(this.activeSlotIdx)) {
-          const nextIdx = this.runCards.findIndex((_, i) => this.canDeploySlot(i));
-          const fallbackIdx = curSlot && curSlot.stock <= 0 ? this.runCards.findIndex((s) => s.stock > 0) : -1;
-          const pickIdx = nextIdx >= 0 ? nextIdx : fallbackIdx;
-          if (pickIdx >= 0 && pickIdx !== this.activeSlotIdx) {
-            this.activeSlotIdx = pickIdx;
-            this._squadFilter = this.runCards[pickIdx].typeId;
-            this._ep({ type: 'autoSwitch', typeId: this._squadFilter, cardId: this.runCards[pickIdx].cardId });
-          }
-        }
-      } else if (this.squadFilter && this.squadFilter !== 'mix' && (this.getStock(this.squadFilter) <= 0 || !this.canDeploy(this.squadFilter))) {
-        const unlocked = (this.level && this.level.unlockedTypes) || ['thin'];
-        const nextAvail = unlocked.find((id) => this.canDeploy(id)) || (this.getStock(this.squadFilter) <= 0 ? unlocked.find((id) => this.getStock(id) > 0) : null);
-        if (nextAvail && nextAvail !== this.squadFilter) {
-          this._squadFilter = nextAvail;
-          this._ep({ type: 'autoSwitch', typeId: nextAvail });
-        }
-      }
-      if (!this.level.fixedBudget && this.poolTotal() === 0 && !this.poolDepletedNotified) {
-        this.poolDepletedNotified = true;
-        this._ep({ type: 'poolEmpty' });
-      }
-    }
-    return launched;
+    const gifted = !free && this.giftCount(typeId) > 0;
+    const usesPopulation = !free && !gifted;
+    const spec = TYPE_MAP[typeId];
+    const startX = slot.x;
+    const startY = 24;
+    const id = this.nextPersonId++;
+    this.people.push({
+      id,
+      typeId,
+      cardId: this.getRoleCard(typeId)?.cardId || null,
+      usesPopulation, gifted,
+      spec,
+      flying: true,
+      flyT: 0,
+      flyDur: 0.12,
+      shoulder: slot.support,
+      cableSeat: slot.cableSeat,
+      shoulderPair: slot.shoulderPair,
+      geckoMode: slot.geckoMode,
+      geckoLinks: slot.links,
+      flyFromX: startX,
+      flyFromY: startY,
+      flyToX: _mx(-TRAIN.halfW - 44, _mn(TRAIN.halfW + 52, slot.x)),
+      flyToY: _mx(-430, _mn(-22, slot.y)),
+      p0: { x: startX, y: startY, ox: startX, oy: startY },
+      p1: { x: startX, y: startY - spec.bone, ox: startX, oy: startY - spec.bone },
+      grips: [],
+      airTime: 0,
+      airSpin: 0,
+      lastAng: null,
+      fallen: false,
+      bridgeRun: null,
+      returning: false,
+      returnContact: false,
+      screamed: false,
+      perfect: false,
+      strainMax: 0,
+      mood: 'happy',
+      tiltHint: angleHint,
+    });
+    if (gifted) this.boardingGift.count--;
+    if (usesPopulation) this.populationLeft--;
+    this.spawnedTotal++;
+    this._indexDirty = true;
+    this.lastLaunchTime = this.time || 0;
+    this.undoStack.push({ ids: [id] });
+    this._ep({ type: 'launch', count: 1, score: spec.scoreWeight, x: cx, y: cy, perfect: false });
+    return 1;
   }
 
   depart() {
@@ -2156,42 +1733,27 @@ export class World {
 
   finishFly(p) {
     p.flying = false;
-    let nearDoor = false;
-    if (p.spec.sideCling && p.flyToY > TRAIN.roofY + 8 && p.flyToY < TRAIN.floorY - 6) {
-      for (let i = 0; i < DOOR_BAR_XS.length; i++) {
-        if (_ab(p.flyToX - DOOR_BAR_XS[i]) <= 58) { nearDoor = true; break; }
-      }
-    }
-    // 隐藏「我应该在车底」彩蛋位：点在车底两轮组之间可直接扒在车底盘！
-    const underCar = !nearDoor && p.flyToY >= -52 && _ab(p.flyToX) <= 108;
-    p.onSideWall = nearDoor;
-    p.doorRailY = nearDoor ? p.flyToY : null;
-    p.onUnderCarriage = underCar;
-
-    if (underCar) {
-      const ux = _mx(-78, _mn(78, p.flyToX));
-      const uy = TRAIN.floorY + 6;
-      const halfB = _mn(18, p.spec.bone * 0.45);
-      p.p0.x = ux - halfB; p.p0.y = uy;
-      p.p1.x = ux + halfB; p.p1.y = uy;
-      p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
-      p.p1.ox = p.p1.x; p.p1.oy = p.p1.y;
-      this.attachInitialGrips(p);
-      this._ep({
-        type: 'grab', x: ux, y: uy, grips: p.grips.length,
-        typeId: p.typeId, onSideWall: false, onUnderCarriage: true, scoreWeight: p.spec.scoreWeight,
-      });
+    const byId = this.syncPeopleIndex();
+    const canSupport = base => base && onTrain(base) && !base.grabbed && !base.flying && base.typeId !== _T3 &&
+      (p.typeId !== _T1 || base.typeId === _T1) && (base.geckoMode !== 'tie' || p.cableSeat) &&
+      (!p.cableSeat || this.isRoofCable(base, byId));
+    const bases = p.shoulderPair?.map(link => byId.get(link.id)).filter(canSupport);
+    const support = bases?.[0] ?? byId.get(p.shoulder);
+    if (p.typeId === _T3 && !canSupport(support)) {
+      p.fallen = true;
+      this.refundCrew(p);
+      this._ep({ type: 'legoTaboo', typeId: _T3, text: 'MY SHOES!', x: p.flyToX, y: p.flyToY });
       return;
     }
 
-    const safe = nearDoor
+    const horizontal = p.geckoMode === 'span' || p.geckoMode === 'tie';
+    const safe = horizontal
       ? { x: p.flyToX, y: p.flyToY }
       : this.pushOutOfTrain(p.flyToX, p.flyToY, p.spec.r0);
-
-    p.p0.x = safe.x;
+    p.p0.x = safe.x - (horizontal ? p.spec.bone / 2 : 0);
     p.p0.y = safe.y;
-    p.p1.x = safe.x + (p.tiltHint || 0) * 6;
-    p.p1.y = safe.y - p.spec.bone;
+    p.p1.x = safe.x + (horizontal ? p.spec.bone / 2 : (p.tiltHint || 0) * 6);
+    p.p1.y = horizontal ? safe.y : safe.y - p.spec.bone;
     // 去掉隐形节拍随机差速，保持每次落手物理手感 100% 稳定可预期
     p.p0.ox = p.p0.x;
     p.p0.oy = p.p0.y - 0.22;
@@ -2199,13 +1761,20 @@ export class World {
     p.p1.oy = p.p1.y - 0.22;
 
     this.attachInitialGrips(p);
-    const support = this.syncPeopleIndex().get(p.shoulder);
-    if (support && onTrain(support)) {
+    const shoulderGrip = (base, side, restLen, triangle = false, cable = false) =>
+      ({ kind: 'shoulder', targetId: base.id, myPart: 0, targetPart: cable ? 2 : 1,
+        side, restLen, triangle, strain: 0, breakT: 0 });
+    if (bases?.length === 2) {
+      p.grips = bases.map((base, i) => shoulderGrip(base, i === 0 ? -1 : 1, p.typeId === _T3
+        ? _mx(10, _ab(base.p1.x - p.p0.x) - 3)
+        : _mx(16, _hy(base.p1.x - p.p0.x, base.p1.y - p.p0.y) - 1.5), true));
+    } else if (canSupport(support)) {
       const linkedShoulder = support.grips.find(g => g.kind === 'shoulder');
       const side = linkedShoulder ? -(linkedShoulder.side || 1) : (support.p0.x > 0 ? -1 : 1);
-      p.grips = [{ kind: 'shoulder', targetId: support.id, myPart: 0, targetPart: 1, side, restLen: 3, strain: 0, breakT: 0 }];
+      p.grips = [shoulderGrip(support, side, 3, false, p.cableSeat)];
     }
-    p.shoulder = null;
+    p.shoulder = p.shoulderPair = null;
+    p.cableSeat = false;
     this.evaluateLegoPlacement(p);
     this._ep({
       type: 'grab',
@@ -2213,7 +1782,6 @@ export class World {
       y: safe.y,
       grips: p.grips.length,
       typeId: p.typeId,
-      onSideWall: nearDoor,
       scoreWeight: p.spec.scoreWeight,
       legoTag: p.legoTag || '',
       tabooTag: p.tabooTag || '',
@@ -2226,119 +1794,26 @@ export class World {
     p.legoTag = '';
     p.tabooTag = '';
     p.isBaseLocked = false;
-    p.isDoorHook = false;
-    p.isCrossBridge = false;
     p.isEdgeGuard = false;
-    p.isVipLocked = false;
     p.isParkourReady = false;
-    const byId = this.syncPeopleIndex();
-
     if (p.typeId === _T1) {
-      // 胖叔技巧：底层千斤顶 vs 禁忌：高处压塌瘦猴
-      let crushedThin = null;
-      for (let i = 0; i < this.people.length; i++) {
-        const o = this.people[i];
-        if (o.id === p.id || o.fallen || o.flying || o.onSideWall) continue;
-        if ((o.typeId === _T0 || o.typeId === _T3) && o.p0.y > p.p0.y + 10 && _ab(o.p0.x - p.p0.x) < 34) {
-          crushedThin = o;
-          break;
-        }
-      }
-      if (crushedThin && p.p0.y < TRAIN.roofY - 34) {
-        p.tabooTag = 'TOO HEAVY ON TOP!';
-        crushedThin.strainMax = _mx(crushedThin.strainMax, 0.88);
-        this._ep({
-          type: 'legoTaboo',
-          typeId: 'fat',
-          text: 'TOO HEAVY ON TOP!',
-          x: p.p0.x,
-          y: p.p1.y - 14,
-        });
-      } else if (p.p0.y >= TRAIN.roofY - 36) {
+      const shoulders = p.grips.filter(g => g.kind === 'shoulder');
+      if (shoulders.length === 2) p.legoTag = 'PYRAMID LOCKED!';
+      else if (shoulders.length === 1) p.legoTag = 'WOBBLY STACK';
+      else if (p.p0.y >= TRAIN.roofY - 36) {
         p.isBaseLocked = true;
         p.legoTag = p.p0.x >= 95 ? 'FRONT ANCHOR!' : 'BASE LOCKED!';
         this.legoSnapCount = (this.legoSnapCount || 0) + 1;
       }
     } else if (p.typeId === _S4) {
-      if (p.onSideWall) {
-        p.isDoorHook = true;
-        p.legoTag = 'DOOR GRIP!';
-        this.legoSnapCount = (this.legoSnapCount || 0) + 1;
-      } else if (_ab(p.p0.x) < 105 && p.p0.y >= TRAIN.roofY - 45) {
-        p.tabooTag = 'TRY THE DOORS!';
-        this._ep({
-          type: 'legoTaboo',
-          typeId: 'acrobat',
-          text: 'TRY THE DOORS!',
-          x: p.p0.x,
-          y: p.p1.y - 14,
-        });
-      }
-    } else if (p.typeId === _T2) {
-      let minGripX = p.p0.x;
-      let maxGripX = p.p0.x;
-      for (let gi = 0; gi < p.grips.length; gi++) {
-        const g = p.grips[gi];
-        if (g.kind === 'anchor') {
-          minGripX = _mn(minGripX, g.anchor.x);
-          maxGripX = _mx(maxGripX, g.anchor.x);
-        } else {
-          const t = byId.get(g.targetId);
-          if (t) {
-            minGripX = _mn(minGripX, t.p0.x);
-            maxGripX = _mx(maxGripX, t.p0.x);
-          }
-        }
-      }
-      const gap = this.level && this.level.roofGap;
-      const bridgesGap = Boolean(gap && p.p0.x >= gap.minX && p.p0.x <= gap.maxX && Math.abs(p.p0.y - TRAIN.roofY) < 57);
-      if (maxGripX - minGripX >= 36 || bridgesGap || p.grips.length >= 2) {
-        p.isCrossBridge = true;
-        p.legoTag = bridgesGap ? 'GAP BRIDGED!' : 'CABLE LOCKED!';
-        this.legoSnapCount = (this.legoSnapCount || 0) + 1;
+      if (p.geckoMode === 'span') {
+        p.legoTag = 'GAP BRIDGED!';
+      } else if (p.geckoMode === 'tie') {
+        p.legoTag = 'CABLE LOCKED!';
       }
     } else if (p.typeId === _T3) {
-      let onFat = false;
-      let leftGuard = false;
-      let rightGuard = false;
-      for (let i = 0; i < this.people.length; i++) {
-        const o = this.people[i];
-        if (o.id === p.id || o.fallen || o.flying || o.onSideWall) continue;
-        if (o.typeId === _T1 && _hy(o.p1.x - p.p0.x, o.p1.y - p.p0.y) <= 46) onFat = true;
-        if (o.p0.x < p.p0.x - 12 && _ab(o.p0.y - p.p0.y) < 48) leftGuard = true;
-        if (o.p0.x > p.p0.x + 12 && _ab(o.p0.y - p.p0.y) < 48) rightGuard = true;
-      }
-      if (onFat || (leftGuard && rightGuard)) {
-        p.isVipLocked = true;
-        p.legoTag = onFat ? 'ROYAL THRONE!' : 'GUARDED VIP!';
-        this.legoSnapCount = (this.legoSnapCount || 0) + 1;
-        for (let i = 0; i < this.people.length; i++) {
-          const o = this.people[i];
-          if (o.id === p.id || o.fallen || o.flying || o.onSideWall) continue;
-          const d = _hy(o.p1.x - p.p0.x, o.p1.y - p.p0.y);
-          if (d <= 54 && o.grips.length < o.spec.maxGrips + 1) {
-            p.grips.push({
-              kind: 'person',
-              targetId: o.id,
-              targetPart: 1,
-              myPart: 0,
-              restLen: _mx(12, d * 0.85),
-              strain: 0,
-              breakT: 0,
-            });
-            break;
-          }
-        }
-      } else if (p.p0.x >= 145 && !rightGuard && p.p0.y >= TRAIN.roofY - 30) {
-        p.tabooTag = 'SLIPPERY EDGE!';
-        this._ep({
-          type: 'legoTaboo',
-          typeId: 'vip',
-          text: 'TOO SLIPPERY HERE!',
-          x: p.p0.x,
-          y: p.p1.y - 14,
-        });
-      }
+      p.royalSeat = this.royalSeat(p);
+      p.legoTag = p.royalSeat === 'iron' ? 'IRON PALANQUIN!' : p.royalSeat === 'soft' ? 'CABLE PALANQUIN!' : 'ROYAL BALANCE!';
     } else if (p.typeId === _T0) {
       if (p.p0.y < TRAIN.roofY - 34) {
         p.isParkourReady = true;
@@ -2358,34 +1833,32 @@ export class World {
   }
 
   attachInitialGrips(p) {
+    // The King can only retain a placed shoulder connection.
+    if (p.typeId === _T3) return;
     const spec = p.spec;
     const cands = [];
     const gap = this.level && this.level.roofGap;
-    if (gap && p.typeId === _T2 && p.p0.x >= gap.minX && p.p0.x <= gap.maxX && Math.abs(p.p0.y - TRAIN.roofY) < 57) {
-      const roof = TRAIN_ANCHORS.filter(a => a.kind === 'roof');
-      const edges = [roof.findLast(a => a.x < gap.minX), roof.find(a => a.x > gap.maxX)];
-      if (edges.every(Boolean)) {
-        p.grips = edges.map(anchor => ({ kind: 'anchor', anchor, myPart: 0,
-          restLen: Math.hypot(anchor.x - p.p0.x, anchor.y - p.p0.y), strain: 0, breakT: 0 }));
-        return;
-      }
+    if (p.geckoLinks?.length === 2) {
+      const span = p.geckoMode === 'span';
+      p.grips = p.geckoLinks.map((link, i) => {
+        const point = i === 0 ? p.p0 : p.p1;
+        const joint = span ? { kind: 'anchor', anchor: link } : { kind: 'tie', targetId: link.id, targetPart: 1 };
+        return { ...joint, myPart: i, restLen: _mx(8, _hy(link.x - point.x, link.y - point.y)), strain: 0, breakT: 0 };
+      });
+      return;
     }
 
     for (let i = 0; i < TRAIN_ANCHORS.length; i++) {
       const a = TRAIN_ANCHORS[i];
-      if (a.kind === 'door' && !spec.sideCling) continue;
-      if (a.kind === 'under' && !p.onUnderCarriage) continue;
-      if (p.onUnderCarriage && a.kind !== 'under') continue;
-      if (p.onSideWall && a.kind !== 'door') continue;
-      // 车顶通风天窗断口区无车顶锚点，倒逼玩家用竹竿跨缝拉索！
+      // 车顶断口没有中间锚点。
       if (gap && a.kind === 'roof' && a.x >= gap.minX && a.x <= gap.maxX) continue;
       const d0 = _hy(a.x - p.p0.x, a.y - p.p0.y);
       const d1 = _hy(a.x - p.p1.x, a.y - p.p1.y);
       const bestD = _mn(d0, d1);
-      const reach = p.onUnderCarriage ? 115 : ((a.kind === 'door' && spec.sideCling) ? 88 : spec.gripRange * 1.15);
+      const reach = spec.gripRange * 1.15;
       if (bestD <= reach) {
         cands.push({
-          priority: a.kind === 'door' || a.kind === 'under' ? bestD * 0.4 : bestD * 0.72,
+          priority: bestD * 0.72,
           grip: {
             kind: 'anchor',
             anchor: a,
@@ -2398,39 +1871,37 @@ export class World {
       }
     }
 
-    if (!p.onSideWall && !p.onUnderCarriage) {
-      for (let i = 0; i < this.people.length; i++) {
-        const o = this.people[i];
-        if (o.id === p.id || o.flying || !onTrain(o) || o.onSideWall) continue;
-        const d00 = _hy(o.p0.x - p.p0.x, o.p0.y - p.p0.y);
-        const d01 = _hy(o.p1.x - p.p0.x, o.p1.y - p.p0.y);
-        const d11 = _hy(o.p1.x - p.p1.x, o.p1.y - p.p1.y);
-        const minD = _mn(d00, d01, d11);
-        const reach = spec.gripRange + o.spec.r0;
-        if (minD <= reach) {
-          let myPart = 0;
-          let targetPart = 1;
-          if (minD === d00) { myPart = 0; targetPart = 0; }
-          else if (minD === d11) { myPart = 1; targetPart = 1; }
-          const fatBonus = o.typeId === _T1 ? 0.62 : 1.0;
-          const tallSideBonus = (p.typeId === _T2 && _ab(o.p0.x - p.p0.x) > 22) ? 0.72 : 1.0;
-          cands.push({
-            priority: minD * fatBonus * tallSideBonus,
-            grip: {
-              kind: 'person',
-              targetId: o.id,
-              targetPart,
-              myPart,
-              restLen: _mx(12, minD * 0.90),
-              strain: 0,
-              breakT: 0,
-            },
-          });
-        }
+    for (let i = 0; i < this.people.length; i++) {
+      const o = this.people[i];
+      if (o.id === p.id || o.typeId === _T3 || o.flying || !onTrain(o)) continue;
+      const d00 = _hy(o.p0.x - p.p0.x, o.p0.y - p.p0.y);
+      const d01 = _hy(o.p1.x - p.p0.x, o.p1.y - p.p0.y);
+      const d11 = _hy(o.p1.x - p.p1.x, o.p1.y - p.p1.y);
+      const minD = _mn(d00, d01, d11);
+      const reach = spec.gripRange + o.spec.r0;
+      if (minD <= reach) {
+        let myPart = 0;
+        let targetPart = 1;
+        if (minD === d00) { myPart = 0; targetPart = 0; }
+        else if (minD === d11) { myPart = 1; targetPart = 1; }
+        const fatBonus = o.typeId === _T1 ? 0.62 : 1.0;
+        cands.push({
+          priority: minD * fatBonus,
+          grip: {
+            kind: 'person',
+            targetId: o.id,
+            targetPart,
+            myPart,
+            restLen: _mx(12, minD * 0.90),
+            strain: 0,
+            breakT: 0,
+          },
+        });
       }
     }
 
     cands.sort((a, b) => a.priority - b.priority);
+    p.grips.length = 0;
     const usedAnchors = new Set();
     const usedPeople = new Set();
     for (let i = 0; i < cands.length; i++) {
@@ -2481,8 +1952,12 @@ export class World {
     let layer = 1;
     while (rider && layer < this.people.length) {
       const grip = rider.grips.find(g => g.kind === 'shoulder');
-      const support = grip && byId.get(grip.targetId);
-      if (!support || !onTrain(support) || support.grabbed) break;
+      let support = grip && byId.get(grip.targetId);
+      if (!support && this.isRoofTie(rider, byId)) {
+        const ends = rider.grips.filter(g => g.kind === 'tie').map(g => byId.get(g.targetId));
+        support = ends[0].p1.y > ends[1].p1.y ? ends[0] : ends[1];
+      }
+      if (!support || !onTrain(support) || support.grabbed || support.typeId === _T3) break;
       layer++;
       rider = support;
     }
@@ -2502,14 +1977,50 @@ export class World {
     return true;
   }
 
+  kingRivals() {
+    const kings = this.people.filter(p => p.typeId === _T3 && onTrain(p) && !p.grabbed && !p.flying);
+    const pairs = [];
+    for (let i = 0; i < kings.length; i++) {
+      const a = kings[i];
+      for (let j = i + 1; j < kings.length; j++) {
+        const b = kings[j];
+        const distance = _ab(a.p0.x - b.p0.x);
+        if (distance < KING_RADIUS) pairs.push({ a, b, distance });
+      }
+    }
+    return pairs;
+  }
+
+  pushRivalKings(dt) {
+    for (const { a, b, distance } of this.kingRivals()) {
+      const direction = Math.sign(b.p0.x - a.p0.x) || 1;
+      const closePush = distance < KING_CLOSE_RANGE ? 2.2 : 1;
+      const elbow = (1 - distance / KING_RADIUS) * 46 * closePush * dt * direction;
+      a.p0.ox += elbow; a.p1.ox += elbow * 1.65;
+      b.p0.ox -= elbow; b.p1.ox -= elbow * 1.65;
+      const key = Math.min(a.id, b.id) + ':' + Math.max(a.id, b.id);
+      const pair = this.rivalSeconds.get(key);
+      if (pair) pair.seconds += dt;
+      else this.rivalSeconds.set(key, { a: a.id, b: b.id, seconds: dt });
+      a.routeImpact = { reason: 'king_clash', at: this.time };
+      b.routeImpact = { reason: 'king_clash', at: this.time };
+    }
+  }
+
+  blackBridgeDanger() {
+    return this.phase === _S0 && this.level.tunnels.some((bridge, index) => !bridge.walkableDeck &&
+      !this._passedTunnels.has(index) && this.trainX >= bridge.x - TRAIN.halfW - 195 &&
+      this.trainX <= bridge.x + bridge.len + TRAIN.halfW + 40);
+  }
+
   drivingScore() {
-    return _mn(10, this.closeCallCount * 2 + this.hairlineCount * 3 + (this.perfectStop ? 3 : 0));
+    return _mn(DRIVING_LIMITS[(this.level.world || 2) - 1], this.closeCallCount * 3 + this.hairlineCount * 4 + (this.perfectStop ? 4 : 0));
   }
 
   stationScore() {
     const layers = [0, 0, 0, 0, 0];
     const byId = this.syncPeopleIndex();
-    const stackedBases = new Set();
+    let tieBonus = 0;
     let kingBonus = 0;
     let sumoBonus = 0;
     let gapBonus = 0;
@@ -2520,19 +2031,18 @@ export class World {
       layers[layer - 1]++;
       if (rider.typeId === _T3) {
         kingBonus += kingLayerBonus(layerPoints(layer), this.level.royalBonus);
-      } else if (rider.typeId === _T1 && !rider.onSideWall) {
-        if (rider.escorted) sumoBonus = 8;
       }
       if (this.isGapSpan(rider)) gapBonus = 8;
-      const sh = rider.grips.find(g => g.kind === 'shoulder');
-      if (sh && byId.has(sh.targetId)) stackedBases.add(sh.targetId);
+      if (this.isRoofTie(rider, byId)) tieBonus = _mn(12, tieBonus + 4);
+      if (sumoBonus === 0 && rider.grips.some(g => {
+        if (g.kind !== 'shoulder') return false;
+        const base = byId.get(g.targetId);
+        return base?.typeId === _T1 && onTrain(base) &&
+          (base.boardingLayer ?? this.passengerLayer(base)) === 1;
+      })) sumoBonus = 8;
     }
-    if (!sumoBonus && [...stackedBases].some(id => {
-      const rider = byId.get(id);
-      return rider && onTrain(rider) && rider.typeId === _T1 && !rider.onSideWall;
-    })) sumoBonus = 8;
     const skywalkBonus = [...this.skywalkAwards.values()].reduce((sum, n) => sum + n, 0);
-    const roleBonus = kingBonus + sumoBonus + skywalkBonus + gapBonus;
+    const roleBonus = kingBonus + sumoBonus + skywalkBonus + gapBonus + tieBonus;
     const crew = layers.reduce((sum, count, index) => sum + count * layerPoints(index + 1), 0);
     let gold = 0, routeMax = 0, routeCoins = 0, bonusCoins = 0;
     for (const ring of this.skyRings) {
@@ -2542,20 +2052,46 @@ export class World {
       if (bonus) bonusCoins++; else routeCoins++;
       gold += COIN_TYPES[ring.coinType || 'regular'].points;
     }
-    const mail = this.mail?.state === 'delivered' ? MAIL_SCORE : 0;
-    const hitchhiker = this.hitchhikerScore || 0;
+    const mail = this.mailbags.reduce((points, bag) => points + (bag.state === 'delivered' ? MAIL_SCORE : 0), 0);
     const skill = this.drivingScore();
-    const other = crew + roleBonus + mail + hitchhiker + skill;
+    const other = crew + roleBonus + mail + skill;
     return {
-      layers, crew, roleBonus, kingBonus, sumoBonus, skywalkBonus, gapBonus,
-      gold, routeMax, routeCoins, bonusCoins, mail, hitchhiker, skill,
+      layers, crew, roleBonus, kingBonus, sumoBonus, skywalkBonus, gapBonus, tieBonus,
+      gold, routeMax, routeCoins, bonusCoins, mail, skill,
       total: other + gold,
     };
   }
 
+  isRoofTie(p, byId = this.syncPeopleIndex()) {
+    return p.geckoMode === 'tie' && onTrain(p) && !p.grabbed && !p.flying && p.grips.filter(g => {
+      const target = g.kind === 'tie' && byId.get(g.targetId);
+      return target && target.typeId !== _T3 && onTrain(target) && !target.grabbed;
+    }).length === 2;
+  }
+
+  isRoofCable(p, byId) {
+    return this.isRoofTie(p, byId) || this.isGapSpan(p);
+  }
+
+  royalSeat(rider, byId = this.syncPeopleIndex()) {
+    let shoulders = 0, sumos = 0;
+    for (const grip of rider.grips) {
+      if (grip.kind !== 'shoulder') continue;
+      const base = byId.get(grip.targetId);
+      if (!base || !onTrain(base) || base.grabbed || base.typeId === _T3) continue;
+      if (grip.targetPart === 2) {
+        if (this.isRoofCable(base, byId)) return 'soft';
+        continue;
+      }
+      shoulders++;
+      if (grip.triangle && base.typeId === _T1) sumos++;
+    }
+    return sumos === 2 ? 'iron' : shoulders ? 'solo' : null;
+  }
+
   isGapSpan(p) {
     const gap = this.level.roofGap;
-    return Boolean(gap && p.typeId === 'tall' && p.isCrossBridge && onTrain(p) && !p.grabbed && !p.flying &&
+    return Boolean(gap && p.typeId === _S4 && p.geckoMode === 'span' && onTrain(p) && !p.grabbed && !p.flying &&
       p.p0.x >= gap.minX && p.p0.x <= gap.maxX && Math.abs(p.p0.y - TRAIN.roofY) < 57 &&
       p.grips.some(g => g.kind === 'anchor' && g.anchor.x < gap.minX) &&
       p.grips.some(g => g.kind === 'anchor' && g.anchor.x > gap.maxX));
@@ -2616,7 +2152,6 @@ export class World {
       // 去掉无谓的装车倒计时焦虑，让玩家自由策略布阵，满意后随时点发车；同时驱动站台排队队伍往前补位！
       this.speed = 0; this.accelX = 0; this.bumpAccY = 0; this.braking = false;
       this.midStopAlert = null;
-      if (this.coinPopTimer > 0) this.coinPopTimer = _mx(0, this.coinPopTimer - dt);
       if (this.shopLvUpTimer > 0) this.shopLvUpTimer = _mx(0, this.shopLvUpTimer - dt);
     } else if (this.phase === _S0) {
       this.stepTrainMotion(dt);
@@ -2686,10 +2221,12 @@ export class World {
     if (this.phase === 'arrived') this.settleTowerCoins();
     const aliveNow = this.onBoardCount();
     this.flawless = this.departCount >= 4 && this.fallenTotal === 0 && aliveNow >= 4;
-    const mail = this.mail;
-    if (mail?.state === 'aboard' && this.phase === 'arrived') {
-      const arrived = this.people.some(p => p.id === mail.carrier && onTrain(p));
-      mail.state = arrived && mail.passed === mail.gates.length ? 'delivered' : 'lost';
+    if (this.phase === _S3) {
+      for (const mail of this.mailbags) {
+        if (mail.state !== 'aboard') continue;
+        const arrived = this.people.some(p => p.id === mail.carrier && onTrain(p));
+        mail.state = arrived && mail.passed === mail.gates.length ? 'delivered' : 'lost';
+      }
     }
     this.scoreReceipt = this.stationScore();
     this.mechanicBonusScore = this.scoreReceipt.total - aliveNow;
@@ -2746,8 +2283,7 @@ export class World {
             this.phase = 'waystation';
             this.midStopAlert = null;
             const banked = this.bankWaystation();
-            const budgetGain = this.resupply(ms);
-            this._ep({ type: 'waystationArrive', banked, budgetGain });
+            this._ep({ type: 'waystationArrive', banked });
             return;
           }
           ms.state = 'holding';
@@ -2785,6 +2321,7 @@ export class World {
       this.terminalBrakeActive = false;
       targetAccel = -480;
     } else if (rem <= termBrakeSpan) {
+      if (!this.terminalBrakeActive) this.terminalFallsBefore = this.fallenTotal;
       this.braking = true;
       this.terminalBrakeActive = true;
       if (!this.brakeAlerted) {
@@ -2800,7 +2337,7 @@ export class World {
         this.terminalBrakeActive = false;
         this.phase = 'arrived';
         this.settleTime = 0;
-        if ((this.crouching || this.crouchBlend > 0.32) && this.onBoardCount() >= 2 && this.fallenTotal === 0) {
+        if ((this.crouching || this.crouchBlend > 0.32) && this.onBoardCount() >= 2 && this.fallenTotal === this.terminalFallsBefore) {
           const beforeStop = this.drivingScore();
           this.perfectStop = true;
           this._ep({ type: 'perfectStop', bonus: this.drivingScore() - beforeStop });
@@ -2836,13 +2373,13 @@ export class World {
     const bumpMult = _mx(0.42, 1 - 0.32 * (this.crouchBlend || 0));
     const wave = _sn(this.trainX * 0.045) * 0.65 + _sn(this.trainX * 0.11) * 0.35;
 
-    // Close-Call Duck Detection: cleanly ducking under a low black bridge rewards +2 & increments Combo!
+    // A clean duck under a black bridge banks coins and earns driving points.
     const tuns = lv.tunnels || EMPTY_EVENTS;
     for (let ti = 0; ti < tuns.length; ti++) {
       const tun = tuns[ti];
       if (tun.walkableDeck || this._passedTunnels.has(ti)) continue;
       const trailingEdge = tun.x + tun.len - this.trainX;
-      if (trailingEdge < TRAIN.halfW && !this.people.some(p => onTrain(p) && !p.onSideWall && !p.onUnderCarriage &&
+      if (trailingEdge < TRAIN.halfW && !this.people.some(p => onTrain(p) &&
         _mn(p.p0.x - p.spec.r0, p.p1.x - p.spec.r1) < trailingEdge + 6)) {
         this._passedTunnels.add(ti);
         if (!this._struckTunnels.has(ti) && (this.crouching || this.crouchBlend > 0.35) && this.onBoardCount() >= 2) {
@@ -2854,13 +2391,7 @@ export class World {
           this.closeCallCount++;
           const afterDuck = this.drivingScore();
           this.stamina = _mn(1, this.stamina + 0.28);
-          let topY = TRAIN.roofY;
-          for (let j = 0; j < this.people.length; j++) {
-            const pj = this.people[j];
-            if (!pj.fallen && !pj.onSideWall && pj.p1.y - pj.spec.r1 < topY) topY = pj.p1.y - pj.spec.r1;
-          }
-          const clr = topY - (tun.clearY || -240);
-          if (clr >= -4 && clr <= 18) {
+          if (this._tightTunnels.has(ti)) {
             this.hairlineCount++;
             this._ep({ type: 'hairline', bonus: this.drivingScore() - afterDuck, x: 0, y: (tun.clearY || -240) + 10 });
           }
@@ -2870,7 +2401,6 @@ export class World {
       }
     }
     this.stepSkyRings(dt);
-    this.stepHitchhikers(dt);
     this.stepPassingTrains(dt);
 
     const slopes = lv.slopes || EMPTY_EVENTS;
@@ -2904,7 +2434,7 @@ export class World {
         if (!tun.walkableDeck) {
           let lead = -Infinity;
           for (const p of this.people) {
-            if (onTrain(p) && !p.onSideWall && !p.onUnderCarriage) {
+            if (onTrain(p)) {
               const c = _cs(this.tilt), s = _sn(this.tilt);
               lead = Math.max(lead, p.p0.x * c - p.p0.y * s + p.spec.r0, p.p1.x * c - p.p1.y * s + p.spec.r1);
             }
@@ -2956,26 +2486,11 @@ export class World {
           continue;
         }
         active[activeCount++] = p;
-        if (!p.fallen && p.typeId === _S4) {
-          p.doorChainCount = 0;
-        }
       }
     }
 
-    // Count the riders held by each Gecko.
     for (let i = activeCount; i < this._activeCount; i++) active[i] = null;
     this._activeCount = activeCount;
-    for (let i = 0; i < activeCount; i++) {
-      const p = active[i];
-      if (p.fallen) continue;
-      for (let gi = 0; gi < p.grips.length; gi++) {
-        const g = p.grips[gi];
-        if (g.kind === 'doorChain') {
-          const ac = byId.get(g.targetId);
-          if (ac && !ac.fallen) ac.doorChainCount = (ac.doorChainCount || 0) + 1;
-        }
-      }
-    }
 
     const gBase = (this.level && this.level.lowGravity) ? 560 : 760;
     const gx = _sn(this.tilt) * gBase - this.accelX * 1.28;
@@ -2987,6 +2502,13 @@ export class World {
       const rider = active[i];
       let base = rider;
       rider.sumoSupported = false;
+      if (rider.typeId === _T3) rider.royalSeat = this.royalSeat(rider, byId);
+      if (rider.typeId === _T1) {
+        rider.sumoSupportCount = rider.grips.filter(g => {
+          const parent = g.kind === 'shoulder' && byId.get(g.targetId);
+          return parent && parent.typeId === _T1 && onTrain(parent) && !parent.grabbed;
+        }).length;
+      }
       for (let depth = 0; depth < activeCount; depth++) {
         const link = base.grips.find(g => g.kind === 'shoulder');
         base = link && byId.get(link.targetId);
@@ -2998,15 +2520,30 @@ export class World {
         }
       }
     }
+    if (this.phase === _S0 && this.level.unlockedTypes?.includes(_T3)) this.pushRivalKings(dt);
     const passingForce = this.passingActive?.force ?? 0;
     const hill = this.activeSlope ? this.slopePitch : 0;
+    const roughDescent = hill < -0.10 ? (this.activeSlope?.roughness ?? 0) : 0;
+    const columnHeights = roughDescent ? new Map() : null;
+    if (columnHeights) {
+      for (let i = 0; i < activeCount; i++) {
+        const p = active[i];
+        if (p.fallen || !p.grips.length) continue;
+        const col = p.boardingColumn ?? p.id;
+        columnHeights.set(col, _mx(columnHeights.get(col) || 0, TRAIN.roofY - p.p1.y));
+      }
+    }
     const weightShift = this.terminalBrakeActive || _ab(hill) > 0.12;
+    const swayZone = this.phase === _S0 && (weightShift || _ab(this.bumpAccY) > 26)
+      ? this.terminalBrakeActive ? -1 : Math.floor(this.trainX / 440) : null;
     const forward = this.terminalBrakeActive || hill < 0;
     let frontAnchor = null, rearAnchor = null;
     for (let i = 0; i < activeCount; i++) {
       const sumo = active[i];
-      if (sumo.typeId !== _T1 || !onTrain(sumo) || sumo.flying || sumo.onSideWall || sumo.onUnderCarriage) continue;
+      if (sumo.typeId !== _T1) continue;
       sumo.anchoring = false;
+      if (!onTrain(sumo) || sumo.flying || sumo.sumoSupportCount > 0 ||
+          sumo.p0.y < TRAIN.roofY - 40) continue;
       if (!frontAnchor || sumo.p0.x > frontAnchor.p0.x) frontAnchor = sumo;
       if (!rearAnchor || sumo.p0.x < rearAnchor.p0.x) rearAnchor = sumo;
     }
@@ -3020,22 +2557,43 @@ export class World {
       const front = frontAnchor && frontAnchor !== p && frontAnchor.p0.x > _mx(45, x);
       const rear = rearAnchor && rearAnchor !== p && rearAnchor.p0.x < _mn(-45, x);
       const anchor = forward || passingForce ? (front ? frontAnchor : null) : (rear ? rearAnchor : null);
-      const shielded = !p.fallen && !p.onSideWall && (p.sumoSupported || anchor);
+      const shielded = !p.fallen && (p.sumoSupported || anchor);
       const height = _mx(0, TRAIN.roofY - p.p1.y);
       const leverage = _mn(1.55, _mx(0, (height - 48) / 100));
-      const push = p.fallen || p.onSideWall ? 0
+      const push = p.fallen ? 0
         : -passingForce * _mn(1.45, height / 92) * (1 - 0.75 * cb) * (shielded ? 0.20 : 1.22) / _mx(0.68, _sq(p.spec.mass));
       let effGx = gx;
-      p.routeLoad = _ab(push) / 225 * leverage * (this.passingActive?.pressure ?? 1);
-      if (weightShift && !p.fallen && !p.onSideWall && p.typeId !== _T1) {
+      const wobble = this.boardingSway(p, swayZone);
+      effGx += wobble * 250;
+      if (p.sumoSupportCount === 1) effGx *= SUMO_SINGLE_SWAY;
+      else if (p.sumoSupportCount === 2) effGx /= SUMO_DOUBLE_GRIP;
+      p.routeLoad = _ab(push) / 225 * leverage * (this.passingActive?.pressure ?? 1) + _ab(wobble) * 1.1;
+      p.roofLoad = 0;
+      if (!roughDescent) p.descentMomentum = 0;
+      if (weightShift && !p.fallen && p.typeId !== _T1) {
         if (shielded) {
           effGx *= 0.48;
           if (anchor) anchor.anchoring = anchor.escorted = true;
-        } else if (this.level.fixedBudget && !this.terminalBrakeActive) {
+        } else if (!this.terminalBrakeActive) {
           p.routeLoad += leverage * _ab(hill) * 4.5 * (1 - 0.66 * cb) * (p.typeId === _T3 ? 1.18 : 1);
         }
       }
+      if (roughDescent && !p.fallen && p.typeId !== _T1) {
+        const loadedHeight = columnHeights.get(p.boardingColumn ?? p.id) || height;
+        const baseLoad = _mx(0, (loadedHeight - 100) / 105);
+        p.descentMomentum = _mx(baseLoad, (p.descentMomentum || 0) * (1 - Math.min(1, dt * 2.8)));
+        const sway = _mx(_mx(0, (height - 62) / 90), p.descentMomentum);
+        const pulse = 0.72 + 0.28 * _cs(this.trainX * 0.032);
+        const rock = roughDescent * sway * pulse * (shielded ? 0.07 : 1);
+        effGx += rock * 2100;
+        p.routeLoad += rock * (1 - 0.4 * cb);
+        p.roofLoad = p.descentMomentum * roughDescent * pulse * (shielded ? 0.07 : 1);
+        if (rock >= 0.9) p.routeImpact = { reason: 'downhill', at: this.time };
+      }
       if (front && push) frontAnchor.anchoring = frontAnchor.escorted = true;
+      const extraLayers = this.phase === _S0 ? _mx(0, (p.boardingLayer || 1) - 5) : 0;
+      const topLoad = extraLayers ** 2 * (1 - 0.64 * cb) * (shielded ? 0.52 : 1);
+      if (weightShift || passingForce) p.routeLoad += topLoad * (_ab(hill) * 1.1 + (this.terminalBrakeActive ? 0.36 : 0));
 
       // p0
       let vx = (p.p0.x - p.p0.ox) * damp;
@@ -3048,8 +2606,9 @@ export class World {
       vx = (p.p1.x - p.p1.ox) * damp;
       vy = (p.p1.y - p.p1.oy) * damp;
       p.p1.ox = p.p1.x; p.p1.oy = p.p1.y;
-      const upright = (!p.fallen && p.grips.length > 0) ? -520 * (1 - cb) : 0;
-      p.p1.x += vx + (effGx + push) * dt2;
+      const horizontal = p.geckoMode === 'span' || p.geckoMode === 'tie';
+      const upright = (!horizontal && !p.fallen && p.grips.length > 0) ? -520 * (1 - cb) : 0;
+      p.p1.x += vx + (effGx + push + (weightShift ? effGx * topLoad * 0.24 : 0)) * dt2;
       p.p1.y += vy + (gy + upright) * dt2;
 
       p.strainMax = 0;
@@ -3062,23 +2621,44 @@ export class World {
     const powerGrip = (this.balancedStart ? 0.15 : 0);
     const gripBoost = (1.0 + 0.78 * cb + powerGrip) * globalGripMult;
     const ironFat = this.hasPerk('ironFat');
-    const steelTall = this.hasPerk('steelTall');
 
     for (let iter = 0; iter < ITERS; iter++) {
       const isLast = iter === ITERS - 1;
       this.solveBones(cb);
-      this.solveGrips(gripBoost, ironFat, steelTall, isLast);
+      this.solveGrips(gripBoost, ironFat, isLast);
       this.solvePairs(isLast);
       this.solveSurfaces(ironFat, cos, sin);
     }
-    this.catchDoorChains();
-    this.catchTallBraces();
     this.finishPhysics(dt, activeCrouch);
+  }
+
+  boardingSway(rider, zone) {
+    const risk = rider.royalSeat === 'soft' ? 0.18 :
+      rider.royalSeat === 'solo' ? 0.56 : rider.sumoSupportCount === 1 ? 0.64 : 0;
+    if (!risk || rider.fallen) return 0;
+    if (zone !== null && zone !== rider.swayZone) {
+      rider.swayZone = zone;
+      // A fixed roll per rider and track segment makes retries and the daily route reproducible.
+      const seed = this.seed ^ Math.imul(rider.id, 0x9e3779b1) ^ Math.imul(zone, 0x85ebca77) ^ this.level.index;
+      const roll = mulberry32(seed);
+      if (roll() < risk) {
+        rider.swayUntil = this.runTime + 0.26;
+        rider.swayDirection = roll() < 0.5 ? -1 : 1;
+        rider.swayUnbraced = this.crouchBlend < 0.5 && rider.royalSeat !== 'soft';
+      }
+    }
+    if (!(rider.swayUntil > this.runTime)) return 0;
+    if (rider.swayUnbraced && this.crouchBlend >= 0.66) {
+      rider.swayUnbraced = false;
+      rider.savedWobble = true;
+    }
+    const strength = rider.royalSeat === 'soft' ? 0.44 : 1;
+    return rider.swayDirection * strength * (1 - 0.82 * this.crouchBlend);
   }
 
   solveBones(cb) {
     const active = this._active, n = this._activeCount;
-    // 1) 骨骼长度约束（竹竿缩头可压低 65%！）
+    // 1) 骨骼长度约束
     for (let i = 0; i < n; i++) {
       const p = active[i];
       const duck = !p.fallen ? cb : 0;
@@ -3099,39 +2679,50 @@ export class World {
     }
   }
 
-  solveGrips(gripBoost, ironFat, steelTall, isLast) {
+  solveGrips(gripBoost, ironFat, isLast) {
     const active = this._active, n = this._activeCount, byId = this._byId;
-    // 肩部、车顶固定点与车门钩索的抓握约束。
+    // Shoulder, roof and cable constraints.
     for (let i = 0; i < n; i++) {
       const p = active[i];
       if (p.fallen) continue;
-      let tallBrace;
-      if (p.typeId === _T2 && p.grips.length >= 2) {
-        tallBrace = (p.isCrossBridge ? 1.85 : 1.42) * (steelTall ? 2.0 : 1.0);
-      } else {
-        tallBrace = p.isBaseLocked ? 1.35 : (p.isVipLocked ? 1.42 : 1.0);
-      }
-
+      const braced = (p.geckoMode === 'span' || p.geckoMode === 'tie') && p.grips.length >= 2;
+      const braceStrength = braced ? 2.2 : p.isBaseLocked ? 1.35 : 1;
+      const royalGrip = p.royalSeat === 'iron' ? 1.85 : p.royalSeat === 'soft' ? 1.42 : 1;
+      const sumoGrip = p.sumoSupportCount === 2 ? SUMO_DOUBLE_GRIP : p.sumoSupportCount === 1 ? SUMO_SINGLE_GRIP : 1;
       for (let gi = p.grips.length - 1; gi >= 0; gi--) {
         const g = p.grips[gi];
         const pt = g.myPart === 0 ? p.p0 : p.p1;
         let tx; let ty; let targetPt = null; let targetPerson = null;
         let targetBoost = 1.0;
+        let restLen = g.restLen;
+        let cable = false;
 
         if (g.kind === 'anchor') {
           tx = g.anchor.x; ty = g.anchor.y;
         } else {
           targetPerson = byId.get(g.targetId);
-          if (!targetPerson || targetPerson.fallen || targetPerson.bridgeRun) { removeGrip(p.grips, gi); continue; }
+          cable = g.targetPart === 2;
+          if (!targetPerson || !onTrain(targetPerson) || targetPerson.grabbed || targetPerson.typeId === _T3 ||
+              (g.kind === 'shoulder' && p.typeId === _T1 && targetPerson.typeId !== _T1) ||
+              (cable && !this.isRoofCable(targetPerson, byId))) {
+            removeGrip(p.grips, gi);
+            continue;
+          }
           targetPt = g.targetPart === 0 ? targetPerson.p0 : targetPerson.p1;
           if (g.kind === 'shoulder') {
-            tx = targetPt.x + (g.side || 1) * 21 * this.crouchBlend;
-            ty = targetPt.y - 26 + 31 * this.crouchBlend;
-            targetBoost = 1.6 * (p.sumoSupported ? 1.5 : 1);
-          } else if (g.kind === 'doorChain') {
             tx = targetPt.x;
-            ty = targetPt.y + 18 * (g.chainIdx || 1);
-            targetBoost = 2.5; // 挂壁娃车门倒挂金钩超稳！
+            ty = targetPt.y;
+            if (cable) {
+              tx = (targetPerson.p0.x + targetPerson.p1.x) / 2;
+              ty = (targetPerson.p0.y + targetPerson.p1.y) / 2 - 26 + 20 * this.crouchBlend;
+            } else if (g.triangle) {
+              if (p.typeId === _T3) ty -= 25 - 12 * this.crouchBlend;
+              restLen *= 1 - 0.20 * this.crouchBlend;
+            } else {
+              tx += (g.side || 1) * 21 * this.crouchBlend;
+              ty += -26 + 31 * this.crouchBlend;
+            }
+            targetBoost = 1.6 * (p.sumoSupported ? 1.5 : 1);
           } else {
             tx = targetPt.x; ty = targetPt.y;
             targetBoost = (targetPerson.spec.shoulderBoost || 1.0)
@@ -3144,9 +2735,9 @@ export class World {
         const scale = _mx(_ab(dx), _ab(dy)) || 1;
         const nx = dx / scale, ny = dy / scale;
         const d = _sq(nx * nx + ny * ny) * scale || 0.001;
-        if (d > g.restLen) {
-          const stretch = d - g.restLen;
-          const stiff = g.kind === 'anchor' ? 0.68 : g.kind === 'doorChain' ? 0.64 : 0.46;
+        if (d > restLen) {
+          const stretch = d - restLen;
+          const stiff = g.kind === 'anchor' ? 0.68 : g.kind === 'tie' ? 0.64 : 0.46;
           const corr = (stretch / d) * stiff;
           if (g.kind === 'anchor') {
             pt.x += dx * corr; pt.y += dy * corr;
@@ -3155,14 +2746,18 @@ export class World {
             const wB = 1 / targetPerson.spec.mass;
             const sum = wA + wB;
             pt.x += dx * corr * (wA / sum); pt.y += dy * corr * (wA / sum);
-            targetPt.x -= dx * corr * (wB / sum); targetPt.y -= dy * corr * (wB / sum);
+            const force = corr * wB / sum;
+            targetPt.x -= dx * force * (cable ? 0.5 : 1);
+            targetPt.y -= dy * force * (cable ? 0.5 : 1);
+            if (cable) {
+              targetPerson.p0.x -= dx * force * 0.5;
+              targetPerson.p0.y -= dy * force * 0.5;
+            }
           }
           if (isLast) {
-            const linkRisk = g.kind === 'anchor' ? 0.72 : g.kind === 'doorChain' ? 0.52 : 1.28;
-            const modGrip = p.typeId === _T2 ? 1.30 : 1;
-
+            const linkRisk = g.kind === 'anchor' ? 0.72 : 1.28;
             const hyperGrip = p.hyperShop ? 1.15 : 1.0;
-            const effGrip = p.spec.gripStrength * gripBoost * targetBoost * tallBrace * modGrip * hyperGrip;
+            const effGrip = p.spec.gripStrength * gripBoost * targetBoost * braceStrength * royalGrip * sumoGrip * hyperGrip;
             const load = (stretch * (0.55 + p.spec.mass * 0.28) * linkRisk) / (8.4 * effGrip);
             g.strain = g.strain * 0.70 + load * 0.30;
             if (g.strain > p.strainMax) p.strainMax = g.strain;
@@ -3187,7 +2782,7 @@ export class World {
       const aR1 = A.spec.r1;
       for (let j = i + 1; j < n; j++) {
         const B = active[j];
-        if (B.fallen || A.onSideWall !== B.onSideWall) continue;
+        if (B.fallen) continue;
         if (_ab(ax - B.p0.x) > 64 || _ab(ay - B.p0.y) > 96) continue;
           resolvePartPair(A, 0, B, 0, isLast);
           resolvePartPair(A, 0, B, 1, isLast);
@@ -3201,7 +2796,7 @@ export class World {
     const railY = this.trackY(this.trainX) + this.bumpY;
     const openGap = this.level.roofGap && !this.people.some(p => this.isGapSpan(p)) ? this.level.roofGap : null;
     const active = this._active, n = this._activeCount;
-    // 4) 列车表面、低矮涵洞（含安全气囊护盾）与地面约束
+    // Train, bridge and ground contacts.
     for (let i = 0; i < n; i++) {
       const p = active[i];
       const onSumoBase = p.grips.some((g) => g.kind !== 'anchor' && this._byId.get(g.targetId)?.typeId === _T1);
@@ -3213,8 +2808,8 @@ export class World {
       for (let part = 0; part < 2; part++) {
         const pt = part === 0 ? p.p0 : p.p1;
         const r = part === 0 ? p.spec.r0 : p.spec.r1;
-        if (!p.fallen && !p.onSideWall && !p.onUnderCarriage) {
-          const out = projectTrainSurface(pt, p.spec, part, this._surfaceOut, p.typeId === _T2 ? null : openGap);
+        if (!p.fallen) {
+          const out = projectTrainSurface(pt, p.spec, part, this._surfaceOut, p.geckoMode === 'span' ? null : openGap);
           if (out.normalX || out.normalY) {
             pt.x = out.x; pt.y = out.y;
             if (out.normalY < 0) {
@@ -3223,11 +2818,8 @@ export class World {
               pt.ox = pt.x - vx * (1 - effFric);
             }
           }
-        } else if (!p.fallen && p.onUnderCarriage) {
-          // 贴着车底底盘：不穿进车厢内部，也不穿进铁轨下！
-          if (pt.y < TRAIN.floorY + 2) pt.y = TRAIN.floorY + 2;
         }
-        if (this.phase === _S0 && !p.fallen && !p.onSideWall && !p.onUnderCarriage) {
+        if (this.phase === _S0 && !p.fallen) {
           const tunnels = this.level.tunnels;
           for (let ti = 0; ti < tunnels.length; ti++) {
             const tun = tunnels[ti];
@@ -3251,23 +2843,20 @@ export class World {
                 continue;
               }
             }
-            if (y - r < beam) {
+            const gap = y - r - beam;
+            const cleanDuck = !tun.walkableDeck && this.crouchBlend >= 0.80 && p.grips.length;
+            if (part === 1 && cleanDuck && gap >= 0 && gap <= 24) this._tightTunnels.add(ti);
+            if (gap < 0) {
               const clearance = beam + r - y + (this.gear.airbagCharges > 0 ? 4 : 2);
               pt.x += clearance * sin;
               pt.y += clearance * cos;
               // A fully ducked rider can scrape the beam and keep their grip.
-              if (!tun.walkableDeck && this.crouchBlend >= 0.80 && clearance <= 28 && p.grips.length) {
+              if (cleanDuck && clearance <= 28) {
+                if (part === 1) this._tightTunnels.add(ti);
                 pt.oy = pt.y;
                 continue;
               }
-              if (this.feverTimer > 0) {
-                pt.oy = pt.y;
-                if (!p._feverHit) {
-                  p._feverHit = true;
-                  this.feverBonusFare += 2;
-                  this._ep({ type: 'feverShield', x: pt.x, y: pt.y });
-                }
-              } else if (this.gear.airbagCharges > 0) {
+              if (this.gear.airbagCharges > 0) {
                 // 开局神装安全气囊保命 1 次：安全压低并保住抓手！
                 this.gear.airbagCharges--;
                 pt.oy = pt.y;
@@ -3277,6 +2866,7 @@ export class World {
                 p.grips.length = 0;
                 p.strainMax = 2.0;
                 if (!tun.walkableDeck) {
+                  this._struckTunnels.add(ti);
                   this.lastBonkAt = this.time;
                   const reason = this.time - this.lastExhaustedAt < 0.85 ? 'stamina' : 'bridge';
                   p.routeImpact = { reason, at: this.time };
@@ -3284,7 +2874,6 @@ export class World {
                 if (!p.screamed) {
                   p.screamed = true;
                   if (!tun.walkableDeck) {
-                    this._struckTunnels.add(ti);
                     this.settleTowerCoins(p.id);
                   }
                   this._ep({ type: 'bonk', x: pt.x, y: pt.y, typeId: p.typeId });
@@ -3292,9 +2881,7 @@ export class World {
                   this._bonkBurstCount++;
                   this.tunnelBonkTotal++;
                   if (this._bonkBurstCount === 3) { this.strikeCount = (this.strikeCount || 0) + 1; this._ep({ type: 'strike', count: 3, x: pt.x, y: pt.y }); }
-                  if (p.typeId === _T2) {
-                    this._ep({ type: 'skillFail', key: 'tall_bonk', typeId: 'tall', x: pt.x, y: pt.y });
-                  } else if (p.typeId === _S4) {
+                  if (p.typeId === _S4) {
                     this._ep({ type: 'skillFail', key: 'acrobat_bonk', typeId: 'acrobat', x: pt.x, y: pt.y });
                   } else if (p.typeId === _T3) {
                     this._ep({ type: 'skillFail', key: 'vip_fail', typeId: 'vip', x: pt.x, y: pt.y });
@@ -3308,107 +2895,6 @@ export class World {
           pt.y = -r;
           const vx = pt.x - pt.ox;
           pt.ox = pt.x - vx * 0.72;
-        }
-      }
-    }
-  }
-
-  /** 挂壁娃车门大范围飞钩救援：挂在左右车门的挂壁娃会自动伸臂/甩钩捞住从车顶滑落或抛飞的高层队友，保住其原层数高分（最多串3人，宽门4人；点起跳可甩回车顶！） */
-  catchDoorChains() {
-    if (this.phase !== _S0) return;
-    const active = this._active;
-    const n = this._activeCount;
-    for (let i = 0; i < n; i++) {
-      const ac = active[i];
-      if (ac.fallen || !ac.onSideWall || ac.typeId !== _S4) continue;
-      if ((ac.doorChainCount || 0) >= 4) continue;
-      const reachX = 194, minDy = -185, maxDy = 110;
-
-      for (let j = 0; j < n; j++) {
-        if (i === j) continue;
-        const p = active[j];
-        if (p.fallen || p.onSideWall || p.onUnderCarriage) continue;
-        if (p.grips.length > 0) continue; // 仅捞已经完全脱手下坠的队友
-        const dx = p.p0.x - ac.p0.x;
-        const dy = p.p0.y - (ac.p0.y + 16);
-        if (_ab(dx) <= reachX && dy >= minDy && dy <= maxDy) {
-          ac.doorChainCount = (ac.doorChainCount || 0) + 1;
-          const anchorX = ac.p0.x + (ac.p0.x < 0 ? -12 : 12);
-          const anchorY = ac.p0.y + 12 + ac.doorChainCount * 10;
-          p.p0.x = p.p0.ox = anchorX;
-          p.p0.y = p.p0.oy = anchorY;
-          p.p1.x = p.p1.ox = anchorX;
-          p.p1.y = p.p1.oy = anchorY - p.spec.bone * 0.85;
-          p.grips.push({
-            kind: 'doorChain',
-            targetId: ac.id,
-            targetPart: 0,
-            myPart: 1,
-            chainIdx: ac.doorChainCount,
-            restLen: 16,
-            strain: 0,
-            breakT: 0,
-          });
-          p.screamed = false;
-          this.doorRescueCount = (this.doorRescueCount || 0) + 1;
-          this.bumpCombo(1);
-          this._ep({ type: 'doorRescue', x: ac.p0.x, y: ac.p0.y, who: p.typeId, savedLayer: p.boardingLayer || 1, combo: this.comboCount });
-          p.airTime = 0;
-          break;
-        }
-      }
-    }
-  }
-
-  /** 竹竿动态主动捞人：86px 范围内若有乘客没抓稳或拉扯过载，竹竿自动伸出长臂紫绳拉牢！ */
-  catchTallBraces() {
-    const active = this._active;
-    const n = this._activeCount;
-    const reach2 = 86 * 86;
-    for (let i = 0; i < n; i++) {
-      const tall = active[i];
-      if (tall.fallen || tall.onSideWall || tall.typeId !== _T2) continue;
-      if (tall.grips.length >= tall.spec.maxGrips) continue;
-
-      for (let j = 0; j < n; j++) {
-        if (i === j) continue;
-        const o = active[j];
-        if (o.fallen || o.onSideWall) continue;
-        if (o.grips.length > 0 && o.strainMax < 0.72) continue;
-        let already = false;
-        for (let gi = 0; gi < tall.grips.length; gi++) {
-          if (tall.grips[gi].targetId === o.id) { already = true; break; }
-        }
-        if (already) continue;
-
-        const dx = o.p1.x - tall.p1.x;
-        const dy = o.p1.y - tall.p1.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 <= reach2 && d2 > 16) {
-          const d = _sq(d2);
-          tall.grips.push({
-            kind: 'person',
-            targetId: o.id,
-            targetPart: 1,
-            myPart: 1,
-            restLen: _mx(14, d * 0.90),
-            strain: 0,
-            breakT: 0,
-          });
-          if (o.grips.length === 0) {
-            o.grips.push({
-              kind: 'person',
-              targetId: tall.id,
-              targetPart: 1,
-              myPart: 1,
-              restLen: _mx(14, d * 0.90),
-              strain: 0,
-              breakT: 0,
-            });
-          }
-          o.airTime = 0;
-          this.tallRescueCount++;
-          break;
         }
       }
     }
@@ -3451,7 +2937,7 @@ export class World {
         this.noteRouteLoss(p);
         const comboBroken = (this.phase === _S0 && (this.comboCount || 0) >= 2) ? this.comboCount : 0;
         if (this.phase === _S0) this.comboCount = 0;
-        this._ep({ type: 'fall', coins: this.settleTowerCoins(p.id), x: p.p0.x, y: p.p0.y, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, comboBroken });
+        this._ep({ type: 'fall', riderId: p.id, coins: this.settleTowerCoins(p.id), x: p.p0.x, y: p.p0.y, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, comboBroken });
         continue;
       }
       if (p.fallen) {
@@ -3465,8 +2951,9 @@ export class World {
 
       for (let gi = p.grips.length - 1; gi >= 0; gi--) {
         const g = p.grips[gi];
-        if (g.kind === 'anchor' && p.isCrossBridge && this.level.roofGap) { g.breakT = 0; continue; }
-        const strain = g.strain + (g.kind === 'shoulder' ? p.routeLoad || 0 : 0);
+        if (g.kind === 'anchor' && p.geckoMode === 'span') { g.breakT = 0; continue; }
+        const strain = g.strain + (g.kind === 'shoulder' ? p.routeLoad || 0
+          : g.anchor?.kind === 'roof' ? p.roofLoad || 0 : 0);
         if (strain > 1.0) {
           g.breakT += dt * (strain - 0.85);
           if (g.breakT > 0.30) {
@@ -3481,9 +2968,6 @@ export class World {
             }
             removeGrip(p.grips, gi);
             this._ep({ type: 'snap', x: p.p0.x, y: p.p0.y });
-            if (p.typeId === _T2) {
-              this._ep({ type: 'skillFail', key: 'tall_snap', typeId: 'tall', x: p.p0.x, y: p.p0.y });
-            }
           }
         } else {
           g.breakT = _mx(0, g.breakT - dt * 1.4);
@@ -3492,18 +2976,17 @@ export class World {
 
       const cx = (p.p0.x + p.p1.x) * 0.5;
       const cy = (p.p0.y + p.p1.y) * 0.5;
-      const underHolding = p.onUnderCarriage && p.grips.length > 0;
-      const fell = (!underHolding && cy > -22) || (underHolding && cy > -4) || cx < -TRAIN.halfW - 140 || cx > TRAIN.halfW + 150;
+      const fell = cy > -22 || cx < -TRAIN.halfW - 140 || cx > TRAIN.halfW + 150;
       if (fell) {
         if (this.isBoardingPhase()) {
           this.parkCrew(p, cx * _cs(this.tilt) - cy * _sn(this.tilt));
           continue;
         }
-        if (this.phase === _S0 && !p.onSideWall && !p.onUnderCarriage && !p.cliffhanger && _ab(cx) < TRAIN.halfW + 140) {
+        if (this.phase === _S0 && !p.cliffhanger && _ab(cx) < TRAIN.halfW + 140) {
           let ally = null; let bestDx = 135;
           for (let j = 0; j < n; j++) {
             const o = active[j];
-            if (o === p || o.fallen || o.cliffhanger || o.onSideWall) continue;
+            if (o === p || o.fallen || o.cliffhanger) continue;
             const dx = _ab(o.p0.x - cx);
             if (dx < bestDx && _ab(o.p0.y - cy) <= 190) { bestDx = dx; ally = o; }
           }
@@ -3525,16 +3008,12 @@ export class World {
         this._fallBurstTimer = 1.0;
         this._fallBurstCount++;
         if (this._fallBurstCount === 3) { this.strikeCount = (this.strikeCount || 0) + 1; this._ep({ type: 'strike', count: 3, x: cx, y: cy }); }
-        this._ep({ type: 'fall', coins: this.settleTowerCoins(p.id), x: cx, y: cy, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, comboBroken });
+        this._ep({ type: 'fall', riderId: p.id, coins: this.settleTowerCoins(p.id), x: cx, y: cy, typeId: p.typeId, scoreWeight: p.spec.scoreWeight, comboBroken });
         const failKey = p.typeId === _T0
           ? 'thin_fall'
           : p.typeId === _T1
             ? 'fat_fall'
-            : p.typeId === _S4
-              ? (p.onSideWall ? 'acrobat_door' : 'acrobat_bonk')
-              : p.typeId === _T3
-                  ? 'vip_fail'
-                  : 'tall_snap';
+            : p.typeId === _S4 ? 'acrobat_bonk' : 'vip_fail';
         this._ep({ type: 'skillFail', key: failKey, typeId: p.typeId, x: cx, y: cy });
       } else {
         if (p.returning && (p.returnContact || p.grips.length > 0)) {
@@ -3553,7 +3032,7 @@ export class World {
         if (victory) {
           p.mood = 'cheer';
         } else {
-          const panic = p.strainMax > 0.72 || p.grips.length === 0 || this.braking || Boolean(this.passingActive);
+          const panic = p.strainMax > 0.72 || p.grips.length === 0 || this.braking || Boolean(this.passingActive) || p.swayUntil > this.runTime;
           p.mood = panic ? 'panic' : (activeCrouch ? 'crouch' : 'happy');
         }
       }

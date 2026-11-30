@@ -495,7 +495,6 @@ export class AudioEngine {
       const pitchMap = {
         fat: [164.81, 196.00],
         acrobat: [587.33, 880.00],
-        tall: [440.00, 659.25],
 
         vip: [659.25, 1046.50],
         thin: [523.25, 659.25],

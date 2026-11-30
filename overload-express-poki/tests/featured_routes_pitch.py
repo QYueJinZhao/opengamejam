@@ -10,9 +10,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from pitch_qa import FRAME_TEXT, ROOT
 
-CREW = ['sprinter_trio', 'sumo_anchor', 'gecko_pair', 'stretchy_pair', 'king_vip']
-ROLES = ['SPRINTER', 'SUMO', 'GECKO', 'STRETCHY', 'KING']
-STATIONS = (6, 12, 13, 14, 17, 18)
+CREW = ['sprinter_trio', 'sumo_anchor', 'gecko_pair', 'king_vip']
+ROLES = ['SPRINTER', 'SUMO', 'ACROBAT', 'KING']
+STATIONS = (6, 10, 12, 13, 14, 17, 18)
 FORMATION_TARGET = r"""
 const canvasPath = CanvasRenderingContext2D.prototype;
 const originalArc = canvasPath.arc;
@@ -40,12 +40,14 @@ canvasPath.fill = function(...args) {
 """
 
 
-def play_route(page, station, touch, captures, out, expect_ss=True, interval=42, placement_ms=265, leave_tickets=0):
+def play_route(page, station, touch, captures, out, expect_ss=True, interval=42, placement_ms=265, leave_spots=0):
     def tick(ms):
         page.clock.run_for(ms)
 
     def frame():
-        return page.evaluate('window.frameLabels')
+        labels = page.evaluate('window.frameLabels')
+        assert not any(re.search(r'[\u3400-\u9fff]', label['text']) for label in labels)
+        return labels
 
     def tap(x, y):
         (page.touchscreen.tap if touch else page.mouse.click)(x, y)
@@ -62,14 +64,14 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
 
     mode = 'touch' if touch else 'keyboard'
     press('Formation')
-    placement = re.compile(r'^(SPRINTER|SUMO|GECKO|STRETCHY|KING) · (?:L\d+/\d+|FRONT|REAR|REAR DOOR|FRONT DOOR)$')
+    placement = re.compile(r'^(SPRINTER|SUMO|ACROBAT|KING) · (?:L\d+/\d+|TIE|PYRAMID|IRON SEAT|CABLE SEAT)$')
     targets = []
     selected_role = None
     for _ in range(36):
         labels = frame()
         counts = [label['text'] for label in labels]
-        left = int(counts[counts.index('BOARDING TICKETS') + 1])
-        if left <= leave_tickets:
+        left = int(counts[counts.index('CREW SPOTS LEFT') + 1])
+        if left <= leave_spots:
             break
         tag = next((label for label in counts if placement.fullmatch(label)), None)
         point = page.evaluate('window.formationTarget')
@@ -89,8 +91,8 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
         tap(point['x'], point['y'])
         tick(placement_ms)
         new = [label['text'] for label in frame()]
-        assert 'BOARDING TICKETS' in new, (station, mode, 'boarding closed after a placement', tag, point, new)
-        assert int(new[new.index('BOARDING TICKETS') + 1]) < left, (station, mode, left, tag, point, new)
+        assert 'CREW SPOTS LEFT' in new, (station, mode, 'boarding closed after a placement', tag, point, new)
+        assert int(new[new.index('CREW SPOTS LEFT') + 1]) == left - 1, (station, mode, left, tag, point, new)
         targets.append(tag)
     else:
         raise AssertionError((station, mode, targets))
@@ -107,7 +109,7 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
         counts = [label['text'] for label in labels]
         if 'GRADE' in counts:
             break
-        cue = next((v for v in reversed(counts) if re.search(r'BONK!|KING FELL|DUCK NOW|BRAKE!|JUMP NOW!|EXPRESS PASSING|PULL UP!|SAVE CREW!|SKYWALK \+|SCOOP \+', v)), '')
+        cue = next((v for v in reversed(counts) if re.search(r'BONK!|KING FELL|DUCK NOW|BRAKE!|JUMP NOW!|EXPRESS PASSING|PULL UP!|SAVE CREW!|SKYWALK \+', v)), '')
         if cue and cue != previous_cue:
             driving_cues.append((frame_no * interval, cue))
         previous_cue = cue
@@ -141,7 +143,11 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
             page.keyboard.up('s')
     assert 'GRADE' in counts, (station, mode, counts)
     score = int(counts[counts.index('TOTAL SCORE') + 1])
-    grade = counts[counts.index('GRADE') + 2]
+    grade = counts[counts.index('GRADE') + 1]
+    shot(f's{station}-{mode}-stamp')
+    tick(650)
+    words = [label['text'] for label in frame()]
+    assert any(word.startswith('LOOKS GOLD +') for word in words), (station, mode, words)
     shot(f's{station}-{mode}-result')
     if expect_ss:
         assert grade == 'SS', (station, mode, score, counts, driving_cues)
@@ -149,7 +155,7 @@ def play_route(page, station, touch, captures, out, expect_ss=True, interval=42,
             'placement': targets, 'cues': driving_cues}
 
 
-def run(out, stations, interval=42, placement_ms=265):
+def run(out, stations, interval=42, placement_ms=265, expect_ss=True):
     out.mkdir(parents=True, exist_ok=False)
     data = {'runs': [], 'captures': {}, 'errors': [], 'external': []}
     server = subprocess.Popen(['node', 'serve.mjs', '--pitch'], cwd=ROOT, env={**os.environ, 'PORT': '0'},
@@ -166,7 +172,7 @@ def run(out, stations, interval=42, placement_ms=265):
                     context = browser.new_context(viewport={'width': 640, 'height': 360},
                                                   device_scale_factor=1, has_touch=touch, is_mobile=touch)
                     context.add_init_script(FRAME_TEXT + FORMATION_TARGET)
-                    save = {'scoreVersion': 7, 'unlockedIdx': station - 1}
+                    save = {'scoreVersion': 10, 'unlockedIdx': station - 1}
                     context.add_init_script(f"localStorage.setItem('overload_express_poki_v2', {json.dumps(json.dumps(save))});")
 
                     def local(route):
@@ -183,7 +189,7 @@ def run(out, stations, interval=42, placement_ms=265):
                     page.clock.pause_at('2026-11-29T01:00:02Z')
                     page.goto(f'{origin}/?lang=en&level={station}')
                     page.clock.run_for(320)
-                    result = play_route(page, station, touch, data['captures'], out, interval=interval, placement_ms=placement_ms)
+                    result = play_route(page, station, touch, data['captures'], out, expect_ss=expect_ss, interval=interval, placement_ms=placement_ms)
                     data['runs'].append(result)
                     print(result['station'], result['mode'], result['score'], result['grade'], flush=True)
                     context.close()
@@ -202,5 +208,6 @@ if __name__ == '__main__':
     ap.add_argument('--station', type=int, choices=STATIONS, action='append')
     ap.add_argument('--interval', type=int, default=42)
     ap.add_argument('--placement-ms', type=int, default=265)
+    ap.add_argument('--measure', action='store_true')
     args = ap.parse_args()
-    run(args.out, args.station or STATIONS, args.interval, args.placement_ms)
+    run(args.out, args.station or STATIONS, args.interval, args.placement_ms, expect_ss=not args.measure)

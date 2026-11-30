@@ -4,10 +4,10 @@ const STEP_UP = 20;
 const HOP_TIME = 0.18;
 
 export function tryBridgeRun(world, p, deck, cos, sin) {
-  if (world.crouching || p.fallen || p.onSideWall || p.onUnderCarriage || p.returning) return;
+  if (world.crouching || p.fallen || p.returning) return;
   if (p.typeId !== 'thin') return;
   const jumpActive = (world.jumpBoostTimer || 0) > 0;
-  if (world.level.fixedBudget && !jumpActive) return;
+  if (!jumpActive) return;
   const x = world.trainX + p.p0.x * cos - p.p0.y * sin;
   const lead = deck.x - x;
   const maxLead = jumpActive
@@ -92,6 +92,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
   head.y = foot.y - p.spec.bone * cos;
   if (run.x > run.end + Math.max(p.spec.r0, p.spec.r1) + 4) {
     if (p.typeId === 'thin' && world.skywalkAwards) {
+      (p.skywalks ??= new Set()).add(run.bridgeX);
       const score = 6;
       const previous = world.skywalkAwards.get(run.bridgeX) || 0;
       if (score > previous) {
@@ -114,7 +115,7 @@ export function advanceBridgeRun(world, p, dt, cos, sin, train) {
       }
       let touchY = train.roofY - p.spec.r0;
       for (const rider of world.people) {
-        if (rider === p || rider.fallen || rider.flying || rider.bridgeRun || rider.returning || rider.onSideWall) continue;
+        if (rider === p || rider.fallen || rider.flying || rider.bridgeRun || rider.returning) continue;
         if (Math.abs(rider.p1.x - foot.x) < p.spec.r0 + rider.spec.r1 + 5) {
           touchY = Math.min(touchY, rider.p1.y - rider.spec.r1 - p.spec.r0);
         }

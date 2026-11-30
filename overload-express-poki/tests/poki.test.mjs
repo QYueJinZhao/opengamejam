@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { LEVELS, WORLDS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, TRAIN_SKINS, RIDER_SKINS, stationReward, DECK_MAX, STATION_CARD_REWARDS, buildEndlessLevel, buildDailyLevel } from '../src/core/levels.js';
-import { World, DT, TRAIN, layerPoints } from '../src/core/physics.js';
+import { LEVELS, WORLDS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, TRAIN_SKINS, RIDER_SKINS, stationReward, DECK_MAX, STATION_CARD_REWARDS, buildEndlessLevel, buildDailyLevel, pickRunTitle } from '../src/core/levels.js';
+import { World, DT, TRAIN, TRAIN_ANCHORS, layerPoints } from '../src/core/physics.js';
 import { stationMechanics, counterForRole } from '../src/core/formations.js';
 import { COIN_TYPES, routeCoinBudget } from '../src/core/coins.js';
 import { drawPortrait, StageRenderer, ORIGIN_X, GROUND_Y } from '../src/core/render.js';
 import { ImpactDirector } from '../src/core/director.js';
+import { SCENE_STAMPS, SceneCamera, sceneStampsAtArrival } from '../src/core/highlights.js';
 import { setLang } from '../src/core/i18n.js';
 import { ProgressStore } from '../src/core/progress.js';
 import { PokiBridge } from '../src/platform/poki_sdk.js';
@@ -34,15 +35,18 @@ function clearStation(store, id, rank = 'B') {
 
 test('Roster unlocks and chapter gates use only campaign S rankings', () => {
   const store = new ProgressStore();
-  assert.deepEqual(SQUAD_CARD_LIST.map(card => card.station), [1, 3, 5, 7, 10]);
+  assert.deepEqual(SQUAD_CARD_LIST.map(card => card.station), [1, 3, 6, 10]);
   const play = (n, rank) => {
     const level = LEVELS[n - 1];
     return store.recordRunResult(level, level.targets[rank === 'S' ? 2 : 0], rank, 5);
   };
-  for (let n = 1; n <= 6; n++) play(n, n <= 2 ? 'S' : 'B');
+  for (let n = 1; n <= 6; n++) {
+    const receipt = play(n, n <= 2 ? 'S' : 'B');
+    if (n === 5) assert.equal(receipt.unlockedCard, 'gecko_pair');
+  }
   assert.ok(!store.isLevelUnlocked(6) && store.isEndlessUnlocked());
   assert.equal(store.chapterGate().missing, 1);
-  assert.equal(play(3, 'S').unlockedCard, 'stretchy_pair');
+  assert.ok(play(3, 'S').unlockedNext);
   for (let n = 7; n <= 12; n++) play(n, n < 10 ? 'S' : 'B');
   assert.equal(store.chapterGate().required, 7);
   assert.ok(!store.isLevelUnlocked(12));
@@ -80,28 +84,28 @@ test('Legacy star costs are refunded once and an earned Endless paint moves with
   assert.equal(store.load().tickets, cash);
 });
 
-test('Only a higher reward pays out after a run, in the correct wallet', async () => {
+test('Record rewards and campaign replay gold stay in the correct wallet', async () => {
   const store = new ProgressStore();
   const level = LEVELS[0];
   const first = await store.settleArrival(level, level.targets[0], 'B', 4);
-  assert.ok(first.earnedTickets > 0);
-  assert.equal((await store.settleArrival(level, level.targets[0], 'B', 4)).earnedTickets, 0);
+  assert.ok(first.earnedGold > 0);
+  assert.equal((await store.settleArrival(level, level.targets[0], 'B', 4)).earnedGold, 1);
   const better = await store.settleArrival(level, level.targets[3], 'SS', 4);
-  assert.equal(first.earnedTickets + better.earnedTickets, stationReward(level, level.targets[3]));
-  assert.equal((await store.settleArrival(level, level.targets[0], 'B', 4)).earnedTickets, 0);
+  assert.equal(first.earnedGold + better.earnedGold, stationReward(level, level.targets[3]));
+  assert.equal((await store.settleArrival(level, level.targets[0], 'B', 4)).earnedGold, 1);
   assert.equal(store.wallet(true), 0);
   const wave = buildEndlessLevel(1), before = store.wallet();
   const receipt = await store.settleArrival(wave, 50, 'A', 8);
-  assert.equal(receipt.earnedTickets, 75);
+  assert.equal(receipt.earnedGold, 75);
   assert.equal(store.wallet(true), 75);
   assert.equal(store.wallet(), before);
-  assert.equal((await store.settleArrival(wave, 50, 'A', 8)).earnedTickets, 0);
+  assert.equal((await store.settleArrival(wave, 50, 'A', 8)).earnedGold, 0);
 });
 
 test('Each collection buys and equips only cosmetics from its own economy', () => {
   const store = new ProgressStore();
   assert.equal(TRAIN_SKINS.length, 7);
-  assert.equal(RIDER_SKINS.length, 5);
+  assert.equal(RIDER_SKINS.length, 4);
   store.data.tickets = 2000;
   assert.equal(store.equipCosmetic('cherry'), false);
   for (const level of LEVELS.slice(0, 10)) store.recordRunResult(level, level.targets[3], 'SS', 10);
@@ -160,23 +164,23 @@ test('Every rider on every tower earns their own layer points, and lost riders s
   const a = board(-90), b = board(75);
   const midA = board(0, a), midB = board(0, b);
   assert.deepEqual(w.stationScore().layers, [2, 2, 0, 0, 0]);
-  assert.equal(w.stationScore().crew, 12);
+  assert.equal(w.stationScore().crew, 8);
   const top = board(0, midA);
-  assert.equal(w.stationScore().crew, 22);
+  assert.equal(w.stationScore().crew, 13);
   assert.ok(w.depart());
   assert.equal(top.boardingLayer, 3);
   midB.fallen = true;
-  assert.equal(w.stationScore().crew, 17);
+  assert.equal(w.stationScore().crew, 10);
   const ring = w.skyRings.find(r => r.tier === 3);
   ring.coinType = 'star'; ring.collected = true; ring.carrier = top.id;
   assert.equal(w.stationScore().gold, 0);
   w.settleTowerCoins();
   assert.equal(w.stationScore().gold, COIN_TYPES.star.points);
-  assert.equal(w.stationScore().total, 17 + COIN_TYPES.star.points);
+  assert.equal(w.stationScore().total, 10 + COIN_TYPES.star.points);
 });
 
-test('A heavy passenger can stack, and each rider from the fifth layer up earns exactly 20', () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 8, 20].map(layerPoints), [1, 5, 10, 15, 20, 20, 20, 20]);
+test('A Sumo can stack on another Sumo, and each rider from the fifth layer up earns exactly 9', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 8, 20].map(layerPoints), [1, 3, 5, 7, 9, 9, 9, 9]);
   const w = new World('s5', 1097, { deck: ['sprinter_trio', 'sumo_anchor'] });
   const board = (slot, support) => {
     w.selectLoadoutSlot(slot);
@@ -184,19 +188,19 @@ test('A heavy passenger can stack, and each rider from the fifth layer up earns 
     stepSec(w, 0.32);
     return w.people.at(-1);
   };
-  let top = board(0);
+  let top = board(1);
   top = board(1, top);
   assert.equal(top.typeId, 'fat');
   assert.equal(w.passengerLayer(top), 2);
-  assert.equal(w.stationScore().crew, 6);
+  assert.equal(w.stationScore().crew, 4);
   for (let i = 3; i <= 6; i++) top = board(0, top);
   assert.deepEqual(w.stationScore().layers, [1, 1, 1, 1, 1, 1]);
-  assert.equal(w.stationScore().crew, 71);
+  assert.equal(w.stationScore().crew, 34);
   assert.ok(w.depart());
   w.people.forEach(rider => { rider.fallen = rider !== top; });
   top.boardingLayer = 8;
   assert.deepEqual(w.stationScore().layers, [0, 0, 0, 0, 0, 0, 0, 1]);
-  assert.equal(w.stationScore().crew, 20);
+  assert.equal(w.stationScore().crew, 9);
 });
 
 test('Rare coins obey the route budget and every coin brought home scores at its full denomination', () => {
@@ -204,8 +208,11 @@ test('Rare coins obey the route budget and every coin brought home scores at its
   for (const level of [...LEVELS, buildDailyLevel('20261129'), buildEndlessLevel(3)]) {
     const a = new World(level, 10), b = new World(level, 97);
     assert.deepEqual(a.skyRings.map(r => r.coinType), b.skyRings.map(r => r.coinType));
-    assert.ok(a.skyRings.filter(r => r.coinType === 'gem').length <= 1);
-    assert.ok(a.skyRings.filter(r => r.coinType === 'star').length <= 2);
+    const gems = a.skyRings.filter(r => r.coinType === 'gem').length;
+    const stars = a.skyRings.filter(r => r.coinType === 'star').length;
+    if (level.routeCoins) assert.deepEqual([a.skyRings.length, gems, stars],
+      [level.routeCoins.count, level.routeCoins.gems, level.routeCoins.stars], level.id + ' authored denominations');
+    else assert.ok(gems <= 1 && stars <= 2);
     const totalScenePts = a.skyRings.reduce((sum, r) => sum + COIN_TYPES[r.coinType].points, 0);
     assert.ok(totalScenePts <= routeCoinBudget(level), level.id + ' exceeded the route coin budget');
     for (const r of a.skyRings) {
@@ -233,36 +240,6 @@ test('Rare coins obey the route budget and every coin brought home scores at its
   }
   assert.equal(team.bankedRouteCoins(), team.skyRings.length);
 
-  // Verify Gecko A+C: wide-reach door rescue preserves boardingLayer & roadside scoop awards +6 station pts
-  const wg = new World('s6', 44, { deck: ['gecko_pair', 'sprinter_trio'] });
-  wg.selectLoadoutSlot(0);
-  wg.launchAt(-124, -96);
-  stepSec(wg, 0.25);
-  const gecko = wg.people[0];
-  assert.equal(gecko.onSideWall, true);
-  wg.selectLoadoutSlot(1);
-  wg.launchAt(0, TRAIN.roofY - 10);
-  stepSec(wg, 0.25);
-  const base = wg.people[1];
-  wg.launchAt(base.p1.x, base.p1.y - 48);
-  stepSec(wg, 0.25);
-  const high = wg.people[2];
-  wg.depart();
-  assert.equal(high.boardingLayer, 2);
-  // Simulate high rider detaching & falling near rear of train -> door Gecko catches and preserves layer-2 score!
-  high.grips.length = 0;
-  high.p0.x = high.p0.ox = gecko.p0.x + 110;
-  high.p0.y = high.p0.oy = gecko.p0.y - 80;
-  wg.step(DT);
-  assert.ok(high.grips.some(g => g.kind === 'doorChain'), 'Door Gecko catches falling high-layer rider across wide reach');
-  assert.equal(high.boardingLayer, 2);
-  // Roadside hitchhiker scoop grants +6 station points!
-  const roadH = wg.hitchhikers.find(h => h.roadside);
-  assert.ok(roadH, 'Station 2 spawns a roadside hitchhiker for door Gecko');
-  wg.trainX = roadH.x;
-  wg.stepHitchhikers(DT);
-  assert.equal(roadH.picked, true);
-  assert.equal(wg.stationScore().hitchhiker, 8);
 });
 
 function stepSec(w, sec) {
@@ -270,7 +247,7 @@ function stepSec(w, sec) {
   for (let i = 0; i < n; i++) w.step(DT);
 }
 
-test('Before departure a sliding passenger waits on the platform and can be picked up repeatedly at no cost', () => {
+test('Before departure a sliding passenger keeps one population slot and can be retrieved repeatedly', () => {
   const w = new World('s1', 1097);
   w.selectLoadoutSlot(0);
   assert.equal(w.launchAt(-210, -183), 1);
@@ -281,8 +258,8 @@ test('Before departure a sliding passenger waits on the platform and can be pick
   assert.equal(w.fallenTotal, 0);
   assert.equal(w.drainEvents().some(e => e.type === 'fall'), false);
   assert.equal(w.depart(), false);
-  const paid = () => [w.remainingBudget(), w.getStock('thin'), w.spawnedTotal];
-  assert.deepEqual(paid(), [9, 9, 1]);
+  const paid = () => [w.remainingPopulation(), w.spawnedTotal];
+  assert.deepEqual(paid(), [9, 1]);
 
   const floor = { ...rider.p0 };
   assert.equal(w.pickCrewAt(999, 999, floor.x, floor.y), rider);
@@ -305,7 +282,7 @@ test('Before departure a sliding passenger waits on the platform and can be pick
   assert.deepEqual(w.people, [rider]);
   assert.equal(w.stationLine.length, 0);
   assert.equal(w.onBoardScore(), 1);
-  assert.deepEqual(paid(), [9, 9, 1]);
+  assert.deepEqual(paid(), [9, 1]);
   const roofPosition = { ...rider.p0 }, roofGrips = rider.grips.slice();
   assert.ok(w.startGrabCrew(rider));
   w.moveGrabCrew(44, 15);
@@ -317,12 +294,9 @@ test('Before departure a sliding passenger waits on the platform and can be pick
   assert.equal(w.pickCrewAt(rider.p0.x, rider.p0.y), null);
 });
 
-test('Departing with passengers on the platform refunds each original price once', () => {
+test('Departure releases each waiting population slot once', () => {
   const w = new World('s4', 1097, { deck: ['sprinter_trio', 'sumo_anchor'] });
-  const affordable = card => w.getStock(card.typeId);
-  const [runner, sumo] = w.runCards;
-  const budget = w.remainingBudget();
-  const sumosAfterRefund = Math.floor((budget - 1) / sumo.cost);
+  const population = w.remainingPopulation();
   w.selectLoadoutSlot(0);
   w.launchAt(-90, TRAIN.roofY - 15);
   w.selectLoadoutSlot(1);
@@ -332,19 +306,19 @@ test('Departing with passengers on the platform refunds each original price once
     assert.ok(w.startGrabCrew(w.people.at(-1)));
     assert.ok(w.releaseGrabCrew(x, 6).parked);
   }
-  assert.deepEqual([w.onBoardCount(), w.stationLine.length, w.remainingBudget()], [1, 2, budget - 7]);
+  assert.deepEqual([w.onBoardCount(), w.stationLine.length, w.remainingPopulation()], [1, 2, population - 3]);
   assert.ok(w.depart());
   assert.equal(w.depart(), false);
-  assert.deepEqual([w.stationLine.length, w.departCount, w.fallenTotal, w.remainingBudget()], [0, 1, 0, budget - 1]);
-  assert.equal(affordable(sumo), sumosAfterRefund);
-  assert.equal(affordable(runner), budget - 1);
+  assert.deepEqual([w.stationLine.length, w.departCount, w.fallenTotal, w.remainingPopulation()], [0, 1, 0, population - 1]);
+
+
   assert.equal(w.departSnapshot.people.length, 1);
-  assert.ok(w.restoreDepartSnapshotToLoading({ withReinforce: false }));
-  assert.equal(w.remainingBudget(), budget - 1);
-  assert.equal(affordable(w.runCards[1]), sumosAfterRefund);
+  assert.ok(w.restoreDepartSnapshotToLoading());
+  assert.equal(w.remainingPopulation(), population - 1);
+
 });
 
-test('A recovered rider can attach to another rider’s shoulders and free boarding never yields paid budget', () => {
+test('A recovered rider can attach to another rider’s shoulders and granted riders never return a population slot', () => {
   const w = new World('s1', 1097);
   w.selectLoadoutSlot(0);
   assert.ok(w.launchAt(-210, -183));
@@ -357,7 +331,7 @@ test('A recovered rider can attach to another rider’s shoulders and free board
   w.releaseGrabCrew(base.p1.x, base.p1.y - 40);
   stepSec(w, 1);
   assert.ok(rider.grips.some(g => g.kind === 'shoulder' && g.targetId === base.id));
-  assert.deepEqual([w.onBoardCount(), w.remainingBudget(), w.getStock('thin')], [2, 8, 8]);
+  assert.deepEqual([w.onBoardCount(), w.remainingPopulation()], [2, 8]);
 
   assert.ok(w.launchAt(-90, -170, 0, { free: true }));
   stepSec(w, 0.3);
@@ -365,13 +339,12 @@ test('A recovered rider can attach to another rider’s shoulders and free board
   assert.ok(w.startGrabCrew(gift));
   assert.ok(w.releaseGrabCrew(-60, 12).parked);
   assert.ok(w.depart());
-  assert.deepEqual([w.departCount, w.remainingBudget(), w.getStock('thin')], [2, 8, 8]);
+  assert.deepEqual([w.departCount, w.remainingPopulation()], [2, 8]);
 });
 
-test('Waystation floor placement, deliberate refunds and undo preserve all paid budget', () => {
+test('Waystation floor placement, dismissal and undo preserve all population slots', () => {
   const w = new World('s4', 1097, { deck: ['sprinter_trio', 'sumo_anchor'] });
-  const budget = w.remainingBudget();
-  const fullStock = w.runCards.map(s => s.stock);
+  const budget = w.remainingPopulation();
   w.phase = 'waystation';
   w.selectLoadoutSlot(1);
   w.launchAt(75, TRAIN.roofY - 12);
@@ -384,11 +357,9 @@ test('Waystation floor placement, deliberate refunds and undo preserve all paid 
   stepSec(w, 3);
   assert.equal(w.stationLine.length, 2);
   assert.ok(w.startGrabCrew(first));
-  assert.equal(w.releaseGrabCrew(TRAIN.halfW + 70, -80).refund, 3);
+  assert.equal(w.releaseGrabCrew(TRAIN.halfW + 70, -80).refund, 1);
   assert.equal(w.undoLastBatch(), 1);
-  assert.equal(w.remainingBudget(), budget);
-  assert.deepEqual(w.runCards.map(s => s.stock), fullStock);
-  assert.deepEqual([w.getStock('thin'), w.getStock('fat')], [budget, Math.floor(budget / 3)]);
+  assert.equal(w.remainingPopulation(), budget);
   assert.deepEqual([w.stationLine.length, w.people.length, w.fallenTotal], [0, 0, 0]);
   assert.equal(w.undoLastBatch(), 0);
   assert.ok(w.depart());
@@ -425,11 +396,10 @@ function rideMail(world, mode, onTick) {
   return events;
 }
 
-test('Express mail rewards a high catch and a complete duck while flat boarding still clears the first station', () => {
+test('Express mail rewards a high catch and a complete duck', () => {
   const flat = boardMailCrew('s1', false);
   assert.deepEqual(rideMail(flat, 'idle'), ['mailMiss']);
   assert.equal(flat.mail.state, 'missed');
-  assert.ok(flat.rankOf(flat.finalScore).idx >= 1);
 
   const idle = boardMailCrew('s1');
   assert.deepEqual(rideMail(idle, 'idle'), ['mailCatch', 'mailDrop']);
@@ -438,14 +408,14 @@ test('Express mail rewards a high catch and a complete duck while flat boarding 
   assert.deepEqual(rideMail(early, 'early'), ['mailMiss']);
   assert.equal(early.mail.state, 'ducked');
 
-  assert.ok(idle.restoreDepartSnapshotToLoading({ withReinforce: false }));
+  assert.ok(idle.restoreDepartSnapshotToLoading());
   assert.equal(idle.mail.state, 'waiting');
   assert.equal(idle.mail.carrier, null);
   assert.deepEqual(rideMail(idle, 'timed'), ['mailCatch', 'mailClear']);
   assert.equal(idle.mail.state, 'delivered');
   assert.ok(idle.people.some(p => !p.fallen && p.id === idle.mail.carrier));
   assert.equal(idle.scoreReceipt.mail, 10);
-  assert.equal(idle.finalScore, idle.scoreReceipt.crew + idle.scoreReceipt.gold + idle.scoreReceipt.skill + 10);
+  assert.equal(idle.finalScore, idle.scoreReceipt.crew + idle.scoreReceipt.gold + idle.scoreReceipt.skill + idle.scoreReceipt.mail);
   const banked = idle.finalScore;
   idle.computeArrivalBreakdown();
   assert.equal(idle.finalScore, banked);
@@ -466,12 +436,13 @@ test('A parcel survives timed ducks through both gates and a jump onto the long 
       }
     });
     assert.ok(drewAfterLastBridge, 'The live HUD draws on open track after the last mail gate');
-    assert.equal(events.filter(e => e === 'mailCatch').length, 1);
-    assert.equal(events.filter(e => e === 'mailClear').length, gates);
+    assert.equal(events.filter(e => e === 'mailCatch').length, 2);
+    assert.equal(events.filter(e => e === 'mailClear').length, gates + 1);
+    assert.equal(world.scoreReceipt.mail, 20);
     assert.equal(world.mail.passed, gates);
     assert.equal(world.mail.state, 'delivered');
   }
-  assert.equal(new World('s3', 4).mail, null);
+  assert.equal(new World('s3', 4).mailbags.length, 2);
   assert.equal(new World(buildEndlessLevel(1), 4).mail, null);
 });
 
@@ -547,25 +518,22 @@ test('Cleanly ducking under a low bridge automatically banks held staircase gold
     assert.equal(bankedEvent, 12);
     assert.ok(w.bankedTowerCoins() >= 12);
     assert.equal(w.carriedTowerCoins(), 0);
-    assert.ok(w.restoreDepartSnapshotToLoading({withReinforce: false}));
+    assert.ok(w.restoreDepartSnapshotToLoading());
     assert.equal(w.carriedTowerCoins(), 0);
     assert.equal(w.skyRingFare, 0);
     assert.equal(w.bridgeBank, null);
   }
 });
 
-test('A running restart restores exactly the departure budget, stock and crew after a supply stop', () => {
+test('A running restart restores exactly the departure population and crew', () => {
   const w = boardTower(3, 's4');
-  const budget = w.budgetLeft, cap = w.maxBudget();
-  const stock = w.runCards.map(card => [card.stock, card.maxStock]);
+  const budget = w.populationLeft, cap = w.maxPopulation();
   const ids = w.people.map(p => p.id);
   assert.ok(w.depart());
-  w.resupply({resupplyBudget: 6});
-  assert.equal(w.budgetLeft,budget);
-  assert.ok(w.restoreDepartSnapshotToLoading({withReinforce: false}));
-  assert.equal(w.budgetLeft, budget);
-  assert.equal(w.maxBudget(), cap);
-  assert.deepEqual(w.runCards.map(card => [card.stock, card.maxStock]), stock);
+  assert.equal(w.populationLeft,budget);
+  assert.ok(w.restoreDepartSnapshotToLoading());
+  assert.equal(w.populationLeft, budget);
+  assert.equal(w.maxPopulation(), cap);
   assert.deepEqual(w.people.map(p => p.id), ids);
   assert.ok(w.depart());
 });
@@ -590,7 +558,7 @@ test('A bridge knocks only unbanked gold out of the hit riders. A retry rebuilds
   assert.equal(peakHeld, 12);
   assert.equal(world.bankedTowerCoins(), 3);
   assert.equal(world.skyRings.filter(r => r.tier && r.lost).length, 12);
-  assert.ok(world.restoreDepartSnapshotToLoading({withReinforce: false}));
+  assert.ok(world.restoreDepartSnapshotToLoading());
   assert.equal(world.skyRingFare, 0);
   assert.ok(world.skyRings.every(r => !r.collected && !r.carrier && !r.lost));
   const early = rideTower(5, 'early').world;
@@ -640,7 +608,7 @@ test('The perfect-duck cue waits for the rearmost rider to exit the girder', () 
 test('S8 climbs a real hill between bridges without a supply offer', () => {
   const w = new World('s8');
   assert.ok(w.launchAt(111, TRAIN.roofY - 12));
-  const left = w.remainingBudget();
+  const left = w.remainingPopulation();
   assert.ok(w.depart());
   let climbed = false;
   for (let i = 0; i < 6500 && w.phase !== 'arrived'; i++) {
@@ -651,15 +619,15 @@ test('S8 climbs a real hill between bridges without a supply offer', () => {
   }
   assert.equal(w.phase, 'arrived');
   assert.ok(climbed);
-  assert.equal(w.remainingBudget(), left);
+  assert.equal(w.remainingPopulation(), left);
 });
 
-test('Arrival tickets expose the correct first-frame action for campaign, daily, endless and retry', () => {
+test('Arrival tickets expose the correct actions for campaign, daily, endless and retry', () => {
   const store = new ProgressStore({ get: () => null, set: () => {} });
   const covers = [
     [LEVELS[0], true, 'next_level'], [LEVELS.at(-1), true, 'open_stations'],
     [buildDailyLevel(), true, 'open_stations'], [buildEndlessLevel(1), true, 'endless_next_wave'],
-    [LEVELS[0], false, 'retry'], [buildEndlessLevel(1), false, 'start_endless'],
+    [LEVELS[0], false, 'retry'], [buildEndlessLevel(1), false, 'retry'],
   ];
   for (const [level, passed, expected] of covers) {
     const w = new World(level, 81);
@@ -667,39 +635,36 @@ test('Arrival tickets expose the correct first-frame action for campaign, daily,
     w.finalCount = passed ? 2 : 0;
     const ui = new PokiUI();
     const state = { world: w, uiMode: 'play', modal: 'result', progress: store, viewScale: 0.5 };
+    ui.beginResult();
     ui.draw(mockCtx(), state);
-    assert.deepEqual(ui.hitboxes.map(b => b.id), [expected, 'result_details', 'open_garage']);
+    assert.equal(ui.hitboxes.length, 0);
+    ui.skipResult();
+    ui.draw(mockCtx(), state);
+    assert.deepEqual(ui.hitboxes.map(b => b.id).filter((_, i) => i !== 1), [expected, ...(expected === 'open_stations' ? [] : ['open_stations']), 'open_garage']);
     assert.equal(ui.hitboxes.filter(b => b.primary).length, 1);
     ui.moveResultFocus(1);
-    assert.equal(ui.hitboxes[ui.resultFocus].id, 'result_details');
-    ui.setResultPage('details');
-    assert.equal(ui.hitboxes.length, 0);
-    ui.draw(mockCtx(), state);
-    assert.ok(ui.hitboxes.find(b => b.primary && b.id === 'result_summary'));
+    assert.equal(ui.hitboxes[ui.resultFocus].id,
+      passed ? level.isEndless ? 'start_endless' : 'retry' : 'adjust_formation');
   }
 });
 
-test('Unified Budget Economy: Single Budget Resource, Sumo/King cost 3, no Seat Cap conflict & no station queue', () => {
-  assert.equal(LEVELS.length, 18);
+test('Campaign population follows the authored curve and all four roles consume one place each', () => {
+  assert.deepEqual(LEVELS.map(level => level.maxPop), [10, 11, 12, 13, 14, 15, 15, 16, 16, 17, 18, 19, 19, 20, 20, 21, 22, 23]);
   assert.equal(WORLDS.length, 3);
-  assert.equal(DECK_MAX, 5);
-  assert.equal(PASSENGER_META.fat.cost, 3);
-  assert.equal(PASSENGER_META.thin.cost, 1);
-  assert.equal(PASSENGER_META.vip.cost, 3);
-  assert.equal(LEVELS[3].biome, 'snow');
-  assert.equal(LEVELS[3].icyRoof, true);
-  assert.equal(LEVELS[4].biome, 'city');
-  assert.equal(LEVELS[13].royalBonus, true);
-
-  const w = new World('s3', 42);
-  assert.equal(w.stationLine.length, 0, 'No station queue in single-budget mode');
-  const startBudget = w.maxBudget();
-  assert.equal(startBudget, 14);
-  assert.equal(w.remainingBudget(), 14);
-  w.squadFilter = 'fat';
-  w.launchAt(0, TRAIN.roofY - 12);
-  assert.equal(w.remainingBudget(), startBudget - 3);
-  assert.equal(w.usedBudget(), 3);
+  assert.equal(DECK_MAX, 4);
+  const world = new World('s10', 17);
+  assert.deepEqual(world.runCards.map(slot => slot.typeId), ['thin', 'fat', 'acrobat', 'vip']);
+  for (let index = 0; index < world.runCards.length; index++) {
+    world.selectLoadoutSlot(index);
+    const roof = world.people[0];
+    const x = index === 3 ? roof.p1.x : -110 + index * 72;
+    const y = index === 3 ? roof.p1.y - 48 : TRAIN.roofY - 12;
+    assert.equal(world.launchAt(x, y), 1);
+    assert.equal(world.remainingPopulation(), 16 - index);
+    stepSec(world, 0.3);
+  }
+  assert.equal(world.undoLastBatch(), 1);
+  assert.equal(world.remainingPopulation(), 14);
 });
 
 test('Poki controls follow the painted screen, unlock progressively and fit the portrait dock', () => {
@@ -741,21 +706,21 @@ test('Poki controls follow the painted screen, unlock progressively and fit the 
   }
 });
 
-test('Non-shield retry: Keep the paid layout and fixed budget restores formation with zero invincibility shield', () => {
+test('Retry restores the reserved population and grants no invincibility shield', () => {
   const w = new World('s6', 77);
   w.squadFilter = 'fat'; w.launchAt(40, TRAIN.roofY - 12);
   w.squadFilter = 'thin'; w.launchAt(10, TRAIN.roofY - 12); w.launchAt(70, TRAIN.roofY - 12);
   stepSec(w, 0.35);
-  const seatsBefore = w.maxSeats();
-  const coinsBefore = w.shopCoins;
+  const seatsBefore = w.maxPopulation();
+  const leftBefore = w.remainingPopulation();
   w.depart();
   stepSec(w, 2.0);
-  assert.equal(w.restoreDepartSnapshotToLoading({ withReinforce: true, bonusWeight: 3 }), true);
+  assert.equal(w.restoreDepartSnapshotToLoading(), true);
   assert.equal(w.phase, 'loading');
   assert.equal(w.gear.superGrip, false);
   assert.equal(w.gear.airbagCharges, 0);
-  assert.equal(w.maxSeats(), seatsBefore);
-  assert.equal(w.shopCoins, coinsBefore);
+  assert.equal(w.maxPopulation(), seatsBefore);
+  assert.equal(w.remainingPopulation(), leftBefore);
   assert.equal(w.onBoardCount(), 3);
 });
 
@@ -776,7 +741,7 @@ test('Clean ducking reports only the driving points actually credited', () => {
   assert.ok(w.closeCallCount >= 1, 'Cleanly ducking under black bridge should award closeCall');
   const skills = w.drainEvents().filter(event => ['closeCall', 'hairline', 'perfectStop'].includes(event.type));
   assert.equal(skills.reduce((sum, event) => sum + event.bonus, 0), w.scoreReceipt.skill);
-  assert.ok(skills.every(event => event.bonus <= (event.type === 'closeCall' ? 2 : 3)));
+  assert.ok(skills.every(event => event.bonus <= (event.type === 'closeCall' ? 3 : 4)));
 });
 
 test('Language-Independent Poki UI renders all modals (Title, HUD, crew and train collection, Scores, Stations, Result)', () => {
@@ -792,7 +757,7 @@ test('Language-Independent Poki UI renders all modals (Title, HUD, crew and trai
   ui.draw(c, { world: w, uiMode: 'play', modal: null, muted: false, progress: store });
   const roleCards = ui.hitboxes.filter((b) => b.id === 'pick_loadout_slot');
   const controls = ui.hitboxes.filter((b) => ['undo', 'depart'].includes(b.id));
-  assert.equal(roleCards.length, 5);
+  assert.equal(roleCards.length, 4);
   assert.equal(controls.length, 2, `Expected 2 dock controls (undo + depart), got ${controls.length}`);
   assert.equal(ui.hitboxes.filter((b) => b.id === 'upgrade_shop' || b.id === 'reroll_hand').length, 0, 'No shop upgrade or reroll buttons');
   for (const a of roleCards) for (const b of controls) {
@@ -800,25 +765,27 @@ test('Language-Independent Poki UI renders all modals (Title, HUD, crew and trai
     assert.equal(overlap, false, `${a.cardId} overlaps ${b.id}`);
   }
 
-  for (const tab of ['paint', 'chars']) {
+  for (const tab of ['paint', 'chars', 'stamps']) {
     ui.garageTab = tab;
     ui.draw(c, { world: w, uiMode: 'play', modal: 'garage', muted: false, progress: store });
     if (tab === 'chars') {
-      assert.equal(new Set(ui.hitboxes.filter((b) => b.id === 'focus_crew').map((b) => b.cardId)).size, 5);
+      assert.equal(new Set(ui.hitboxes.filter((b) => b.id === 'focus_crew').map((b) => b.cardId)).size, 4);
       assert.equal(ui.hitboxes.filter((b) => b.id === 'offer_star_upgrade').length, 0);
       assert.equal(ui.hitboxes.filter((b) => b.id === 'buy_squad_card').length, 0);
+    } else if (tab === 'stamps') {
+      assert.equal(ui.hitboxes.filter(b => b.id === 'focus_stamp').length, 10);
     }
   }
   ui.draw(c, { world: w, uiMode: 'play', modal: 'stations', muted: false, progress: store });
-  w.finalCount = 15; w.finalScore = 20;
-  const result = { world: w, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedTickets: 25, unlockedCard: 'spring_sprinters' } };
+  w.finalCount = 15; w.finalScore = w.level.targets[0];
+  const result = { world: w, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedGold: 25, unlockedCard: 'king_vip' } };
+  ui.beginResult(result.resultMeta);
   ui.draw(c, result);
-  assert.deepEqual(ui.hitboxes.map(b => b.id), ['next_level', 'result_details', 'open_garage']);
-  assert.ok(ui.hitboxes[0].primary, 'The next station can be clicked on the first result frame');
-  ui.setResultPage('details');
-  assert.equal(ui.hitboxes.length, 0, 'A page change invalidates earlier click targets');
+  assert.equal(ui.hitboxes.length, 0);
+  ui.skipResult();
   ui.draw(c, result);
-  assert.ok(ui.hitboxes.some(b => b.id === 'result_summary'));
+  assert.deepEqual(ui.hitboxes.map(b => b.id), ['next_level', 'retry', 'open_stations', 'open_garage']);
+  assert.ok(ui.hitboxes[0].primary);
 
   ui.draw(c, {
     world: new World(buildEndlessLevel(1), 2), uiMode: 'play', modal: 'perks', muted: false, progress: store,
@@ -866,10 +833,12 @@ test('Arrival reveals the points, stamps the grade, then counts up the actual go
   const w = boardMailCrew('s1', true);
   const ui = new PokiUI();
   w.depart();
+  w.skyRings[0].collected = true;
+  w.mail.state = 'delivered';
   w.computeArrivalBreakdown();
   assert.equal(w.finalScore, w.scoreReceipt.crew + w.scoreReceipt.gold + w.scoreReceipt.mail);
-  const resultMeta = { earnedTickets: 28, walletBefore: 70, walletAfter: 98 };
-  ui.beginResult(w.scoreReceipt, resultMeta);
+  const resultMeta = { earnedGold: 28, walletBefore: 70, walletAfter: 98 };
+  ui.beginResult(resultMeta);
   const at = age => {
     ui.resultAge = age;
     const seen = [];
@@ -877,29 +846,33 @@ test('Arrival reveals the points, stamps the grade, then counts up the actual go
     return seen;
   };
   const early = at(0.20);
-  assert.ok(early.includes('Layer 1') && !early.includes('Layer 2') && !early.includes('GRADE'));
-  const total = at(ui.gradeAt - 0.16);
+  assert.ok(early.includes('ARRIVED LAYERS') && !early.includes('COINS COLLECTED') && !early.includes('GRADE'));
+  const total = at(0.53);
   assert.ok(total.includes('COINS COLLECTED') && total.includes('TOTAL SCORE') && !total.includes('GRADE'));
+  assert.ok(total.includes('ROLE TRICKS') && total.includes('EXPRESS MAIL') && total.includes('DRIVING SKILL'));
   assert.ok(total.includes(w.scoreReceipt.routeCoins + ' / ' + w.scoreReceipt.routeMax));
-  const stamped = at(ui.gradeAt + 0.2);
-  assert.ok(stamped.includes('1 × 5') && !stamped.includes('0 × 20'), 'Empty 0-rider layers are hidden from main ticket');
+  const stamped = at(0.72);
   assert.ok(stamped.includes('GRADE') && stamped.includes(w.rankOf(w.finalScore).name));
-  assert.ok(!stamped.some(text => text.startsWith('GOLD +')));
-  const payout = at(ui.awardAt + 0.3);
-  const paid = Number(payout.find(text => text.startsWith('GOLD +')).slice(6));
+  assert.ok(!stamped.some(text => text.startsWith('LOOKS GOLD +')));
+  const payout = at(0.93);
+  const paid = Number(payout.find(text => text.startsWith('LOOKS GOLD +')).slice('LOOKS GOLD +'.length));
   assert.ok(paid > 0 && paid < 28);
-  assert.ok(payout.includes('Campaign wallet ' + (70 + paid)));
-  assert.ok(!ui.hitboxes.some(box => box.id === 'next_level' || box.id === 'retry'));
+  assert.ok(payout.includes('Balance ' + (70 + paid)));
+  assert.equal(ui.hitboxes.length, 0);
   const settled = at(ui.resultDoneAt + 0.01);
-  assert.ok(settled.includes('GOLD +28') && settled.includes('Campaign wallet 98'));
-  assert.ok(ui.hitboxes.some(box => box.id === 'result_details'));
+  assert.ok(settled.includes('LOOKS GOLD +28') && settled.includes('Balance 98'));
+  assert.ok(ui.hitboxes.some(box => box.id === 'open_garage'));
 
   w.finalScore = 0;
-  ui.beginResult(w.scoreReceipt);
-  const failed = at(0);
-  assert.ok(failed.includes('RETRY WITH CREW'));
-  assert.deepEqual(ui.hitboxes.map(box => box.id), ['retry']);
-  assert.ok(!failed.includes('GRADE') && !failed.some(text => text.startsWith('GOLD +')));
+  ui.beginResult();
+  const failed = at(0.2);
+  assert.ok(!failed.includes('SAME CREW AGAIN') && !failed.includes('GRADE'));
+  ui.skipResult();
+  const skipped = at(ui.resultAge);
+  assert.ok(skipped.includes('SAME CREW AGAIN') && skipped.includes('ADJUST CREW'));
+  assert.ok(skipped.includes(w.level.targets[0] + ' PTS TO B'));
+  assert.equal(ui.stampPending, false);
+  assert.equal(ui.awardPending, false);
 });
 
 test('3-World 18-Station Campaign, Low-Gravity Cyber Physics & Deterministic Daily Express', () => {
@@ -935,20 +908,19 @@ test('3-World 18-Station Campaign, Low-Gravity Cyber Physics & Deterministic Dai
   assert.ok(ui.hitboxes.some((b) => b.id === 'start_daily'));
 });
 
-test('The station budget alone limits repeated riders, and undo returns the price', () => {
+test('Population alone limits repeated riders and undo restores one place', () => {
   for (const stars of [1,3]) {
     const w = new World('s2',11,{squadCardLevels:{sprinter_trio:stars}});
-    for (let i=0;i<12;i++) assert.equal(w.launchAt(-120+i*19,TRAIN.roofY-9),1);
+    for (let i=0;i<w.maxPopulation();i++) assert.equal(w.launchAt(-120+i*19,TRAIN.roofY-9),1);
     assert.equal(w.launchAt(0,TRAIN.roofY-9),0);
-    assert.equal(w.remainingBudget(),0);
-    assert.equal(w.grantAdBankCoins().ok,false);
+    assert.equal(w.remainingPopulation(),0);
     assert.equal(w.undoLastBatch(),1);
-    assert.equal(w.remainingBudget(),1);
+    assert.equal(w.remainingPopulation(),1);
   }
 
 });
 
-test('QA Balance & Edge-Case Invariants: all 18 station thresholds ordered, snapshot restores stock, Daily Result routes to Map', () => {
+test('QA Balance & Edge-Case Invariants: all 18 station thresholds ordered, snapshot restores population, Daily Result routes to Map', () => {
   for (const lv of LEVELS) {
     const [B,A,S,SS] = lv.targets;
     assert.equal(lv.pool,undefined);
@@ -956,22 +928,22 @@ test('QA Balance & Edge-Case Invariants: all 18 station thresholds ordered, snap
     assert.ok(B < A && A < S && S < SS, `${lv.id}: targets must strictly increase`);
   }
 
-  // Snapshot restore preserves stock and grants +1 stock per unlocked role when withReinforce=true
+  // Snapshot restore preserves the unused population.
   const w2 = new World('s2', 99);
   w2.squadFilter = 'thin';
   for (let i = 0; i < 6; i++) w2.launchAt(-80 + i * 24, TRAIN.roofY - 12);
-  assert.equal(w2.getStock('thin'), 6);
+  assert.equal(w2.remainingPopulation(), 5);
   w2.depart();
   stepSec(w2, 0.5);
-  assert.equal(w2.restoreDepartSnapshotToLoading({ withReinforce: true, bonusWeight: 3 }), true);
-  assert.equal(w2.getStock('thin'), 6, 'Retry keeps precisely the unused budget');
+  assert.equal(w2.restoreDepartSnapshotToLoading(), true);
+  assert.equal(w2.remainingPopulation(), 5, 'Retry keeps precisely the unused population');
 
   // Daily Express Result modal routes primary CTA to STATION MAP instead of locked Endless
   const ui = new PokiUI();
   const store = new ProgressStore({ get: () => null, set: () => {} });
   const wd = new World(buildDailyLevel('20261127'), 7);
   wd.finalScore = 24; wd.finalCount = 16;
-  ui.draw(mockCtx(), { world: wd, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedTickets: 120 } });
+  ui.draw(mockCtx(), { world: wd, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedGold: 120 } });
   assert.ok(ui.hitboxes.some((b) => b.id === 'open_stations'), 'Daily Express Result should route to Station Map');
 });
 
@@ -986,7 +958,7 @@ test('Poki Submission Compliance & i18n: 0 CJK rendered in EN mode, live ZH togg
   for (const d of ['dist', 'dist-pitch']) {
     const js = read(d, 'game.bundle.js');
     const html = read(d, 'index.html');
-    assert.ok(Buffer.byteLength(js) + Buffer.byteLength(html) < 350000, d + ' must be < 350KB');
+    assert.ok(Buffer.byteLength(js) + Buffer.byteLength(html) < 275000, d + ' must be < 275 KB');
   }
   const pitch = read('dist-pitch', 'index.html');
   assert.equal(pitch.includes('https://'), false);
@@ -1020,7 +992,7 @@ test('Poki Submission Compliance & i18n: 0 CJK rendered in EN mode, live ZH togg
     }
     ui.draw(ctx, { world: w, uiMode: 'play', modal: 'stations', muted: false, progress: store });
     w.finalScore = 18; w.finalCount = 12;
-    ui.draw(ctx, { world: w, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedTickets: 60, unlockedCard: 'spring_sprinters' } });
+    ui.draw(ctx, { world: w, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedGold: 60, unlockedCard: 'sumo_anchor' } });
     ui.draw(ctx, { world: w, uiMode: 'play', modal: 'perks', muted: false, progress: store, perkChoices: [] });
     return { texts, titleToggle, hudToggle, pauseToggle };
   };
@@ -1037,15 +1009,8 @@ test('Poki Submission Compliance & i18n: 0 CJK rendered in EN mode, live ZH togg
   setLang('en');
 });
 
-test('All five cards use fixed powers and print their unchanged ticket costs', () => {
-  const world = new World('s10', 17);
-  assert.deepEqual(world.runCards.map(slot => [slot.typeId, slot.cost]),
-    [['thin', 1], ['fat', 3], ['acrobat', 1], ['tall', 2], ['vip', 3]]);
-  assert.ok(world.runCards.every(slot => !('cardLv' in slot) && !('mod' in slot)));
-});
-
-test('An active Stretchy opens the centre roof gap, scores once and preserves the slot across a retry', () => {
-  const w=new World('s9',109,{deck:['stretchy_pair','sprinter_trio']});
+test('An active Acrobat opens the centre roof gap, scores once and preserves the slot across a retry', () => {
+  const w=new World('s9',109,{deck:['gecko_pair','sprinter_trio']});
   w.selectLoadoutSlot(1);
   assert.equal(w.launchAt(0,TRAIN.roofY-10),0);
   w.selectLoadoutSlot(0); assert.equal(w.launchAt(0,TRAIN.roofY-48),1);
@@ -1054,24 +1019,24 @@ test('An active Stretchy opens the centre roof gap, scores once and preserves th
   const t=w.people[0]; w.selectLoadoutSlot(1);
   assert.ok(w.launchAt(t.p1.x,t.p1.y-48)); stepSec(w,.28);
   assert.equal(w.passengerLayer(w.people[1]),2);
-  w.depart(); assert.ok(w.restoreDepartSnapshotToLoading({withReinforce:false}));
+  w.depart(); assert.ok(w.restoreDepartSnapshotToLoading());
   assert.equal(w.stationScore().gapBonus,8);
 });
 
-test('A fixed-budget retry restores the full roster, Sumo, and the exact spend', () => {
+test('A retry restores Sumo and the exact population', () => {
   const world = new World('s15', 17);
   world.squadFilter = 'fat';
   world.launchAt(110, TRAIN.roofY - 12);
   stepSec(world, 0.34);
   assert.ok(world.depart());
-  assert.ok(world.restoreDepartSnapshotToLoading({ withReinforce: false }));
-  assert.equal(world.remainingBudget(), world.level.maxWeight - 3);
+  assert.ok(world.restoreDepartSnapshotToLoading());
+  assert.equal(world.remainingPopulation(), world.level.maxPop - 1);
   assert.equal(world.people[0].typeId, 'fat');
-  assert.equal(world.runCards.length, 5);
+  assert.equal(world.runCards.length, 4);
 });
 
 test('Live boarding score and fall-loss events use the deployed riders', () => {
-  const w4 = new World('s4', 21, { deck: ['sprinter_trio', 'sumo_anchor', 'stretchy_pair', 'gecko_pair'] });
+  const w4 = new World('s4', 21, { deck: ['sprinter_trio', 'sumo_anchor'] });
   assert.equal(w4.stationScore().crew, 0);
   w4.selectLoadoutSlot(0);
   assert.equal(w4.launchAt(-60, TRAIN.roofY - 12), 1);
@@ -1160,10 +1125,9 @@ test('Early-Game Polish (s1-s4): Progressive DUCK/JUMP controls, Live Alive Crew
   assert.ok(arrivedTexts.includes('2/2'), 'Arrived HUD must display arrived/departed crew ratio');
   const invTexts = [];
   const ctxInv = { ...mockCtx(), fillText: (s) => invTexts.push(String(s)), strokeText: (s) => invTexts.push(String(s)) };
-  ui.setResultPage('details');
   ui.draw(ctxInv, { world: w2, uiMode: 'play', modal: 'result', progress: store });
-  assert.ok(invTexts.includes('GOLD EARNED'));
-  assert.ok(invTexts.some(s => s.includes('Reference ' + w2.level.referenceScore)), 'Players can compare their run with the station reference');
+  assert.ok(invTexts.some(text => text.startsWith('LOOKS GOLD +')));
+  assert.ok(invTexts.includes('TOTAL SCORE'));
   assert.equal([...arrivedTexts, ...invTexts].filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0);
 
   // (c) Stations map shows the boarding tickets, Pause uses vector icon (no 🔊/🔇), Director is bilingual, and drop reticle renders cleanly
@@ -1201,7 +1165,8 @@ test('Sky coins score on pickup and a fall ends the action streak', () => {
   const stairs = w1.skyRings.filter(r => r.tier);
   assert.equal(stairs.length, 15);
   assert.ok(stairs.every(r => r.x > w1.level.mailX && r.x < firstGate.x));
-  assert.equal(w1.skyRings.filter(r => !r.tier && r.x > firstGate.x + firstGate.len).length, 2);
+  const fullRoute = new World({ ...w1.level, coinPointBudget: 32 }, 91);
+  assert.equal(fullRoute.skyRings.filter(r => !r.tier && r.x > firstGate.x + firstGate.len).length, 2);
   // 2) Sky Ticket Rings + Action Streak Reset on Fall
   const w3 = new World('s3', 93);
   assert.ok(w3.skyRings.length >= 3, 'Station 3 must spawn >= 3 Sky Ticket Rings');
@@ -1260,7 +1225,6 @@ test('V4 Player-Fun Overhaul: Duck-Charge Coil Jump, Physics Comedy Chains, Bala
   // 2) Live Balance Start (+15% grip & +1 PTS) + Duck-Charge Coil Super Jump (1.36x lift) + Diamond Ring
   const w3 = new World('s3', 201);
   assert.ok(w3.skyRings.some(r => r.kind === 'diamond' && r.value === 1), 'The bonus high-altitude route pickup follows the same wallet rules');
-  assert.equal(w3.hitchhikers.length,0);
   w3.squadFilter = 'thin';
   w3.launchAt(-40, TRAIN.roofY - 12);
   w3.launchAt(40, TRAIN.roofY - 12);
@@ -1295,7 +1259,7 @@ test('V4 Player-Fun Overhaul: Duck-Charge Coil Jump, Physics Comedy Chains, Bala
   // 4) Passing Express on World 2+ (s7) & Comedy Run Title Stamp with 0 CJK in EN mode
   const w7 = new World('s13', 204);
   assert.equal(w7.passingTrains.length, 1, 'Neon Express schedules an oncoming train');
-  w3.finalScore = 15;
+  w3.finalScore = w3.level.targets[0];
   const title = pickRunTitle(w3);
   assert.ok(title && title.en === 'SPRING ACROBAT', `Expected SPRING ACROBAT title, got ${title?.en}`);
 
@@ -1305,26 +1269,25 @@ test('V4 Player-Fun Overhaul: Duck-Charge Coil Jump, Physics Comedy Chains, Bala
   const texts = [];
   const ctx = { ...mockCtx(), fillText: (s) => texts.push(String(s)), strokeText: (s) => texts.push(String(s)) };
   stage.draw(ctx, w3, null, { showPlayHud: true });
-  ui.setResultPage('details');
-  ui.draw(ctx, { world: w3, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedTickets: 30 } });
+  ui.draw(ctx, { world: w3, uiMode: 'play', modal: 'result', muted: false, progress: store, resultMeta: { earnedGold: 30 } });
   ui.garageTab = 'paint';
   ui.draw(ctx, { world: w3, uiMode: 'play', modal: 'garage', muted: false, progress: store });
-  assert.ok(texts.some((s) => s.includes('SPRING ACROBAT')), 'Trip details retain the earned run title');
+  assert.ok(texts.some((s) => s.includes('SPRING ACROBAT')), 'The ticket retains the earned run title');
   assert.ok(texts.includes('CAMPAIGN COLLECTION') && texts.includes('Train paint'));
   assert.equal(texts.filter((s) => /[\u4e00-\u9fa5]/.test(s)).length, 0, 'V4 EN render must emit 0 CJK');
 
-  // 5) V5 Tactile Toy-Feel: Grab & Dangle Rearrange + Dismiss Refund + Cliffhanger 1.8s Pull-Up Save + Photo-Finish Flash
+  // 5) V5 Tactile Toy-Feel: Grab & Dangle Rearrange + Dismiss Refund + Cliffhanger 1.8s Pull-Up Save
   const wGrab = new World('s4', 301);
   wGrab.launchAt(-20, TRAIN.roofY - 12);
   stepSec(wGrab, 0.25);
-  const bAfterPlace = wGrab.remainingBudget();
+  const bAfterPlace = wGrab.remainingPopulation();
   const pG = wGrab.pickCrewAt(wGrab.people[0].p0.x, wGrab.people[0].p0.y);
   assert.ok(pG, 'pickCrewAt finds placed passenger');
   assert.equal(wGrab.startGrabCrew(pG), true);
   wGrab.moveGrabCrew(TRAIN.halfW + 70, -80);
   const dis = wGrab.releaseGrabCrew(TRAIN.halfW + 70, -80);
   assert.equal(dis.dismissed, true, 'Dragging off-train dismisses passenger');
-  assert.equal(wGrab.remainingBudget(), bAfterPlace + dis.refund, 'Dismissing refunds budget');
+  assert.equal(wGrab.remainingPopulation(), bAfterPlace + dis.refund, 'Dismissing refunds budget');
 
   // Cliffhanger human-chain rescue: edge slip with nearby ally dangles for 1.8s; triggerJump pulls them up (+4T)!
   const wCliff = new World('s2', 302);
@@ -1346,9 +1309,6 @@ test('V4 Player-Fun Overhaul: Duck-Charge Coil Jump, Physics Comedy Chains, Bala
   assert.equal(wCliff.clutchSaveCount, 1);
   assert.equal(wCliff.clutchSaveFare, 4);
 
-  stage.triggerPhotoFinish();
-  assert.ok(stage.photoFlash > 0.4, 'Photo-finish triggers white shutter flash');
-
   // 6) V6 Player-Delight: Locomotive Horn Honk + Overload Fever Mode (Combo 3 -> 4s Fever + Bonus Rings) + Hairline/Fever Shield
   const wV6 = new World('s3', 606);
   wV6.squadFilter = 'thin';
@@ -1364,7 +1324,7 @@ test('V4 Player-Fun Overhaul: Duck-Charge Coil Jump, Physics Comedy Chains, Bala
   assert.ok(wV6.skyRings.length > ringsBefore, 'Fever spawns bonus sky rings ahead');
   const s2Lv = LEVELS.find((l) => l.id === 's2');
   assert.equal(s2Lv.tunnels.length, 3, 'Station 2 has 3 rhythmic low bridges for guaranteed first Fever');
-  assert.equal(wV6.restoreDepartSnapshotToLoading({ withReinforce: false }), true, 'Free retry restores previous formation');
+  assert.equal(wV6.restoreDepartSnapshotToLoading(), true, 'Free retry restores previous formation');
   assert.equal(wV6.feverTimer, 0, 'Restore resets fever timer cleanly');
 
   // 7) V11 Endgame: Boss Endless Wave 3, Procedural Daily Track variation, Shard Persistence & Star Mastery Milestones
@@ -1382,24 +1342,20 @@ test('V4 Player-Fun Overhaul: Duck-Charge Coil Jump, Physics Comedy Chains, Bala
   const recEnd = st2.recordRunResult(e3, 25, 'A', 10);
   assert.equal(recEnd.endlessRecordBonus, 25, 'New Endless wave record grants +25 TIX');
 
-  // 8) Bridge-runner collects Sky Ticket Rings & Skywalk Hitchhikers while running on top of the skywalk deck!
+  // 8) Bridge runners collect skywalk coins on top of the deck.
   const wBr = new World(buildEndlessLevel(3), 808);
   wBr.squadFilter = 'thin';
   wBr.launchAt(0, TRAIN.roofY - 12);
   stepSec(wBr, 0.2);
   wBr.depart();
   const skyRing = wBr.skyRings.find((r) => r.kind === 'skywalk');
-  const skyHitch = wBr.hitchhikers[0];
-  assert.ok(skyRing && skyHitch, 'S3 has skywalk ring and hitchhiker');
+  assert.ok(skyRing, 'Endless contains a skywalk coin');
   const pRun = wBr.people[0];
   wBr.trainX = skyRing.x - 10;
   pRun.bridgeRun = { phase: 'run', x: skyRing.x, y: skyRing.y + wBr.trackY(skyRing.x), startY: skyRing.y, top: skyRing.y, end: skyRing.x + 200, vx: 400, minVx: 300, t: 0.2, vy: 0, hopTime: 0.18 };
   wBr.stepSkyRings(DT);
   assert.equal(skyRing.collected, true, 'Bridge runner collects Skywalk Sky Ring!');
-  wBr.trainX = skyHitch.x - 10;
-  pRun.bridgeRun.x = skyHitch.x; pRun.bridgeRun.y = skyHitch.y + wBr.trackY(skyHitch.x);
-  wBr.stepHitchhikers(DT);
-  assert.equal(skyHitch.picked, true, 'Bridge runner picks up Skywalk Hitchhiker!');
+
 });
 
 test('Identical trips earn identical scores and every rank depends only on its public threshold', () => {
@@ -1456,37 +1412,23 @@ test('The high-tower camera settles at 90% and inverts tilted roof and platform 
   assert.ok(stage.camera.scale > 0.9999);
 });
 
-test('Stretchy provides a springboard immediately and Gecko tosses a rescued rider back', () => {
-  const canyon = new World('s9', 96, { deck: ['stretchy_pair', 'sprinter_trio'] });
-  canyon.selectLoadoutSlot(0); canyon.launchAt(0, TRAIN.roofY - 48); stepSec(canyon, 0.35);
-  const base = canyon.people[0];
-  canyon.selectLoadoutSlot(1);
-  const x = base.p1.x, y = base.p1.y - 48;
-  assert.equal(canyon.previewFormation(x, y)[0].support, base.id);
-  canyon.launchAt(x, y); stepSec(canyon, 0.35);
-  assert.equal(canyon.passengerLayer(canyon.people[1]), 2);
-  canyon.depart(); canyon.drainEvents();
-  assert.ok(canyon.triggerJump());
-  assert.equal(canyon.events.find(e => e.type === 'springboardLaunch').boost, 40);
-
-  const w = new World('s6', 62, { deck: ['gecko_pair', 'sprinter_trio'] });
-  w.selectLoadoutSlot(0); w.launchAt(-124, -96); stepSec(w, 0.34);
-  w.selectLoadoutSlot(1); w.launchAt(-124, TRAIN.roofY - 12); stepSec(w, 0.34);
-  const [gecko, rider] = w.people;
-  assert.ok(gecko.onSideWall);
-  w.depart(); w.drainEvents();
-  rider.grips.length = 0;
-  w.step(DT);
-  assert.ok(w.events.some(e => e.type === 'doorRescue'));
-  assert.ok(rider.grips.some(g => g.kind === 'doorChain'));
-  w.triggerJump();
-  assert.ok(w.events.some(e => e.type === 'doorToss'));
-  assert.ok(rider.p0.y < TRAIN.roofY && rider.grips.length && !rider.onSideWall);
-  assert.ok(!rider.grips.some(g => g.kind === 'doorChain'));
+test('Roof-only placement rejects old side and undercarriage targets without spending population', () => {
+  assert.ok(TRAIN_ANCHORS.every(anchor => anchor.kind === 'roof'));
+  const world = new World('s6', 62);
+  world.selectSquad('acrobat');
+  const left = world.remainingPopulation();
+  for (const [x, y] of [[-124, -96], [20, -41]]) {
+    assert.equal(world.previewFormation(x, y)[0].warning, 'ROOF ONLY!');
+    assert.equal(world.launchAt(x, y), 0);
+  }
+  assert.equal(world.remainingPopulation(), left);
+  assert.equal(world.people.length, 0);
+  assert.ok(LEVELS.every(level => !level.roadsideStops));
+  assert.equal(world.stationScore().hitchhiker, undefined);
 });
 
 test('All modes score the same roster, banked coins and skill events', () => {
-  const level = { ...LEVELS[13], royalBonus: true, mailX: null };
+  const level = { ...LEVELS[13], royalBonus: true, mailStops: [] };
   const score = flags => {
     const w = new World({ ...level, ...flags }, 1582, { deck: ['sprinter_trio', 'sumo_anchor', 'king_vip'] });
     w.squadFilter = 'thin'; w.launchAt(-120, TRAIN.roofY - 12);
@@ -1502,9 +1444,9 @@ test('All modes score the same roster, banked coins and skill events', () => {
     return w.stationScore();
   };
   const first = score({});
-  assert.ok(first.crew >= 7 && first.kingBonus > 0 && first.gold > 0);
-  assert.equal(first.skill, 4);
-  assert.equal(first.total, first.crew + first.roleBonus + first.gold + first.mail + first.hitchhiker + first.skill);
+  assert.ok(first.crew === 5 && first.kingBonus > 0 && first.gold > 0);
+  assert.equal(first.skill, 6);
+  assert.equal(first.total, first.crew + first.roleBonus + first.gold + first.mail + first.skill);
   assert.deepEqual(score({ isEndless: true }), first);
   assert.deepEqual(score({ isDaily: true }), first);
 });
@@ -1516,7 +1458,7 @@ test('Endless clears trip-specific scoring and tips when advancing a wave', () =
   w.perfectStop = true;
   w.fallenTotal = 2;
   w.lastExhaustedAt = 6;
-  assert.equal(w.stationScore().skill, 10);
+  assert.equal(w.stationScore().skill, 14);
   assert.equal(w.arrivalTip(), 'stamina');
   w.continueEndlessWave(buildEndlessLevel(2), 'energyDrink');
   assert.equal(w.stationScore().skill, 0);
@@ -1525,7 +1467,7 @@ test('Endless clears trip-specific scoring and tips when advancing a wave', () =
   assert.ok(w.hasPerk('energyDrink'));
 });
 
-test('King, Sumo and Sprinter score their route role, and driving caps at +10', () => {
+test('King, Sumo and Sprinter score their route role, and driving caps by chapter', () => {
   // 1) Sumo on icy/windy S5 earns +5 weather escort bonus when protecting crew
   const w5 = new World('s4', 77, { deck: ['sumo_anchor', 'sprinter_trio', 'gecko_pair', 'king_vip'] });
   w5.selectLoadoutSlot(0);
@@ -1535,7 +1477,7 @@ test('King, Sumo and Sprinter score their route role, and driving caps at +10', 
   stepSec(w5, 0.35);
   assert.equal(w5.stationScore().sumoBonus, 0, 'Sumo earns the points by actually supporting a tower');
 
-  // 2) King on royalBonus S6 adds +50% layer bonus (+3 on L2) + +5 royal bonus = +8
+  // A royal King on layer two adds the rounded half-layer bonus and six royal points.
   const w6 = new World('s14', 88, { deck: ['sumo_anchor', 'sprinter_trio', 'king_vip'] });
   w6.selectLoadoutSlot(0);
   w6.launchAt(0, TRAIN.roofY - 12);
@@ -1547,19 +1489,27 @@ test('King, Sumo and Sprinter score their route role, and driving caps at +10', 
   const preview = [];
   const previewCtx = { ...mockCtx(), fillText: text => preview.push(text) };
   new StageRenderer().drawPlacementPreview(previewCtx, w6, drop);
-  assert.ok(preview.some(text => text.includes('KING SEAT · L2')), 'The preview identifies the support layer for the King');
+  assert.ok(preview.some(text => text.includes('WOBBLY SEAT · L2')), 'The preview identifies the support layer for the King');
   w6.launchAt(drop.x, drop.y);
   stepSec(w6, 0.35);
   const sc6 = w6.stationScore();
   assert.equal(sc6.sumoBonus, 8, 'Sumo supporting a tower earns +5 anchor bonus');
-  assert.equal(sc6.kingBonus, 9, 'Layer-2 King adds +3 (50% of 5) + Royal Sunset (+6) = +9 bonus');
+  assert.equal(sc6.kingBonus, 3, 'A layer-2 King doubles the three layer points on this royal route');
 
   // 3) Sprinter skywalk run awards +5 station points per distinct skywalk bridge & skill caps at +10
   const w3 = new World('s3', 99);
   w3.skywalkAwards.set(2050,6); w3.skywalkAwards.set(3420,6);
   assert.equal(w3.stationScore().skywalkBonus, 12, 'Each skywalk bridge run awards +5 station points');
   w3.closeCallCount = 4; w3.hairlineCount = 2; w3.perfectStop = true;
-  assert.equal(w3.stationScore().skill, 10, 'Driving skill bonus caps cleanly at +10');
+  assert.equal(w3.stationScore().skill, 10);
+  for (const [station, cap] of [['s8', 14], ['s18', 18]]) {
+    const world = new World(station, 17);
+    world.closeCallCount = 3;
+    world.hairlineCount = 2;
+    world.perfectStop = true;
+    assert.equal(world.drivingScore(), cap);
+  }
+  assert.deepEqual(LEVELS.map(level => new World(level).mailbags.length), [1, ...Array(15).fill(2), 3, 2]);
 
   // 4) Boarding dock renders scene-fit recommendation badges cleanly with 0 CJK in EN mode
   const ui = new PokiUI();
@@ -1571,33 +1521,33 @@ test('King, Sumo and Sprinter score their route role, and driving caps at +10', 
   assert.ok(!texts.some(t => /[\u4e00-\u9fff]/.test(t)), 'Zero CJK leaked in EN boarding dock');
 });
 
-test('Paying for a rider and undoing it leaves both cosmetic wallets intact', () => {
+test('Placing and undoing a rider leaves both cosmetic wallets intact', () => {
   const store = new ProgressStore();
   store.data.tickets = 145; store.data.endlessGold = 57;
   const w = new World('s4');
   w.squadFilter = 'fat';
-  const before = w.remainingBudget();
+  const before = w.remainingPopulation();
   assert.ok(w.launchAt(50, TRAIN.roofY - 12));
-  assert.equal(w.remainingBudget(), before - 3);
+  assert.equal(w.remainingPopulation(), before - 1);
   assert.equal(w.undoLastBatch(), 1);
-  assert.equal(w.remainingBudget(), before);
+  assert.equal(w.remainingPopulation(), before);
   assert.equal(store.wallet(), 145);
   assert.equal(store.wallet(true), 57);
 });
 
 test('Route counters match the actual obstacles as soon as each role appears', () => {
   assert.equal(counterForRole(stationMechanics(LEVELS[3]), 'fat').icon, 'ice');
-  assert.equal(counterForRole(stationMechanics(LEVELS[4]), 'acrobat').icon, 'passenger');
-  assert.equal(counterForRole(stationMechanics(LEVELS[6]), 'tall').icon, 'gap');
+  assert.equal(counterForRole(stationMechanics(LEVELS[5]), 'acrobat').icon, 'hook');
+  assert.equal(counterForRole(stationMechanics(LEVELS[6]), 'acrobat').icon, 'gap');
   assert.equal(counterForRole(stationMechanics(LEVELS[12]), 'fat').icon, 'arrowUp');
   assert.equal(counterForRole(stationMechanics(LEVELS[13]), 'vip').icon, 'crown');
-  assert.equal(counterForRole(stationMechanics(LEVELS[0]), 'tall'), undefined);
+  assert.equal(counterForRole(stationMechanics(LEVELS[0]), 'acrobat'), undefined);
 });
 
 test('King has one multiplier and the same skywalk scores only once', async () => {
   const { advanceBridgeRun } = await import('../src/core/bridge_run.js');
   const { kingLayerBonus } = await import('../src/core/physics.js');
-  assert.deepEqual([kingLayerBonus(10, false), kingLayerBonus(20, true)], [5, 16]);
+  assert.deepEqual([kingLayerBonus(10, false), kingLayerBonus(20, true)], [5, 20]);
   const world = new World('s13', 4);
   world.launchAt(-90, TRAIN.roofY - 9); stepSec(world, 0.30); world.depart();
   const rider = world.people[0];
@@ -1619,11 +1569,11 @@ test('The front Sumo counters the passing express for crew behind him', () => {
   const [sumo, rear, front] = w.people;
   assert.ok(sumo.anchoring && sumo.escorted);
   assert.ok(front.routeLoad > rear.routeLoad * 2);
-  assert.equal(w.stationScore().sumoBonus, 8);
+  assert.equal(w.stationScore().sumoBonus, 0, 'The anchor rescues the crew, the tower bonus requires a rider on top');
 });
 
-test('A Stretchy cable holds under tension on the first ride', () => {
-  const w = new World('s9', 17, { deck: ['stretchy_pair', 'sprinter_trio'] });
+test('An Acrobat span holds under tension on the first ride', () => {
+  const w = new World('s9', 17, { deck: ['gecko_pair', 'sprinter_trio'] });
   w.selectLoadoutSlot(0); w.launchAt(0, TRAIN.roofY - 40); stepSec(w, .3);
   const p = w.people[0]; assert.ok(w.isGapSpan(p));
   w.depart();
@@ -1639,42 +1589,310 @@ test('A version-five record carries collected roadside fares into the single sta
   assert.equal(store.data.tickets,155);
   assert.equal(store.data.bestRewardByLevel.s6,155); assert.equal(store.data.bestByLevel.s6,LEVELS[5].targets[3]);
   const fare=[{x:850,pocket:25}];
-  assert.equal(store.recordRunResult(LEVELS[5],LEVELS[5].targets[3],'SS',5,{roadside:fare}).earnedTickets,0);
-  assert.equal(store.load().tickets,155);
+  assert.equal(store.recordRunResult(LEVELS[5],LEVELS[5].targets[3],'SS',5,{roadside:fare}).earnedGold,4);
+  assert.equal(store.load().tickets,159);
   assert.equal(store.load().bestRewardByLevel.s6,155);
 });
 
-test('Campaign rebalancing preserves paid records and pays only a higher score', () => {
+test('The previous save keeps its record and refunds the retired cosmetic once', () => {
   const level = LEVELS[2];
-  let raw = { scoreVersion: 7, tickets: 65, unlockedIdx: 3, bestByLevel: { s3: 119 },
-    bestRewardByLevel: { s3: 65 }, rankByLevel: { s3: 'A' } };
+  let raw = { scoreVersion: 7, tickets: 65, endlessGold: 17, unlockedIdx: 3, bestByLevel: { s3: 119 },
+    bestRewardByLevel: { s3: 65 }, rankByLevel: { s3: 'S' },
+    ownedRiderSkins: ['express_cap', 'conductor_gloves'], equippedRiderSkins: { thin: 'express_cap' } };
   const store = new ProgressStore({ get: () => raw, set: (_, value) => { raw = structuredClone(value); } });
   const settle = score => store.recordRunResult(level, score, '', 5);
+  const saved = store.data.bestByLevel.s3;
+  assert.ok(saved >= level.targets[2] && saved < level.targets[3]);
+  assert.equal(store.wallet(), 315);
+  assert.deepEqual(store.data.ownedRiderSkins, ['express_cap']);
+  assert.equal(store.data.equippedRiderSkins.thin, 'express_cap');
 
-  assert.ok(stationReward(level, 119) > 65, 'the revised curve would otherwise create a replay payout');
-  assert.equal(settle(119).earnedTickets, 0);
-  assert.equal(settle(118).earnedTickets, 0);
-  assert.equal(store.wallet(), 65);
+  assert.equal(settle(saved).replayGold, 3);
+  assert.equal(store.load().tickets, 318);
   assert.equal(store.data.bestRewardByLevel.s3, 65);
-  assert.equal(store.data.bestByLevel.s3, 119);
-  assert.equal(store.data.rankByLevel.s3, 'S');
+  assert.equal(store.data.bestByLevel.s3, saved);
+  const fresh = settle(level.targets[3]);
+  const top = stationReward(level, level.targets[3]);
+  assert.equal(fresh.recordGold, top - 65);
+  assert.equal(fresh.replayGold, 0);
+  assert.equal(settle(level.targets[3]).earnedGold, 4);
+  assert.equal(store.load().bestRewardByLevel.s3, top);
+  assert.equal(store.wallet(true), 17);
+});
 
-  assert.equal(settle(120).earnedTickets, stationReward(level, 120) - 65);
-  assert.equal(settle(120).earnedTickets, 0);
-  assert.equal(store.load().bestRewardByLevel.s3, stationReward(level, 120));
-  assert.equal(store.load().tickets, stationReward(level, 120));
+test('Roof-only rank thresholds preserve the v6 record and award only the next reward difference', () => {
+  const level = LEVELS[12];
+  const paid = level.sGold;
+  let raw = { scoreVersion: 9, tickets: paid, endlessGold: 27, unlockedIdx: 12,
+    bestByLevel: { s13: 145 }, rankByLevel: { s13: 'S' }, bestRewardByLevel: { s13: paid } };
+  const store = new ProgressStore({ get: () => raw, set: (_, value) => { raw = structuredClone(value); } });
+  assert.equal(store.data.bestByLevel.s13, level.targets[2]);
+  assert.equal(store.data.rankByLevel.s13, 'S');
+  const next = store.recordRunResult(level, level.targets[3], '', 6);
+  assert.equal(next.earnedGold, level.masteryGold);
+  assert.equal(next.replayGold, 0);
+  assert.equal(store.load().bestByLevel.s13, level.targets[3]);
+  assert.equal(store.wallet(true), 27);
+});
+
+test('Campaign grade thresholds preserve cosmetic gold totals and shop prices', () => {
+  const goldByGrade = [0, 1, 2, 3].map(i => LEVELS.reduce((sum, level) => sum + stationReward(level, level.targets[i]), 0));
+  assert.deepEqual(goldByGrade, [252, 790, 1450, 2500]);
+  const campaignLooks = [...RIDER_SKINS, ...TRAIN_SKINS.filter(skin => skin.price && !skin.mode)];
+  assert.equal(campaignLooks.reduce((sum, skin) => sum + skin.price, 0), 1645);
+});
+
+test('Campaign repeat faucets award one through four coins without increasing the record reward', () => {
+  const level = LEVELS[0];
+  const store = new ProgressStore();
+  const pay = score => store.recordRunResult(level, score, '', 6);
+  const best = pay(level.targets[3]).recordGold;
+  assert.equal(pay(level.targets[0] - 1).earnedGold, 0);
+  level.targets.forEach((score, i) => {
+    const result = pay(score);
+    assert.equal(result.earnedGold, i + 1);
+    assert.equal(result.replayGold, i + 1);
+    assert.equal(result.recordGold, 0);
+    assert.equal(store.data.bestRewardByLevel.s1, best);
+  });
+  assert.equal(store.wallet(), best + 10);
   assert.equal(store.wallet(true), 0);
 });
 
-test('Station six opens Endless and the receipt shows every boarding layer before grade', () => {
-  const store=new ProgressStore();
-  for(const level of LEVELS.slice(0,5)) clearStation(store,level.id);
-  assert.equal(store.isEndlessUnlocked(),false);
-  clearStation(store,'s6'); assert.equal(store.isEndlessUnlocked(),true);
-  const ui=new PokiUI();
-  ui.beginResult({layers:Array(9).fill(1),roleBonus:6});
-  assert.ok(ui.gradeAt > 1.7);
-  assert.ok(ui.coinAt > .16 + .82 + .20);
+test('Sumo rejects every lighter shoulder and restores a rejected drag', () => {
+  for (const role of ['thin', 'acrobat', 'vip']) {
+    const world = new World('s10', 44);
+    let y = TRAIN.roofY - 12;
+    if (role === 'vip') {
+      world.selectSquad('thin');
+      world.launchAt(0, y); stepSec(world, 0.28);
+      y = world.people[0].p1.y - 48;
+    }
+    world.selectSquad(role);
+    assert.equal(world.launchAt(0, y), 1);
+    stepSec(world, 0.28);
+    const base = world.people.at(-1);
+    world.selectSquad('fat');
+    const drop = { x: base.p1.x, y: base.p1.y - 48 };
+    const left = world.remainingPopulation();
+    assert.equal(world.previewFormation(drop.x, drop.y)[0].warning, 'TOO HEAVY!');
+    assert.equal(world.launchAt(drop.x, drop.y), 0);
+    assert.equal(world.remainingPopulation(), left);
+
+    assert.equal(world.launchAt(112, TRAIN.roofY - 12), 1);
+    stepSec(world, 0.28);
+    const sumo = world.people.at(-1);
+    const from = { ...sumo.p0 };
+    assert.ok(world.startGrabCrew(sumo));
+    assert.deepEqual(world.releaseGrabCrew(base.p1.x, base.p1.y - 58), { blocked: true });
+    assert.deepEqual(sumo.p0, from);
+    assert.equal(world.remainingPopulation(), left - 1);
+  }
+});
+
+test('Sumo pyramid builds two shoulder anchors and the whole train can earn only eight base points', () => {
+  const world = new World('s4', 72);
+  world.selectSquad('fat');
+  for (const x of [45, 112]) {
+    assert.equal(world.launchAt(x, TRAIN.roofY - 12), 1);
+    stepSec(world, 0.3);
+  }
+  const [left, right] = world.people;
+  const x = (left.p1.x + right.p1.x) / 2;
+  const y = (left.p1.y + right.p1.y) / 2 - 48;
+  assert.equal(world.previewFormation(x, y)[0].shoulderPair.length, 2);
+  assert.equal(world.launchAt(x, y), 1);
+  stepSec(world, 0.35);
+  const peak = world.people.at(-1);
+  assert.equal(world.passengerLayer(peak), 2);
+  assert.equal(peak.sumoSupportCount, 2);
+  assert.equal(world.stationScore().sumoBonus, 8);
+  assert.equal(world.remainingPopulation(), 10);
+  assert.ok(world.depart());
+  assert.ok(world.restoreDepartSnapshotToLoading());
+  assert.equal(world.people.at(-1).grips.filter(g => g.triangle).length, 2);
+  assert.equal(world.stationScore().sumoBonus, 8);
+
+  const single = new World('s4', 72);
+  single.selectSquad('fat');
+  single.launchAt(20, TRAIN.roofY - 12);
+  stepSec(single, 0.3);
+  const base = single.people[0];
+  single.launchAt(base.p1.x, base.p1.y - 48);
+  stepSec(single, 0.3);
+  assert.equal(single.people[1].sumoSupportCount, 1);
+  assert.equal(single.people[1].legoTag, 'WOBBLY STACK');
+});
+
+test('Endless population follows its wave cap and gifted roles consume no population', () => {
+  assert.equal(buildEndlessLevel(1).maxPop, 15);
+  assert.equal(buildEndlessLevel(12).maxPop, 26);
+  assert.equal(buildEndlessLevel(40).maxPop, 26);
+  for (const [perk, role] of [['tieCrew', 'acrobat'], ['vipDrop', 'vip']]) {
+    const world = new World(buildEndlessLevel(1), 15);
+    for (const x of [-108, 108]) { world.launchAt(x, TRAIN.roofY - 12); stepSec(world, 0.35); }
+    world.continueEndlessWave(buildEndlessLevel(2), perk);
+    const gifts = world.people.filter(p => p.gifted);
+    assert.equal(gifts.length, 2);
+    assert.ok(gifts.every(p => p.typeId === role && !p.usesPopulation));
+    assert.equal(world.remainingPopulation(), 16);
+    assert.equal(world.undoLastBatch(), 1);
+    assert.equal(world.undoLastBatch(), 1);
+    assert.equal(world.giftCount(role), 2);
+    assert.equal(world.remainingPopulation(), 16);
+  }
+  const empty = new World(buildEndlessLevel(1), 15);
+  empty.continueEndlessWave(buildEndlessLevel(2), 'vipDrop');
+  assert.equal(empty.people.length, 0);
+  assert.equal(empty.giftCount('vip'), 2);
+  empty.launchAt(-80, TRAIN.roofY - 12);
+  stepSec(empty, 0.35);
+  const support = empty.people[0];
+  empty.selectSquad('vip');
+  assert.equal(empty.launchAt(support.p1.x, support.p1.y - 48), 1);
+  assert.equal(empty.giftCount('vip'), 1);
+  assert.equal(empty.remainingPopulation(), 15);
+});
+
+test('Fever leaves the black bridge collision active', () => {
+  const world = boardTower(5, 's1');
+  assert.ok(world.depart());
+  world.feverTimer = 20;
+  let bonked = false;
+  for (let i = 0; i < 1500 && !bonked; i++) {
+    world.step(DT);
+    bonked = world.drainEvents().some(event => event.type === 'bonk');
+  }
+  assert.ok(bonked, 'A tall unducked tower still hits the black bridge');
+  assert.ok(world.feverTimer > 0, 'Fever is active at the time of impact');
+  assert.ok(world.tunnelBonkTotal > 0);
+});
+
+test('Crown placement moves sideways and surviving rivals both score the royal multiplier', () => {
+  const w = new World('s10', 17);
+  w.squadFilter = 'vip';
+  assert.equal(w.previewFormation(0, TRAIN.roofY - 10)[0].warning, 'MY SHOES!');
+  assert.equal(w.launchAt(0, TRAIN.roofY - 10), 0);
+  assert.equal(w.remainingPopulation(), 17);
+  w.squadFilter = 'thin';
+  for (const x of [-55, 55]) { assert.equal(w.launchAt(x, TRAIN.roofY - 10), 1); stepSec(w, 0.3); }
+  w.squadFilter = 'vip';
+  for (const base of w.people.slice()) {
+    assert.equal(w.launchAt(base.p1.x, base.p1.y - 48), 1);
+    stepSec(w, 0.3);
+  }
+  const [, , a, b] = w.people;
+  assert.equal(w.kingRivals().length, 1);
+  assert.equal(w.stationScore().kingBonus, 6);
+  assert.notEqual(w.arrivalTip(), 'king_clash');
+  w.squadFilter = 'thin';
+  const head = { x: a.p1.x, y: a.p1.y - 48 };
+  const [slot] = w.previewFormation(head.x, head.y);
+  assert.equal(slot.warning, 'CROWN!');
+  assert.equal(slot.support, undefined);
+  assert.ok(Math.abs(slot.x - head.x) >= 30);
+  assert.equal(w.launchAt(head.x, head.y), 1);
+  stepSec(w, 0.3);
+  assert.equal(w.passengerLayer(w.people.at(-1)), 1);
+  assert.ok(w.events.some(event => event.text === 'CROWN!'));
+  w.depart();
+  const left = a.p0.ox, right = b.p0.ox;
+  w.pushRivalKings(DT);
+  assert.ok(a.p0.ox > left && b.p0.ox < right);
+  for (const pt of [b.p0, b.p1]) pt.x += 160;
+  assert.equal(w.kingRivals().length, 0);
+  assert.equal(w.stationScore().kingBonus, 6);
+  a.fallen = true;
+  a.routeImpact = null;
+  w.noteRouteLoss(a);
+  assert.equal(w.arrivalTip(), 'king_fell');
+});
+
+test('Acrobat supports normal roof placement and braces two live riders for a capped bonus', () => {
+  const w = new World('s6', 42);
+  w.squadFilter = 'acrobat';
+  assert.equal(w.previewFormation(0, TRAIN.roofY - 10)[0].geckoMode, undefined);
+  w.squadFilter = 'thin';
+  for (const x of [-52, 52]) { assert.equal(w.launchAt(x, TRAIN.roofY - 10), 1); stepSec(w, 0.3); }
+  w.squadFilter = 'acrobat';
+  const y = TRAIN.roofY - 38;
+  const [preview] = w.previewFormation(0, y);
+  assert.equal(preview.geckoMode, 'tie');
+  assert.equal(preview.links.length, 2);
+  assert.equal(w.launchAt(0, y), 1);
+  stepSec(w, 0.34);
+  const tie = w.people.at(-1);
+  assert.equal(tie.grips.filter(g => g.kind === 'tie').length, 2);
+  assert.equal(w.stationScore().tieBonus, 4);
+  assert.ok(w.depart());
+  assert.ok(w.restoreDepartSnapshotToLoading());
+  assert.equal(w.stationScore().tieBonus, 4);
+  const restored = w.people.find(p => p.geckoMode === 'tie');
+  for (let i = 0; i < 3; i++) w.people.push({ ...restored, id: 90 + i });
+  assert.equal(w.stationScore().tieBonus, 12);
+  w.people[0].fallen = true;
+  assert.equal(w.stationScore().tieBonus, 0);
+});
+
+test('Royal palanquins use two Sumo shoulders or the center of a live Acrobat cable', () => {
+  const iron = new World('s10', 57);
+  function board(w, role, x, y) {
+    w.selectSquad(role);
+    assert.equal(w.launchAt(x, y), 1, role);
+    stepSec(w, .30);
+    return w.people.at(-1);
+  }
+  const [a, b] = [-142, -82].map(x => board(iron, 'fat', x, TRAIN.roofY - 12));
+  const king = board(iron, 'vip', (a.p1.x + b.p1.x) / 2, (a.p1.y + b.p1.y) / 2 - 48);
+  assert.equal(iron.royalSeat(king), 'iron');
+  assert.equal(iron.passengerLayer(king), 2);
+  assert.equal(iron.stationScore().total, 16);
+  assert.equal(iron.boardingSway(king, 0), 0);
+  assert.ok(iron.depart());
+  assert.ok(iron.restoreDepartSnapshotToLoading());
+  assert.equal(iron.royalSeat(iron.people.at(-1)), 'iron');
+
+  const soft = new World('s10', 57);
+  const tops = [-52, 52].map(x => {
+    let top = board(soft, 'thin', x, TRAIN.roofY - 12);
+    for (let i = 1; i < 3; i++) top = board(soft, 'thin', top.p1.x, top.p1.y - 48);
+    return top;
+  });
+  const back = board(soft, 'acrobat', (tops[0].p1.x + tops[1].p1.x) / 2, (tops[0].p1.y + tops[1].p1.y) / 2);
+  assert.ok(soft.isRoofTie(back));
+  const crown = board(soft, 'vip', (back.p0.x + back.p1.x) / 2, (back.p0.y + back.p1.y) / 2 - 48);
+  assert.equal(soft.royalSeat(crown), 'soft');
+  assert.equal(soft.passengerLayer(crown), 5);
+  assert.equal(soft.stationScore().total, 47);
+  soft.selectSquad('acrobat');
+  const taboo = soft.previewFormation(crown.p1.x + 38, crown.p1.y + 8)[0];
+  assert.equal(taboo.warning, 'HANDS OFF!');
+  assert.ok(taboo.blocked);
+  assert.ok(soft.depart());
+  assert.ok(soft.restoreDepartSnapshotToLoading());
+  const stable = soft.people.at(-1);
+  assert.equal(soft.royalSeat(stable), 'soft');
+  soft.people.find(p => p.id === tops[0].id).fallen = true;
+  assert.equal(soft.royalSeat(stable), null);
+});
+
+test('Station six opens Endless and the receipt aggregates all layers above five on one ticket', () => {
+  const store = new ProgressStore();
+  for (const level of LEVELS.slice(0, 5)) clearStation(store, level.id);
+  assert.equal(store.isEndlessUnlocked(), false);
+  clearStation(store, 's6');
+  assert.equal(store.isEndlessUnlocked(), true);
+  const ui = new PokiUI();
+  const w = new World('s6');
+  w.scoreReceipt = { ...w.stationScore(), layers: [1, 1, 1, 1, 1, 2, 1, 1], crew: 61, total: 61 };
+  w.finalScore = 61;
+  ui.beginResult();
+  const seen = [];
+  ui.resultAge = 0.53;
+  ui.draw({ ...mockCtx(), fillText: text => seen.push(String(text)) }, { world: w, modal: 'result', progress: store });
+  assert.ok(seen.includes('6+×4') && seen.includes('+36') && seen.includes('TOTAL SCORE'));
+  assert.ok(seen.includes((w.level.targets[2] - w.finalScore) + ' PTS TO S'));
+  assert.ok(!seen.includes('GRADE'));
 });
 
 test('Authored black bridges and coin stairs stay on flat track and trains brake below 25', () => {
@@ -1717,7 +1935,7 @@ test('Only the first runner from a shoulder stack can leave for that skywalk', (
   assert.ok(world.beginSkywalk(tip, first.x));
   assert.ok(!world.beginSkywalk(base, first.x));
   assert.ok(world.beginSkywalk(base, second.x));
-  assert.ok(world.restoreDepartSnapshotToLoading({ withReinforce: false }));
+  assert.ok(world.restoreDepartSnapshotToLoading());
   assert.ok(world.depart());
   assert.ok(world.beginSkywalk(world.people[1], first.x));
 });
@@ -1760,4 +1978,111 @@ test('Riders can skim a black bridge while ducked and land on top of a yellow de
   world.solveSurfaces(false, 1, 0);
   assert.equal(rider.grips.length, 0);
   assert.ok(rider.screamed);
+});
+
+test('v6.3 scene stamps are paid once to the wallet that earned them and survive save reload', async () => {
+  let payload = null;
+  const storage = { get: () => payload, set: (_key, value) => { payload = value; } };
+  const store = new ProgressStore(storage);
+  const all = SCENE_STAMPS.map(stamp => stamp.id);
+  assert.equal(all.length, 10);
+  const campaign = LEVELS[6], endless = buildEndlessLevel(1);
+  const first = await store.settleArrival(campaign, campaign.targets[3], 'SS', 15,
+    { sceneStamps: [all[0], all[0], 'unknown', ...all.slice(1, 5)] });
+  assert.equal(first.stampGold, 100);
+  assert.equal(first.earnedGold, first.recordGold + 100);
+  assert.equal(store.wallet(false), first.walletAfter);
+  assert.equal(store.wallet(true), 0);
+
+  const second = await store.settleArrival(endless, endless.targets[3], 'SS', 15, { sceneStamps: all });
+  assert.equal(second.stampGold, 100);
+  assert.equal(store.wallet(true), second.recordGold + 100);
+  assert.equal(store.wallet(false), first.walletAfter);
+  const reloaded = new ProgressStore(storage);
+  const replay = await reloaded.settleArrival(campaign, campaign.targets[3], 'SS', 15, { sceneStamps: all });
+  assert.equal(replay.stampGold, 0);
+  assert.equal(replay.earnedGold, 4);
+  assert.deepEqual(reloaded.data.sceneStamps, all);
+  assert.equal(reloaded.wallet(true), second.walletAfter);
+});
+
+test('v6.3 stamps require genuine arrivals, special moves and zero losses where specified', () => {
+  const world = new World('s14');
+  const rider = (id, typeId, boardingLayer, more = {}) =>
+    ({ id, typeId, boardingLayer, grips: [{ kind: 'anchor' }], ...more });
+  const a = rider(1, 'vip', 6, { grips: [{ kind: 'shoulder', targetPart: 2, targetId: 3 }] });
+  const b = rider(2, 'vip', 3);
+  const acrobat = rider(3, 'acrobat', 5, { geckoMode: 'tie', grips: [{ kind: 'tie', targetId: 4 }, { kind: 'tie', targetId: 5 }] });
+  const left = rider(4, 'thin', 4, { boardingColumn: -1, skywalks: new Set([10, 20]) });
+  const right = rider(5, 'thin', 4, { boardingColumn: 1, savedWobble: true });
+  const fatA = rider(6, 'fat', 1);
+  const fatB = rider(7, 'fat', 1);
+  const pyramid = rider(8, 'fat', 2, { grips: [{ triangle: true, targetId: 6 }, { triangle: true, targetId: 7 }] });
+  world.people = [a, b, acrobat, left, right, fatA, fatB, pyramid, rider(9, 'fat', 1), rider(10, 'fat', 1)];
+  world.departSnapshot = { people: world.people.map(p => ({ typeId: p.typeId })) };
+  world.rivalSeconds.set('1:2', { a: 1, b: 2, seconds: .95 });
+  world.hairlineCount = 3;
+  world.cannonCoin = true;
+  world.finalCount = world.departCount = world.people.length;
+  world.finalScore = world.level.targets[3];
+  const before = world.finalScore;
+  assert.deepEqual(sceneStampsAtArrival(world), SCENE_STAMPS.map(stamp => stamp.id).filter(id => id !== 'fallen_king'));
+  assert.equal(world.finalScore, before);
+  a.fallen = fatA.fallen = true;
+  world.kingLoss = true;
+  world.fallenTotal = 2;
+  assert.deepEqual(sceneStampsAtArrival(world), ['cannonball', 'steady_recovery', 'fallen_king', 'hairline_triple', 'double_skywalk']);
+  world.finalScore = world.level.targets[1];
+  assert.ok(!sceneStampsAtArrival(world).includes('fallen_king'));
+});
+
+test('v6.3 shutter defers past a black bridge, freezes two or three frames and obeys cooldown and budget', () => {
+  const cam = new SceneCamera();
+  const step = (danger = false, reduceMotion = false) => cam.advance(1 / 60, danger, reduceMotion);
+  const world = new World('s18');
+  world.phase = 'running';
+  const first = world.level.tunnels.find(bridge => !bridge.walkableDeck);
+  world.trainX = first.x - TRAIN.halfW - 196;
+  assert.equal(world.blackBridgeDanger(), false);
+  world.trainX += 2;
+  assert.equal(world.blackBridgeDanger(), true);
+  cam.request({ id: 'bridge', priority: 2 });
+  assert.deepEqual(step(world.blackBridgeDanger()), { scale: 1 });
+  assert.equal(cam.shots, 0);
+  assert.equal(step().scale, 0);
+  assert.equal(step().scale, 0);
+  assert.equal(step().scale, .28);
+  assert.equal(step(true).scale, 1);
+  assert.equal(cam.active, null);
+  cam.request({ id: 'nearby', priority: 2 });
+  assert.equal(step().animated, undefined);
+  assert.equal(cam.shots, 1);
+  cam.advance(3.5, false);
+  cam.request({ id: 'stamp', priority: 4, first: true });
+  assert.deepEqual([step().scale, step().scale, step().scale, step().scale], [0, 0, 0, .18]);
+  assert.equal(cam.shots, 2);
+  cam.advance(4, false);
+  cam.request({ id: 'third', priority: 4, arrival: true });
+  const silent = step();
+  assert.equal(silent.shot.id, 'third');
+  assert.equal(silent.scale, 1);
+  assert.equal(cam.shots, 2);
+  cam.reset();
+  cam.request({ id: 'reduced', priority: 4 });
+  assert.equal(step(false, true).scale, 1);
+  assert.equal(cam.shots, 0);
+});
+
+test('v6.3 loose crown and portrait paint render without altering physics', () => {
+  const stage = new StageRenderer();
+  const world = new World('s10');
+  const king = { id: 42, typeId: 'vip', spec: { r1: 12.5 }, p1: { x: 35, y: -205 } };
+  stage.releaseCrown(king, world);
+  assert.equal(stage.crownDrops[0].x, world.trainX + 35);
+  const ctx = mockCtx();
+  for (const card of SQUAD_CARD_LIST) drawPortrait(ctx, card.typeId, 1, 1, 1, '#123456');
+  stage.drawLooseCrowns(ctx, world);
+  stage.updateFx(.86, world);
+  assert.equal(stage.crownDrops.length, 0);
+  assert.equal(king.p1.y, -205);
 });

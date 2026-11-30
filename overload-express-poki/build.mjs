@@ -25,7 +25,10 @@ const result = await esbuild.build({
   write: false,
   format: 'iife',
   platform: 'browser',
-  target: 'es2018',
+  target: 'es2020',
+  // These prefixes name internal gameplay and canvas members in the closed bundle.
+  mangleProps: /^_[a-z]\w*$|^(?:draw|formation|snapTo|gecko|passenger|roof|tunnel|crouch|boarding|capture|paint|stamina|route|skywalk|brake|terminal|camera|preview|sumo|king|player|settle|grip|coin|rider|floor|calculate|resolve|kickOff|track|update|layout|render)[A-Z]/,
+  reserveProps: /^drawImage$/,
   charset: 'utf8',
   legalComments: 'none',
 });

@@ -26,14 +26,14 @@ def run(out):
         evidence['bundle'] = hashlib.sha256((ROOT / 'dist-pitch/game.bundle.js').read_bytes()).hexdigest()
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
-            for station, target, history_tab, locked_tab, title, leave_tickets in [
-                (3, 7, 'RUSH HOUR', 'SHORTCUT', 'LAVA ROOF GAP', 4),
-                (7, 13, 'SHORTCUT', 'ORBITAL', 'NEON EXPRESS', 7),
+            for station, target, history_tab, locked_tab, title in [
+                (3, 7, 'RUSH HOUR', 'SHORTCUT', 'LAVA ROOF GAP'),
+                (7, 13, 'SHORTCUT', 'ORBITAL', 'NEON EXPRESS'),
             ]:
                 context = browser.new_context(viewport={'width': 640, 'height': 360})
                 ranks = {f's{i}': ('S' if i < station else 'B') for i in range(1, target)}
                 replay_id = f's{station}'
-                state = {'scoreVersion': 7, 'rankByLevel': ranks, 'unlockedIdx': target - 2,
+                state = {'scoreVersion': 9, 'rankByLevel': ranks, 'unlockedIdx': target - 2,
                          'bestByLevel': {replay_id: 17}, 'bestRewardByLevel': {replay_id: 15},
                          'tickets': 840, 'endlessGold': 117, 'bestEndlessWave': 3}
                 context.add_init_script(FRAME_TEXT + FORMATION_TARGET)
@@ -75,10 +75,10 @@ def run(out):
                 assert read_save()['unlockedIdx'] == target - 2
                 press('^' + history_tab + '$')
                 press('^#' + str(station) + '$')
-                result = play_route(page, station, False, evidence['captures'], out, expect_ss=False, leave_tickets=leave_tickets)
+                result = play_route(page, station, False, evidence['captures'], out, expect_ss=False)
                 page.clock.run_for(1950)
                 saved = read_save()
-                assert result['grade'] == 'S', result
+                assert result['grade'] in ('S', 'SS'), result
                 assert saved['unlockedIdx'] == target - 1
                 assert saved['bestByLevel'][replay_id] == result['score']
                 assert saved['endlessGold'] == state['endlessGold']

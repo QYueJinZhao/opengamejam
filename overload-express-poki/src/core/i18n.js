@@ -33,13 +33,13 @@ export function toggleLang() {
 }
 
 const ROLE_ZH = {
-  thin: '瘦猴', fat: '胖叔', acrobat: '挂壁娃', tall: '竹竿', vip: '国王',
+  thin: '跑酷仔', fat: '胖叔', acrobat: '杂技娃', vip: '国王',
 };
 const RARITY_ZH = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说' };
 
 const CARD_ZH = {
-  sprinter_trio: ['瘦猴', '天桥跑酷'], sumo_anchor: ['胖叔', '压舱稳座'],
-  gecko_pair: ['挂壁娃', '车门捞客'], stretchy_pair: ['竹竿', '跨隙搭桥'],
+  sprinter_trio: ['跑酷仔', '天桥跑酷'], sumo_anchor: ['胖叔', '压舱稳座'],
+  gecko_pair: ['杂技娃', '双端抓握'],
   king_vip: ['国王', '皇室倍率'],
 };
 
@@ -50,9 +50,8 @@ const PERK_ZH = {
   glue502: ['强力502胶', '抓力+30%', '全员抗滑抗急刹'],
   ironFat: ['铁靴胖叔', '绝对底座', '坡道与急刹中稳住底座'],
   energyDrink: ['无限能量饮', '∞ 体力', '无限按住缩头不耗力'],
-  doorRush: ['车门突袭', '+5 挂壁娃', '立刻空降5名挂壁娃'],
-  steelTall: ['钢筋竹竿', '2倍拉索', '竹竿跨桥拉索强度翻倍'],
-  vipDrop: ['皇室空降', '+2 国王', '加入 2 名国王'],
+  tieCrew: ['杂技增援', '+2 杂技娃', '本波新增两名杂技娃'],
+  vipDrop: ['皇室空降', '+2 国王', '本波新增两名国王'],
 };
 
 const BIOME_ZH = {
@@ -85,22 +84,24 @@ const WORLD_ZH = ['城市早高峰', '跨省抄近道', '星际通勤'];
 
 const TAG_ZH = {
   FRONT: '车头', SHIELD: '压舱护航', BASE: '底座', TAIL: '车尾',
-  'DOOR L': '左车门', 'DOOR R': '右车门',
   BRIDGE: '搭桥', LEFT: '左跨', RIGHT: '右跨', 'SPAN GAP': '跨断口',
   'ROYAL THRONE': '王座', 'VIP SEAT': '贵宾席',
   PARKOUR: '跑酷', 'JUMP ZONE': '起跳区',
   'BASE LOCKED!': '底座锁死!', 'FRONT ANCHOR!': '车头定海!',
-  'DOOR GRIP!': '车门扣住!', 'GAP BRIDGED!': '跨缝成功!',
+  'GAP BRIDGED!': '跨缝成功!',
+  'CROWN!': '别踩王冠！', 'RIVAL KINGS!': '王不见王！',
   'CABLE LOCKED!': '拉索就位!', 'ROYAL THRONE!': '御驾亲征!',
   'GUARDED VIP!': '重兵护驾!',
   'PARKOUR READY!': '跑酷就位!',
-  'NO GRIP ON GAP!': '缺口无法落脚!', 'TOO HEAVY ON TOP!': '太重别放顶上!',
+  'NO GRIP ON GAP!': '缺口无法落脚!', 'PYRAMID LOCKED!': '三角底座！', 'WOBBLY STACK': '单肩晃悠', 'TOO HEAVY!': '压扁啦！',
   'SLIPPERY NOSE!': '车头太滑!', 'TOO SLIPPERY HERE!': '此处太滑!',
-  'TRY THE DOORS!': '挂车门更稳!', 'PLACE AT EDGES!': '放车头或车尾!',
+  'ROOF ONLY!': '只能上车顶！', 'MY SHOES!': '陛下不沾地！', 'HANDS OFF!': '休碰朕！',
+  'IRON PALANQUIN!': '双胖铁轿！', 'CABLE PALANQUIN!': '高空软轿！', 'ROYAL BALANCE!': '小心王冠！',
+  'CABLE ALREADY SET!': '已有这根拉索！', 'PLACE AT EDGES!': '放车头或车尾!',
   'PLACE AT FRONT OR TAIL!': '放车头或车尾!',
 };
 
-const ROLE_EN = { thin: 'SPRINTER', fat: 'SUMO', acrobat: 'GECKO', tall: 'STRETCHY', vip: 'KING' };
+const ROLE_EN = { thin: 'SPRINTER', fat: 'SUMO', acrobat: 'ACROBAT', vip: 'KING' };
 export function trRole(id, fallback = '') { return isZh() ? (ROLE_ZH[id] || id) : (fallback || ROLE_EN[id] || String(id || '').toUpperCase()); }
 export function trRarity(id, fallback = '') { return isZh() ? (RARITY_ZH[id] || fallback) : fallback; }
 export function trCardName(c) { return isZh() ? (CARD_ZH[c?.id]?.[0] || c?.name || '') : (c?.name || '').toUpperCase(); }

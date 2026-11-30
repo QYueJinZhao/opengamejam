@@ -146,7 +146,7 @@ def run(out):
                 print(json.dumps(record, ensure_ascii=False), flush=True)
                 if action == 'timed':
                     assert 'DELIVERED' in outcome or '送达' in outcome, record
-                    assert '+3' in record['formula']
+                    assert re.search(r'\+12 (mail|邮袋)', record['formula']), record
                 elif not tower:
                     assert 'TOO HIGH' in outcome and record['rank'] != 'C', record
                 elif action == 'early':
@@ -155,16 +155,16 @@ def run(out):
                     assert 'BRIDGE' in outcome or 'CARRIER FELL' in outcome, record
                 if name == 'touch-zh':
                     press_label(page, '^‹ 返回$', True)
-                    label(page, '^首通解锁 · 弹簧瘦猴$')
                     label(page, '^本站评级$')
                     press_label(page, '^下一站', True)
-                    label(page, '^乘车券$')
-                    assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).ownedSquadCards.spring_sprinters.lv") == 1
-                    record['touch_fixed_unlock_next'] = True
+                    label(page, '^剩余人口$')
+                    label(page, '^S3$')
+                    assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).unlockedIdx") == 1
+                    record['touch_next_station'] = True
                 if name == 'tower-idle':
                     shot('06-missed-bridge')
                     press_label(page, '^Retry$|^RETRY$')
-                    label(page, '^BOARDING TICKETS$')
+                    label(page, '^CREW SPOTS LEFT$')
                     assert not page.evaluate("frameLabels.some(a => a.text.includes('MAIL HIT THE BRIDGE'))")
                 ctx.close()
 

@@ -62,7 +62,7 @@ def board_first(page, touch=False):
     s = min(page.viewport_size['width'] / 1280, page.viewport_size['height'] / 720)
     point = (at['x'], at['y'] + max(12, 45 * s))
     (page.touchscreen.tap if touch else page.mouse.click)(*point)
-    page.wait_for_function("() => !frameLabels.some(a => /^(TAP|CLICK) THE ROOF$/.test(a.text)) && frameLabels.some(a => a.text === 'BOARDING TICKETS')")
+    page.wait_for_function("() => !frameLabels.some(a => /^(TAP|CLICK) THE ROOF$/.test(a.text)) && frameLabels.some(a => a.text === 'CREW SPOTS LEFT')")
     return point
 
 
@@ -116,7 +116,7 @@ def run(out):
                     return page.evaluate(r"""() => {
                       const a = frameLabels.map(v => v.text);
                       const after = re => a[a.findIndex(v => re.test(v)) + 1];
-                      return [after(/^(BOARDING TICKETS|乘车券)$/), a.find(v => /^[★☆]{3}$/.test(v)), a.some(v => /^(LINEUP|阵型分|SCORE|得分)$/.test(v))];
+                      return [after(/^(CREW SPOTS LEFT|剩余人口)$/), a.find(v => /^[★☆]{3}$/.test(v)), a.some(v => /^(LINEUP|阵型分|SCORE|得分)$/.test(v))];
                     }""")
 
                 tap = page.touchscreen.tap if touch else page.mouse.click
@@ -188,17 +188,17 @@ def run(out):
                 label(page, '^DUCK$')
                 assert not page.evaluate("frameLabels.some(a => a.text === 'JUMP')")
                 if width == 640:
-                    label(page, '^RETRY WITH CREW$', timeout=30000)
+                    label(page, '^ADJUST CREW$', timeout=30000)
                     label(page, r'Stack a rider on another rider.s shoulders')
                     shot(page, 'qa-retry-640')
-                    press_label(page, '^RETRY WITH CREW$')
-                    label(page, '^BOARDING TICKETS$')
+                    press_label(page, '^ADJUST CREW$')
+                    label(page, '^CREW SPOTS LEFT$')
                     label(page, '^See where each rider fits$')
                     assert page.evaluate("frameLabels.some(a => a.text === '9') && !frameLabels.some(a => a.text === 'Hide marks')")
                     press_label(page, r'^S \d+\s+·\s+SS \d+.*COINS')
                     label(page, '^HOW TO SCORE$')
                     page.keyboard.press('Escape')
-                    label(page, '^BOARDING TICKETS$')
+                    label(page, '^CREW SPOTS LEFT$')
                     checks.append('failed arrival, one-tap formation retry, and score strip opens and closes')
                 checks.append(f'{width}x{height} direct boarding, GO and first-station controls')
                 ctx.close()
@@ -234,7 +234,7 @@ def run(out):
                 page.mouse.click(x, y)
                 page.wait_for_timeout(175)
             page.mouse.move(4, 4)
-            label(page, 'Ready to roll!')
+            label(page, '^▶ GO!$')
             page.keyboard.press('Space')
             label(page, '^CREW$')
             label(page, 'HOLD.*BRAKE!', timeout=25000)
@@ -242,16 +242,16 @@ def run(out):
             label(page, 'NEXT STATION', timeout=22000)
             page.keyboard.up('s')
             label(page, '^GRADE$')
-            label(page, '^GOLD ')
+            label(page, '^LOOKS GOLD ')
             assert not page.evaluate("frameLabels.some(a => /pick a card|mystery card/i.test(a.text))")
             shot(page, 'qa-arrival-ticket')
             press_label(page, 'NEXT STATION')
-            label(page, '^BOARDING TICKETS$')
+            label(page, '^CREW SPOTS LEFT$')
             assert page.evaluate("JSON.parse(localStorage.getItem('overload_express_poki_v2')).unlockedIdx") == 1
             checks.append('boarding, keyboard departure, terminal brake, single-role introduction and direct next station')
 
             page.goto(origin + '/?level=4')
-            label(page, '^BOARDING TICKETS$')
+            label(page, '^CREW SPOTS LEFT$')
             for key, x, y in [('2', 540, 352), ('2', 695, 352), ('1', 600, 325), ('3', 483, 405)]:
                 page.keyboard.press(key)
                 page.mouse.click(x, y)
@@ -281,9 +281,58 @@ def run(out):
             label(page, '^CREW$')
             checks.append('split pointer controls, immediate R restart, skywalk warning and mid-run pause')
 
+            page.goto(origin + '/?level=10&lang=en')
+            label(page, '^CREW SPOTS LEFT$')
+            page.keyboard.press('4')
+            page.mouse.click(549, 364)
+            page.wait_for_timeout(330)
+            page.mouse.click(651, 364)
+            label(page, '^RIVAL KINGS!$')
+            shot(page, 'qa-rival-kings')
+            page.keyboard.press('1')
+            page.mouse.move(548, 307)
+            label(page, '^CROWN!$')
+            shot(page, 'qa-crown-block')
+            page.mouse.click(548, 307)
+            page.wait_for_timeout(330)
+            assert page.evaluate("frameLabels[frameLabels.findIndex(a => a.text === 'CREW SPOTS LEFT') + 1].text") == '14'
+            checks.append('fourth hotkey, royal conflict line, crown warning and sideways placement')
+
+            page.goto(origin + '/?level=6&lang=en')
+            label(page, '^CREW SPOTS LEFT$')
+            page.keyboard.press('1')
+            for x in (548, 652):
+                page.mouse.click(x, 364)
+                page.wait_for_timeout(330)
+            page.keyboard.press('3')
+            page.mouse.move(600, 336)
+            label(page, '^TIE BOTH SIDES$')
+            shot(page, 'qa-gecko-tie-preview')
+            page.mouse.click(600, 336)
+            page.wait_for_timeout(330)
+            page.mouse.move(476, 426)
+            label(page, '^ROOF ONLY!$')
+            shot(page, 'qa-acrobat-roof-only')
+            page.mouse.click(476, 426)
+            page.wait_for_timeout(330)
+            assert page.evaluate("frameLabels[frameLabels.findIndex(a => a.text === 'CREW SPOTS LEFT') + 1].text") == '12'
+
+            page.goto(origin + '/?level=7&lang=en')
+            label(page, '^CREW SPOTS LEFT$')
+            page.keyboard.press('3')
+            page.mouse.move(600, 332)
+            label(page, '^SPAN GAP')
+            shot(page, 'qa-gecko-span-preview')
+            page.mouse.click(600, 332)
+            page.keyboard.press('1')
+            page.wait_for_timeout(370)
+            page.mouse.move(601, 284)
+            label(page, '^LAYER 2$')
+            checks.append('Acrobat ties two riders, refuses the car side and supports a tower above the gap')
+
             page.goto(origin + '/?level=13')
-            label(page, '^BOARDING TICKETS$')
-            for role in ('SPRINTER', 'SUMO', 'GECKO', 'STRETCHY', 'KING'):
+            label(page, '^CREW SPOTS LEFT$')
+            for role in ('SPRINTER', 'SUMO', 'ACROBAT', 'KING'):
                 label(page, '^' + role + '$')
             assert not page.evaluate("frameLabels.some(a => /choose slot|STAR UP/i.test(a.text))")
             press_label(page, '^GARAGE$')
@@ -296,22 +345,22 @@ def run(out):
             shot(page, 'qa-train-liveries')
             page.keyboard.press('Escape')
             press_label(page, '^EN$')
-            label(page, '^乘车券$')
+            label(page, '^剩余人口$')
             assert page.locator('html').get_attribute('lang') == 'zh-CN'
             shot(page, 'qa-zh-preview')
-            checks.append('all five roles, paint collection and Chinese switch')
+            checks.append('all four roles, paint collection and Chinese switch')
             ctx.close()
 
             ctx, page = make(844, 390, True)
             page.goto(origin + '/?level=13&lang=en')
-            for role in ('SPRINTER', 'SUMO', 'GECKO', 'STRETCHY', 'KING'):
+            for role in ('SPRINTER', 'SUMO', 'ACROBAT', 'KING'):
                 label(page, '^' + role + '$')
-            shot(page, 'qa-five-roles-landscape')
+            shot(page, 'qa-four-roles-landscape')
             ctx.close()
 
             ctx, page = make(1280, 720)
             ranks = {f's{i}': 'SS' for i in range(1, 13)}
-            initial = {'scoreVersion': 7, 'unlockedIdx': 12, 'tickets': 900, 'endlessGold': 520,
+            initial = {'scoreVersion': 10, 'unlockedIdx': 12, 'tickets': 900, 'endlessGold': 520,
                        'bestEndlessWave': 6, 'rankByLevel': ranks}
             page.add_init_script(f"localStorage.setItem('overload_express_poki_v2', {json.dumps(json.dumps(initial))});")
             page.goto(origin + '/?level=13&lang=en')
@@ -377,10 +426,10 @@ def run(out):
 
             ctx, page = make(844, 390, touch=True)
             page.goto(origin + '/?lang=zh')
-            label(page, '^乘车券$')
+            label(page, '^剩余人口$')
             press_label(page, '^查看阵型$', True)
             label(page, '^收起站位$')
-            label(page, '^瘦猴 · 第 1/7 层$')
+            label(page, '^跑酷仔 · 第 1/5 层$')
             shot(page, 'qa-touch-formation')
             press_label(page, '^收起站位$', True)
             label(page, '^查看阵型$')
@@ -402,9 +451,9 @@ def run(out):
             for _ in range(160):
                 page.clock.run_for(110)
                 words = page.evaluate('frameLabels.map(a => a.text)')
-                assert not any(text.startswith('GOLD +') for text in words)
+                assert not any(text.startswith('LOOKS GOLD +') for text in words)
                 if 'GRADE' in words:
-                    assert saw_total_before_grade and 'Trip details' not in words
+                    assert saw_total_before_grade and 'Garage' not in words
                     break
                 saw_total_before_grade |= 'TOTAL SCORE' in words
             else:
@@ -412,7 +461,7 @@ def run(out):
             shot(page, 'qa-reduced-motion-grade')
             page.clock.run_for(1600)
             words = page.evaluate('frameLabels.map(a => a.text)')
-            assert 'Trip details' in words and any(text.startswith('GOLD +') for text in words)
+            assert 'Garage' in words and any(text.startswith('LOOKS GOLD +') for text in words)
             checks.append('reduced motion keeps score, grade and gold in sequence')
             ctx.close()
 
@@ -436,7 +485,7 @@ def run(out):
             press_label(page, '^Ⅱ$')
             label(page, '^PAUSED$')
             press_label(page, 'RESUME')
-            label(page, '^BOARDING TICKETS$')
+            label(page, '^CREW SPOTS LEFT$')
             assert page.evaluate('calls') == ['ready', 'start', 'stop', 'start']
             checks.append('local SDK event sequence across first input and pause')
             ctx.close()
@@ -458,5 +507,5 @@ def run(out):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--out', type=Path, default=ROOT / 'qa' / datetime.now().strftime('poki-ui-%Y%m%d-%H%M%S-%f'))
+    parser.add_argument('--out', type=Path, default=ROOT / 'qa' / 'tmp' / datetime.now().strftime('poki-ui-%Y%m%d-%H%M%S-%f'))
     run(parser.parse_args().out)

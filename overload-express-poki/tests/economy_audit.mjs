@@ -10,11 +10,21 @@ const paidCampaignLooks = [...RIDER_SKINS, ...TRAIN_SKINS.filter(paint => paint.
 const requiredCampaignGold = paidCampaignLooks.reduce((sum, skin) => sum + skin.price, 0);
 
 function replayChecks(store, level, score, receipt) {
-  const wallet = store.wallet(level.isEndless);
-  assert.equal(pay(store, level, score).earnedTickets, 0, level.id);
-  assert.equal(pay(store, level, Math.max(0, score - 1)).earnedTickets, 0, level.id);
-  assert.equal(store.wallet(level.isEndless), wallet);
-  assert.equal(store.data.bestRewardByLevel[level.id], receipt.runReward);
+  const replay = new ProgressStore();
+  replay.data = structuredClone(store.data);
+  const wallet = replay.wallet(level.isEndless);
+  let replayedGold = 0;
+  for (const points of [score, Math.max(0, score - 1)]) {
+    const expected = level.isDaily || level.isEndless ? 0 : level.targets.filter(target => points >= target).length;
+    const repeated = pay(replay, level, points);
+    assert.equal(repeated.earnedGold, expected, level.id);
+    assert.equal(repeated.replayGold, expected, level.id);
+    assert.equal(repeated.recordGold, 0, level.id);
+    replayedGold += expected;
+  }
+  assert.equal(replay.wallet(level.isEndless), wallet + replayedGold);
+  assert.equal(replay.wallet(!level.isEndless), store.wallet(!level.isEndless));
+  assert.equal(replay.data.bestRewardByLevel[level.id], receipt.runReward);
 }
 
 function campaign(name, choose) {
@@ -27,8 +37,8 @@ function campaign(name, choose) {
     const receipt = pay(store, level, score);
     replayChecks(store, level, score, receipt);
     assert.equal(store.wallet(true), 0, 'campaign never credits Endless');
-    gross += receipt.earnedTickets;
-    ledger.push({ station: level.index, score, earned: receipt.earnedTickets, gross,
+    gross += receipt.earnedGold;
+    ledger.push({ station: level.index, score, earned: receipt.earnedGold, gross,
       next: store.data.unlockedIdx + 1, gate: receipt.gate });
     for (const skin of paidCampaignLooks) {
       if (!store.cosmeticState(skin.id).canBuy) continue;
@@ -94,12 +104,12 @@ for (const level of LEVELS) {
       assert.ok(trial, retry.id + ' measured S must be available');
       const oldScore = mixed.data.bestByLevel[retry.id];
       const oldReward = mixed.data.bestRewardByLevel[retry.id];
-      assert.equal(pay(mixed, retry, oldScore).earnedTickets, 0, retry.id + ' repeated clear');
+      replayChecks(mixed, retry, oldScore, { runReward: oldReward });
       const receipt = pay(mixed, retry, trial.score, trial.arrived);
-      assert.equal(receipt.earnedTickets, stationReward(retry, trial.score) - oldReward);
-      assert.ok(receipt.earnedTickets > 0);
+      assert.equal(receipt.earnedGold, stationReward(retry, trial.score) - oldReward);
+      assert.ok(receipt.earnedGold > 0);
       mixedAttempts.push({ station: retry.index, kind: 'medal retry', score: trial.score, grade: trial.grade,
-        previousReward: oldReward, earned: receipt.earnedTickets, balance: mixed.wallet() });
+        previousReward: oldReward, earned: receipt.earnedGold, balance: mixed.wallet() });
       if (!firstAffordable && mixed.cosmeticState('express_cap').canBuy) {
         firstAffordable = { reached: level.index - 1, replayed: retry.index, balance: mixed.wallet() };
       }
@@ -112,7 +122,7 @@ for (const level of LEVELS) {
   const trial = [3, 8, 10].includes(level.index) ? row.middle.find(run => run.grade === 'S') : level.index % 2 ? row.casual : row.twoLayer;
   const receipt = pay(mixed, level, trial.score, trial.arrived);
   mixedAttempts.push({ station: level.index, kind: 'first clear', score: trial.score, grade: trial.grade,
-    earned: receipt.earnedTickets, balance: mixed.wallet() });
+    earned: receipt.earnedGold, balance: mixed.wallet() });
   if (!firstAffordable && mixed.cosmeticState('express_cap').canBuy) {
     firstAffordable = { reached: level.index, balance: mixed.wallet() };
   }
@@ -153,7 +163,7 @@ for (let wave = 1; wave <= 12; wave++) {
   assert.equal(endless.wallet(), 0);
   assert.equal(endless.medalCount(), 0);
   const eligible = endless.cosmeticState('aurora', true).canBuy;
-  endlessLedger.push({ wave, score: level.targets[2], earned: result.earnedTickets,
+  endlessLedger.push({ wave, score: level.targets[2], earned: result.earnedGold,
     wallet: endless.wallet(true), auroraAvailable: eligible, paint: result.unlockedSkin?.id || null });
 }
 assert.equal(endlessLedger.find(row => row.paint)?.wave, 6);
@@ -171,6 +181,6 @@ const dailyClear = pay(daily, day, day.targets[0]);
 replayChecks(daily, day, day.targets[0], dailyClear);
 assert.equal(daily.wallet(true), 0);
 assert.equal(daily.medalCount(), 0);
-report.daily = { firstClear: dailyClear.earnedTickets, wallet: daily.wallet(), medals: 0, endlessWallet: 0 };
+report.daily = { firstClear: dailyClear.earnedGold, wallet: daily.wallet(), medals: 0, endlessWallet: 0 };
 
 console.log(JSON.stringify(report, null, 2));

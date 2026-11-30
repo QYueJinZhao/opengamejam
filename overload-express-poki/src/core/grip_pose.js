@@ -9,78 +9,15 @@ export function shoulderSpan(spec) {
 }
 
 export function armReach(spec) {
-  return spec.id === 'tall' ? 36 : spec.id === 'fat' ? 18 : 15;
-}
-
-// 挂壁娃用一个连续拉伸量同时驱动侧摆角和臂长。以下坐标仅用于绘制。
-function poseDoorHang(p, pose, span, time) {
-  const d = pose.door;
-  let grip = null;
-  if (!p.fallen && !p.flying) {
-    if (d.grip && p.grips.includes(d.grip)) grip = d.grip;
-    else {
-      let nearest = Infinity;
-      for (const g of p.grips) {
-        if (g.kind !== 'anchor' || g.anchor.kind !== 'door') continue;
-        const distance = Math.hypot(g.anchor.x - p.p1.x, g.anchor.y - p.p1.y);
-        if (distance < nearest) { grip = g; nearest = distance; }
-      }
-    }
-  }
-  const dt = Math.max(0, time - d.time);
-  d.time = time;
-  if (grip) {
-    const a = grip.anchor;
-    if (grip !== d.grip) {
-      if (pose.hands[0].grip === grip) d.side = -1;
-      else if (pose.hands[1].grip === grip) d.side = 1;
-      else d.side = (a.x - pose.cx) * pose.rightX + (a.y - pose.cy) * pose.rightY < 0 ? -1 : 1;
-    }
-    const sx = pose.cx + d.side * span * pose.rightX, sy = pose.cy + d.side * span * pose.rightY;
-    const gap = Math.hypot(a.x - sx, a.y - sy) - pose.reach;
-    const t = Math.max(0, Math.min(1, gap / (2 * pose.reach)));
-    const pull = t * t * (3 - 2 * t);
-    const ax = a.x - p.p0.x, ay = a.y - p.p0.y - pose.jump;
-    const along = ax * pose.rightY - ay * pose.rightX;
-    const across = ax * pose.rightX + ay * pose.rightY;
-    d.turn = Math.max(-0.75, Math.min(0.75, Math.atan2(across, along))) * pull;
-    d.reach = pose.reach * (1 + 0.6 * pull);
-  } else {
-    const decay = Math.exp(-24 * dt);
-    d.turn *= decay; d.shiftX *= decay; d.shiftY *= decay;
-    d.reach = pose.reach;
-  }
-  d.grip = grip;
-  if (!grip && Math.abs(d.turn) + Math.abs(d.shiftX) + Math.abs(d.shiftY) < 0.001) return;
-  const cos = Math.cos(d.turn), sin = Math.sin(d.turn);
-  const x = pose.rightX, y = pose.rightY;
-  pose.rightX = cos * x - sin * y;
-  pose.rightY = sin * x + cos * y;
-  const dx = p.p1.x - p.p0.x, dy = p.p1.y - p.p0.y;
-  const headX = p.p0.x + dx * cos - dy * sin, headY = p.p0.y + dx * sin + dy * cos;
-  pose.cx = headX - 4 * pose.rightY;
-  pose.cy = headY + pose.jump + 4 * pose.rightX;
-  if (grip) {
-    // 超出整条手臂的行程时，让悬挂身体绕手掌收拢；圆手始终留在承重抓点。
-    const mx = grip.anchor.x - (pose.cx + d.side * span * pose.rightX);
-    const my = grip.anchor.y - (pose.cy + d.side * span * pose.rightY);
-    const dist = Math.hypot(mx, my);
-    const correction = dist ? Math.max(0, 1 - d.reach * 0.985 / dist) : 0;
-    d.shiftX = mx * correction; d.shiftY = my * correction;
-  }
-  d.p0.x = p.p0.x + d.shiftX; d.p0.y = p.p0.y + d.shiftY;
-  d.p1.x = headX + d.shiftX; d.p1.y = headY + d.shiftY;
-  pose.cx += d.shiftX; pose.cy += d.shiftY;
-  pose.p0 = d.p0; pose.p1 = d.p1;
+  return spec.id === 'fat' ? 18 : 15;
 }
 
 function solveArm(hand, link, pose, side) {
-  const reach = link.grip === pose.door?.grip ? pose.door.reach : pose.reach;
+  const braced = link.grip.kind === 'tie' || hand.owner.geckoMode === 'span';
+  const reach = braced ? pose.reach * (1.45 + Math.min(1.15, link.grip.strain || 0) * .58) : pose.reach;
   const { sx, sy } = hand;
   let dx = link.tx - sx, dy = link.ty - sy;
   let distance = Math.hypot(dx, dy);
-  // 同时存在上下两处车门约束时，副手够不到另一抓点便自由摆动。
-  if (link.grip.anchor?.kind === 'door' && distance > reach && link.grip !== pose.door?.grip) return;
   if (link.grip.kind === 'person') {
     // 物理约束指向粒子中心，手指接触朝向抓取者的那一侧轮廓。
     const inset = link.grip.targetPart === 0 ? link.target.spec.r0 : link.target.spec.r1;
@@ -112,8 +49,7 @@ function assignHands(pose) {
   const left = hands[0], right = hands[1];
   let aOnLeft = false;
   if (a) {
-    if (pose.door?.grip === a.grip) aOnLeft = pose.door.side < 0;
-    else if (a.grip === left.grip || (b && b.grip === right.grip)) aOnLeft = true;
+    if (a.grip === left.grip || (b && b.grip === right.grip)) aOnLeft = true;
     else if (a.grip !== right.grip && (!b || b.grip !== left.grip)) {
       const bx = b ? b.tx : pose.cx, by = b ? b.ty : pose.cy;
       aOnLeft = (a.tx - bx) * pose.rightX + (a.ty - by) * pose.rightY <= 0;
@@ -138,10 +74,10 @@ export class GripPoses {
       let pose = this.byPerson.get(p);
       if (!pose) {
         pose = { links: [], hands: [{ owner: p }, { owner: p }], palms: [] };
-        if (p.typeId === 'acrobat') pose.door = { grip: null, turn: 0, shiftX: 0, shiftY: 0, time: world.time, p0: {}, p1: {} };
+
         this.byPerson.set(p, pose);
       }
-      pose.index = i; pose.supporting = false; pose.linkCount = 0; pose.palms.length = 0;
+      pose.index = i; pose.supporting = false; pose.carriesKing = false; pose.linkCount = 0; pose.palms.length = 0;
       const dx = p.p1.x - p.p0.x, dy = p.p1.y - p.p0.y;
       const bone = Math.hypot(dx, dy);
       pose.rightX = bone ? -dy / bone : 1;
@@ -153,7 +89,6 @@ export class GripPoses {
       const span = shoulderSpan(p.spec);
       pose.reach = armReach(p.spec);
       pose.p0 = p.p0; pose.p1 = p.p1;
-      if (pose.door) poseDoorHang(p, pose, span, world.time);
       for (let h = 0; h < 2; h++) {
         const offset = h === 0 ? -span : span;
         pose.hands[h].sx = pose.cx + offset * pose.rightX;
@@ -174,13 +109,12 @@ export class GripPoses {
         const line = pose.links[n] || (pose.links[n] = {});
         line.grip = grip; line.target = target; line.contact = false;
         line.x = start.x; line.y = start.y + pose.jump;
-        line.tx = end.x; line.ty = end.y;
+        line.tx = grip.targetPart === 2 ? (receiver.p0.x + receiver.p1.x) / 2 : end.x;
+        line.ty = grip.targetPart === 2 ? (receiver.p0.y + receiver.p1.y) / 2 : end.y;
         if (receiver) {
           line.ty += receiver.jump;
           if (target.typeId === 'fat') receiver.supporting = true;
-        }
-        if (n && grip === pose.door?.grip) {
-          pose.links[n] = pose.links[0]; pose.links[0] = line;
+          if (p.typeId === 'vip' && grip.targetPart === 2) receiver.carriesKing = true;
         }
       }
     }

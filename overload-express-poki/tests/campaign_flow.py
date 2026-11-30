@@ -70,7 +70,7 @@ def run(out, campaign_only=False):
                     labels = words()
                     if 'GRADE' in labels:
                         score = int(labels[labels.index('TOTAL SCORE') + 1])
-                        grade = labels[labels.index('GRADE') + 2]
+                        grade = labels[labels.index('GRADE') + 1]
                         break
                     duck = any(re.search(r'^▼ (DUCK NOW|STAY LOW)|BRAKE!|EXPRESS PASSING', text) for text in labels)
                     jump = any(re.search(r'JUMP NOW!|PULL UP!|SAVE CREW!', text) for text in labels)
@@ -90,9 +90,10 @@ def run(out, campaign_only=False):
             page.goto(origin + '/?lang=en')
             tick(360)
             for station in range(1, 19):
-                assert 'BOARDING TICKETS' in words(), (station, words())
-                expected = ROLES[:sum(station >= n for n in [1, 3, 5, 7, 10])]
-                assert all(role in words() for role in expected), (station, expected, words())
+                assert 'CREW SPOTS LEFT' in words(), (station, words())
+                assert all(role in words() for role in ROLES), (station, words())
+                for unlocked_at in (3, 6, 10):
+                    assert (f'S{unlocked_at}' in words()) == (station < unlocked_at), (station, unlocked_at, words())
                 assert not any(re.fullmatch('[★☆]{3}', text) for text in words())
                 before = save().get('tickets', 0)
                 result = play_route(page, station, False, data['captures'], out, expect_ss=False)
@@ -132,7 +133,7 @@ def run(out, campaign_only=False):
                     print('endless', wave, score, grade, state['endlessGold'], flush=True)
                     if wave != 6:
                         press('^NEXT WAVE')
-                        press('^(SUPER GRIP|INFINITE DUCK|IRON SUMO|DOOR RUSH|TITAN BRIDGE|ROYAL DROP)$')
+                        press('^(SUPER GRIP|INFINITE DUCK|IRON SUMO|ACROBAT CREW|ROYAL DROP)$')
                     else:
                         assert state['ownedEndlessSkins'] == ['classic', 'cyber']
                         press('View paint')

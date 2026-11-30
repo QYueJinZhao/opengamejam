@@ -61,7 +61,7 @@ def run(root, out, baseline=False):
                     page.screenshot(path=out / f'{name}-{tag}.png')
 
                 for stage in range(1, 2 if replay or touch else 3):
-                    label(page, '^乘车券$|^BOARDING TICKETS$')
+                    label(page, '^剩余人口$|^CREW SPOTS LEFT$')
                     if stage == 2:
                         press_label(page, '^SPRINTER$|^跑者$', touch)
                     scale = min(size['width'] / 1280, size['height'] / 720)

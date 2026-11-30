@@ -9,9 +9,9 @@ import { STATION_TRIALS } from './station_formations.mjs';
 
 const ids = Object.fromEntries(SQUAD_CARD_LIST.map(card => [card.typeId, card.id]));
 const foundationXs = [-110, 95, -55, 130, 54, 0, -138];
-const themes = { 12: ['vip','thin','fat','tall'], 13: ['thin','fat','acrobat','vip'],
+const themes = { 12: ['vip','thin','fat','acrobat'], 13: ['thin','fat','acrobat','vip'],
   14: ['vip','thin','fat','acrobat'], 15: ['vip','thin','fat','acrobat'],
-  16: ['vip','thin','acrobat','tall'], 17: ['tall','thin','fat','vip'], 18: ['vip','thin','fat','acrobat'] };
+  16: ['vip','thin','acrobat','acrobat'], 17: ['acrobat','thin','fat','vip'], 18: ['vip','thin','fat','acrobat'] };
 
 export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew = false, seed = 0 } = {}) {
   const roles = crew && themes[level.index] || level.unlockedTypes;
@@ -27,22 +27,21 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
     return rider;
   }
   const has = t => deck.includes(ids[t]);
-  if (crew && level.roofGap && has('tall')) board('tall',0,TRAIN.roofY-48);
-  if (crew && level.roadsideStops && has('acrobat')) board('acrobat',-122,-96);
+  if (crew && level.roofGap && has('acrobat')) board('acrobat',0,TRAIN.roofY-42);
   if (crew && x < 0 && has('fat') && (level.passingExpress || level.slopes.some(slope => slope.grade < -0.16))) board('fat',105,TRAIN.roofY-15);
   let turn = 0;
-  while (w.remainingBudget() > 0 && w.people.length < size && turn < size + 8) {
+  while (w.remainingPopulation() > 0 && w.people.length < size && turn < size + 8) {
     const px = turn === 0 ? x : foundationXs[(turn - 1) % foundationXs.length];
     const baseType = turn === 0 && crew && has('fat') ? 'fat' : 'thin';
     let top = board(baseType,px,TRAIN.roofY-10);
     for (let i = 1; top && i < height && w.people.length < size; i++) {
-      const type = crew && has('vip') && i === height - 1 && w.remainingBudget() >= 3 ? 'vip' : 'thin';
+      const type = crew && has('vip') && i === height - 1 && w.remainingPopulation() > 0 ? 'vip' : 'thin';
       top = board(type,top.p1.x,top.p1.y-48);
     }
     turn++;
   }
   assert.ok(w.depart(),level.id + ' must have a legal formation');
-  const spent = level.maxWeight - w.remainingBudget();
+  const spent = level.maxPop - w.remainingPopulation();
   const timing = seed === 31 ? 18 : seed === 97 ? -16 : 0;
   for (let t = 0; t < 8000 && w.phase !== 'arrived'; t++) {
     if (drive) {
@@ -61,17 +60,17 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
   assert.equal(r.gold, coinsHome.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' coins brought home');
   return {score:r.total,rank:w.rankOf(r.total).name,spent,boarded:w.departCount,saved:w.finalCount,layers:r.layers,
     coinCount:r.routeCoins,available:r.routeMax,coinPoints:r.gold,crewPoints:r.crew,rolePoints:r.roleBonus,
-    skywalk:r.skywalkBonus,span:r.gapBonus,king:r.kingBonus,escort:r.sumoBonus,road:r.hitchhiker,
-    deck,roadside:w.hitchhikers.filter(h=>h.picked).map(h=>({x:h.x}))};
+    skywalk:r.skywalkBonus,span:r.gapBonus,king:r.kingBonus,escort:r.sumoBonus,tie:r.tieBonus,
+    deck};
 }
 
 export function compare(level, seed = 0) {
   const run = opt => ride(level,{...opt,seed});
   const flat=run({drive:false}), two=run({height:2,x:level.roofGap ? 110 : -88}), three=run({height:3}), five=run({height:5});
-  const crowded=run({drive:false,size:level.maxWeight});
+  const crowded=run({drive:false,size:level.maxPop});
   const samples=[];
   for(const x of [-98, 82]) for(const crew of [false,true]) for(const height of [3,5,7]) {
-    const setup={height,x,size:level.maxWeight,crew};
+    const setup={height,x,size:level.maxPop,crew};
     samples.push({setup,...run(setup)});
   }
   const features = {
@@ -81,7 +80,7 @@ export function compare(level, seed = 0) {
     18: [{height:6,x:-64},{height:7,x:-60}],
   };
   for (const formation of features[level.index] || []) {
-    const setup={...formation,size:level.maxWeight,crew:true};
+    const setup={...formation,size:level.maxPop,crew:true};
     samples.push({setup,...run(setup)});
   }
   const fixture = STATION_TRIALS[level.index - 1].fit;
@@ -93,7 +92,6 @@ export function compare(level, seed = 0) {
     crewPoints: result.crew, rolePoints: result.rolePoints, skywalk: result.skywalk, span: result.span,
     king: result.king, escort: result.wind, road: result.road,
     deck: [...new Set([...result.deck, ...level.unlockedTypes])].map(role => ids[role]),
-    roadside: result.roadside,
   });
   samples.push({ setup: { recommended: true }, ...planned(guided) });
   const best=samples.reduce((a,b)=> a.score>b.score ? a:b);

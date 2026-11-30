@@ -1,3 +1,4 @@
+import { SCENE_STAMPS, STAMP_GOLD } from './highlights.js';
 // Persistent progression for station records, the workshop, and the passenger collection.
 import {
   LEVELS, TRAIN_SKINS, RIDER_SKINS, CHAPTER_GATES, stationReward, ENDLESS_UNLOCK_STATION,
@@ -7,12 +8,16 @@ import {
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 7;
+const SCORE_VERSION = 10;
+const CAMPAIGN_REPLAY_GOLD = [0, 1, 2, 3, 4];
 const RETIRED_ROLE_PRICES = {
   sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
   stretchy_pair: [145, 315], king_vip: [160, 335],
 };
 const OLD_CAMPAIGN_TARGETS = {
+  9: [[5,32,64,83],[16,50,85,121],[16,47,98,136],[18,56,99,140],[22,56,106,160],[18,47,120,163],[12,50,113,166],[23,57,120,187],[14,64,121,164],[26,63,135,198],[16,56,146,234],[20,52,122,192],[23,63,145,194],[36,70,162,233],[26,64,142,203],[24,54,147,228],[50,104,172,251],[38,80,176,268]],
+  8: [[5,32,67,87],[18,52,99,132],[16,47,98,134],[18,48,106,138],[23,56,111,174],[20,57,125,175],[12,48,131,187],[24,63,119,191],[20,52,135,170],[26,74,144,185],[40,90,173,233],[35,82,155,221],[36,82,157,220],[38,87,171,244],[35,80,153,210],[30,73,153,237],[50,117,184,248],[42,105,190,279]],
+  7: [[5,40,75,144],[6,50,108,176],[8,42,103,188],[12,50,112,216],[12,35,138,240],[15,51,150,250],[14,65,163,255],[11,69,170,253],[14,48,180,250],[18,72,172,280],[18,94,228,350],[20,78,190,315],[16,67,226,344],[20,82,236,388],[22,77,220,318],[22,94,272,388],[22,74,253,330],[24,101,276,394]],
   6: [[5,44,96,137],[6,54,112,158],[10,44,97,140],[13,59,123,177],[13,60,128,182],[14,34,138,190],[18,76,174,247],[15,67,141,199],[14,65,134,186],[19,85,182,262],[18,83,171,241],[19,90,186,263],[16,42,158,222],[18,86,181,252],[21,98,203,288],[18,84,174,240],[22,102,211,299],[21,76,196,278]],
   5: [[5, 18, 35, 104], [6, 17, 35, 105], [6, 18, 43, 108], [6, 18, 46, 114], [6, 18, 36, 98], [6, 20, 46, 119], [6, 18, 38, 107], [6, 18, 43, 113], [6, 15, 43, 113], [6, 17, 33, 96], [6, 17, 42, 115], [6, 18, 47, 122], [6, 19, 47, 120], [6, 18, 43, 111], [6, 16, 36, 99], [6, 17, 56, 112], [6, 18, 56, 122], [6, 19, 56, 122]],
   4: [[5,18,33,82],[6,15,32,76],[6,12,32,90],[6,16,30,88],[6,15,29,88],[6,15,32,105],[6,16,32,86],[6,16,32,90],[6,16,32,88],[6,15,28,92],[6,12,32,86],[6,16,33,96],[6,16,32,84],[6,15,32,76],[6,12,29,90],[6,15,32,72],[6,18,37,100],[6,16,32,108]],
@@ -69,6 +74,9 @@ const earnedPaint = (skin, save) => skin.id === 'classic' ||
   (skin.wave && integer(save.bestEndlessWave) >= skin.wave);
 
 function retiredPurchaseRefund(raw) {
+  if (raw.scoreVersion === 7) {
+    return Array.isArray(raw.ownedRiderSkins) && raw.ownedRiderSkins.includes('conductor_gloves') ? 250 : 0;
+  }
   if (raw.scoreVersion === 6) {
     return Object.entries(RETIRED_ROLE_PRICES).reduce((total, [id, prices]) => {
       const lv = integer(raw.ownedSquadCards?.[id]?.lv);
@@ -91,7 +99,7 @@ function defaultSave() {
   return { scoreVersion: SCORE_VERSION, unlockedIdx: 0, hasPlayed: false, totalDelivered: 0, tickets: 0,
     bestRewardByLevel: {}, bestByLevel: {}, rankByLevel: {}, milestonesClaimed: {},
     equippedSkin: 'classic', ownedSkins: ['classic'], ownedRiderSkins: [], equippedRiderSkins: {},
-    openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
+    sceneStamps: [], openedGates: [], endlessGold: 0, ownedEndlessSkins: ['classic'], equippedEndlessSkin: 'classic',
     bestEndlessWave: 0, lastPlayDate: '', streakDays: 0, dailyCompletedDate: '' };
 }
 
@@ -165,7 +173,7 @@ export class ProgressStore {
         const oldTargets = historicTargets(level, raw.scoreVersion);
         const convert = points => migrateScore(points, oldTargets, level.targets);
         if (Object.hasOwn(bestByLevel, id)) bestByLevel[id] = convert(score);
-        if (raw.scoreVersion === 6) {
+        if (raw.scoreVersion >= 6) {
           bestRewardByLevel[id] = Number.isFinite(value) ? paid : stationReward(level, convert(score));
           continue;
         }
@@ -194,6 +202,7 @@ export class ProgressStore {
       tickets: tickets + retiredPurchaseRefund(raw), totalDelivered,
       ownedSkins, equippedSkin, ownedRiderSkins, equippedRiderSkins,
       ownedEndlessSkins, equippedEndlessSkin, endlessGold: integer(raw.endlessGold),
+      sceneStamps: SCENE_STAMPS.filter(stamp => Array.isArray(raw.sceneStamps) && raw.sceneStamps.includes(stamp.id)).map(stamp => stamp.id),
       openedGates: CHAPTER_GATES.filter(gate => Array.isArray(raw.openedGates) && raw.openedGates.includes(gate.station)).map(gate => gate.station),
       earlierScoreRecords: raw.earlierScoreRecords || (hasScoreScale ? null : { scores: raw.bestByLevel || {}, ranks: raw.rankByLevel || {} }),
       bestByLevel,
@@ -209,6 +218,8 @@ export class ProgressStore {
 
   _sv(){this.save();}
   save() { this._writeRaw(this.data); }
+
+  hasSceneStamp(id) { return this.data.sceneStamps.includes(id); }
 
   isLevelUnlocked(idx) { return idx <= this.data.unlockedIdx; }
   isEndlessUnlocked() { return this.data.unlockedIdx >= ENDLESS_UNLOCK_STATION || clearedStation(this.data, 's' + ENDLESS_UNLOCK_STATION); }
@@ -334,9 +345,11 @@ export class ProgressStore {
     return this.transaction(() => this.recordRunResult(level, score, rank, count, details));
   }
 
-  recordRunResult(level, score, rankName, aliveCount, { prevAlive = 0 } = {}) {
+  recordRunResult(level, score, _rankName, aliveCount, { prevAlive = 0, sceneStamps = [] } = {}) {
     const order = { C: 0, B: 1, A: 2, S: 3, SS: 4 };
-    const passed = score >= level.targets[0];
+    const grade = level.targets.filter(target => score >= target).length;
+    const rankName = ['C', 'B', 'A', 'S', 'SS'][grade];
+    const passed = grade > 0;
     const campaign = !level.isDaily && !level.isEndless;
     const endlessOpened = campaign && passed && level.index === ENDLESS_UNLOCK_STATION && !this.isEndlessUnlocked();
     const hasHistory = Object.hasOwn(this.data.bestRewardByLevel, level.id);
@@ -345,15 +358,19 @@ export class ProgressStore {
     const prevBest = this.data.bestByLevel[level.id] || 0;
     const isNewBest = score > prevBest;
     const earnsDifference = !campaign || isNewBest;
-    const earnedTickets = earnsDifference ? Math.max(0, runReward - previousReward) : 0;
-    this.data.bestRewardByLevel[level.id] = previousReward + earnedTickets;
+    const recordGold = earnsDifference ? Math.max(0, runReward - previousReward) : 0;
+    const replayGold = campaign && hasHistory && !isNewBest ? CAMPAIGN_REPLAY_GOLD[grade] : 0;
+    const stamped = SCENE_STAMPS.filter(stamp => sceneStamps.includes(stamp.id) && !this.hasSceneStamp(stamp.id)).map(stamp => stamp.id);
+    const stampGold = stamped.length * STAMP_GOLD;
+    const earnedGold = recordGold + replayGold + stampGold;
+    this.data.sceneStamps.push(...stamped);
+    this.data.bestRewardByLevel[level.id] = previousReward + recordGold;
     const walletBefore = this.wallet(level.isEndless);
-    if (level.isEndless) this.data.endlessGold += earnedTickets;
+    if (level.isEndless) this.data.endlessGold += earnedGold;
     else {
-      this.data.tickets += earnedTickets;
+      this.data.tickets += earnedGold;
       this.data.totalDelivered += _mx(0, aliveCount - prevAlive);
     }
-    rankName = ['C', 'B', 'A', 'S', 'SS'][level.targets.filter(target => score >= target).length];
     for (const threshold of ['B', 'A', 'S', 'SS'].slice(0, order[rankName])) this.data.milestonesClaimed[level.id + '_' + threshold] = true;
 
     if (isNewBest) this.data.bestByLevel[level.id] = score;
@@ -382,9 +399,9 @@ export class ProgressStore {
     this.save();
     return {
       unlockedCard, unlockedSkin, endlessOpened, gate, hasHistory, previousReward, runReward,
-      earnedTickets, walletBefore, walletAfter: this.wallet(level.isEndless),
+      earnedGold, recordGold, replayGold, stamped, stampGold, walletBefore, walletAfter: this.wallet(level.isEndless),
       dailyFirstClearBonus, endlessRecordBonus,
-      grossTickets: runReward,
+      grossGold: runReward,
       maxAlive: _mx(prevAlive, aliveCount),
       best: this.data.bestByLevel[level.id] || score,
       isNewBest,
