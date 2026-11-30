@@ -329,6 +329,8 @@ def run(out):
             assert seats(page) == '2'
             page.keyboard.press('Space')
             page.keyboard.down('d')
+            page.clock.run_for(1500)
+            page.keyboard.down('w')
             advance_until(page, '^A ◀$', 3500, 16)
             prior_captures = page.evaluate('photoTelemetry.captures.length')
             result_visible = "frameLabels.some(a => /^(TRAIN WRECK|RETRY SAME CREW)$/.test(a.text))"
@@ -343,6 +345,7 @@ def run(out):
             assert not page.evaluate(result_visible), 'result opened before the two-second post-presentation delay'
             advance_until(page, '^TRAIN WRECK$', 3500, 16)
             page.keyboard.up('d')
+            page.keyboard.up('w')
             label(page, '^RETRY SAME CREW$')
             photos = page.evaluate('window.photoTelemetry')
             assert photos['captures'] and not any(photos['captures']), photos
@@ -352,8 +355,11 @@ def run(out):
             advance_until(page, '^D$', 850, 16)
             assert not page.evaluate("frameLabels.some(a => /CLICK THE ROOF|TRAIN WRECK/.test(a.text))")
             page.keyboard.down('d')
+            page.clock.run_for(1500)
+            page.keyboard.down('w')
             advance_until(page, '^TRAIN WRECK$', 9000, 16)
             page.keyboard.up('d')
+            page.keyboard.up('w')
             checks.append('the wreck presentation finishes, holds two seconds before results, then the same crew retries')
             ctx.close()
 

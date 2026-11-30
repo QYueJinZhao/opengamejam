@@ -89,12 +89,12 @@ function checkInput() {
   const delayMs = jump.suspension.airborne ? ticks * DT * 1000 : null;
   let height = 0;
   let landed = false;
-  for (let tick = 0; tick < 90; tick++) {
+  for (let tick = 0; tick < 150; tick++) {
     height = Math.max(height, baseY - jump.trainBaseY());
     jump.step(DT);
     landed ||= jump.suspension.landed;
   }
-  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 30 && height <= 60 && landed,
+  check('jump', delayMs !== null && delayMs <= limits.jumpMs && height >= 75 && height <= 90 && landed,
     { delayMs, ticks, height, landed });
 }
 

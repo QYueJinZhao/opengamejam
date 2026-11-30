@@ -1,7 +1,7 @@
 // Fixed-step rider, train, and route simulation shared by the web modes.
 import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
-import { RIDE_HEIGHT, TrainSuspension, TRAIN_ROLL_WARNING, WHEEL_RADIUS } from './suspension.js';
+import { RIDER_LONGITUDINAL_ACCEL_LIMIT, RIDE_HEIGHT, TrainSuspension, TRAIN_ROLL_WARNING, WHEEL_RADIUS } from './suspension.js';
 import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, buildDailyLevel, buildEndlessLevel } from './levels.js';
 import { advanceBridgeRun, BRIDGE_DEPTH, tryBridgeRun } from './bridge_run.js';
 const _rn=Math.random;
@@ -2369,8 +2369,9 @@ export class World {
 
     const gBase = gravityFor(this.level);
     const localGravity = gBase - this.suspension.accelY;
-    const gx = sin * localGravity - cos * this.accelX;
-    const gy = cos * localGravity + sin * this.accelX;
+    const riderAx = _mx(-RIDER_LONGITUDINAL_ACCEL_LIMIT, _mn(RIDER_LONGITUDINAL_ACCEL_LIMIT, this.accelX));
+    const gx = sin * localGravity - cos * riderAx;
+    const gy = cos * localGravity + sin * riderAx;
     const dt2 = dt * dt;
     let anyCrouched = false;
     for (let i = 0; i < activeCount; i++) active[i].supportedMass = 0;

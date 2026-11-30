@@ -357,30 +357,63 @@ test('the launch buffer and coyote window accept one ollie just after losing rai
   assert.ok(!late.drainEvents().some(event => event.type === 'jump'));
 });
 
-test('holding jump raises the coach higher and a clean touchdown pays out once', () => {
-  const heights = [];
+test('a tapped ollie clears small rocks and a held ollie reaches cruising jump height', () => {
   for (const hold of [false, true]) {
     const world = addRiders(track());
     world.speed = 300;
+    const base = world.trainBaseY();
     world.setJumpHeld(hold);
     world.requestJump();
     world.step(DT);
     assert.ok(world.suspension.airborne);
-    let rise = 0, clean = 0;
-    for (let tick = 0; tick < 100; tick++) {
-      if (hold) world.setDriveInput(tick >= 39 && tick < 44 ? -1 : 0);
+    let rise = 0, clearance = 0, clean = 0;
+    for (let tick = 0; tick < 150; tick++) {
       const before = world.speed;
       world.step(DT);
-      rise = Math.max(rise, -world.suspension.y);
+      rise = Math.max(rise, base - world.trainBaseY());
+      if (world.suspension.airborne) {
+        clearance = Math.max(clearance, Math.min(...world.suspension.wheels.map(wheel => wheel.clearance)));
+      }
       if (world.suspension.landingKind === 'clean') {
         clean++;
-        assert.ok(Math.abs(world.speed / before - 1.12) < 0.01);
+        assert.ok(Math.abs(world.speed - before) < 3, 'touchdown starts the boost without a velocity step');
       }
     }
-    heights.push(rise);
     assert.equal(clean, 1);
+    if (hold) assert.ok(rise >= 75 && rise <= 90, rise);
+    else assert.ok(clearance >= 27 && clearance <= 42, clearance);
   }
-  assert.ok(heights[1] > heights[0] + 18, heights);
+});
+
+test('a flat clean landing delivers its 12 percent boost over one quarter second', () => {
+  const rail = trackProfile();
+  const suspension = new TrainSuspension(rail, 1000, TRAIN);
+  const from = 500;
+  let x = 1000, tilt = 0, tiltV = 0, speed = from;
+  const step = () => {
+    const pose = suspension.advance(rail, DT, x, tilt, tiltV, {
+      gravity: 760, mass: { totalMass: 0, comX: 0, norm: 0 }, drive: 0, speed, motor: 0,
+    });
+    ({ x, tilt, tiltV, speed } = pose);
+    return pose;
+  };
+  suspension.y = -26.5;
+  suspension.vy = 55;
+  suspension.airTime = 0.25;
+  suspension.airClearance = 22;
+  suspension.sample(rail, x, tilt, tiltV, false, speed);
+  for (let i = 0; i < 4 && !suspension.landingKind; i++) step();
+  assert.equal(suspension.landingKind, 'clean');
+  assert.ok(speed - from < 1);
+  for (let i = 1; i <= 30; i++) {
+    const pose = step();
+    assert.ok(pose.accelX >= 0 && pose.accelX < 370, pose.accelX);
+    if (i === 15) assert.ok(speed - from > 27 && speed - from < 33, speed);
+  }
+  assert.ok(Math.abs(speed - 1.12 * from) < 0.5, speed);
+  assert.equal(suspension.landingBoost, null);
+  step();
+  assert.ok(Math.abs(speed - 1.12 * from) < 0.5, speed);
 });
 
 test('landing angle separates speed preservation, hard hits and wrecks', () => {
@@ -401,6 +434,36 @@ test('landing angle separates speed preservation, hard hits and wrecks', () => {
     if (kind === 'normal') assert.equal(speed, 450);
     if (kind === 'hard') assert.ok(speed < 400);
   }
+});
+
+test('rigid rail impacts keep the raw speed change but cap longitudinal force in the rider solver', () => {
+  const poses = acceleration => {
+    const world = linkedWorld();
+    world.accelX = acceleration;
+    for (let i = 0; i < 12; i++) world.stepPhysics(DT, false);
+    return world.people.map(({ p0, p1 }) => [p0, p1]);
+  };
+  assert.deepEqual(poses(15000), poses(900));
+  assert.deepEqual(poses(-15000), poses(-900));
+});
+
+test('air pedals cap rotation through damping and release cuts the speed by half in 100 ms', () => {
+  const rail = trackProfile();
+  const suspension = new TrainSuspension(rail, 1000, TRAIN);
+  suspension.y = -5000;
+  suspension.sample(rail, 1000, 0, 0, false);
+  let x = 1000, tilt = 0, tiltV = 0, speed = 300;
+  const step = drive => {
+    ({ x, tilt, tiltV, speed } = suspension.advance(rail, DT, x, tilt, tiltV, {
+      gravity: 760, mass: { totalMass: 0, comX: 0, norm: 0 }, drive, speed, motor: 0,
+    }));
+  };
+  for (let i = 0; i < 230; i++) step(1);
+  const before = Math.abs(tiltV);
+  assert.ok(before > 4.7 && before <= 5, before);
+  for (let i = 0; i < 12; i++) step(0);
+  assert.ok(Math.abs(tiltV) / before < 0.5);
+  assert.equal(speed, 300);
 });
 
 test('a detached rider sheds forward speed, lands upright and fades out on the track', () => {
@@ -447,24 +510,23 @@ test('the S14 train can drive from the station, rotate fully and land under play
   const world = addRiders('s14');
   const gap = world.track.features.find(feature => feature.kind === 'gap' && feature.drop);
   assert.ok(gap);
-  let lastTilt = world.tilt, rotation = world.tilt, peak = 0, countering = false, levelled = false, landed = false;
+  let lastTilt = world.tilt, rotation = world.tilt, peak = 0, steering = false, released = false, landed = false;
+  let requested = false;
   for (let tick = 0; tick < 2000 && world.phase === 'running'; tick++) {
-    let drive = world.rollWarning && world.tilt < 0 ? -1 : 1;
-    if (world.trainX > gap.x + 85) {
-      const spin = Math.max(0, -world.tiltV);
-      const counterRate = 14 / 0.85;
-      const counterDistance = (spin - counterRate * Math.log1p(spin / counterRate)) / 0.85;
-      if (rotation < -2 * Math.PI + counterDistance - 0.13) countering = true;
-      if (countering && world.tiltV >= 0) levelled = true;
-      drive = levelled ? 0 : countering ? -1 : 1;
+    if (!requested && world.trainX >= gap.x - 170) {
+      requested = true;
+      world.setJumpHeld(true);
+      world.requestJump();
     }
-    world.setDriveInput(drive);
+    steering ||= requested && world.suspension.ollieTime !== null;
+    if (steering && rotation <= -2 * Math.PI - 0.04 - Math.min(0, world.tiltV) / 7.5) released = true;
+    world.setDriveInput(released ? 0 : steering ? 1 : world.rollWarning && world.tilt < 0 ? -1 : 1);
     world.step(DT);
     const delta = world.tilt - lastTilt;
     rotation += Math.atan2(Math.sin(delta), Math.cos(delta));
     peak = Math.max(peak, -rotation);
     lastTilt = world.tilt;
-    if (world.suspension.landed && world.trainX > gap.x + gap.len - 145) {
+    if (steering && world.suspension.landed && world.trainX > gap.x + gap.len - 145) {
       landed = true;
       break;
     }
@@ -976,15 +1038,17 @@ test('coasting drops a wheel at a gap and a boosted approach clears it', () => {
   const fixture = track({ ramps: [{ x: 1138, amp: 21 }], terrain: [gap] });
   for (const drive of [0, 1]) {
     const world = addRiders(fixture);
-    let hits = 0;
+    let hits = 0, droppedFrontWheel = false;
     for (let tick = 0; tick < 2800 && world.phase === 'running' && world.trainX < gap.x + gap.len + 120; tick++) {
       world.setDriveInput(world.suspension.airborne ? 0 : drive);
       world.step(DT);
+      const front = world.suspension.wheels[1];
+      droppedFrontWheel ||= front.x > gap.x && front.x < gap.x + gap.len && !front.contact;
       hits += world.drainEvents().filter(event => event.type === 'gapDrop').length;
     }
     if (drive) assert.ok(world.phase === 'running' && world.trainX >= gap.x + gap.len);
-    else assert.ok(world.phase === 'crashed' && world.trainX < gap.x + gap.len);
-    assert.equal(hits, Number(drive === 0));
+    else assert.ok(droppedFrontWheel && world.phase === 'crashed' && world.trainX < gap.x + gap.len);
+    if (drive) assert.equal(hits, 0);
   }
 });
 
@@ -1155,8 +1219,8 @@ test('ramp contact creates continuous takeoff across nearby speeds with no pedal
       }));
       if (suspension.airborne) {
         lift = Math.max(lift, rail.yAt(x) - suspension.y);
-        airborneFrames++;
-        if (wasAirborne && !suspension.landingSpeed) assert.ok(Math.abs(suspension.vy - beforeV - 760 * DT) < 1e-6);
+        if (suspension.wheels.every(wheel => wheel.clearance >= 9)) airborneFrames++;
+        if (wasAirborne && !suspension.landed) assert.ok(Math.abs(suspension.vy - beforeV - 760 * DT) < 1e-6);
       }
     }
     flights.push({ lift, airborneFrames });
