@@ -1208,9 +1208,8 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
   assert.ok(stack.events.some(event => event.type === 'jump'));
   assert.ok(!stack.events.some(event => event.type === 'bellyBounce'));
 
-  // 4) Passing Express on World 2+ (s7) & Comedy Run Title Stamp with 0 CJK in EN mode
-  const w7 = new World('s13', 204);
-  assert.equal(w7.passingTrains.length, 1, 'Neon Express schedules an oncoming train');
+  // 4) The Neon Express scenery and comedy title stamp in EN mode.
+  assert.deepEqual(LEVELS.filter(level => level.backgroundExpress).map(level => level.id), ['s13', 's15', 's18']);
   w3.finalScore = w3.level.targets[0];
   w3.onTime = true;
   const title = pickRunTitle(w3);
@@ -1511,18 +1510,35 @@ test('King has one multiplier and the same skywalk yields one clear event', asyn
   assert.equal(world.stationScore().loot, 0);
 });
 
-test('The front Sumo counters the passing express for crew behind him', () => {
-  const w = new World('s13', 17, { deck: ['sumo_anchor', 'sprinter_trio'] });
-  w.selectLoadoutSlot(0); w.launchAt(95, TRAIN.roofY - 9); stepSec(w, .3);
-  w.selectLoadoutSlot(1);
-  for (const x of [-115, 145]) { w.launchAt(x, TRAIN.roofY - 9); stepSec(w, .3); }
-  w.depart(); w.passingActive = { force: 235 };
-  for (const rider of w.people.slice(1)) { rider.p0.y -= 75; rider.p1.y -= 75; }
-  w.stepPhysics(DT, false);
-  const [sumo, rear, front] = w.people;
-  assert.ok(sumo.anchoring && sumo.escorted);
-  assert.ok(front.routeLoad > rear.routeLoad * 2);
-  assert.equal(w.stationScore().crew, 6);
+test('the background express draws once with identical rider motion, cues and scoring', () => {
+  const run = backgroundExpress => {
+    const world = boardTower(4, { ...staircaseTrack, backgroundExpress });
+    const stage = new StageRenderer(), paints = [];
+    const ctx = { ...mockCtx(), fillRect: x => paints.push(x) };
+    const drawTrain = () => stage.drawBackgroundExpress(ctx, world, 0, 1280);
+    const trace = [];
+    assert.ok(world.depart());
+    world.speed = 220;
+    drawTrain();
+    assert.equal(paints.length, 0);
+    for (let tick = 0; tick < 190; tick++) {
+      world.step(DT);
+      stage.updateFx(DT, world);
+      drawTrain();
+      trace.push({ x: world.trainX, speed: world.speed, tilt: world.tilt,
+        cue: world.drivingCue(), impact: world.gripImpact, events: world.drainEvents(),
+        crew: world.people.map(p => [p.p0.x, p.p0.y, p.p1.x, p.p1.y, p.grips.length]) });
+    }
+    const paintedFrames = paints.length;
+    drawTrain();
+    assert.equal(paints.length, paintedFrames);
+    return { trace, score: world.stationScore(), paints };
+  };
+  const plain = run(null), decorated = run({ x: 85, duration: 0.48 });
+  assert.deepEqual(decorated.trace, plain.trace);
+  assert.deepEqual(decorated.score, plain.score);
+  assert.equal(plain.paints.length, 0);
+  assert.ok(decorated.paints.length > 20 && decorated.paints[0] > decorated.paints.at(-1));
 });
 
 test('An Acrobat span holds under tension on the first ride', () => {

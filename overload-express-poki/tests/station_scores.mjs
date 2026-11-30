@@ -28,7 +28,7 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
   }
   const has = t => deck.includes(ids[t]);
   if (crew && level.roofGap && has('acrobat')) board('acrobat',0,TRAIN.roofY-42);
-  if (crew && x < 0 && has('fat') && (level.passingExpress || level.slopes.some(slope => slope.grade < -0.16))) board('fat',105,TRAIN.roofY-15);
+  if (crew && x < 0 && has('fat') && level.slopes.some(slope => slope.grade < -0.16)) board('fat',105,TRAIN.roofY-15);
   let turn = 0;
   while (w.remainingPopulation() > 0 && w.people.length < size && turn < size + 8) {
     const px = turn === 0 ? x : foundationXs[(turn - 1) % foundationXs.length];
@@ -70,7 +70,7 @@ export function compare(level, seed = 0) {
   }
   const features = {
     11: [{height:7,x:48}],     // use the right-hand lip of the rope bridge
-    13: [{height:7,x:112}],    // keep the tower ahead of the passing express
+    13: [{height:7,x:112}],    // sample a nose-heavy tower over the rolling track
     16: [{height:7,x:-16}],
     18: [{height:6,x:-64},{height:7,x:-60}],
   };

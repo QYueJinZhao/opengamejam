@@ -531,15 +531,6 @@ export class AudioEngine {
     });
   }
 
-  passingHorn() {
-    this.platform.vibrate('medium');
-    if (!this.allow('passHorn', 500)) return;
-    this.playBuf('passHorn', 0.45, (ch, sr) => {
-      _mt(ch, sr, { type: 'saw', f0: 460, f1: 310, dur: 0.40, vol: 0.16, decayK: 3.2 });
-      _mn2(ch, sr, { delay: 0.05, dur: 0.35, vol: 0.14, cutoff: 1800, seed: 808 });
-    });
-  }
-
   fanfare() {
     this.platform.vibrate('medium');
     if (!this.ctx || this.muted || this.paused) return;

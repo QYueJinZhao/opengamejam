@@ -112,7 +112,6 @@ function arrivalTipText(reason, hasSumo) {
     case 'king_fell': return L('The King fell. Seat him on a stable tower.', '国王摔落 · 让国王坐稳塔顶') + base;
     case 'king_clash': return L('Rival kings clashed. Seat them apart.', '王不见王 · 将两位国王分开');
     case 'slope': return L('A tower shifted on the hill. Build a wider base.', '坡道甩散了人塔 · 加宽塔底') + base;
-    case 'express': return L('The express shook the crew. Duck as it passes.', '会车甩落了乘客 · 两车交错时缩头');
     case 'brake': return L('Grip broke under braking. Duck into the stop.', '急刹时松手了 · 进站前按住缩头');
     case 'downhill': return L('The stack tipped downhill. Brake before the descent.', '下坡晃散了高塔 · 下坡前刹车') + base;
     case 'tip': return L('The tower tipped. Brake and duck as it wobbles.', '高塔翻散了 · 摇晃时刹车并缩头') + base;

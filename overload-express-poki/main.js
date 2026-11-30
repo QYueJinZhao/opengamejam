@@ -684,13 +684,6 @@ function handleEvents() {
     } else if (ev.type === 'crewDismiss') {
       audio.undo();
       if (ev.refund) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 20, L('CREW SPOT +1', '人口 +1'), '#94A3B8', 18);
-    } else if (ev.type === 'passingWarn') {
-      audio.passingHorn();
-      _shk(4);
-    } else if (ev.type === 'passingClear') {
-      audio.skillChime();
-      _bg(0, TRAIN.roofY - 60);
-      _pop(ORIGIN_X, GROUND_Y + TRAIN.roofY - 82, L('EXPRESS DODGE!', '会车险过! '), _C2, 22);
     } else if (ev.type === 'mailCatch' || ev.type === 'mailClear' || ev.type === 'mailDrop' || ev.type === 'mailMiss') {
       const good = ev.type === 'mailCatch' || ev.type === 'mailClear';
       audio.legoSnap(good);
@@ -1024,7 +1017,7 @@ function tick(now) {
   }
   if (viewfinder.flash && !modal) drawShutterFrame(ctx, viewfinder.flash, leftV, rightV);
   if (uiMode === 'play' && !modal && stage.banner && (world.phase === 'arrived' ||
-      (!world.tunnelAlert && !world.passingAlert && !world.terminalBrakeActive && !world.tipWarning))) {
+      (!world.tunnelAlert && !world.terminalBrakeActive && !world.tipWarning))) {
     stage.drawBanterBanner(ctx);
   }
 

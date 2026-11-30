@@ -11,7 +11,7 @@ const started = performance.now();
 const checks = [];
 const quick = process.argv.includes('--quick');
 const degrees = radians => radians * 180 / Math.PI;
-const interactionTypes = new Set(['rampLaunch', 'rampLand', 'closeCall', 'crateSmash', 'crateBump', 'rockBump', 'rockClear', 'gapDrop', 'skywalkClear', 'passingClear']);
+const interactionTypes = new Set(['rampLaunch', 'rampLand', 'closeCall', 'crateSmash', 'crateBump', 'rockBump', 'rockClear', 'gapDrop', 'skywalkClear']);
 const limits = { throttleSeconds: .3, lift: 6, gain: 120, jumpMs: 16, gap: 3.8, actions: 6, pitchDifference: 5 };
 const impactWindow = .35;
 
@@ -139,17 +139,16 @@ function referenceDrive(world) {
   const cue = world.drivingCue();
   const bridge = world.tunnelAlert;
   const low = bridge && !bridge.walkableDeck && bridge.dist < 145;
-  const passing = world.passingAlert?.active || (world.passingAlert?.dist ?? Infinity) < 120;
   const caution = ['wash', 'seesaw', 'counter'].includes(cue?.kind);
   const downhill = world.track.gradeAt(world.trainX) < -0.14;
   const approachingStop = world.terminalBrakeActive;
   const stoppingDistance = world.level.distance - world.trainX;
   const manualStop = approachingStop && stoppingDistance > 130 && stoppingDistance < 390;
-  const braking = passing || manualStop || (caution && world.speed > world.level.maxSpeed * 0.85) ||
+  const braking = manualStop || (caution && world.speed > world.level.maxSpeed * 0.85) ||
     (downhill && world.speed > world.level.maxSpeed * 1.18);
   world.setDriveInput(world.suspension.airborne ? landingPedal(world) : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1)
     : braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
-  world.setCrouching(Boolean(low || passing || caution || approachingStop));
+  world.setCrouching(Boolean(low || caution || approachingStop));
   const jump = bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182;
   world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
   if (jump && world.time - world.lastJumpAt >= 0.5) {

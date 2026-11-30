@@ -646,7 +646,7 @@ test('ducking unloads a warned joint inside the impact window before it breaks',
   assert.equal(grip.tensionTime, 0);
 });
 
-test('actual high-speed braking and a passing gust only arm a snap while unbraced', () => {
+test('actual high-speed braking only arms a snap while unbraced', () => {
   for (const crouch of [false, true]) {
     const world = addRiders(track());
     world.speed = 520; world.setDriveInput(-1); world.setCrouching(crouch);
@@ -654,10 +654,6 @@ test('actual high-speed braking and a passing gust only arm a snap while unbrace
     assert.ok(!world.gripImpact);
     for (let i = 0; i < 36; i++) world.step(DT);
     assert.equal(world.gripImpact?.reason ?? null, crouch ? null : 'brake');
-    const pass = addRiders(track({ passingExpress: { x: 1, duration: 0.68, force: 225 } }));
-    pass.setCrouching(crouch);
-    for (let i = 0; i < 24; i++) pass.step(DT);
-    assert.equal(pass.gripImpact?.reason ?? null, crouch ? null : 'express');
   }
 });
 

@@ -424,6 +424,7 @@ export class StageRenderer {
     this.viewTop = 0;
     this.reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     this.fxTime = 0;
+    this.backgroundExpressAt = null;
     this.wheelRoll = [0, 0];
     this.wheelRollX = null;
     this.skidUntil = -Infinity;
@@ -544,6 +545,7 @@ export class StageRenderer {
 
   /** 切关/回首页/无尽换站时清空上一局残留飘字、粒子、吐槽大横幅与特写镜头 */
   clearTransientEffects() {
+    this.backgroundExpressAt = null;
     this.pops.length = 0;
     this.sparks.length = 0;
     this.confetti.length = 0;
@@ -786,6 +788,10 @@ export class StageRenderer {
 
   updateFx(dt, world) {
     this.fxTime += dt;
+    const express = world.level.backgroundExpress;
+    if (this.backgroundExpressAt === null && express && world.phase === _S0 && world.trainX >= express.x) {
+      this.backgroundExpressAt = this.fxTime;
+    }
     for (const crown of this.crownDrops) crown.age += dt;
     if (this.crownDrops.some(crown => crown.age >= 0.85)) this.crownDrops = this.crownDrops.filter(crown => crown.age < 0.85);
     for (const [id, age] of this.crownWarnings) {
@@ -945,7 +951,7 @@ export class StageRenderer {
     this.drawSkyAndParallax(ctx, world, theme, leftV, rightV, topV);
     this.drawRailPoles(ctx, world, leftV, rightV, theme);
     this.drawTracksAndStation(ctx, world, theme, leftV, rightV, showPlayHud, bottomV);
-    this.drawPassingExpress(ctx, world, leftV, rightV);
+    this.drawBackgroundExpress(ctx, world, leftV, rightV);
     this.drawRouteBridges(ctx, world, leftV, rightV, true);
     for (const mail of world.mailbags) {
       if (world.phase !== _S0 || mail.state !== 'waiting') continue;
@@ -1007,8 +1013,7 @@ export class StageRenderer {
         _fi(ctx,'rgba(250, 204, 21, 0.12)');
         _r(ctx);
       }
-      // Sumo braces the crew on the hill, at the brake, and during a train pass.
-      if (world.activeSlope || world.passingActive || world.terminalBrakeActive) {
+      if (world.activeSlope || world.terminalBrakeActive) {
         for (const p of world.people) {
           if (p.fallen || p.flying || p.typeId !== _T1 || !p.anchoring) continue;
           const sx = p.p0.x + 22;
@@ -1214,7 +1219,7 @@ export class StageRenderer {
     const bldgs = [[20, 96, 48], [76, 134, 42], [126, 82, 54], [210, 148, 46], [266, 104, 58], [344, 124, 44], [398, 92, 50]];
     for (let x = startCity; x < rightV + 520; x += citySpan) {
       if (lvIdx === 7) {
-        // 第 7 关【横风跨海桥】：远景宏伟双塔斜拉跨海大桥剪影
+        // 第 7 关的远景是双塔斜拉跨海大桥。
         const tx = x + 150;
         const ty = GROUND_Y - 178;
         _rf(ctx, tx - 8, ty, 16, 154, theme.cityColor);
@@ -2181,7 +2186,7 @@ export class StageRenderer {
       _r(ctx);
     }
     // 0.5) 角色特性专属运行时视觉反馈：
-    // - 胖叔：车头迎风蓝色避风护盾弧 + 千斤顶金色底座铆钉
+    // - 胖叔：配重护航弧与底座铆钉
     if (spec.id === _T1 && !p.fallen && !isWaiter) {
       if (p.isBaseLocked) {
         _fs(ctx,_C2);
@@ -2626,9 +2631,11 @@ export class StageRenderer {
     }
   }
 
-  drawPassingExpress(ctx, world, leftV, rightV) {
-    if (!world.passingActive) return;
-    const prog = world.passingActive.prog || 0;
+  drawBackgroundExpress(ctx, world, leftV, rightV) {
+    const express = world.level.backgroundExpress;
+    if (!express || this.backgroundExpressAt === null) return;
+    const prog = (this.fxTime - this.backgroundExpressAt) / express.duration;
+    if (prog >= 1) return;
     const span = (rightV - leftV) + 1200;
     const tx = rightV + 560 - prog * span;
     const ty = this.trackGround(world, world.trainX) - 122;

@@ -1,8 +1,8 @@
-// Ordinary ramps, grades, bridges and express beats are joined by terrain with wheel contact.
+// Campaign beats are visible terrain and structures along the running track.
 const TRACKS = [
   'rudburdu', 'rgurbydu', 'rudwdkud', 'ruwdfudu', 'rbuyhdrw', 'ryudbkdb',
   'rwudjrdu', 'rbudkbdu', 'ruwddldu', 'rudwrrdu', 'ryusydrw', 'rdurdurH',
-  'rdyfpyrb', 'rwuldrwu', 'rudwpkdu', 'ryusdyrw', 'rujryjdu', 'rgyfkhsL',
+  'rdyfwyrb', 'rwuldrwu', 'rudwskdu', 'ryusdyrw', 'rujryjdu', 'rgyfkhsL',
 ];
 
 const EXTENDED_BEATS = [
@@ -18,6 +18,12 @@ const CRATE_BEATS = {
   17: [1.52, 2.58, 3.48, 6.57], 18: [2.58, 3.55, 4.57, 5.65, 6.5],
 };
 
+const BACKGROUND_TRAINS = {
+  13: { slot: 4, duration: 0.83 },
+  15: { slot: 4, duration: 0.80 },
+  18: { slot: 3, duration: 0.78 },
+};
+
 export function campaignTrack(level) {
   const { index, maxSpeed, terminalBrake } = level;
   const world = Math.ceil(index / 6);
@@ -25,7 +31,8 @@ export function campaignTrack(level) {
   const spacing = Math.round(maxSpeed * 0.75 * 2.52);
   const decisions = [];
   const slopes = [], ramps = [], tunnels = [], terrain = [];
-  let passingExpress;
+  const express = BACKGROUND_TRAINS[index];
+  const backgroundExpress = express && { x: starts + express.slot * spacing, duration: express.duration };
 
   const baseRoute = TRACKS[index - 1];
   const extra = EXTENDED_BEATS[index - 1];
@@ -72,7 +79,6 @@ export function campaignTrack(level) {
       x: center - 40, len: 290 + (world - 1) * 18, depth: 22, clearY: -241 - (world - 1) * 9,
       walkableDeck: true, sideDeck: true, jumpAt: 248,
     });
-    if (beat === 'p' || (index === 18 && beat === 'f')) passingExpress = { x: center, ...level.passingExpress };
   }
   for (const beat of [...(CRATE_BEATS[index] || [2.62, 5.58]), 8.6]) {
     const x = Math.round(starts + spacing * beat);
@@ -86,7 +92,7 @@ export function campaignTrack(level) {
   const mailStops = [Math.round(starts + spacing * (index === 2 ? 1.71 : 1.48))];
   if (index > 1) mailStops.push(Math.round(starts + spacing * (index % 2 ? 5.54 : 6.46)));
   return {
-    world, distance, slopes, ramps, tunnels, terrain, passingExpress, mailStops,
+    world, distance, slopes, ramps, tunnels, terrain, backgroundExpress, mailStops,
     trackDecisions: decisions,
     coinStairsX: Math.round(starts + spacing * 1.4),
     coinRuns: [2.6, 4.7, 6.6].map(beat => Math.round(starts + spacing * beat)),

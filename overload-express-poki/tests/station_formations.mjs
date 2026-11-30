@@ -29,7 +29,7 @@ export const FORMATION_GUIDES = {
     [[0, 3, null, span], [128, 3, null, 'fat'], [-124, 3, king, 'fat']]),
   s12: routeFormation(['Use a Sumo pyramid for the front King. Brake early on the last descent.', '胖叔品字托前王，最后一段下坡提前刹车'],
     [[94, 3, king, 'fat', 34], [-126, 4, king, 'fat'], [-24, 1]]),
-  s13: routeFormation(['A front Sumo steadies the launch. Brake for the oncoming train.', '胖叔放前方，会车时刹车缩头'],
+  s13: routeFormation(['A front Sumo steadies the launch. Ease off on the rolling track.', '胖叔放前方，过波浪坡时收油'],
     [[128, 3, null, 'fat'], [-107, 3], [5, 1]], [[-50, 1]]),
   s14: routeFormation(['Seat one King at the rear and another on the cable.', '一位国王坐后塔，另一位坐高空软轿'],
     [[-128, 3, king, 'fat'], [-33, 2], [82, 2, null, 'fat']], [[25, 2, true]]),
