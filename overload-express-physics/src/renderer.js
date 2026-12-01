@@ -1,8 +1,14 @@
-import { GRID, PARTS, PART_ORDER, PRESETS, BLOCKS, BLOCK_ORDER } from './config.js';
+import { GRID, PARTS, PART_ORDER, PRESETS, TETRO_CELL, BLOCKS, BLOCK_ORDER } from './config.js';
 import { GROUND_BASE_Y } from './physics_world.js';
 
 const INK = '#0F172A';
 const FONT = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+
+function stressColor(s) {
+  if (s >= 0.72) return '#EF4444';
+  if (s >= 0.38) return '#FACC15';
+  return '#4ADE80';
+}
 
 export class Renderer {
   constructor(canvas) {
@@ -107,6 +113,7 @@ export class Renderer {
     const viewR = this.camX + (W * 0.8) / this.zoom + 180;
 
     this._drawRoad(ctx, world, viewL, viewR);
+    this._drawDynamicTerrain(ctx, world);
     this._drawFinishArch(ctx, world);
     this._drawBridges(ctx, world, viewL, viewR);
     this._drawCrates(ctx, world);
@@ -118,9 +125,12 @@ export class Renderer {
 
     this._drawModularVehicle(ctx, world);
     this._drawCargoBlocks(ctx, world);
+    this._drawTethers(ctx, world);
+    if (world.phase === 'building') this._drawCoMReticle(ctx, world);
 
-    if (world.phase === 'building' && uiState.tab === 'cargo' && uiState.hoverWorld && uiState.selectedBlock) {
-      this._drawGhostBlock(ctx, BLOCKS[uiState.selectedBlock], uiState.hoverWorld.x, uiState.hoverWorld.y, uiState.blockAngle);
+    const curBlockId = world.currentBlockId();
+    if (world.phase === 'building' && uiState.tab === 'cargo' && uiState.hoverWorld && curBlockId) {
+      this._drawGhostBlock(ctx, BLOCKS[curBlockId], uiState.hoverWorld.x, uiState.hoverWorld.y, uiState.blockAngle);
     }
     // Clean, zero-clutter bobbing drop cue until the player places their first block
     if (world.phase === 'building' && uiState.tab === 'cargo' && world.cargoBodies.length === 0) {
@@ -129,9 +139,9 @@ export class Renderer {
       ctx.save();
       ctx.font = `900 16px ${FONT}`; ctx.textAlign = 'center';
       ctx.lineWidth = 4; ctx.strokeStyle = INK;
-      ctx.strokeText('点这里放货 ↓', c.x, c.y - 108 + bob);
+      ctx.strokeText('点这里放方块 · 右键/R 旋转 ↓', c.x, c.y - 108 + bob);
       ctx.fillStyle = '#FACC15';
-      ctx.fillText('点这里放货 ↓', c.x, c.y - 108 + bob);
+      ctx.fillText('点这里放方块 · 右键/R 旋转 ↓', c.x, c.y - 108 + bob);
       ctx.restore();
     }
 
@@ -222,6 +232,81 @@ export class Renderer {
       segment.push([x, world.groundY(x)]);
     }
     flush();
+
+    // Glossy cyan ice surface overlay
+    for (const z of (world.track.iceZones || [])) {
+      if (z.to < viewL || z.from > viewR) continue;
+      ctx.save();
+      ctx.beginPath();
+      let first = true;
+      for (let x = Math.max(z.from, startX); x <= Math.min(z.to, viewR); x += 24) {
+        const y = world.groundY(x) + 4;
+        first ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        first = false;
+      }
+      ctx.lineWidth = 14; ctx.strokeStyle = '#7DD3FC'; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = '#F0F9FF'; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawDynamicTerrain(ctx, world) {
+    // 1) Hinged Seesaws with steel triangular fulcrum
+    for (const s of world.seesawBodies) {
+      const p = s.pivotPos;
+      ctx.save();
+      ctx.fillStyle = '#475569'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 22, p.y + 44); ctx.lineTo(p.x + 22, p.y + 44); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.translate(s.position.x, s.position.y); ctx.rotate(s.angle);
+      ctx.fillStyle = '#F59E0B'; ctx.fillRect(-p.len / 2, -9, p.len, 18);
+      ctx.strokeRect(-p.len / 2, -9, p.len, 18);
+      ctx.fillStyle = '#E2E8F0'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    // 2) Multi-plank Rope Suspension Bridges
+    if (world.ropeBridgePlanks.length) {
+      ctx.save();
+      ctx.strokeStyle = '#92400E'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      world.ropeBridgePlanks.forEach((pl, i) => {
+        i === 0 ? ctx.moveTo(pl.position.x, pl.position.y) : ctx.lineTo(pl.position.x, pl.position.y);
+      });
+      ctx.stroke();
+      for (const pl of world.ropeBridgePlanks) {
+        ctx.save(); ctx.translate(pl.position.x, pl.position.y); ctx.rotate(pl.angle);
+        ctx.fillStyle = '#B45309'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+        ctx.fillRect(-pl.plankW / 2, -7, pl.plankW, 14);
+        ctx.strokeRect(-pl.plankW / 2, -7, pl.plankW, 14);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawTethers(ctx, world) {
+    for (const t of world.tethers) {
+      if (t.broken) continue;
+      ctx.save();
+      ctx.strokeStyle = stressColor(t.stress);
+      ctx.lineWidth = 3 + t.stress * 2;
+      ctx.beginPath();
+      ctx.moveTo(t.a.position.x, t.a.position.y);
+      ctx.lineTo(t.b.position.x, t.b.position.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawCoMReticle(ctx, world) {
+    const com = world.computeCoM();
+    if (!com.totalMass) return;
+    ctx.save();
+    ctx.translate(com.x, com.y);
+    ctx.strokeStyle = '#EF4444'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(16, 0); ctx.moveTo(0, -16); ctx.lineTo(0, 16); ctx.stroke();
+    ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   _drawFinishArch(ctx, world) {
@@ -304,8 +389,20 @@ export class Renderer {
         ctx.lineTo(ax + dx * t + nx * side, ay + dy * t + ny * side);
       }
       ctx.lineTo(bx, by);
-      ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
-      ctx.strokeStyle = '#FDE68A'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.strokeStyle = INK; ctx.lineWidth = 5.4; ctx.stroke();
+      ctx.strokeStyle = stressColor(w.stress || 0); ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.restore();
+    }
+
+    // 1.5) Draw structural weld stress dots & hinge pins between connected parts
+    for (const wl of world.weldLinks) {
+      if (wl.broken) continue;
+      const mx = (wl.a.position.x + wl.b.position.x) * 0.5;
+      const my = (wl.a.position.y + wl.b.position.y) * 0.5;
+      ctx.save();
+      ctx.fillStyle = wl.isHinge ? '#A855F7' : stressColor(wl.stress || 0);
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(mx, my, wl.isHinge ? 6.5 : 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
 
@@ -325,6 +422,10 @@ export class Renderer {
         for (const sx of [-half + 6, half - 6]) for (const sy of [-half + 6, half - 6]) {
           ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fill();
         }
+      } else if (m.kind === 'hinge') {
+        ctx.fillStyle = m.color; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.roundRect(-half + 3, -half + 3, half * 2 - 6, half * 2 - 6, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (m.kind === 'engine') {
         const vibe = world.phase === 'running' ? Math.sin(world.time * 38) * 1.6 : 0;
         ctx.translate(0, vibe);
@@ -370,66 +471,64 @@ export class Renderer {
 
   _drawCargoBlocks(ctx, world) {
     for (const b of world.cargoBodies) {
-      if (b.splatted) continue;
       const m = b.cargoMeta;
+      const subParts = b.parts.length > 1 ? b.parts.slice(1) : [b];
       ctx.save();
-      ctx.beginPath();
-      if (m.shape === 'circle') ctx.arc(b.position.x, b.position.y, m.r, 0, Math.PI * 2);
-      else {
-        b.vertices.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
-        ctx.closePath();
-      }
-      ctx.fillStyle = m.color; ctx.fill();
-      ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
-
-      ctx.translate(b.position.x, b.position.y); ctx.rotate(b.angle);
-      if (m.id === 'fridge') {
-        ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.moveTo(-m.w / 2 + 2, -6); ctx.lineTo(m.w / 2 - 2, -6); ctx.stroke();
-        ctx.fillStyle = '#94A3B8'; ctx.fillRect(-m.w / 2 + 6, -24, 4, 12); ctx.fillRect(-m.w / 2 + 6, 2, 4, 18);
-      } else if (m.id === 'cake') {
-        ctx.fillStyle = '#FBCFE8'; ctx.fillRect(-m.w / 2 + 3, -m.h / 2 + 3, m.w - 6, 12);
-        ctx.fillStyle = '#F9A8D4'; ctx.fillRect(-m.w / 2 + 3, 2, m.w - 6, 10);
-        ctx.fillStyle = '#F43F5E';
-        ctx.beginPath(); ctx.arc(-8, -m.h / 2 - 2, 4.5, 0, Math.PI * 2); ctx.arc(8, -m.h / 2 - 2, 4.5, 0, Math.PI * 2); ctx.fill();
-      }
-      if (m.face) {
-        const panic = Math.abs(b.angularVelocity) > 0.08 || Math.abs(b.velocity.y) > 4.5 || Math.abs(b.angle) > 0.7;
-        const lx = Math.max(-2.5, Math.min(2.5, b.velocity.x * 0.4));
-        const ly = Math.max(-2.5, Math.min(2.5, b.velocity.y * 0.4));
-        const sp = m.id === 'beam' ? 16 : 8, ey = m.id === 'beam' ? -1 : -4;
-        for (const ex of [-sp, sp]) {
-          ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(ex, ey, panic ? 6.2 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(ex + lx, ey + ly, 2.3, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
-        if (panic) { ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(0, ey + 10, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-        else { ctx.beginPath(); ctx.arc(0, ey + 6, 5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
-      }
-      if (m.crown) {
-        ctx.fillStyle = '#FDE047'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+      for (const p of subParts) {
         ctx.beginPath();
-        ctx.moveTo(-10, -20); ctx.lineTo(-12, -31); ctx.lineTo(-4, -25); ctx.lineTo(0, -34);
-        ctx.lineTo(4, -25); ctx.lineTo(12, -31); ctx.lineTo(10, -20); ctx.closePath(); ctx.fill(); ctx.stroke();
+        p.vertices.forEach((pt, idx) => idx ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+        ctx.closePath();
+        ctx.fillStyle = m.color;
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Crisp Tetris inner highlight bevel
+        ctx.save();
+        ctx.translate(p.position.x, p.position.y);
+        ctx.rotate(b.angle);
+        const h = TETRO_CELL * 0.5 - 3.5;
+        ctx.fillStyle = m.light || 'rgba(255,255,255,0.45)';
+        ctx.fillRect(-h, -h, h * 2, 3.5);
+        ctx.fillRect(-h, -h, 3.5, h * 2);
+        ctx.restore();
       }
       ctx.restore();
     }
   }
 
   _drawGhostBlock(ctx, m, x, y, angle) {
-    ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(x, y); ctx.rotate(angle || 0);
-    ctx.fillStyle = m.color; ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]);
-    if (m.shape === 'circle') { ctx.beginPath(); ctx.arc(0, 0, m.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-    else if (m.shape === 'poly') {
-      ctx.beginPath();
-      for (let i = 0; i < 3; i++) {
-        const a = -Math.PI / 2 + i * (Math.PI * 2 / 3);
-        const px = Math.cos(a) * m.w * 0.56, py = Math.sin(a) * m.w * 0.56;
-        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else { ctx.fillRect(-m.w / 2, -m.h / 2, m.w, m.h); ctx.strokeRect(-m.w / 2, -m.h / 2, m.w, m.h); }
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.translate(x, y);
+    ctx.rotate(angle || 0);
+    const s = TETRO_CELL - 1;
+    for (const [cx, cy] of m.cells) {
+      const rx = cx * TETRO_CELL - s * 0.5;
+      const ry = cy * TETRO_CELL - s * 0.5;
+      ctx.fillStyle = m.color;
+      ctx.fillRect(rx, ry, s, s);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(rx, ry, s, s);
+    }
+    ctx.restore();
+  }
+
+  _drawMiniTetro(ctx, meta, cx, cy, sz = 10) {
+    if (!meta) return;
+    ctx.save();
+    for (const [gx, gy] of meta.cells) {
+      const x = cx + gx * sz - sz * 0.5;
+      const y = cy + gy * sz - sz * 0.5;
+      ctx.fillStyle = meta.color;
+      ctx.fillRect(x, y, sz - 1, sz - 1);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(x, y, sz - 1, sz - 1);
+    }
     ctx.restore();
   }
 
@@ -447,15 +546,16 @@ export class Renderer {
   _drawHUD(ctx, W, H, world, uiState) {
     const center = world.vehicleCenter();
     const aboard = world.aboardBlocks().length;
-    const score = world.phase === 'arrived' ? world.score : world.computeScore();
+    const quota = world.track.minQuota || 3;
     const prog = Math.round(Math.max(0, Math.min(100, (center.x / world.track.finishX) * 100)));
 
-    // Minimal 1-row top HUD: Score + Track + Progress + Retry
-    this._btn(ctx, 'noop', 16, 14, 134, 42, `★ ${score} · 货 ${aboard}`, '#FFFBEB', INK);
-    this._btn(ctx, 'next_track', 160, 14, 152, 42, world.track.name, '#E0F2FE', INK);
+    // Minimal 1-row top HUD: Cargo Quota + Track + Progress + Retry
+    const quotaOk = aboard >= quota;
+    this._btn(ctx, 'noop', 16, 14, 156, 42, `方块 ${aboard} / 保底 ${quota}`, quotaOk ? '#DCFCE7' : '#FFFBEB', quotaOk ? '#166534' : INK);
+    this._btn(ctx, 'next_track', 180, 14, 152, 42, world.track.name, '#E0F2FE', INK);
 
-    const barW = Math.min(240, W - 470);
-    if (barW > 70) {
+    const barW = Math.min(220, W - 490);
+    if (barW > 60) {
       const bx = W - barW - 134;
       ctx.save();
       ctx.fillStyle = '#334155'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
@@ -469,36 +569,71 @@ export class Renderer {
     if (world.phase === 'building') {
       const dockY = H - 78;
       const inBuild = uiState.tab === 'build' && world.track.allowBuild;
-      const items = inBuild ? world.track.unlockedParts : world.track.unlockedBlocks;
-      const bw = 88, gap = 8;
-      const modeBtnW = world.track.allowBuild ? 92 : 0;
-      const totalW = items.length * (bw + gap) + (modeBtnW ? modeBtnW + gap : 0) + 148;
-      let curX = Math.max(16, (W - totalW) / 2);
-
-      if (world.track.allowBuild) {
-        this._btn(ctx, inBuild ? 'tab_cargo' : 'tab_build', curX, dockY, modeBtnW, 58,
-          inBuild ? '← 放货' : '🔧 改车', inBuild ? '#38BDF8' : '#FEF3C7', INK);
-        curX += modeBtnW + gap;
-      }
-
-      items.forEach((id) => {
-        const meta = inBuild ? PARTS[id] : BLOCKS[id];
-        const active = inBuild ? uiState.selectedPart === id : uiState.selectedBlock === id;
-        this._btn(ctx, (inBuild ? 'part_' : 'pick_') + id, curX, dockY, bw, 58,
-          meta.name, meta.color, INK, active);
-        curX += bw + gap;
-      });
-
-      const pulse = !inBuild && world.cargoBodies.length > 0 ? Math.sin(world.time * 7) * 2 : 0;
-      this._btn(ctx, 'depart', curX + 4, dockY - pulse, 142, 58 + pulse * 2, '▶ 发车 [空格]', '#22C55E', '#FFFFFF');
 
       if (inBuild) {
+        const items = world.track.unlockedParts;
+        const bw = 86, gap = 8;
+        const totalW = 92 + gap + items.length * (bw + gap) + 138;
+        let curX = Math.max(16, (W - totalW) / 2);
+        this._btn(ctx, 'tab_cargo', curX, dockY, 92, 58, '← 放方块', '#38BDF8', INK);
+        curX += 100;
+        items.forEach((id) => {
+          const meta = PARTS[id];
+          this._btn(ctx, 'part_' + id, curX, dockY, bw, 58, meta.name, meta.color, INK, uiState.selectedPart === id);
+          curX += bw + gap;
+        });
+        this._btn(ctx, 'depart', curX + 4, dockY, 134, 58, '▶ 发车', '#22C55E', '#FFFFFF');
+
         ctx.save();
         ctx.fillStyle = 'rgba(15,23,42,0.72)';
         ctx.beginPath(); ctx.roundRect(W / 2 - 135, 66, 270, 26, 13); ctx.fill();
         ctx.fillStyle = '#FFFFFF'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center';
         ctx.fillText('左键装零件 · 右键拆零件', W / 2, 83);
         ctx.restore();
+      } else {
+        // Minimal Tetris Dock: [改车?] [暂存(C)] [当前块] [↻ 旋转] [🪢 绑绳(2)] [清空] [▶ 发车]
+        const gap = 8;
+        const modeW = world.track.allowBuild ? 84 + gap : 0;
+        const totalW = modeW + 70 + gap + 74 + gap + 76 + gap + 96 + gap + 62 + gap + 136;
+        let curX = Math.max(10, (W - totalW) / 2);
+
+        if (world.track.allowBuild) {
+          this._btn(ctx, 'tab_build', curX, dockY, 84, 58, '🔧 改车', '#FEF3C7', INK);
+          curX += 84 + gap;
+        }
+
+        // Hold slot (C)
+        this._btn(ctx, 'hold_block', curX, dockY, 70, 58, '', '#FEF9C3', INK, Boolean(world.holdBlock));
+        if (world.holdBlock) this._drawMiniTetro(ctx, BLOCKS[world.holdBlock], curX + 35, dockY + 25, 10);
+        ctx.fillStyle = '#854D0E'; ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center';
+        ctx.fillText('暂存 [C]', curX + 35, dockY + 52);
+        curX += 70 + gap;
+
+        // Current block card
+        const curId = world.currentBlockId();
+        this._btn(ctx, 'rotate_block', curX, dockY, 74, 58, curId ? '' : '发完啦', '#FFFFFF', INK, Boolean(curId));
+        if (curId) {
+          this._drawMiniTetro(ctx, BLOCKS[curId], curX + 37, dockY + 25, 11);
+          ctx.fillStyle = INK; ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center';
+          ctx.fillText('当前', curX + 37, dockY + 52);
+        }
+        curX += 74 + gap;
+
+        this._btn(ctx, 'rotate_block', curX, dockY, 76, 58, '↻ 旋转', '#E0F2FE', '#0369A1');
+        curX += 76 + gap;
+
+        const left = world.tethersLeft();
+        this._btn(ctx, 'tie_tether', curX, dockY, 96, 58, `🪢 绑绳(${left})`, left > 0 ? '#E0E7FF' : '#E2E8F0', left > 0 ? '#3730A3' : '#94A3B8');
+        curX += 96 + gap;
+
+        this._btn(ctx, 'clear_cargo', curX, dockY, 62, 58, '清空', '#FEE2E2', '#991B1B');
+        curX += 62 + gap;
+
+        const ready = world.cargoBodies.length >= quota;
+        const pulse = ready ? Math.sin(world.time * 7) * 2 : 0;
+        this._btn(ctx, 'depart', curX, dockY - pulse, 136, 58 + pulse * 2,
+          ready ? '▶ 发车 [空格]' : `装够${quota}块发车`,
+          ready ? '#22C55E' : '#94A3B8', '#FFFFFF');
       }
     } else if (world.phase === 'running') {
       const fuel = world.rocketFuelRatio();
@@ -507,11 +642,11 @@ export class Renderer {
       ctx.beginPath(); ctx.roundRect(W / 2 - 180, H - 44, 360, 28, 14); ctx.fill();
       ctx.fillStyle = '#FEF08A'; ctx.font = `800 13px ${FONT}`; ctx.textAlign = 'center';
       const rocketTip = fuel > 0 ? ' · Shift 火箭' : '';
-      ctx.fillText(`D 油门 · A 刹车 · 空格 跳${rocketTip}`, W / 2, H - 25);
+      ctx.fillText(`D 油门 · A 刹车 · 按住空格 蓄力弹簧跳${rocketTip}`, W / 2, H - 25);
       ctx.restore();
     } else if (world.phase === 'crashed' || world.phase === 'arrived') {
-      const win = world.phase === 'arrived';
-      const mw = 400, mh = 204, mx = (W - mw) / 2, my = (H - mh) / 2;
+      const win = world.phase === 'arrived' && world.stars > 0;
+      const mw = 400, mh = 220, mx = (W - mw) / 2, my = (H - mh) / 2;
       ctx.save();
       ctx.fillStyle = 'rgba(15,23,42,0.55)'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#FFFBEB'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
@@ -519,12 +654,24 @@ export class Renderer {
       ctx.fillStyle = win ? '#15803D' : '#B91C1C';
       ctx.beginPath(); ctx.roundRect(mx + 2, my + 2, mw - 4, 52, [15, 15, 0, 0]); ctx.fill();
       ctx.fillStyle = '#FFFFFF'; ctx.font = `900 24px ${FONT}`; ctx.textAlign = 'center';
-      ctx.fillText(world.flyingFinish ? '飞人绝杀冲线!!' : win ? '送达成功!' : '翻车散架啦!', W / 2, my + 36);
-      ctx.fillStyle = INK; ctx.font = `900 18px ${FONT}`;
-      ctx.fillText(win ? `得分 ${world.score} · 送达 ${aboard} 件` : `跑到 ${prog}% · 甩飞 ${world.maxFlingMeters} 米`, W / 2, my + 98);
+      const title = world.flyingFinish ? '残骸绝杀冲线!!' : win ? '送达成功!' : (world.phase === 'arrived' ? '货掉太多啦!' : '翻车散架啦!');
+      ctx.fillText(title, W / 2, my + 36);
+
+      // Stars row
+      ctx.font = `900 32px ${FONT}`;
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i < world.stars ? '#FACC15' : '#CBD5E1';
+        ctx.fillText('★', W / 2 + (i - 1) * 44, my + 92);
+      }
+
+      ctx.fillStyle = INK; ctx.font = `900 16px ${FONT}`;
+      const sub = world.phase === 'arrived'
+        ? `送达 ${world.deliveredCount} / 保底 ${quota} 块${world.deliveredCount > quota ? '（超载三星！）' : ''}`
+        : `跑到 ${prog}% · 甩飞 ${world.maxFlingMeters} 米`;
+      ctx.fillText(sub, W / 2, my + 126);
       ctx.restore();
-      this._btn(ctx, 'retry', mx + 22, my + 132, 170, 50, '↻ 重来 [空格]', '#FACC15', INK);
-      this._btn(ctx, 'next_track', mx + 208, my + 132, 170, 50, '▶ 下一关', '#22C55E', '#FFFFFF');
+      this._btn(ctx, 'retry', mx + 22, my + 148, 170, 50, '↻ 重来 [空格]', '#FACC15', INK);
+      this._btn(ctx, 'next_track', mx + 208, my + 148, 170, 50, '▶ 下一关', '#22C55E', '#FFFFFF');
     }
   }
 }

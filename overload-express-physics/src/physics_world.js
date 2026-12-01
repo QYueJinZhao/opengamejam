@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-import { GRID, PARTS, PRESETS, BLOCKS, TRACKS } from './config.js';
+import { GRID, PARTS, PRESETS, TETRO_CELL, BLOCKS, TRACKS } from './config.js';
 
 const { Engine, World, Bodies, Body, Constraint, Events, Vector } = Matter;
 
@@ -11,6 +11,7 @@ export class PhysicsWorld {
     this.presetIndex = presetIndex;
     this.blueprint = new Map();
     this.savedCargo = [];
+    this.savedQueueState = null;
     this.events = [];
     this.loadPreset(presetIndex, false);
     this.load(trackIndex, false);
@@ -56,9 +57,13 @@ export class PhysicsWorld {
   }
 
   load(trackIndex = this.trackIndex, restoreCargo = false) {
+    if (!restoreCargo) {
+      this.savedCargo = [];
+      this.savedQueueState = null;
+    }
     this.trackIndex = ((trackIndex % TRACKS.length) + TRACKS.length) % TRACKS.length;
     this.track = TRACKS[this.trackIndex];
-    this.phase = 'building'; // 'building' | 'running' | 'arrived' | 'crashed'
+    this.phase = 'building';
     this.time = 0;
     this.runTime = 0;
     this.wreckTime = 0;
@@ -66,13 +71,21 @@ export class PhysicsWorld {
     this.flips = 0;
     this.airRotation = 0;
     this.lastAirborne = false;
-    this.coyoteTime = 0;
-    this.jumpCooldown = 0;
+    this.springCharge = 0;      // 0..1 real spring compression charge
+    this.springRebound = 0;     // rebound timer after release
     this.maxFlingMeters = 0;
     this.cratesSmashed = 0;
     this.weldsBroken = 0;
     this.rocketFiring = false;
     this.score = 0;
+    this.queue = [...(this.track.queue || ['L', 'T', 'I', 'O', 'Z', 'J'])];
+    this.queueIndex = 0;
+    this.holdBlock = null;
+    this.maxTethers = this.track.maxTethers ?? 2;
+    this.tethersUsed = 0;
+    this.loadedAtDepart = 0;
+    this.deliveredCount = 0;
+    this.stars = 0;
     this.events.length = 0;
 
     this.engine = Engine.create({
@@ -83,13 +96,15 @@ export class PhysicsWorld {
     });
     this.world = this.engine.world;
     this.terrainBodies = [];
+    this.seesawBodies = [];
+    this.ropeBridgePlanks = [];
     this.bridgeBodies = [];
     this.crateBodies = [];
     this.cargoBodies = [];
-    this.partBodies = [];      // rigid frame/engine/rocket bodies
-    this.wheelEntries = [];    // { wheel, parent, constraints, part, c, r, detached }
-    this.weldLinks = [];       // { a, b, constraints, strength, broken }
-    this.buildAnchors = [];
+    this.partBodies = [];
+    this.wheelEntries = [];
+    this.weldLinks = [];
+    this.tethers = [];
     this.wheelGroundContacts = new Set();
 
     this._buildTerrain();
@@ -101,11 +116,16 @@ export class PhysicsWorld {
       for (const item of this.savedCargo) {
         this.spawnBlock(item.blockId, center.x + item.dx, center.y + item.dy, item.angle);
       }
+      this.queueIndex = Math.min(this.queue.length, this.savedCargo.length);
+    }
+    if (restoreCargo && this.savedQueueState) {
+      this.queue = [...this.savedQueueState.queue];
+      this.queueIndex = this.savedQueueState.queueIndex;
+      this.holdBlock = this.savedQueueState.holdBlock;
     }
   }
 
   _rebuildVehicleOnly() {
-    // Keep existing cargo & terrain, rebuild modular vehicle bodies cleanly
     for (const b of this.partBodies) World.remove(this.world, b);
     for (const w of this.wheelEntries) {
       World.remove(this.world, w.wheel);
@@ -114,11 +134,11 @@ export class PhysicsWorld {
     for (const wl of this.weldLinks) {
       for (const c of wl.constraints) World.remove(this.world, c);
     }
-    for (const a of this.buildAnchors) World.remove(this.world, a);
     this.partBodies.length = 0;
     this.wheelEntries.length = 0;
     this.weldLinks.length = 0;
-    this.buildAnchors.length = 0;
+    this.tethers.length = 0;
+    this.tethersUsed = 0;
     this.wheelGroundContacts.clear();
     this._buildVehicleFromBlueprint();
   }
@@ -129,6 +149,10 @@ export class PhysicsWorld {
 
   inGap(x) {
     return (this.track.gaps || []).some(g => x > g.from && x < g.to);
+  }
+
+  onIce(x) {
+    return (this.track.iceZones || []).some(z => x >= z.from && x <= z.to);
   }
 
   _buildTerrain() {
@@ -146,12 +170,75 @@ export class PhysicsWorld {
       const slabH = 60;
       const cx = (x + x + step) * 0.5 - Math.sin(angle) * (slabH * 0.5);
       const cy = (y1 + y2) * 0.5 + Math.cos(angle) * (slabH * 0.5);
+      const ice = this.onIce(midX);
       const slab = Bodies.rectangle(cx, cy, len, slabH, {
-        isStatic: true, angle, friction: 0.96, frictionStatic: 1.3, restitution: 0.05, label: 'terrain',
+        isStatic: true, angle,
+        restitution: 0.05,
+        label: ice ? 'terrain_ice' : 'terrain',
       });
+      // Matter.js Body.setStatic() resets friction to 1, so set surface friction after creation
+      slab.friction = ice ? 0.05 : 0.96;
+      slab.frictionStatic = ice ? 0.06 : 1.3;
       this.terrainBodies.push(slab);
     }
     World.add(this.world, this.terrainBodies);
+
+    // Real hinged seesaw bridges!
+    for (const s of (this.track.seesaws || [])) {
+      const gy = this.groundY(s.x);
+      const plank = Bodies.rectangle(s.x, gy + 4, s.len, 18, {
+        density: 0.0038, friction: 0.92, frictionStatic: 1.3, frictionAir: 0.015,
+        restitution: 0.05, label: 'terrain',
+      });
+      const pivot = Constraint.create({
+        pointA: { x: s.x, y: gy + 4 }, bodyB: plank, stiffness: 1, length: 0,
+      });
+      plank.pivotPos = { x: s.x, y: gy + 4, len: s.len };
+      this.seesawBodies.push(plank);
+      World.add(this.world, [plank, pivot]);
+    }
+
+    // Real multi-plank hinged rope suspension bridges!
+    for (const rb of (this.track.ropeBridges || [])) {
+      const n = rb.planks || 9;
+      const span = rb.to - rb.from;
+      const pw = span / n;
+      const gyL = this.groundY(rb.from);
+      const gyR = this.groundY(rb.to);
+      const planks = [];
+      const links = [];
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n;
+        const px = rb.from + t * span;
+        const py = gyL + (gyR - gyL) * t + 6;
+        const plank = Bodies.rectangle(px, py, pw - 2, 14, {
+          density: 0.0028, friction: 0.95, frictionStatic: 1.3, frictionAir: 0.015,
+          restitution: 0.04, label: 'terrain',
+        });
+        plank.plankW = pw - 2;
+        planks.push(plank);
+        if (i === 0) {
+          links.push(Constraint.create({
+            pointA: { x: rb.from, y: gyL + 6 }, bodyB: plank, pointB: { x: -pw * 0.48, y: 0 },
+            stiffness: 0.95, damping: 0.2, length: 0,
+          }));
+        } else {
+          links.push(Constraint.create({
+            bodyA: planks[i - 1], pointA: { x: pw * 0.48, y: 0 },
+            bodyB: plank, pointB: { x: -pw * 0.48, y: 0 },
+            stiffness: 0.92, damping: 0.22, length: 2,
+          }));
+        }
+        if (i === n - 1) {
+          links.push(Constraint.create({
+            bodyA: plank, pointA: { x: pw * 0.48, y: 0 }, pointB: { x: rb.to, y: gyR + 6 },
+            stiffness: 0.95, damping: 0.2, length: 0,
+          }));
+        }
+      }
+      this.ropeBridgePlanks.push(...planks);
+      World.add(this.world, [...planks, ...links]);
+    }
 
     for (const b of (this.track.bridges || [])) {
       const gy = this.groundY(b.x);
@@ -180,7 +267,6 @@ export class PhysicsWorld {
     const cellBodyMap = new Map();
     const wheelCells = [];
 
-    // 1) Create all structural/engine/rocket grid cells
     for (const [key, partId] of this.blueprint.entries()) {
       const [c, r] = key.split(',').map(Number);
       const part = PARTS[partId];
@@ -207,8 +293,17 @@ export class PhysicsWorld {
       this.partBodies.push(body);
     }
 
-    // 2) Weld adjacent structural cells with dual-parallel rigid constraints (zero sag, real breakable joints!)
-    const weldPair = (a, b, horizontal) => {
+    const connectPair = (a, b, horizontal) => {
+      const isHinge = a.partMeta.kind === 'hinge' || b.partMeta.kind === 'hinge';
+      const strength = Math.min(a.partMeta.weldStrength, b.partMeta.weldStrength);
+      if (isHinge) {
+        // TRUE ARTICULATED HINGE: single center pin lets vehicle bend like a trailer!
+        const pin = Constraint.create({
+          bodyA: a, bodyB: b, stiffness: 0.96, damping: 0.14, length: GRID.cell,
+        });
+        this.weldLinks.push({ a, b, constraints: [pin], strength, isHinge: true, stress: 0, broken: false });
+        return;
+      }
       const off = GRID.cell * 0.36;
       const dx = horizontal ? GRID.cell : 0;
       const dy = horizontal ? 0 : GRID.cell;
@@ -218,21 +313,18 @@ export class PhysicsWorld {
       const p2B = horizontal ? { x: -dx * 0.5, y: off } : { x: off, y: -dy * 0.5 };
       const c1 = Constraint.create({ bodyA: a, pointA: p1A, bodyB: b, pointB: p1B, stiffness: 0.92, damping: 0.25, length: 0 });
       const c2 = Constraint.create({ bodyA: a, pointA: p2A, bodyB: b, pointB: p2B, stiffness: 0.92, damping: 0.25, length: 0 });
-      // Diagonal cross-brace for rock-solid grid rigidity
       const c3 = Constraint.create({ bodyA: a, bodyB: b, stiffness: 0.85, damping: 0.22, length: GRID.cell });
-      const strength = Math.min(a.partMeta.weldStrength, b.partMeta.weldStrength);
-      this.weldLinks.push({ a, b, constraints: [c1, c2, c3], strength, broken: false });
+      this.weldLinks.push({ a, b, constraints: [c1, c2, c3], strength, isHinge: false, stress: 0, broken: false });
     };
 
     for (const [key, body] of cellBodyMap.entries()) {
       const { c, r } = body.gridPos;
       const right = cellBodyMap.get(`${c + 1},${r}`);
-      if (right) weldPair(body, right, true);
+      if (right) connectPair(body, right, true);
       const down = cellBodyMap.get(`${c},${r + 1}`);
-      if (down) weldPair(body, down, false);
+      if (down) connectPair(body, down, false);
     }
 
-    // 3) Attach wheels to their nearest adjacent structural part with real coil springs + guide struts!
     for (const { c, r, part } of wheelCells) {
       const pos = this.cellWorldPos(c, r);
       const wheel = Bodies.circle(pos.x, pos.y + 4, part.wheelR, {
@@ -246,7 +338,6 @@ export class PhysicsWorld {
       });
       wheel.partMeta = part;
 
-      // Prefer structural neighbor directly above (r-1), below (r+1, roof anti-flip wheel!), left, or right
       const parent = cellBodyMap.get(`${c},${r - 1}`)
         || cellBodyMap.get(`${c},${r + 1}`)
         || cellBodyMap.get(`${c - 1},${r}`)
@@ -254,35 +345,33 @@ export class PhysicsWorld {
         || this.partBodies[0];
 
       const constraints = [];
+      let restLen = 28;
       if (parent) {
         const dx = pos.x - parent.position.x;
         const dy = (pos.y + 4) - parent.position.y;
-        const dist = Math.hypot(dx, dy);
-        // Primary coil spring
-        constraints.push(Constraint.create({
+        restLen = Math.max(18, Math.hypot(dx, dy));
+        const spring = Constraint.create({
           bodyA: parent, pointA: { x: 0, y: 0 }, bodyB: wheel,
-          stiffness: part.stiffness, damping: part.damping, length: Math.max(16, dist),
-        }));
-        // Stabilizer struts
-        constraints.push(Constraint.create({
+          stiffness: part.stiffness, damping: part.damping, length: restLen,
+        });
+        const strutL = Constraint.create({
           bodyA: parent, pointA: { x: -18, y: 0 }, bodyB: wheel,
           stiffness: 0.22, damping: 0.25, length: Math.hypot(dx + 18, dy),
-        }));
-        constraints.push(Constraint.create({
+        });
+        const strutR = Constraint.create({
           bodyA: parent, pointA: { x: 18, y: 0 }, bodyB: wheel,
           stiffness: 0.22, damping: 0.25, length: Math.hypot(dx - 18, dy),
-        }));
+        });
+        constraints.push(spring, strutL, strutR);
       }
-      this.wheelEntries.push({ wheel, parent, constraints, part, c, r, detached: false });
+      this.wheelEntries.push({
+        wheel, parent, constraints, part, c, r, restLen,
+        stress: 0, driveShare: 0, detached: false,
+      });
     }
 
-    // 4) Hold parts static/anchored while in building mode so blocks drop cleanly onto your creation
-    for (const b of this.partBodies) {
-      Body.setStatic(b, true);
-    }
-    for (const w of this.wheelEntries) {
-      Body.setStatic(w.wheel, true);
-    }
+    for (const b of this.partBodies) Body.setStatic(b, true);
+    for (const w of this.wheelEntries) Body.setStatic(w.wheel, true);
 
     World.add(this.world, [
       ...this.partBodies,
@@ -295,10 +384,12 @@ export class PhysicsWorld {
   _bindCollisions() {
     Events.on(this.engine, 'collisionStart', (ev) => {
       for (const pair of ev.pairs) {
-        const a = pair.bodyA, b = pair.bodyB;
+        const a = pair.bodyA.parent || pair.bodyA;
+        const b = pair.bodyB.parent || pair.bodyB;
         const relSpd = Vector.magnitude(Vector.sub(a.velocity, b.velocity));
+        const isGround = (lbl) => lbl === 'terrain' || lbl === 'terrain_ice';
         for (const w of this.wheelEntries) {
-          if ((a === w.wheel || b === w.wheel) && (a.label === 'terrain' || b.label === 'terrain')) {
+          if ((a === w.wheel || b === w.wheel) && (isGround(a.label) || isGround(b.label))) {
             this.wheelGroundContacts.add(w.wheel.label);
           }
         }
@@ -309,13 +400,6 @@ export class PhysicsWorld {
           this.events.push({ type: 'crateSmash', x: crate.position.x, y: crate.position.y });
         }
         const cargo = a.cargoMeta ? a : b.cargoMeta ? b : null;
-        if (cargo && cargo.cargoMeta.fragile && !cargo.splatted) {
-          const other = cargo === a ? b : a;
-          if ((other.label === 'bridge' || other.label === 'terrain') && relSpd > 4.2) {
-            cargo.splatted = true;
-            this.events.push({ type: 'cakeSplat', x: cargo.position.x, y: cargo.position.y });
-          }
-        }
         if (cargo && (a.label === 'bridge' || b.label === 'bridge') && !cargo.bonked) {
           cargo.bonked = true;
           this.events.push({ type: 'bridgeBonk', x: cargo.position.x, y: cargo.position.y, blockId: cargo.cargoMeta.id });
@@ -327,14 +411,31 @@ export class PhysicsWorld {
     });
     Events.on(this.engine, 'collisionEnd', (ev) => {
       for (const pair of ev.pairs) {
-        const a = pair.bodyA, b = pair.bodyB;
+        const a = pair.bodyA.parent || pair.bodyA;
+        const b = pair.bodyB.parent || pair.bodyB;
+        const isGround = (lbl) => lbl === 'terrain' || lbl === 'terrain_ice';
         for (const w of this.wheelEntries) {
-          if ((a === w.wheel || b === w.wheel) && (a.label === 'terrain' || b.label === 'terrain')) {
+          if ((a === w.wheel || b === w.wheel) && (isGround(a.label) || isGround(b.label))) {
             this.wheelGroundContacts.delete(w.wheel.label);
           }
         }
       }
     });
+  }
+
+  /** Real mass-weighted Center of Mass across vehicle + cargo blocks! */
+  computeCoM() {
+    let mx = 0, my = 0, total = 0;
+    for (const b of this.partBodies) {
+      const m = b.partMeta.density * GRID.cell * GRID.cell;
+      mx += b.position.x * m; my += b.position.y * m; total += m;
+    }
+    for (const c of this.cargoBodies) {
+      if (c.splatted) continue;
+      mx += c.position.x * c.mass; my += c.position.y * c.mass; total += c.mass;
+    }
+    if (!total) return { x: GRID.originX, y: GROUND_BASE_Y - 120, totalMass: 0 };
+    return { x: mx / total, y: my / total, totalMass: total };
   }
 
   vehicleCenter() {
@@ -353,15 +454,16 @@ export class PhysicsWorld {
   engineStats() {
     let power = 0, count = 0, pitchSum = 0;
     const center = this.vehicleCenter();
+    const activeEngines = [];
     for (const b of this.partBodies) {
       if (b.partMeta?.kind !== 'engine') continue;
-      // Only count engines still near the vehicle (not broken off far behind!)
-      if (this.phase === 'running' && Vector.magnitude(Vector.sub(b.position, center)) > 260) continue;
+      if (this.phase === 'running' && Vector.magnitude(Vector.sub(b.position, center)) > 280) continue;
       power += b.partMeta.power;
       pitchSum += b.partMeta.pitch;
+      activeEngines.push(b);
       count++;
     }
-    return { power, count, pitch: count ? pitchSum / count : 1.0 };
+    return { power, count, pitch: count ? pitchSum / count : 1.0, activeEngines };
   }
 
   rocketFuelRatio() {
@@ -372,21 +474,101 @@ export class PhysicsWorld {
     return max > 0 ? total / max : 0;
   }
 
+  currentBlockId() {
+    return this.queue[this.queueIndex] || null;
+  }
+
+  nextBlockIds(count = 2) {
+    return this.queue.slice(this.queueIndex + 1, this.queueIndex + 1 + count);
+  }
+
+  tethersLeft() {
+    return Math.max(0, this.maxTethers - this.tethersUsed);
+  }
+
+  clearCargo() {
+    if (this.phase !== 'building') return;
+    for (const b of this.cargoBodies) World.remove(this.world, b);
+    this.cargoBodies.length = 0;
+    this.tethers.length = 0;
+    this.savedCargo = [];
+    this.savedQueueState = null;
+    this.queue = [...(this.track.queue || ['L', 'T', 'I', 'O', 'Z', 'J'])];
+    this.queueIndex = 0;
+    this.holdBlock = null;
+    this.tethersUsed = 0;
+  }
+
+  /** Classic Tetris Hold: stash current piece or swap with held piece to reorder! */
+  holdCurrentBlock() {
+    if (this.phase !== 'building') return false;
+    if (this.queueIndex < this.queue.length) {
+      if (!this.holdBlock) {
+        this.holdBlock = this.queue[this.queueIndex];
+        this.queueIndex++;
+      } else {
+        const tmp = this.queue[this.queueIndex];
+        this.queue[this.queueIndex] = this.holdBlock;
+        this.holdBlock = tmp;
+      }
+      return true;
+    }
+    if (this.holdBlock) {
+      this.queue.push(this.holdBlock);
+      this.holdBlock = null;
+      return true;
+    }
+    return false;
+  }
+
+  /** Tension-only elastic tether tying a cargo block to the nearest vehicle frame part (limited per track)! */
+  tieCargoToNearestFrame(cargoBody) {
+    if (!cargoBody || !this.partBodies.length || this.tethersUsed >= this.maxTethers) return null;
+    if (this.tethers.some(t => !t.broken && t.a === cargoBody)) return null;
+    let best = null, bestD = Infinity;
+    for (const p of this.partBodies) {
+      const d = Vector.magnitude(Vector.sub(cargoBody.position, p.position));
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    if (!best || bestD > 220) return null;
+    const tether = { a: cargoBody, b: best, restLen: Math.max(24, bestD * 1.02), k: 0.00032, stress: 0, broken: false };
+    this.tethers.push(tether);
+    this.tethersUsed++;
+    this.events.push({ type: 'tetherAdd', x: cargoBody.position.x, y: cargoBody.position.y });
+    return tether;
+  }
+
+  tieTopUntiedCargo() {
+    if (this.tethersUsed >= this.maxTethers) return null;
+    const untied = this.cargoBodies.filter(b => !this.tethers.some(t => !t.broken && t.a === b));
+    if (!untied.length) return null;
+    untied.sort((a, b) => a.position.y - b.position.y); // highest (smallest y) first!
+    return this.tieCargoToNearestFrame(untied[0]);
+  }
+
+  /** Build a real concave Matter.js Compound Body from 4 unit squares for a classic Tetromino! */
   spawnBlock(blockId, x, y, angle = 0) {
     const meta = BLOCKS[blockId];
     if (!meta) return null;
-    const opts = {
-      density: meta.density, friction: meta.friction, frictionStatic: meta.friction * 1.35,
-      restitution: meta.restitution, frictionAir: 0.005, angle, label: 'cargo_' + blockId,
-    };
-    let body;
-    if (meta.shape === 'circle') body = Bodies.circle(x, y, meta.r, opts);
-    else if (meta.shape === 'poly') {
-      body = Bodies.polygon(x, y, 3, meta.w * 0.56, opts);
-      Body.setAngle(body, angle - Math.PI / 6);
-    } else body = Bodies.rectangle(x, y, meta.w, meta.h, { ...opts, chamfer: { radius: 4 } });
+    const parts = meta.cells.map(([cx, cy]) =>
+      Bodies.rectangle(x + cx * TETRO_CELL, y + cy * TETRO_CELL, TETRO_CELL - 0.6, TETRO_CELL - 0.6, {
+        density: meta.density,
+        friction: meta.friction,
+        frictionStatic: meta.friction * 1.35,
+        restitution: meta.restitution,
+      })
+    );
+    const body = Body.create({
+      parts,
+      friction: meta.friction,
+      frictionStatic: meta.friction * 1.35,
+      restitution: meta.restitution,
+      frictionAir: 0.005,
+      label: 'cargo_' + blockId,
+    });
+    Body.setPosition(body, { x, y });
+    Body.setAngle(body, angle);
     body.cargoMeta = meta;
-    body.splatted = false;
     body.bonked = false;
     this.cargoBodies.push(body);
     World.add(this.world, body);
@@ -394,27 +576,39 @@ export class PhysicsWorld {
     return body;
   }
 
-  undoLastBlock() {
-    if (this.phase !== 'building' || !this.cargoBodies.length) return false;
-    World.remove(this.world, this.cargoBodies.pop());
-    return true;
+  dropCurrentBlock(x, y, angle = 0) {
+    if (this.phase !== 'building') return null;
+    const id = this.currentBlockId();
+    if (!id) return null;
+    const body = this.spawnBlock(id, x, y, angle);
+    if (body) this.queueIndex++;
+    return body;
   }
 
   depart() {
     if (this.phase !== 'building' || !this.partBodies.length) return false;
     const center = this.vehicleCenter();
+    this.loadedAtDepart = this.cargoBodies.length;
+    this.savedQueueState = { queue: [...this.queue], queueIndex: this.queueIndex, holdBlock: this.holdBlock };
     this.savedCargo = this.cargoBodies.map(b => ({
       blockId: b.cargoMeta.id,
       dx: b.position.x - center.x,
       dy: b.position.y - center.y,
       angle: b.angle,
     }));
-    // Release vehicle from build static lock into FULL live rigid-body simulation!
     for (const b of this.partBodies) Body.setStatic(b, false);
     for (const w of this.wheelEntries) Body.setStatic(w.wheel, false);
     this.phase = 'running';
     this.events.push({ type: 'depart', parts: this.partBodies.length, cargo: this.cargoBodies.length });
     return true;
+  }
+
+  computeStars(delivered) {
+    const quota = this.track.minQuota || 3;
+    if (delivered < quota) return 0;
+    if (delivered > quota) return 3;
+    if (this.loadedAtDepart > 0 && delivered >= this.loadedAtDepart) return 2;
+    return 1;
   }
 
   get grounded() {
@@ -425,7 +619,7 @@ export class PhysicsWorld {
     const center = this.vehicleCenter();
     return this.cargoBodies.filter(b =>
       !b.splatted &&
-      Math.abs(b.position.x - center.x) < 230 &&
+      Math.abs(b.position.x - center.x) < 240 &&
       b.position.y < center.y + 95 &&
       b.position.y > center.y - 420
     );
@@ -439,18 +633,6 @@ export class PhysicsWorld {
       pts += b.cargoMeta.score * hBonus;
     }
     return pts + this.cratesSmashed * 8 + this.flips * 20;
-  }
-
-  triggerJump() {
-    if (this.phase !== 'running' || this.jumpCooldown > 0 || this.coyoteTime > 0.14) return false;
-    this.jumpCooldown = 0.48;
-    this.coyoteTime = 1;
-    const vy = -8.6;
-    for (const b of this.partBodies) Body.setVelocity(b, { x: b.velocity.x, y: Math.min(b.velocity.y, vy) });
-    for (const w of this.wheelEntries) if (!w.detached) Body.setVelocity(w.wheel, { x: w.wheel.velocity.x, y: Math.min(w.wheel.velocity.y, vy * 0.9) });
-    for (const c of this.aboardBlocks()) Body.setVelocity(c, { x: c.velocity.x, y: Math.min(c.velocity.y, vy * 0.85) });
-    this.events.push({ type: 'jump' });
-    return true;
   }
 
   triggerCrash() {
@@ -471,33 +653,59 @@ export class PhysicsWorld {
   step(dt = 1 / 60, controls = {}) {
     const fixedDt = Math.min(dt, 1 / 30);
     this.time += fixedDt;
-    if (this.jumpCooldown > 0) this.jumpCooldown = Math.max(0, this.jumpCooldown - fixedDt);
 
     const drive = controls.drive || 0;
     const rocketOn = Boolean(controls.rocket);
-    if (controls.jump) this.triggerJump();
+    const chargeHeld = Boolean(controls.charge); // Space / S compresses real springs!
     this.rocketFiring = false;
 
     if (this.phase === 'running') {
       this.runTime += fixedDt;
       const onGround = this.grounded;
-      this.coyoteTime = onGround ? 0 : this.coyoteTime + fixedDt;
       const eng = this.engineStats();
 
-      // 1) REAL ENGINE-TO-WHEEL TORQUE!
+      // 1) TRUE SPRING-COMPRESSION CHARGE & REBOUND JUMP (pure spring potential energy!)
+      if (chargeHeld && onGround) {
+        this.springCharge = Math.min(1, this.springCharge + fixedDt * 3.8);
+        this.springRebound = 0;
+      } else {
+        if (this.springCharge > 0.18 && onGround) {
+          this.springRebound = 0.14;
+          this.events.push({ type: 'springPop', power: this.springCharge });
+        }
+        this.springCharge = Math.max(0, this.springCharge - fixedDt * 7);
+        if (this.springRebound > 0) this.springRebound = Math.max(0, this.springRebound - fixedDt);
+      }
+
+      for (const w of this.wheelEntries) {
+        if (w.detached || !w.constraints[0]) continue;
+        const targetLen = this.springRebound > 0
+          ? w.restLen * 1.32
+          : w.restLen * (1 - this.springCharge * 0.48);
+        w.constraints[0].length = targetLen;
+        if (w.parent) {
+          const curDist = Vector.magnitude(Vector.sub(w.wheel.position, w.parent.position));
+          w.stress = Math.min(1, Math.abs(curDist - w.restLen) / (w.restLen * 0.55));
+        }
+      }
+
+      // 2) FWD / RWD / AWD ENGINE-PROXIMITY TORQUE ALLOCATION!
       if (drive !== 0 && eng.power > 0) {
-        const powerScale = Math.min(1.55, 0.65 + eng.power * 0.34);
-        const gain = Math.min(0.28, 0.12 + eng.power * 0.05);
         for (const w of this.wheelEntries) {
           if (w.detached) continue;
-          const targetOmega = drive * w.part.maxOmega * powerScale;
-          const next = w.wheel.angularVelocity + (targetOmega - w.wheel.angularVelocity) * gain;
-          Body.setAngularVelocity(w.wheel, next);
+          let share = 0;
+          for (const e of eng.activeEngines) {
+            const d = Vector.magnitude(Vector.sub(w.wheel.position, e.position));
+            share += e.partMeta.power / (1 + (d / 115) ** 2);
+          }
+          w.driveShare = Math.min(1.6, 0.35 + share * 0.65);
+          const targetOmega = drive * w.part.maxOmega * w.driveShare;
+          const gain = Math.min(0.28, 0.10 + share * 0.08);
+          Body.setAngularVelocity(w.wheel, w.wheel.angularVelocity + (targetOmega - w.wheel.angularVelocity) * gain);
         }
         if (!onGround) {
           for (const b of this.partBodies) {
-            const nextAv = Math.max(-0.14, Math.min(0.14, b.angularVelocity - drive * 0.0075));
-            Body.setAngularVelocity(b, nextAv);
+            Body.setAngularVelocity(b, Math.max(-0.14, Math.min(0.14, b.angularVelocity - drive * 0.0075)));
           }
         }
       } else if (drive !== 0 && eng.power === 0 && Math.floor(this.runTime * 2) !== Math.floor((this.runTime - fixedDt) * 2)) {
@@ -505,24 +713,27 @@ export class PhysicsWorld {
         this.events.push({ type: 'noEngine', x: center.x, y: center.y - 50 });
       }
 
-      // 2) REAL GAS ROCKET THRUSTERS (Shift key)!
+      // 3) REAL GAS ROCKET THRUSTERS
       if (rocketOn) {
         for (const b of this.partBodies) {
           if (b.partMeta?.kind !== 'rocket' || b.fuel <= 0) continue;
           b.fuel = Math.max(0, b.fuel - fixedDt);
           this.rocketFiring = true;
-          const fx = Math.cos(b.angle) * b.partMeta.thrust;
-          const fy = Math.sin(b.angle) * b.partMeta.thrust;
-          Body.applyForce(b, b.position, { x: fx, y: fy });
+          Body.applyForce(b, b.position, {
+            x: Math.cos(b.angle) * b.partMeta.thrust,
+            y: Math.sin(b.angle) * b.partMeta.thrust,
+          });
         }
       }
 
-      // 3) BREAKABLE STRUCTURAL WELDS!
+      // 4) REAL STRESS COMPUTATION & BREAKABLE WELDS
       for (const wl of this.weldLinks) {
         if (wl.broken) continue;
         const dist = Vector.magnitude(Vector.sub(wl.a.position, wl.b.position));
         const stretch = Math.abs(dist - GRID.cell);
-        if (stretch > wl.strength * 0.55) {
+        const limit = wl.strength * 0.55;
+        wl.stress = Math.min(1, stretch / limit);
+        if (stretch > limit) {
           wl.broken = true;
           this.weldsBroken++;
           for (const c of wl.constraints) World.remove(this.world, c);
@@ -535,7 +746,30 @@ export class PhysicsWorld {
         }
       }
 
-      // 4) 360° flip & fling tracking
+      // 5) TRUE TENSION-ONLY ELASTIC TETHERS (Hooke's law: pulls when taut, zero force when slack!)
+      for (const t of this.tethers) {
+        if (t.broken) continue;
+        const delta = Vector.sub(t.b.position, t.a.position);
+        const dist = Vector.magnitude(delta);
+        if (dist <= t.restLen) {
+          t.stress = 0;
+          continue;
+        }
+        const over = dist - t.restLen;
+        const maxOver = t.restLen * 1.15;
+        t.stress = Math.min(1, over / maxOver);
+        if (over > maxOver) {
+          t.broken = true;
+          this.events.push({ type: 'tetherSnap', x: (t.a.position.x + t.b.position.x) * 0.5, y: (t.a.position.y + t.b.position.y) * 0.5 });
+          continue;
+        }
+        const dir = Vector.mult(delta, 1 / (dist || 1));
+        const force = Vector.mult(dir, over * t.k);
+        Body.applyForce(t.a, t.a.position, force);
+        Body.applyForce(t.b, t.b.position, Vector.neg(force));
+      }
+
+      // 6) 360° flip & fling tracking
       const center = this.vehicleCenter();
       if (!onGround && this.partBodies.length) {
         this.airRotation += this.partBodies[0].angularVelocity;
@@ -554,17 +788,16 @@ export class PhysicsWorld {
         if (distM > this.maxFlingMeters && b.position.y > center.y - 40) this.maxFlingMeters = distM;
       }
 
-      // 5) Finish check: any surviving vehicle part crosses finishX!
       const leadPartX = Math.max(...this.partBodies.map(b => b.position.x), -Infinity);
       if (leadPartX >= this.track.finishX) {
         this.phase = 'arrived';
+        this.deliveredCount = this.aboardBlocks().length;
+        this.stars = this.computeStars(this.deliveredCount);
         this.score = this.computeScore();
-        this.events.push({ type: 'arrived', score: this.score, aboard: this.aboardBlocks().length });
+        this.events.push({ type: 'arrived', score: this.score, aboard: this.deliveredCount, stars: this.stars });
       }
 
-      // 6) Pit fall check (note: upside-down with roof wheels is ALLOWED so roof-wheel rigs work!)
-      const allInPit = this.partBodies.every(b => b.position.y > GROUND_BASE_Y + 260);
-      if (allInPit) this.triggerCrash();
+      if (this.partBodies.every(b => b.position.y > GROUND_BASE_Y + 260)) this.triggerCrash();
     } else if (this.phase === 'crashed') {
       this.wreckTime += fixedDt;
       if (this.wreckTime <= 2.8) {
@@ -572,8 +805,10 @@ export class PhysicsWorld {
         if (crossed.length > 0) {
           this.phase = 'arrived';
           this.flyingFinish = true;
+          this.deliveredCount = crossed.length;
+          this.stars = this.computeStars(this.deliveredCount);
           this.score = crossed.reduce((s, b) => s + b.cargoMeta.score * 2, 25);
-          this.events.push({ type: 'flyingFinish', count: crossed.length, score: this.score });
+          this.events.push({ type: 'flyingFinish', count: crossed.length, score: this.score, stars: this.stars });
         }
       }
     } else if (this.phase === 'arrived') {
