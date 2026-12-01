@@ -1,15 +1,5 @@
-export const RUN_MOMENTS = [
-  { id: 'royal_rivals', name: ['ROYAL REFEREE', '劝架大师'], color: '#be7835' },
-  { id: 'needle_tower', name: ['SKYLINE OUTLAW', '违章建筑师'], color: '#3086a2' },
-  { id: 'royal_circus', name: ['ROYAL CIRCUS', '皇家马戏团'], color: '#35826b' },
-  { id: 'sumo_mountain', name: ['SUMO MOUNTAIN', '肉山大魔王'], color: '#b9623b' },
-  { id: 'steady_recovery', name: ['LAST-SECOND SAVE', '悬崖勒马'], color: '#bb6455' },
-  { id: 'fallen_king', name: ['FAREWELL, MAJESTY', '陛下走好！'], color: '#765686' },
-  { id: 'hairline_triple', name: ['HAIRLINE HAT TRICK', '贴脸死神'], color: '#76514c' },
-  { id: 'double_skywalk', name: ['SKYWALK REGULAR', '无桥不欢'], color: '#2b7d9a' },
-  { id: 'perfect_express', name: ['PERFECT EXPRESS', '零损特快'], color: '#3e8060' },
-];
-
+import { RUN_MOMENTS, SHUTTER } from '../config/feedback.js';
+export { RUN_MOMENTS } from '../config/feedback.js';
 export const RUN_MOMENT_BY_ID = Object.fromEntries(RUN_MOMENTS.map(moment => [moment.id, moment]));
 
 export function runMomentsAtArrival(world) {
@@ -41,7 +31,6 @@ export function runMomentsAtArrival(world) {
   return RUN_MOMENTS.filter(moment => facts[moment.id]).map(moment => moment.id);
 }
 
-const SHUTTER = { duration: 0.15, factor: 0.28, frames: 2 };
 
 export class SceneCamera {
   constructor() { this.reset(); }
@@ -73,7 +62,7 @@ export class SceneCamera {
     let animated = false;
     if (shot) {
       this.pending = null;
-      const free = this.shots < 2 && this.clock - this.lastShot >= 3.5;
+      const free = this.shots < SHUTTER.budget && this.clock - this.lastShot >= SHUTTER.cooldown;
       if (free && !reduceMotion) {
         this.shots++;
         this.lastShot = this.clock;
@@ -85,10 +74,10 @@ export class SceneCamera {
     if (!active) return { shot, scale: 1 };
     const { factor, duration } = active;
     const scale = active.frames > 0 ? 0 : active.elapsed < duration ? factor :
-      factor + (1 - factor) * Math.min(1, (active.elapsed - duration) / 0.08);
+      factor + (1 - factor) * Math.min(1, (active.elapsed - duration) / SHUTTER.recovery);
     if (active.frames > 0) active.frames--;
     active.elapsed += dt;
-    if (active.elapsed >= duration + 0.08) this.active = null;
-    return { shot, scale, animated, flash: Math.max(0, 1 - active.elapsed / 0.17) };
+    if (active.elapsed >= duration + SHUTTER.recovery) this.active = null;
+    return { shot, scale, animated, flash: Math.max(0, 1 - active.elapsed / SHUTTER.flash) };
   }
 }

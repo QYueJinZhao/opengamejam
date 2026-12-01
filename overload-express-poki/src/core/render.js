@@ -1,3 +1,15 @@
+import { TRAIN_ANCHORS } from './vehicles.js';
+import { TRAIN, TRAIN_TILT_WARNING, PLATFORM_FLOOR } from '../config/physics.js';
+import { MAIL_SCORE } from '../config/scoring.js';
+import { TYPE_MAP, legLength } from './characters.js';
+import { COIN_TYPES } from './coins.js';
+import { BRIDGE_DEPTH } from './bridge_run.js';
+import { TRAIN_SKINS } from './levels.js';
+import { L, trTag, trStationTitle, trSkinName } from './i18n.js';
+import { armReach, cheerOffset, GripPoses, shoulderSpan } from './grip_pose.js';
+import { VW, VH, ORIGIN_X, GROUND_Y, FONT, MONO } from '../config/ui.js';
+import { SKY_THEMES } from '../config/scene.js';
+
 // 纯 Canvas2D 主舞台渲染（抖音小游戏 V4 卡通厚涂明快画风版，零 DOM 依赖）：
 // - 4 套明快插画时段色板（清晨晴空 / 午后蓝天 / 晚高峰橘霞 / 深夜春运霓虹），彻底告别沉闷黑灰后台感
 // - 0 黑边宽屏延伸：蓬松白云、圆润双层丘陵、城市剪影、悬垂接触网电线、暖色站台砖石直铺底边
@@ -5,12 +17,6 @@
 // - 导出 drawPortrait() 供底部立体角色卡绘制真实迷你头像
 // - 短视频爆点导演：撞洞 1.18x 动态镜头特写 + 夸张厚描边大字吐槽横幅
 
-import { TRAIN, TRAIN_ANCHORS, TRAIN_TILT_WARNING, TYPE_MAP, PLATFORM_FLOOR, MAIL_SCORE, legLength } from './physics.js';
-import { COIN_TYPES } from './coins.js';
-import { BRIDGE_DEPTH } from './bridge_run.js';
-import { TRAIN_SKINS } from './levels.js';
-import { L, trTag, trStationTitle, trSkinName } from './i18n.js';
-import { armReach, cheerOffset, GripPoses, shoulderSpan } from './grip_pose.js';
 const TRAIN_DOORS = [-75, 75];
 const LAYER_BADGE_COLORS = ['#fff8ea', '#a4dfff', '#9ce7ba', '#dfbbff', '#ffdc79'];
 const _X0='rgba(255, 255, 255, 0.88)',_X1='rgba(250, 204, 21, 0.45)',_X2='rgba(254, 240, 138, 0.22)',_X3='rgba(30, 41, 59, 0.45)',_X4='rgba(255,255,255,0.22)';
@@ -20,14 +26,8 @@ const _AC='center',_AL='left',_AR='right',_RD='round';
 const _C0='#0F172A',_C1='#FFFFFF',_C2='#FACC15',_C3='#38BDF8',_C4='#22C55E',_C5='#FEF08A',_C6='#F59E0B',_C7='#EF4444',_C8='#1E293B',_C9='#E2E8F0',_C10='#CBD5E1',_C11='#64748B',_C12='#475569',_C13='#334155',_C14='#94A3B8',_C15='#0EA5E9',_C16='#F97316',_C17='#E0F2FE';
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
 
-export const VW = 1280;
-export const VH = 720;
-export const ORIGIN_X = 600;
-export const GROUND_Y = 532;
-
+export { VW, VH, ORIGIN_X, GROUND_Y, FONT, MONO } from '../config/ui.js';
 const PI2 = _PI * 2;
-export const FONT = '"Fredoka","Nunito","Segoe UI Rounded","Arial Rounded MT Bold",system-ui,sans-serif';
-export const MONO = '"DIN Alternate","Arial Rounded MT Bold","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
 
 /** 兼容旧版 Canvas（部分抖音低版本设备无 roundRect） */
 const _H0='#1E293B',_H1='#334155',_H2='#475569',_H3='#64748B',_H4='#94A3B8',_H5='#CBD5E1',_H6='#E2E8F0',_H7='#F8FAFC',_H8='#DC2626',_H9='#FB923C',_H10='#FEF3C7',_H11='#F59E0B',_H12='#15803D';
@@ -51,107 +51,6 @@ const WINDOW_FACES = Array.from({ length: 24 }, (_, i) => ({
 }));
 
 // 4 套明快手绘感时段色板，按关卡推进自然切换，兼顾清爽观感与抖音短视频辨识度
-const SKY_THEMES = {
-  morning: {
-    sky: [_C3, '#7DD3FC', '#C7EEFF', _H10],
-    sunColor: _C5, sunHalo: 'rgba(254, 240, 138, 0.32)', sunY: 165,
-    cloudColor: _X0,
-    cityColor: '#8FBCD4',
-    hillFar: '#67B8A8', hillNear: '#47A384',
-    poleColor: 'rgba(51, 65, 85, 0.42)',
-    wireColor: 'rgba(51, 65, 85, 0.28)',
-    platformTop: '#F1E7D5', platformBody: '#D8C7AE',
-    ballast: '#6E635B', isNight: false,
-  },
-  noon: {
-    sky: ['#0284C7', _C3, '#BAE6FD', _C17],
-    sunColor: _C1, sunHalo: 'rgba(255, 255, 255, 0.30)', sunY: 135,
-    cloudColor: 'rgba(255, 255, 255, 0.92)',
-    cityColor: '#7CB2D1',
-    hillFar: '#4CAF93', hillNear: '#2E9370',
-    poleColor: 'rgba(30, 41, 59, 0.40)',
-    wireColor: 'rgba(30, 41, 59, 0.25)',
-    platformTop: '#EFE6D8', platformBody: '#D2C3AC',
-    ballast: '#665D56', isNight: false,
-  },
-  sunset: {
-    sky: ['#4338CA', '#C026D3', _C16, '#FDE047'],
-    sunColor: _C5, sunHalo: 'rgba(253, 224, 71, 0.34)', sunY: 268,
-    cloudColor: 'rgba(255, 228, 200, 0.72)',
-    cityColor: '#7E3B7D',
-    hillFar: '#5B2E6B', hillNear: '#3E2252',
-    poleColor: 'rgba(30, 27, 75, 0.48)',
-    wireColor: 'rgba(30, 27, 75, 0.32)',
-    platformTop: '#DFC7B2', platformBody: '#BFA089',
-    ballast: '#594846', isNight: false,
-  },
-  canyon: {
-    sky: [_C16, _H9, '#FDE68A', _H10],
-    sunColor: '#FFFBEB', sunHalo: 'rgba(253, 224, 71, 0.35)', sunY: 165,
-    cloudColor: 'rgba(255, 247, 237, 0.84)',
-    cityColor: '#C2410C',
-    hillFar: '#D97706', hillNear: '#B45309',
-    poleColor: 'rgba(67, 20, 7, 0.40)',
-    wireColor: 'rgba(67, 20, 7, 0.24)',
-    platformTop: '#FDE68A', platformBody: '#D97706',
-    ballast: '#78350F', isNight: false,
-  },
-  snow: {
-    sky: [_C3, '#7DD3FC', _C17, _H7],
-    sunColor: _C1, sunHalo: 'rgba(255, 255, 255, 0.45)', sunY: 140,
-    cloudColor: 'rgba(255, 255, 255, 0.95)',
-    cityColor: _C14,
-    hillFar: _C10, hillNear: _C9,
-    poleColor: 'rgba(30, 41, 59, 0.36)',
-    wireColor: 'rgba(30, 41, 59, 0.22)',
-    platformTop: '#F1F5F9', platformBody: _C10,
-    ballast: _C11, isNight: false, isSnow: true,
-  },
-  lava: {
-    sky: ['#450A0A', '#991B1B', '#EA580C', '#FDBA74'],
-    sunColor: _C5, sunHalo: 'rgba(251, 146, 60, 0.42)', sunY: 220,
-    cloudColor: 'rgba(254, 215, 170, 0.36)',
-    cityColor: '#7C2D12',
-    hillFar: '#431407', hillNear: '#290C05',
-    poleColor: 'rgba(67, 20, 7, 0.56)',
-    wireColor: 'rgba(251, 146, 60, 0.30)',
-    platformTop: '#78350F', platformBody: '#451A03',
-    ballast: '#3B1806', isNight: true, isLava: true,
-  },
-  storm: {
-    sky: [_C0, _C8, _C13, _C11],
-    sunColor: _C9, sunHalo: 'rgba(148, 163, 184, 0.25)', sunY: 160,
-    cloudColor: 'rgba(71, 85, 105, 0.72)',
-    cityColor: _C8,
-    hillFar: _C13, hillNear: _C8,
-    poleColor: 'rgba(15, 23, 42, 0.58)',
-    wireColor: 'rgba(148, 163, 184, 0.30)',
-    platformTop: _C10, platformBody: _C14,
-    ballast: _C12, isNight: true, isStorm: true,
-  },
-  cyber: {
-    sky: ['#090D1F', '#1E1B4B', '#4C1D95', '#0E7490'],
-    sunColor: '#22D3EE', sunHalo: 'rgba(34, 211, 238, 0.34)', sunY: 160,
-    cloudColor: 'rgba(167, 139, 250, 0.22)',
-    cityColor: '#1E1B4B',
-    hillFar: '#312E81', hillNear: '#1E1B4B',
-    poleColor: 'rgba(34, 211, 238, 0.42)',
-    wireColor: 'rgba(34, 211, 238, 0.28)',
-    platformTop: _C8, platformBody: _C0,
-    ballast: '#1E1B4B', isNight: true, isCyber: true,
-  },
-  night: {
-    sky: [_C0, '#1E1B4B', '#3730A3', '#6D28D9'],
-    sunColor: '#FEF9C3', sunHalo: 'rgba(254, 249, 195, 0.24)', sunY: 155,
-    cloudColor: 'rgba(165, 180, 252, 0.22)',
-    cityColor: _C8,
-    hillFar: '#1E2647', hillNear: '#171E3A',
-    poleColor: 'rgba(15, 23, 42, 0.62)',
-    wireColor: 'rgba(148, 163, 184, 0.28)',
-    platformTop: '#3B4664', platformBody: '#273047',
-    ballast: '#36323A', isNight: true,
-  },
-};
 
 function getSkyTheme(level) {
   const b = level && level.biome;
@@ -1662,23 +1561,10 @@ export class StageRenderer {
       _r(ctx);
     }
 
-    // 场景机制视觉 D：终点急刹地面红黄警戒区
-    const tb = world.level.terminalBrake;
-    const brakeSpan = tb?.dist || world.level.brakeDist || 460;
-    const bStartX = finX - brakeSpan;
-    if (finX > leftV - 100 && bStartX < rightV + 180) {
-      _sv(ctx);
-      for (let x = _mx(leftV - 25, bStartX); x < _mn(rightV + 25, finX); x += 16) {
-        _rf(ctx, x, yAt(x) - 8, Math.min(16, finX - x), 8, 'rgba(235, 78, 62, 0.29)');
-      }
-      if (bStartX > leftV - 120 && bStartX < rightV + 140) {
-        _tr(ctx,bStartX, yAt(bStartX));
-        _rf(ctx, -3, -104, 6, 104, _C13);
-        _rb(ctx, -64, -130, 128, 26, 8, _C7, _C0, 2.2);
-        _fs(ctx,_C5); _fn(ctx,`900 11px ${FONT}`); _ta(ctx,_AC);
-        _ft(ctx,L('⚠ BRAKE · DUCK!', '⚠ 急刹 · 缩头'), 0, -113);
-      }
-      _r(ctx);
+    // The stopping lane starts on the far side of the finish arch.
+    const stopEnd = finX + (world.level.terminalBrake?.dist || 460);
+    for (let x = _mx(leftV - 25, finX); x < _mn(rightV + 25, stopEnd); x += 16) {
+      _rf(ctx, x, yAt(x) - 8, _mn(16, stopEnd - x), 8, 'rgba(235, 78, 62, 0.29)');
     }
 
     // 终点拱门 + 胜利庆祝高空烟花

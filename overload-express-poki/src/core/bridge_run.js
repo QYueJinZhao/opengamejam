@@ -1,7 +1,6 @@
 // 跑桥时用地面坐标保存位置。车厢的倾斜、颠簸只影响乘客离车和回车的交接。
-export const BRIDGE_DEPTH = 78;
-const STEP_UP = 10;
-const HOP_TIME = 0.18;
+import { BRIDGE_DEPTH, BRIDGE_STEP_UP as STEP_UP, BRIDGE_HOP_TIME as HOP_TIME } from '../config/physics.js';
+export { BRIDGE_DEPTH } from '../config/physics.js';
 
 export function tryBridgeRun(world, p, deck, cos, sin) {
   if (world.crouching || world.speed <= 0 || p.returning || p.seatPose || p.typeId !== 'thin' || !p.grips.length) return false;

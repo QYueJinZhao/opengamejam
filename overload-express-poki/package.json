@@ -11,7 +11,7 @@
     "qa:pitch": "python tests/road_browser_qa.py",
     "qa:campaign": "node tests/road_campaign_qa.mjs",
     "qa:experience": "node tests/experience_qa.mjs",
-    "test": "node --test tests/poki.test.mjs tests/driving.test.mjs tests/vehicle.test.mjs"
+    "test": "node --test tests/poki.test.mjs tests/driving.test.mjs tests/vehicle.test.mjs tests/config.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

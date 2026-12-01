@@ -155,16 +155,13 @@ function referenceDrive(world) {
   const low = bridge && !bridge.walkableDeck && bridge.dist < 145;
   const caution = ['wash', 'seesaw', 'counter'].includes(cue?.kind);
   const downhill = world.track.gradeAt(world.trainX) < -0.14;
-  const approachingStop = world.terminalBrakeActive;
-  const stoppingDistance = world.level.distance - world.trainX;
-  const manualStop = approachingStop && stoppingDistance > 130 && stoppingDistance < 390 && world.speed > 92;
-  const braking = manualStop || (caution && world.speed > world.level.maxSpeed * 0.85) ||
+  const braking = (caution && world.speed > world.level.maxSpeed * 0.85) ||
     (downhill && world.speed > world.level.maxSpeed * 1.18);
   const steepAndSlow = world.speed < 95 && world.track.gradeAt(world.trainX + 20) > 0.08;
   world.setDriveInput(world.suspension.airborne ? landingPedal(world) : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1)
-    : steepAndSlow ? 1 : braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
-  world.setCrouching(Boolean(low || caution || approachingStop));
-  if (world.level.index === 5 && !world.suspension.airborne && !approachingStop) {
+    : steepAndSlow ? 1 : braking ? -1 : caution || downhill ? 0 : 1);
+  world.setCrouching(Boolean(low || caution));
+  if (world.level.index === 5 && !world.suspension.airborne) {
     const pitch = degrees(-(world.tilt + world.slopePitch + world.tiltV * 0.12));
     if (pitch > 31 && world.speed > 95) world.setDriveInput(-1);
     else if (world.driveInput > 0 && ((pitch > 24 && world.speed > 75) ||
@@ -182,10 +179,6 @@ function terrainInteraction(world, seen) {
   const { wheels } = world.suspension;
   const grounded = wheels.some(wheel => wheel.contact);
   if (!grounded) return null;
-  if (world.terminalBrakeActive && world.crouchBlend >= 0.55 && world.accelX < -100 && !seen.has('station')) {
-    seen.add('station');
-    return 'terminalBrace';
-  }
   const slope = world.level.slopes.find(slope => !seen.has(slope) &&
     wheels.some(wheel => wheel.contact && wheel.x >= slope.x + slope.len * .27 && wheel.x <= slope.x + slope.len * .73) &&
     Math.abs(world.suspension.groundAccelX) >= 65);
@@ -221,6 +214,10 @@ function checkCampaign() {
     const ages = [0, 0];
     const minimumHold = Math.ceil(.08 / DT);
     for (let tick = 0; tick < 120 / DT && world.phase === 'running'; tick++) {
+      if (world.terminalBrakeActive) {
+        world.step(DT);
+        continue;
+      }
       referenceDrive(world);
       const current = [world.driveInput, world.crouching];
       current.forEach((action, index) => {

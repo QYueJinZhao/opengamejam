@@ -1,56 +1,21 @@
 import { stationVehicle } from './vehicles.js';
 // Campaign beats are visible terrain and structures along the running track.
-const TRACKS = [
-  'rudburdu', 'rgurbydu', 'rudwdkud', 'ruwdfudu', 'rbuyhdrw', 'ryudbkdb',
-  'rwudjrdu', 'rbudkbdu', 'ruwddldu', 'rudwrrdu', 'ryusydrw', 'rdurdurH',
-  'rdyfwyrb', 'rwuldrwu', 'rudwskdu', 'ryusdyrw', 'rujryjdu', 'rgyfkhsL',
-];
-
-const CRATE_BEATS = {
-  1: [1.63, 4.58, 6.55], 4: [1.74, 3.52, 6.52], 6: [2.7, 3.55, 5.7, 6.55],
-  7: [1.73, 2.62, 5.62, 6.5], 8: [2.24, 2.65, 3.14, 3.53, 6.65],
-  12: [2.6, 3.6, 4.65, 5.65], 13: [1.63, 2.65, 3.42, 6.57],
-  17: [1.52, 2.58, 3.48, 6.57], 18: [2.58, 3.55, 4.57, 5.65, 6.5],
-};
-
-// Leave wheel-contact recovery time between a crest or impact and a low overhead gate.
-const LOW_GATE_OFFSETS = {
-  2: { 1: 276, 4: 300 },
-  5: { 1: 421 },
-  8: { 1: 398, 5: 469 },
-  12: { 7: 540 },
-  13: { 7: 420 },
-  18: { 1: 432, 5: 470 },
-};
-
-const BEAT_OFFSETS = {
-  2: { 0: -90, 3: -90 },
-  5: { 0: -95 },
-  // Limit the grade at the relocated bridge's exit.
-  8: { 0: -115, 4: -100, 6: 32 },
-  18: { 0: -125, 4: -155 },
-};
-
-const BACKGROUND_TRAINS = {
-  13: { slot: 4, duration: 0.83 },
-  15: { slot: 4, duration: 0.80 },
-  18: { slot: 3, duration: 0.78 },
-};
+import { TRACKS, CRATE_BEATS, LOW_GATE_OFFSETS, BEAT_OFFSETS, BACKGROUND_TRAINS, FINISH_RUNOUT, CAMPAIGN_PACING } from '../config/campaign.js';
 
 export function campaignTrack(level) {
   const { index, maxSpeed, terminalBrake } = level;
   const world = Math.ceil(index / 6);
-  const raceTime = [15, 18, 22][world - 1];
+  const raceTime = CAMPAIGN_PACING.onTimeSeconds[world - 1];
   const deckLift = stationVehicle(index).roofY + 158;
-  const starts = Math.round(maxSpeed * 1.28);
-  const spacing = Math.round(maxSpeed * [1.62, 1.87, 2.09][world - 1]);
+  const starts = Math.round(maxSpeed * CAMPAIGN_PACING.openingSeconds);
+  const spacing = Math.round(maxSpeed * CAMPAIGN_PACING.spacingSeconds[world - 1]);
   const decisions = [];
   const slopes = [], ramps = [], tunnels = [], terrain = [];
   const express = BACKGROUND_TRAINS[index];
   const backgroundExpress = express && { x: starts + express.slot * spacing, duration: express.duration };
 
   const route = TRACKS[index - 1];
-  let distance = starts + (route.length - 1) * spacing + Math.round(maxSpeed * 2.1);
+  let distance = starts + (route.length - 1) * spacing + Math.round(maxSpeed * CAMPAIGN_PACING.finishSeconds);
   const hill = (center, len, grade) => slopes.push({ x: Math.round(center - len / 2), len: Math.round(len), grade });
   for (const [slot, beat] of [...route].entries()) {
     const center = starts + slot * spacing + (BEAT_OFFSETS[index]?.[slot] || 0);
@@ -121,7 +86,14 @@ export function campaignTrack(level) {
       terrain.push({ kind: 'crate', x, len: 32, height: 46 });
     }
   }
-  decisions.push(distance - terminalBrake.dist);
+  const runout = FINISH_RUNOUT[index] || 0;
+  if (runout >= 800) {
+    const rise = distance + runout * 0.23, fall = distance + runout * 0.52;
+    hill(rise, runout * 0.28, 0.115);
+    hill(fall, runout * 0.30, -0.115);
+    decisions.push(rise, fall);
+  }
+  distance += runout;
 
   const lowBridges = tunnels.filter(tunnel => !tunnel.walkableDeck);
   const safeMail = beat => {
@@ -142,6 +114,6 @@ export function campaignTrack(level) {
     trackDecisions: decisions,
     coinStairsX: Math.round(starts + spacing * 1.4),
     coinRuns: [2.6, 4.7, 6.6].map(beat => Math.round(starts + spacing * beat)),
-    onTimeTarget: raceTime + 5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65,
+    onTimeTarget: raceTime + CAMPAIGN_PACING.onTimeGrace + tunnels.filter(tunnel => !tunnel.walkableDeck).length * CAMPAIGN_PACING.bridgeGrace,
   };
 }

@@ -12,19 +12,11 @@ from pitch_qa import FRAME_TEXT, ROOT, advance_until, enable_clock, press_label
 
 
 VEHICLE_AUDIO = """() => {
-    const state = window.vehicleAudio = { cues: [], rail: [], air: [] };
+    const state = window.vehicleAudio = { throttleCues: 0, rail: [], air: [] };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
-        if (Math.abs((this.buffer?.duration ?? 0) - 0.39) < 0.001) {
-            const pcm = this.buffer.getChannelData(0);
-            let peak = 0;
-            let energy = 0;
-            for (const sample of pcm) {
-                peak = Math.max(peak, Math.abs(sample));
-                energy += sample * sample;
-            }
-            state.cues.push({peak, rms: Math.sqrt(energy / pcm.length)});
-        }
+        // The retired throttle sample was 390 ms for every vehicle.
+        if (Math.abs((this.buffer?.duration ?? 0) - 0.39) < 0.001) state.throttleCues++;
         return start.apply(this, args);
     };
     const automate = AudioParam.prototype.setTargetAtTime;
@@ -154,7 +146,7 @@ def run(out):
             page.keyboard.press('Space')
             page.keyboard.down('d')
             page.clock.run_for(32)
-            assert page.evaluate('vehicleAudio.cues.length') == 1, 'Throttle missed the first two frames'
+            assert page.evaluate('vehicleAudio.throttleCues') == 0, 'Throttle played a one-shot on press'
             page.keyboard.up('d')
             page.clock.run_for(64)
             page.keyboard.down('d')
@@ -163,15 +155,13 @@ def run(out):
             advance_until(page, 'JUMP!', 700, 16)
             page.clock.run_for(80)
             cues = page.evaluate('vehicleAudio')
-            assert len(cues['cues']) == 1, cues['cues']
-            cue = cues['cues'][0]
-            assert 0.04 < cue['peak'] < 0.16 and 0.01 < cue['rms'] < 0.05, cue
+            assert cues['throttleCues'] == 0, cues['throttleCues']
             assert max(cues['rail']) > 0 and cues['rail'][-1] == 0, cues['rail'][-5:]
             assert cues['air'][-1] > 0, cues['air'][-5:]
             page.keyboard.up('d')
             english_frame(page)
             checks.append('keyboard boarding, live layer preview and whole-vehicle ollie')
-            checks.append('initial throttle PCM and wheel-to-air Web Audio gain routing')
+            checks.append('no throttle sample and wheel-to-air Web Audio gain routing')
             context.close()
 
             for rescue in (True, False):
@@ -224,7 +214,10 @@ def run(out):
             page.keyboard.up('d')
             advance_until(page, r'^\+8!$', 3500, 16)
             page.screenshot(path=out / 'crate-score-burst.png')
-            advance_until(page, '^GRADE$', 90000, 250)
+            advance_until(page, '^FINISH CROSSED!$', 90000, 48)
+            assert not page.evaluate("frameLabels.some(label => label.text === 'GRADE')")
+            page.screenshot(path=out / 'finish-line-stop.png')
+            advance_until(page, '^GRADE$', 4000, 60)
             page.clock.run_for(700)
             assert page.evaluate("photoTelemetry.captures.length > 0 && photoTelemetry.captures.every(layer => !layer.length)")
             assert page.evaluate("photoTelemetry.scoreBursts.includes('+8!')")
@@ -249,9 +242,9 @@ def run(out):
                     break
             else:
                 raise AssertionError('The long-gap wreck did not produce a photo')
-            page.clock.run_for(300)
+            page.clock.run_for(64)
             assert not page.evaluate(result_visible), 'Retry covered the short wreck presentation'
-            advance_until(page, '^RETRY$', 520, 16)
+            advance_until(page, '^RETRY$', 288, 16)
             assert page.evaluate("frameLabels.every(label => !['GRADE', 'TOTAL SCORE'].includes(label.text))")
             assert page.evaluate('photoTelemetry.captures.every(layer => !layer.length)')
             english_frame(page)
@@ -282,8 +275,8 @@ def run(out):
                     page.keyboard.press('Space')
                     page.keyboard.down('d')
                     page.clock.run_for(32)
-                    motor = page.evaluate('vehicleAudio.cues')
-                    assert len(motor) == 1 and 0.04 < motor[0]['peak'] < 0.16, motor
+                    motor_throttle_cues = page.evaluate('vehicleAudio.throttleCues')
+                    assert motor_throttle_cues == 0, motor_throttle_cues
                     page.keyboard.up('d')
                 context.close()
             checks.append('all 18 actual stations render and show their authored starting population')
@@ -368,6 +361,7 @@ def run(out):
             page.clock.run_for(160)
             event('touchStart', [(1, x, y), (2, x, y - size - gap)])
             advance_until(page, 'JUMP!', 650, 16)
+            assert page.evaluate('vehicleAudio.throttleCues') == 0
             event('touchCancel', [])
             page.clock.run_for(100)
             english_frame(page)
@@ -405,7 +399,8 @@ def run(out):
         child.terminate()
         child.wait(timeout=8)
     assert not errors, errors
-    result = dict(checks=checks, initial_throttle=cue, motor_throttle=motor[0], owned_server_exited=child.poll() is not None)
+    result = dict(checks=checks, scooter_throttle_cues=cues['throttleCues'],
+                  motor_throttle_cues=motor_throttle_cues, owned_server_exited=child.poll() is not None)
     (out / 'results.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
     print(json.dumps(result))
 

@@ -1,15 +1,26 @@
-// Overload Express — Poki Web Edition Entry Point
-import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, buildEndlessLevel } from './src/core/levels.js';
+import {
+  WRECK_PHOTO_AT, WRECK_RESULT_DELAY, ARRIVAL_RESULT_DELAY, IMPACT_TIMING,
+} from './src/config/feedback.js';
+import { SAVE_KEY } from './src/config/progression.js';
+import {
+  LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, buildEndlessLevel,
+} from './src/core/levels.js';
 import { toggleLang, setLang, L, trRole, trCardName, trSkinName, trTag } from './src/core/i18n.js';
 import { World, DT } from './src/core/physics.js';
 import { RUN_MOMENT_BY_ID, SceneCamera, runMomentsAtArrival } from './src/core/highlights.js';
-import { StageRenderer, VW, VH, ORIGIN_X, GROUND_Y } from './src/core/render.js';
+import { StageRenderer } from './src/core/render.js';
+import { VW, VH, ORIGIN_X, GROUND_Y, VIEWPORT } from './src/config/ui.js';
 import { AudioEngine } from './src/core/audio.js';
 import { ProgressStore } from './src/core/progress.js';
 import { ImpactDirector, TowerImpactClock } from './src/core/director.js';
 import { PokiBridge } from './src/platform/poki_sdk.js';
-import { WebPlatform, BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS, readDriveInput, readDuckInput, readJumpInput } from './src/platform/input_web.js';
+import {
+  WebPlatform, BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS, readDriveInput, readDuckInput,
+  readJumpInput,
+} from './src/platform/input_web.js';
 import { PokiUI } from './src/platform/ui_poki.js';
+
+// Overload Express — Poki Web Edition Entry Point
 const _S0='running',_S1='loading';
 const _C0='#FACC15',_C1='#38BDF8',_C2='#22C55E',_C3='#FB7185';
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
@@ -23,7 +34,7 @@ try {
   const qs = new URLSearchParams(window.location.search);
   const localPreview = ['127.0.0.1','localhost','[::1]'].includes(window.location.hostname);
   if (localPreview && qs.get('reset') === '1') {
-    if (window.localStorage) window.localStorage.removeItem('overload_express_poki_v2');
+    if (window.localStorage) window.localStorage.removeItem(SAVE_KEY);
     progress.data = progress.load();
   }
   if (qs.has('level')) {
@@ -52,8 +63,6 @@ const director = new ImpactDirector(stage);
 const towerImpact = new TowerImpactClock();
 const sceneCamera = new SceneCamera();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const WRECK_PHOTO_AT = 0.25;
-const WRECK_RESULT_DELAY = 0.8;
 const scenePhotos = new Map();
 const announcedMoments = new Set();
 
@@ -89,13 +98,15 @@ function computeViewport() {
   const portrait = platform.winH > platform.winW;
   const boarding = uiMode === 'play' && !modal && world.isBoardingPhase();
   const runningPortrait = portrait && uiMode === 'play' && !modal && world.phase === _S0;
-  const portraitWidth = modal ? 756 : uiMode === 'title' ? 960 : runningPortrait ? 780 : Math.max(640, world.vehicle.halfW * 2 + 145);
+  const portraitLayout = VIEWPORT.portrait;
+  const portraitWidth = modal ? portraitLayout.modal : uiMode === 'title' ? portraitLayout.title
+    : runningPortrait ? portraitLayout.driving : Math.max(portraitLayout.boardingMin, world.vehicle.halfW * 2 + portraitLayout.vehicleMargin);
   const width = portrait ? portraitWidth : VW;
-  const height = portrait && boarding ? 926 : VH;
-  const room = platform.winH - (portrait && platform.isTouchDevice ? 54 : 0);
+  const height = portrait && boarding ? portraitLayout.boardingHeight : VH;
+  const room = platform.winH - (portrait && platform.isTouchDevice ? portraitLayout.footer : 0);
   viewScale = _mn(platform.winW / width, room / height);
   viewOffX = (platform.winW - VW * viewScale) / 2;
-  viewOffY = (room - height * viewScale) * (portrait && boarding ? 0.72 : 0.5);
+  viewOffY = (room - height * viewScale) * (portrait && boarding ? portraitLayout.boardingAlignment : 0.5);
   leftV = -viewOffX / viewScale;
   rightV = (platform.winW - viewOffX) / viewScale;
 }
@@ -805,7 +816,6 @@ function handleEvents() {
     } else if (ev.type === 'skywalkClear') {
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK CLEAR!', '跑完黄桥！'), _C1, 21);
     } else if (ev.type === 'engineBoost') {
-      audio.throttle(world.speed / world.level.maxSpeed, world.vehicle.id !== 'scooter', world.vehicle.id);
       stage.tractionBurst(world, false);
     } else if (ev.type === 'engineBrake') {
       if (world.speed > world.level.maxSpeed * 0.48) {
@@ -843,7 +853,7 @@ function handleEvents() {
       _pop(ORIGIN_X, GROUND_Y + world.vehicle.roofY - 110, L('ON TIME +', '准点 +') + ev.bonus, _C2, 25);
     } else if (ev.type === 'braking') {
       _shk(4);
-      _pop(ORIGIN_X, GROUND_Y + world.vehicle.roofY - 88, L('⚠ BRAKE AHEAD', '⚠ 前方进站制动'), '#F59E0B', 20);
+      _pop(ORIGIN_X, GROUND_Y + world.vehicle.roofY - 88, L('FINISH CROSSED!', '已冲线！'), '#F59E0B', 20);
     } else if (ev.type === 'towerTension') {
       audio.towerTension();
     } else if (ev.type === 'towerBreak') {
@@ -1023,7 +1033,7 @@ function tick(now) {
       if (viewfinder.animated) audio.shutterSnap();
       if (finishFrame && (finishFrame.crash || finishFrame.shown)) {
         finishFrame.age += rawDt;
-        const resultDelay = finishFrame.crash ? WRECK_RESULT_DELAY : 0.08;
+        const resultDelay = finishFrame.crash ? WRECK_RESULT_DELAY : ARRIVAL_RESULT_DELAY;
         if (finishFrame.shown && finishFrame.age >= resultDelay && !sceneCamera.active) {
           if (finishFrame.crash) modal = 'wreck';
           else openResult();
@@ -1095,7 +1105,7 @@ function tick(now) {
 
   const topV = -viewOffY / viewScale;
   const bottomV = (platform.winH - viewOffY) / viewScale;
-  const rotateFooter = platform.winH > platform.winW && platform.isTouchDevice ? 54 / viewScale : 0;
+  const rotateFooter = platform.winH > platform.winW && platform.isTouchDevice ? VIEWPORT.portrait.footer / viewScale : 0;
   const crashPhoto = !modal && finishFrame?.crash && !finishFrame.shown && finishFrame.age >= WRECK_PHOTO_AT;
   const cleanPhoto = !modal && Boolean(crashPhoto || queuedPhoto || viewfinder.shot);
   stage.draw(ctx, world, previewPt, {
@@ -1120,7 +1130,7 @@ function tick(now) {
     rememberPhoto(viewfinder.shot);
     if (finishFrame && viewfinder.shot.arrival) finishFrame.shown = true;
   }
-  if (!modal && !cleanPhoto && !reducedMotion.matches && (finishFrame?.crash && finishFrame.age < 0.033 || towerImpact.hold > 0)) {
+  if (!modal && !cleanPhoto && !reducedMotion.matches && (finishFrame?.crash && finishFrame.age < IMPACT_TIMING.wreckHold || towerImpact.hold > 0)) {
     ctx.fillStyle = 'rgba(255,248,229,.28)';
     ctx.fillRect(leftV, topV, rightV - leftV, bottomV - topV);
   }

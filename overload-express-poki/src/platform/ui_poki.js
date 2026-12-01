@@ -1,14 +1,21 @@
+import {
+  INK, PAPER, PETROL, AMBER, WHITE, SLATE, RECESS, PAPER_EDGE, SELECTED, SUCCESS, CAUTION, CORAL,
+  TEAL, PANEL_HEADER, PANEL_SIZES, VEHICLE_TRAITS, PANEL_FIT, RESULT_PANEL, VW, VH, FONT, MONO,
+} from '../config/ui.js';
+import { RESULT_TIMING } from '../config/feedback.js';
 import { VEHICLES, vehicleById } from '../core/vehicles.js';
-// Poki Polished Tactile UI — Clean Vector Craftsmanship + Ultra-Short Universal Hints (1-3 Words)
-import { LEVELS, WORLDS, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST } from '../core/levels.js';
-import { LAYER_POINTS, ON_TIME_POINTS, layerPoints } from '../core/physics.js';
+import {
+  LEVELS, WORLDS, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS,
+  ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST,
+} from '../core/levels.js';
+import { LAYER_POINTS, ON_TIME_POINTS, layerPoints } from '../core/scoring.js';
 import { COIN_TYPES } from '../core/coins.js';
 import { stationMechanics, counterForRole } from '../core/formations.js';
-import { VW, VH, FONT, MONO, rrect, drawCollectibleCoin, drawPortrait } from '../core/render.js';
+import { rrect, drawCollectibleCoin, drawPortrait } from '../core/render.js';
 import { drawIcon } from '../core/icons.js';
-import {
-  isZh, L, trCardName, trSkinName, trWorldName, trStationTitle,
-} from '../core/i18n.js';
+import { isZh, L, trCardName, trSkinName, trWorldName, trStationTitle } from '../core/i18n.js';
+
+// Poki Polished Tactile UI — Clean Vector Craftsmanship + Ultra-Short Universal Hints (1-3 Words)
 const _X6='rgba(22,63,71, 0.86)',_X7='rgba(22,63,71, 0.88)',_X8='rgba(22,63,71, 0.90)',_X9='rgba(255,255,255,0.24)',_X10='rgba(255, 255, 255, 0.22)',_X11='rgba(255,255,255,0.16)';
 const _X0='rgba(22,63,71, 0.22)',_X1='rgba(255, 255, 255, 0.24)',_X2='rgba(255, 255, 255, 0.26)',_X3='rgba(22,63,71, 0.56)',_X4='rgba(255, 255, 255, 0.12)',_X5='rgba(255,255,255,0.22)';
 const _S0='running',_S1='loading';
@@ -73,25 +80,6 @@ function _bx(c, x, y, w, h, r, fill, st, lw) {
   if (st) { c.strokeStyle = st; if (lw) c.lineWidth = lw; c.stroke(); }
 }
 
-const INK = '#163F47';
-const PAPER = '#FFF6E3';
-const PETROL = '#163F47';
-const AMBER = '#FFB82E';
-const WHITE = '#FFF6E3';
-const SLATE = '#e7e5d8';
-const RECESS = '#efe5d0';
-const PAPER_EDGE = '#c7b68e';
-const SELECTED = '#ffe9b4';
-const SUCCESS = '#d7eedf';
-const CAUTION = '#ffd9cd';
-const CORAL = '#ef4444';
-const TEAL = '#22c55e';
-const PANEL_HEADER = 68;
-const PANEL_SIZES = { stations: [840, 550], garage: [760, 540], pause: [744, 490], score_guide: [748, 440], endless_vehicle: [760, 482], wreck: [520, 430] };
-const VEHICLE_TRAITS = {
-  scooter: ['Quick flips', '空翻灵巧'], moto: ['Strong launch', '起步爆发'],
-  trike: ['Steady with tall stacks', '稳载高塔'], car: ['Smashes crates at speed', '高速破箱'],
-};
 
 function drawCrewGlyph(ctx, x, y, r, color = _C12) {
   _sv(ctx);
@@ -167,10 +155,10 @@ export class PokiUI {
     this.hitboxes.length = 0;
     this.focusByScreen.delete('result');
     this.reduceResultMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-    this.gradeAt = 0.55;
-    this.awardAt = 0.80;
-    this.awardDuration = 0.30;
-    this.resultDoneAt = 1.10;
+    this.gradeAt = RESULT_TIMING.grade;
+    this.awardAt = RESULT_TIMING.award;
+    this.awardDuration = RESULT_TIMING.awardDuration;
+    this.resultDoneAt = RESULT_TIMING.ready;
     this.resultAge = 0;
     this.stampPending = true;
     this.awardPending = meta.earnedGold > 0;
@@ -476,9 +464,9 @@ export class PokiUI {
     this.visibleBottom = state.bottomV ?? VH;
     this.visibleLeft = leftV;
     this.visibleRight = rightV;
-    const size = modal === 'result' ? (rightV - leftV >= 1088 ? [1040, 578] : [704, 578]) : PANEL_SIZES[modal];
-    this.panelScale = size ? Math.min(Math.max(1, 0.85 / this.viewScale), 1.30,
-      (rightV - leftV - 24) / size[0], (this.visibleBottom - this.visibleTop - 24) / size[1]) : 1;
+    const size = modal === 'result' ? (rightV - leftV >= RESULT_PANEL.wideThreshold ? [RESULT_PANEL.wideWidth, RESULT_PANEL.height] : [RESULT_PANEL.narrowWidth, RESULT_PANEL.height]) : PANEL_SIZES[modal];
+    this.panelScale = size ? Math.min(Math.max(1, PANEL_FIT.minimumCssScale / this.viewScale), PANEL_FIT.maxScale,
+      (rightV - leftV - PANEL_FIT.inset) / size[0], (this.visibleBottom - this.visibleTop - PANEL_FIT.inset) / size[1]) : 1;
     this.drawnWorld = world;
     this.drawnMode = uiMode;
     this.drawnModal = modal;
@@ -634,7 +622,7 @@ export class PokiUI {
     if (loading) {
       this.drawLoadingDock(ctx, world, left, right, isTouch);
     } else if (running) {
-      this.drawRunningControls(ctx, world, left, right, isTouch);
+      if (!world.terminalBrakeActive) this.drawRunningControls(ctx, world, left, right, isTouch);
       const cue = world.drivingCue();
       if (cue) this.drawDrivingCue(ctx, world, cue);
       this.drawScoreGains(ctx, left + 65, pendingMail ? mailX + mailW / 2 : mailX, centerY);
@@ -759,7 +747,7 @@ export class PokiUI {
       else _tx(ctx, cue.pedal === 'brake' ? 'A ◀' : 'D ▶', x + 30, y + 33, PAPER, F(21), _AC);
       return;
     }
-    const duck = cue.kind === 'bridge' || cue.kind === 'station';
+    const duck = cue.kind === 'bridge';
     const jump = cue.kind === 'skywalk';
     const brake = !duck && cue.pedal === 'brake';
     const key = duck ? 'S' : jump ? 'W' : brake ? 'A' : 'D';
@@ -896,8 +884,8 @@ export class PokiUI {
   }
 
   drawResultModal(ctx, world, progress, meta, leftV, rightV) {
-    const w = rightV - leftV < 1088 ? 704 : 1040;
-    const h = 578, x = (VW - w) / 2, y = (VH - h) / 2;
+    const w = rightV - leftV < RESULT_PANEL.wideThreshold ? RESULT_PANEL.narrowWidth : RESULT_PANEL.wideWidth;
+    const h = RESULT_PANEL.height, x = (VW - w) / 2, y = (VH - h) / 2;
     const left = x + 24, split = x + w * 0.62, right = x + w - 24;
     const sheet = world.scoreReceipt || world.stationScore();
     const refs = world.scoreReferences(sheet.crew);

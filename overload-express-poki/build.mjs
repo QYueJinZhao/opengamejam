@@ -1,3 +1,4 @@
+import { BUNDLE_OPTIONS } from './build.config.mjs';
 // Poki Production Bundle Builder
 //   node build.mjs          -> dist/        (official Poki SDK v2 kept, for Poki playtest / final submission)
 //   node build.mjs --pitch  -> dist-pitch/  (zero external scripts, zero 3rd-party marks: business-team Pitch demo)
@@ -20,17 +21,8 @@ try {
 
 const result = await esbuild.build({
   entryPoints: [path.join(ROOT, 'main.js')],
-  bundle: true,
-  minify: true,
+  ...BUNDLE_OPTIONS,
   write: false,
-  format: 'iife',
-  platform: 'browser',
-  target: 'es2020',
-  // These prefixes name internal gameplay and canvas members in the closed bundle.
-  mangleProps: /^_[a-z]\w*$|^(?:suspension|compression|airborne|landingSpeed|tensionTime|detachedCrowns|bottomedOut|clearUnderbody|boostedSkywalks|releaseCrown|releaseTower|crateCooldown|hardBraking|lastGroundedAt|lastJumpAt|railAge|phase|people|trainX|runTime|speed|stationLine|squadFilter|vehicle|level|pendingMailPoints|projectedOnTimeBonus|departureCrewPoints|scoreGains|scorePulse|scoreReferences|clearScoreGains|addScoreGain|cosmeticRequirements|nextPaintGoal|onTimePointsAt|stuntPoints|stuntTime|lastStuntX|landingBrace|airRotation|rescueTime|departureSetup|clockGain|clockFlash|clearBoarding|restoreBoarding|baseRollAngle|timedRun|finalScore|finalCount|onBoardCount|remainingPopulation|runCards|isBoardingPhase|trackDecisions|contactGradeAt|railAt|wreckTime|noseY|tailY)$|^(?:draw|formation|snapTo|gecko|passenger|roof|tunnel|crouch|boarding|capture|paint|stamina|route|skywalk|brake|terminal|camera|preview|sumo|king|player|settle|grip|coin|rider|floor|calculate|resolve|kickOff|track|update|layout|render|tower|jump|contactImpact|manualJump|registerGrip)[A-Z]/,
-  reserveProps: /^drawImage$/,
-  charset: 'utf8',
-  legalComments: 'none',
 });
 
 const bundleBuf = result.outputFiles[0].contents;

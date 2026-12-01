@@ -5,26 +5,7 @@ const PI2 = _PI * 2, _rn = Math.random;
 const _W0='sine',_W1='triangle',_W2='square',_W3='sawtooth';
 
 // 轻快大调五声早高峰爵士律动音阶（Hz）— 32 步动态双状态循环
-const BGM_BASS_LOAD = [130.81, 196.00, 146.83, 220.00, 174.61, 130.81, 196.00, 146.83];
-const BGM_BASS_RUN = [130.81, 164.81, 196.00, 164.81, 174.61, 220.00, 196.00, 146.83];
-const BGM_CHORDS = [
-  [261.63, 329.63, 392.00], // Cmaj
-  [220.00, 261.63, 329.63], // Am
-  [174.61, 220.00, 261.63], // Fmaj
-  [196.00, 246.94, 293.66], // Gmaj
-];
-const BGM_LOAD_MEL = [
-  523.25, 0, 659.25, 0, 783.99, 659.25, 587.33, 0,
-  523.25, 0, 587.33, 659.25, 0, 783.99, 659.25, 0,
-  698.46, 0, 659.25, 587.33, 523.25, 0, 440.00, 0,
-  587.33, 659.25, 783.99, 0, 659.25, 0, 587.33, 0,
-];
-const BGM_RUN_MEL = [
-  523.25, 659.25, 783.99, 0, 880.00, 783.99, 659.25, 587.33,
-  523.25, 587.33, 659.25, 783.99, 1046.5, 0, 880.00, 783.99,
-  698.46, 880.00, 783.99, 659.25, 587.33, 659.25, 523.25, 0,
-  783.99, 880.00, 1046.5, 880.00, 783.99, 659.25, 587.33, 659.25,
-];
+import { BGM_BASS_LOAD, BGM_BASS_RUN, BGM_CHORDS, BGM_LOAD_MEL, BGM_RUN_MEL, AUDIO_MOVEMENT, AUDIO_OUTPUT, AUDIO_CUES } from '../config/audio.js';
 
 function sampleWave(type, phase) {
   if (type === _W0) return _sn(phase);
@@ -105,7 +86,7 @@ function _mn2(ch, sr, { delay = 0, dur = 0.036, vol = 0.18, cutoff = 3200, seed 
 function softLimit(ch) {
   for (let i = 0; i < ch.length; i++) {
     const x = ch[i];
-    if (x > 0.7 || x < -0.7) ch[i] = Math.tanh(x);
+    if (x > AUDIO_OUTPUT.softLimit || x < -AUDIO_OUTPUT.softLimit) ch[i] = Math.tanh(x);
   }
 }
 
@@ -148,7 +129,7 @@ export class AudioEngine {
       if (typeof ctx.createGain === 'function') {
         const master = ctx.createGain();
         if (master && master.gain && 'value' in master.gain) {
-          master.gain.value = this.muted ? 0 : 0.9;
+          master.gain.value = this.muted ? 0 : AUDIO_OUTPUT.masterGain;
         }
         master.connect(ctx.destination);
         this.master = master;
@@ -174,7 +155,7 @@ export class AudioEngine {
   toggleMute() {
     this.muted = !this.muted;
     if (this.master && this.master.gain && 'value' in this.master.gain) {
-      try { this.master.gain.value = this.muted ? 0 : 0.9; } catch { /* ignore */ }
+      try { this.master.gain.value = this.muted ? 0 : AUDIO_OUTPUT.masterGain; } catch { /* ignore */ }
     }
     return this.muted;
   }
@@ -201,8 +182,8 @@ export class AudioEngine {
     try {
       let buf = key ? this.cache.get(key) : null;
       if (!buf) {
-        const sr = Number(this.ctx.sampleRate) > 0 ? this.ctx.sampleRate : 44100;
-        const len = _mx(64, _fl(sr * dur));
+        const sr = Number(this.ctx.sampleRate) > 0 ? this.ctx.sampleRate : AUDIO_OUTPUT.fallbackSampleRate;
+        const len = _mx(AUDIO_OUTPUT.minimumBufferSamples, _fl(sr * dur));
         buf = this.ctx.createBuffer(1, len, sr);
         const ch = buf.getChannelData(0);
         renderFn(ch, sr);
@@ -214,6 +195,17 @@ export class AudioEngine {
       src.connect(bus || this.ctx.destination);
       src.start();
     } catch { /* ignore */ }
+  }
+
+  playCue(key) {
+    const cue = AUDIO_CUES[key];
+    if (!this.allow(key, cue.cooldownMs)) return;
+    this.playBuf(key, cue.duration, (samples, sampleRate) => {
+      for (const layer of cue.layers) {
+        if (layer.kind === 'noise') _mn2(samples, sampleRate, layer.sound);
+        else _mt(samples, sampleRate, layer.sound);
+      }
+    });
   }
 
   railBeat(tick, running, braking = false) {
@@ -319,55 +311,29 @@ export class AudioEngine {
   }
 
   undo() {
-    if (!this.allow('undo', 50)) return;
-    this.playBuf('undo', 0.12, (ch, sr) => {
-      _mt(ch, sr, { type: _W0, f0: 380, f1: 210, dur: 0.10, vol: 0.18, decayK: 4.8 });
-    });
+    this.playCue('undo');
   }
 
   departure() {
     this.platform.vibrate('heavy');
-    if (!this.allow('departure', 250)) return;
-    this.playBuf('departure', 0.22, (ch, sr) => {
-      _mt(ch, sr, { f0: 158, f1: 122, dur: 0.21, vol: 0.082, attack: 0.016, decayK: 3.4 });
-      _mt(ch, sr, { f0: 316, f1: 244, dur: 0.17, vol: 0.035, attack: 0.019, decayK: 4.2 });
-    });
+    this.playCue('departure');
   }
 
   brakeScreech() {
     this.platform.vibrate('heavy');
-    if (!this.allow('brake', 600)) return;
-    this.playBuf('brake', 0.40, (ch, sr) => {
-      _mt(ch, sr, { type: 'saw', f0: 920, f1: 640, dur: 0.38, vol: 0.14, decayK: 4.5 });
-      _mn2(ch, sr, { delay: 0, dur: 0.24, vol: 0.08, cutoff: 2100, seed: 404 });
-    });
-  }
-
-  throttle(speedRatio, powered, vehicleId) {
-    if (!this.allow('throttle', 390)) return;
-    const moving = speedRatio > 0.45;
-    const base = (vehicleId === 'moto' ? 142 : vehicleId === 'trike' ? 103 : vehicleId === 'car' ? 73 :
-      powered ? 92 : 127) * (moving ? 1.24 : 1);
-    this.playBuf(`drive_${vehicleId ?? Number(powered)}_${Number(moving)}`, 0.39, (ch, sr) => {
-      const end = base * 1.48;
-      _mt(ch, sr, { f0: base, f1: end, dur: 0.38, vol: powered ? 0.10 : 0.085,
-        attack: 0.022, sustain: 0.058, decayK: 4 });
-      _mt(ch, sr, { f0: base * 2, f1: end * 2, dur: 0.31, vol: vehicleId === 'moto' ? 0.05 : powered ? 0.040 : 0.032,
-        attack: 0.028, sustain: 0.045, decayK: 4.6 });
-      _mn2(ch, sr, { delay: 0.01, dur: 0.20, vol: 0.064, cutoff: powered ? 480 : 610, seed: 610 });
-    });
+    this.playCue('brake');
   }
 
   updateMovement(speedRatio, onRail, running, vehicleId) {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
-    this.musicBus?.gain.setTargetAtTime(running && !onRail ? 0 : 1, ctx.currentTime, 0.006);
+    this.musicBus?.gain.setTargetAtTime(running && !onRail ? 0 : 1, ctx.currentTime, AUDIO_MOVEMENT.musicResponse);
     if (!this.movement) {
       if (!running || this.muted || this.paused || !ctx.createBiquadFilter) return;
       const noise = ctx.createBufferSource();
-      noise.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      noise.buffer = ctx.createBuffer(1, ctx.sampleRate * AUDIO_MOVEMENT.loopSeconds, ctx.sampleRate);
       const samples = noise.buffer.getChannelData(0);
-      let seed = 8129;
+      let seed = AUDIO_MOVEMENT.seed;
       for (let i = 0; i < samples.length; i++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         samples[i] = seed / 0x80000000 - 1;
@@ -384,17 +350,17 @@ export class AudioEngine {
         volume.connect(this.master);
         return { band, volume };
       };
-      this.movement = { wheels: movementVoice(0.84), air: movementVoice(0.48) };
+      this.movement = { wheels: movementVoice(AUDIO_MOVEMENT.wheelResonance), air: movementVoice(AUDIO_MOVEMENT.airResonance) };
       noise.start();
     }
-    const ratio = _mn(1.65, _ab(speedRatio));
+    const ratio = _mn(AUDIO_MOVEMENT.maxSpeedRatio, _ab(speedRatio));
     const { wheels, air } = this.movement;
     const level = running && !this.paused ? ratio : 0;
-    const tread = vehicleId === 'scooter' ? 740 : vehicleId === 'moto' ? 475 : vehicleId === 'car' ? 275 : 390;
-    wheels.band.frequency.setTargetAtTime(tread + ratio * 500, ctx.currentTime, 0.008);
-    air.band.frequency.setTargetAtTime(260 + ratio * 185, ctx.currentTime, 0.008);
-    wheels.volume.gain.setTargetAtTime(onRail ? level * 0.14 : 0, ctx.currentTime, 0.004);
-    air.volume.gain.setTargetAtTime(onRail ? 0 : level * 0.10, ctx.currentTime, 0.008);
+    const tread = AUDIO_MOVEMENT.treadHz[vehicleId] ?? AUDIO_MOVEMENT.treadHz.trike;
+    wheels.band.frequency.setTargetAtTime(tread + ratio * AUDIO_MOVEMENT.wheelSpeedHz, ctx.currentTime, AUDIO_MOVEMENT.airResponse);
+    air.band.frequency.setTargetAtTime(AUDIO_MOVEMENT.airBaseHz + ratio * AUDIO_MOVEMENT.airSpeedHz, ctx.currentTime, AUDIO_MOVEMENT.airResponse);
+    wheels.volume.gain.setTargetAtTime(onRail ? level * AUDIO_MOVEMENT.wheelGain : 0, ctx.currentTime, AUDIO_MOVEMENT.wheelResponse);
+    air.volume.gain.setTargetAtTime(onRail ? 0 : level * AUDIO_MOVEMENT.airGain, ctx.currentTime, AUDIO_MOVEMENT.airResponse);
   }
 
   landing(strength, kind) {
@@ -412,59 +378,32 @@ export class AudioEngine {
   }
 
   snap() {
-    if (!this.allow('snap', 55)) return;
-    this.playBuf('snap', 0.11, (ch, sr) => {
-      _mt(ch, sr, { type: _W2, f0: 520, f1: 140, dur: 0.09, vol: 0.16, decayK: 5.2 });
-    });
+    this.playCue('snap');
   }
 
   towerTension() {
-    if (!this.allow('tower_tension', 280)) return;
-    this.playBuf('tower_tension', 0.24, (ch, sr) => {
-      _mt(ch, sr, { type: _W3, f0: 165, f1: 370, dur: 0.22, vol: 0.09, decayK: 1.4 });
-      _mn2(ch, sr, { delay: 0.03, dur: 0.16, vol: 0.058, cutoff: 1200, seed: 602 });
-    });
+    this.playCue('tower_tension');
   }
 
   duck() {
-    if (!this.allow('duck', 120)) return;
-    this.playBuf('duck', 0.20, (ch, sr) => {
-      _mn2(ch, sr, { dur: 0.16, vol: 0.13, cutoff: 2200, seed: 975 });
-      _mt(ch, sr, { type: _W0, f0: 410, f1: 145, dur: 0.16, vol: 0.08, decayK: 5 });
-    });
+    this.playCue('duck');
   }
 
   duckRelease() {
-    if (!this.allow('duckRelease', 150)) return;
-    this.playBuf('duckRelease', 0.27, (ch, sr) => {
-      _mt(ch, sr, { type: _W1, f0: 98, f1: 265, dur: 0.20, vol: 0.16, decayK: 3.8 });
-      _mt(ch, sr, { type: _W0, f0: 325, f1: 148, delay: 0.055, dur: 0.18, vol: 0.08, decayK: 4.9 });
-    });
+    this.playCue('duckRelease');
   }
 
   crateCrack() {
-    if (!this.allow('wood', 90)) return;
-    this.playBuf('wood', 0.16, (ch, sr) => {
-      _mn2(ch, sr, { dur: 0.055, vol: 0.28, cutoff: 4100, seed: 333 });
-      _mn2(ch, sr, { delay: 0.035, dur: 0.085, vol: 0.16, cutoff: 2300, seed: 334 });
-      _mt(ch, sr, { type: _W1, f0: 230, f1: 75, dur: 0.12, vol: 0.16, decayK: 6 });
-    });
+    this.playCue('wood');
   }
 
   towerSnap() {
-    if (!this.allow('tower_snap', 95)) return;
-    this.playBuf('tower_snap', 0.16, (ch, sr) => {
-      _mn2(ch, sr, { delay: 0, dur: 0.085, vol: 0.21, cutoff: 4300, seed: 927 });
-      _mt(ch, sr, { type: _W2, f0: 620, f1: 117, dur: 0.13, vol: 0.17, decayK: 7 });
-    });
+    this.playCue('tower_snap');
   }
 
   bonk() {
     this.platform.vibrate('medium');
-    if (!this.allow('bonk', 55)) return;
-    this.playBuf('bonk', 0.20, (ch, sr) => {
-      _mt(ch, sr, { type: 'saw', f0: 175, f1: 48, dur: 0.18, vol: 0.30, decayK: 5.0 });
-    });
+    this.playCue('bonk');
   }
 
   fall() {
@@ -479,12 +418,7 @@ export class AudioEngine {
   /** 行车期零干扰高光快门音（清脆咔嚓 + 轻灵闪星） */
   shutterSnap() {
     this.platform.vibrate('light');
-    if (!this.allow('shutter', 220)) return;
-    this.playBuf('shutter', 0.22, (ch, sr) => {
-      _mn2(ch, sr, { delay: 0, dur: 0.032, vol: 0.24, cutoff: 3800, seed: 701 });
-      _mn2(ch, sr, { delay: 0.048, dur: 0.038, vol: 0.18, cutoff: 2500, seed: 702 });
-      _mt(ch, sr, { type: _W0, f0: 1174.66, f1: 1760, delay: 0.03, dur: 0.16, vol: 0.14, decayK: 5.0 });
-    });
+    this.playCue('shutter');
   }
 
   /** 到站 MVP 大称号解锁专属音效：相机快门「咔嚓！」+ 闪亮街机金色号角大琶音 + 重震动 */
@@ -533,11 +467,7 @@ export class AudioEngine {
   }
 
   kingFall() {
-    if (!this.allow('king_fall', 140)) return;
-    this.playBuf('king_fall', 0.34, (ch, sr) => {
-      _mt(ch, sr, { type: _W0, f0: 890, f1: 115, dur: 0.31, vol: 0.22, decayK: 2.2 });
-      _mt(ch, sr, { type: _W1, f0: 165, f1: 94, delay: 0.17, dur: 0.13, vol: 0.085, decayK: 3.5 });
-    });
+    this.playCue('king_fall');
   }
 
   fanfare() {
@@ -574,10 +504,7 @@ export class AudioEngine {
   /** 跑酷仔短跳的轻音效 */
   jump() {
     this.platform.vibrate('light');
-    if (!this.allow('jump', 120)) return;
-    this.playBuf('jump', 0.15, (ch, sr) => {
-      _mt(ch, sr, { type: _W1, f0: 210, f1: 590, delay: 0, dur: 0.15, vol: 0.24, decayK: 4.2 });
-    });
+    this.playCue('jump');
   }
 
   /** 阵型羁绊点亮：温暖五声音阶琶音 */
@@ -671,11 +598,7 @@ export class AudioEngine {
   /** 玩具汽笛：备战期点击车头触发双音小火车鸣笛 */
   trainHorn() {
     this.platform.vibrate('light');
-    if (!this.allow('horn', 180)) return;
-    this.playBuf('horn', 0.34, (ch, sr) => {
-      _mt(ch, sr, { type: 'saw', f0: 349, f1: 355, delay: 0, dur: 0.24, vol: 0.14, decayK: 3.5 });
-      _mt(ch, sr, { type: _W1, f0: 440, f1: 446, delay: 0.02, dur: 0.28, vol: 0.16, decayK: 3.2 });
-    });
+    this.playCue('horn');
   }
 
   /** 保龄球全倒慢镜喜剧音效 */

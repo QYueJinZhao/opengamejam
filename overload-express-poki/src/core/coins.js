@@ -1,12 +1,9 @@
-export const COIN_TYPES = Object.freeze({
-  regular: { points: 1, en: 'Gold', zh: '普通币' },
-  star: { points: 4, en: 'Star', zh: '星币' },
-  gem: { points: 8, en: 'Gem', zh: '宝石币' },
-});
+import { COIN_TYPES, SCENE_COIN_SHARE, FALLBACK_SS_TARGET } from '../config/scoring.js';
+export { COIN_TYPES } from '../config/scoring.js';
 
 // Scene coin placement budget: placed coins on a route never exceed 40% of its SS target.
 export function sceneCoinBudget(targetScore) {
-  return Math.max(0, Math.floor((targetScore ?? 80) * 0.4));
+  return Math.max(0, Math.floor((targetScore ?? FALLBACK_SS_TARGET) * SCENE_COIN_SHARE));
 }
 
 export function routeCoinBudget(level) {

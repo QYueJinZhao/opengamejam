@@ -1,10 +1,40 @@
-import { vehicleById } from './vehicles.js';
-// Fixed-step rider, train, and route simulation shared by the web modes.
+import {
+  LANDING_BRACE_SECONDS, LANDING_IMPACT_SPEED, LANDING_HARD_IMPACT_SPEED,
+  LANDING_EXTREME_IMPACT_SPEED, DRIVE_BRAKE_RECOVERY, DRIVE_BRAKE_RESPONSE, DRIVE_BRAKE_SMOOTHING,
+  DRIVE_THROTTLE_SMOOTHING, DRIVE_PEAK_MIN, DRIVE_PEAK_MAX, DRIVE_PEAK_BASE, DRIVE_PEAK_BY_ACCEL,
+  DRIVE_PEAK_MASS, DRIVE_MOTO_BOOST, DRIVE_SPEED_CURVE, DRIVE_COAST_MAX_RESPONSE,
+  DRIVE_COAST_BY_ACCEL, DRIVE_COAST_MASS, DRIVE_DRAG_BASE, DRIVE_DRAG_BY_SPEED, DRIVE_CRATE_DRAG,
+  DRIVE_CRAWL_RESPONSE, DRIVE_STATION_DECEL, DRIVE_STATION_SMOOTHING, KING_RADIUS, KING_CLOSE_RANGE,
+  CABLE_REACH, ROAD_CABLE_REACH, SUMO_DOUBLE_GRIP, SUMO_SINGLE_GRIP, DT, PLATFORM_FLOOR,
+  GRIP_WARNING, GRIP_RESCUE_WINDOW, TRAIN_TILT_WARNING, RIDER_SCALE, DRIVE_SPEED, MANUAL_BRAKE_LIMIT,
+  BRAKE_CREEP_DECEL, CRAWL_SPEED, MIN_DRIVING_TIME, COACH_CENTER_Y, RIDER_SOLVER_ITERATIONS,
+  CROUCH_PRESS_SPEED, CROUCH_RELEASE_SPEED, CROUCH_WAVE_SPEED, CROUCH_REBOUND_DAMPING,
+  FALL_MAX_SPEED_X, FALL_REST_TIME, SHOULDER_RISE, MAX_BOARD_HEIGHT, TRAIN, GRAVITY, JUMP_INPUT,
+  GRIP_IMPACT_WINDOW, BEGINNER_RESCUE_TIME,
+} from '../config/physics.js';
+import {
+  ON_TIME_POINTS, ON_TIME_FULL_MARGIN, LAYER_POINTS, MAIL_SCORE, CRATE_SCORE, STUNT_REWARDS,
+} from '../config/scoring.js';
+import { layerPoints, kingLayerBonus } from './scoring.js';
+import { BODY_TYPES, TYPE_MAP, legLength } from './characters.js';
+import { vehicleById, buildTrainAnchors, TRAIN_ANCHORS } from './vehicles.js';
 import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
-import { RIDER_LONGITUDINAL_ACCEL_LIMIT, RIDE_HEIGHT, TrainSuspension, TRAIN_ROLL_WARNING, WHEEL_RADIUS } from './suspension.js';
-import { LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX, ENDLESS_WAVE_RECRUITS, buildDailyLevel, buildEndlessLevel } from './levels.js';
+import {
+  RIDER_LONGITUDINAL_ACCEL_LIMIT, RIDE_HEIGHT, TrainSuspension, TRAIN_ROLL_WARNING, WHEEL_RADIUS,
+} from './suspension.js';
+import {
+  LEVELS, PASSENGER_META, SQUAD_CARDS, SQUAD_CARD_LIST, STARTER_DECK_IDS, DECK_MAX,
+  ENDLESS_WAVE_RECRUITS, buildDailyLevel, buildEndlessLevel,
+} from './levels.js';
 import { advanceBridgeRun, BRIDGE_DEPTH, tryBridgeRun } from './bridge_run.js';
+
+export { KING_RADIUS } from '../config/physics.js';
+export { LAYER_POINTS, MAIL_SCORE, CRATE_SCORE, ON_TIME_POINTS, layerPoints, kingLayerBonus } from './scoring.js';
+export { BODY_TYPES, TYPE_MAP, legLength } from './characters.js';
+export { DT, PLATFORM_FLOOR, TRAIN_TILT_WARNING, RIDER_SCALE, DRIVE_SPEED, TRAIN } from '../config/physics.js';
+export { TRAIN_ANCHORS } from './vehicles.js';
+// Fixed-step rider, train, and route simulation shared by the web modes.
 const _rn=Math.random;
 const _T0='thin',_T1='fat',_T3='vip';
 const _S0='running',_S1='loading',_S3='arrived',_S4='acrobat';
@@ -12,139 +42,10 @@ const _P0='#FACC15',_P1='#22C55E',_P2='#38BDF8',_P3='#A855F7',_P4='#F59E0B',_P5=
 const { max: _mx, min: _mn, abs: _ab, sin: _sn, cos: _cs, PI: _PI, round: _rd, floor: _fl, hypot: _hy, sqrt: _sq } = Math;
 
 export { LEVELS, PASSENGER_META, buildDailyLevel, buildEndlessLevel };
-export const DT = 1 / 120;
-export const PLATFORM_FLOOR = 22;
-const DEGREE = _PI / 180;
-const GRIP_WARNING = 0.85;
-const GRIP_RESCUE_WINDOW = 0.25;
-export const TRAIN_TILT_WARNING = 18 * DEGREE;
-export const RIDER_SCALE = 1.3;
-export const DRIVE_SPEED = Object.freeze({ brake: 0.18, coast: 0.50, boost: 1.45 });
-const MANUAL_BRAKE_LIMIT = 560;
-const BRAKE_CREEP_DECEL = 0.35;
-const CRAWL_SPEED = 12;
-const MIN_DRIVING_TIME = 0.08;
-const COACH_CENTER_Y = -90;
-const RIDER_SOLVER_ITERATIONS = 12;
-const CROUCH_PRESS_SPEED = 68;
-const CROUCH_RELEASE_SPEED = 45;
-const CROUCH_WAVE_SPEED = 420;
-const CROUCH_REBOUND_DAMPING = 4.6;
-const FALL_MAX_SPEED_X = 180;
-const FALL_REST_TIME = 0.72;
-const SHOULDER_RISE = 18 * RIDER_SCALE;
-export const ON_TIME_POINTS = 20;
-const ON_TIME_FULL_MARGIN = 6;
-const MAX_BOARD_HEIGHT = 550;
-const gravityFor = level => level.lowGravity ? 560 : 760;
 
-export function legLength(spec) {
-  return spec.id === _T1 ? 11 * RIDER_SCALE : Math.max(10 * RIDER_SCALE, spec.r0 * 0.78);
-}
+const DEGREE = Math.PI / 180;
+const gravityFor = level => level.lowGravity ? GRAVITY.low : GRAVITY.normal;
 
-export const LAYER_POINTS = Object.freeze([2, 5, 8, 12, 16]);
-export const MAIL_SCORE = 10;
-export const CRATE_SCORE = 8;
-export const KING_RADIUS = 130;
-const KING_CLOSE_RANGE = 90;
-const CABLE_REACH = 76;
-const ROAD_CABLE_REACH = 110;
-const SUMO_DOUBLE_GRIP = 1.60;
-const SUMO_SINGLE_GRIP = 0.55;
-
-export function layerPoints(layer) {
-  return LAYER_POINTS[Math.min(layer, LAYER_POINTS.length) - 1];
-}
-
-export function kingLayerBonus(points, royal) {
-  return Math.round(points * (royal ? 1 : 0.5));
-}
-
-// All paint colors share these physical dimensions and attachment points.
-export const TRAIN = {
-  halfW: 160,
-  roofY: -158,
-  floorY: -26,
-  noseW: 48,
-  noseY: -78,
-  tailW: 32,
-  tailY: -96,
-};
-
-export const BODY_TYPES = [
-  {
-    id: 'thin',
-    name: PASSENGER_META.thin.name,
-    feature: PASSENGER_META.thin.feature,
-    r0: 9.5, r1: 10.5, bone: 18,
-    mass: 0.62,
-    roofFric: 0.40,
-    gripStrength: 0.80,
-    gripRange: 44,
-    maxGrips: 2,
-    crouchShrink: 0.50,
-    anchorBothEnds: false,
-    shoulderBoost: 1.0,
-    scoreWeight: 1,
-    shirt: _P2, pants: '#1E293B', skin: '#F9CFA8', hat: '#0284C7', accent: _P0,
-  },
-  {
-    id: 'fat',
-    name: PASSENGER_META.fat.name,
-    feature: PASSENGER_META.fat.role,
-    r0: 21, r1: 20, bone: 20,
-    mass: 3.5,
-    roofFric: 0.94,
-    gripStrength: 2.65,
-    gripRange: 52,
-    maxGrips: 2,
-    crouchShrink: 0.46,
-    anchorBothEnds: false,
-    shoulderBoost: 1.48,
-    scoreWeight: 1,
-    shirt: '#FFF7ED', vest: _P5, pants: '#1E293B', skin: '#F6C291', hat: '#EA580C', shoe: '#334155',
-  },
-  {
-    id: 'acrobat',
-    name: PASSENGER_META.acrobat.name,
-    feature: PASSENGER_META.acrobat.role,
-    r0: 11, r1: 11, bone: 21,
-    mass: 0.64,
-    roofFric: 0.50,
-    gripStrength: 1.45,
-    gripRange: 58,
-    maxGrips: 3,
-    crouchShrink: 0.50,
-    anchorBothEnds: true,
-    shoulderBoost: 1.0,
-    scoreWeight: 1,
-    shirt: _P1, pants: '#1E293B', skin: '#F9CFA8', hat: '#EF4444', accent: '#DCFCE7',
-  },
-  {
-    id: 'vip',
-    name: PASSENGER_META.vip.name,
-    feature: PASSENGER_META.vip.feature,
-    r0: 13.5, r1: 12.5, bone: 24,
-    mass: 1.12,
-    roofFric: 0.34,
-    gripStrength: 0.72,
-    gripRange: 44,
-    maxGrips: 2,
-    crouchShrink: 0.50,
-    anchorBothEnds: false,
-    shoulderBoost: 1.0,
-    scoreWeight: 3, // Heavy loss feedback. Arrival points use the boarding layer.
-    shirt: '#1E293B', pants: '#1F2533', skin: '#FCD9B6', hat: '#1E2433', accent: '#EAB308',
-  },
-].map(spec => ({
-  ...spec,
-  r0: spec.r0 * RIDER_SCALE,
-  r1: spec.r1 * RIDER_SCALE,
-  bone: spec.bone * RIDER_SCALE,
-  gripRange: spec.gripRange * RIDER_SCALE,
-}));
-
-export const TYPE_MAP = Object.fromEntries(BODY_TYPES.map((t) => [t.id, t]));
 
 function crouchTravel(spec) {
   return spec.bone * spec.crouchShrink;
@@ -158,18 +59,6 @@ function roofFriction(rider, icy, sumoBase) {
   return _mx(0.14, _mn(0.99, rider.spec.roofFric + adjustment));
 }
 
-function buildTrainAnchors(vehicle = TRAIN) {
-  const anchors = [];
-  const span = vehicle.id ? vehicle.halfW - 8 : _mx(120, vehicle.halfW - 17);
-  const step = vehicle.id ? 23 : 36;
-  for (let x = -span; x <= span; x += step) {
-    anchors.push({ id: `roof_${_rd(x)}`, x: _rd(x), y: vehicle.roofY - 3, kind: 'roof' });
-  }
-  anchors.push({ id: 'roof_front', x: span, y: vehicle.roofY - 3, kind: 'roof' });
-  return anchors;
-}
-
-export const TRAIN_ANCHORS = buildTrainAnchors();
 
 const EMPTY_EVENTS = Object.freeze([]);
 
@@ -345,7 +234,6 @@ export class World {
     this.beatPhase = 0;
     this.bpm = 104;
     this.braking = false;
-    this.brakeAlerted = false;
 
     // Track features and contact events for this trip.
     this.activeSlope = null;
@@ -451,7 +339,6 @@ export class World {
     this.closeCallCount = 0;
     this.hairlineCount = 0;
     this.perfectStop = false;
-    this.terminalFallsBefore = 0;
   }
 
   noteRouteLoss(rider) {
@@ -529,8 +416,8 @@ export class World {
   }
 
   requestJump() {
-    if (this.phase !== _S0) return false;
-    this.jumpBufferedUntil = this.time + 0.15;
+    if (this.phase !== _S0 || this.terminalBrakeActive) return false;
+    this.jumpBufferedUntil = this.time + JUMP_INPUT.buffer;
     return true;
   }
 
@@ -551,7 +438,7 @@ export class World {
     if (this.phase !== _S0 || !['bridge', 'crate', 'rock', 'landing', 'brake', 'king_clash'].includes(reason)) return false;
     if (!Number.isFinite(strength) || strength <= 0) return false;
     if (reason === 'brake' && this.crouching) return false;
-    const impact = { reason, strength, at: this.time, until: this.time + 0.35 };
+    const impact = { reason, strength, at: this.time, until: this.time + GRIP_IMPACT_WINDOW };
     (rider || this).gripImpact = impact;
     return true;
   }
@@ -591,13 +478,12 @@ export class World {
   }
 
   drivingCue() {
-    if (this.phase !== _S0) return null;
+    if (this.phase !== _S0 || this.terminalBrakeActive) return null;
     if (this.rollWarning) return { pedal: this.tilt < 0 ? 'brake' : 'boost', kind: 'rollover' };
     const deck = this.tunnelAlert;
     if (deck && !deck.walkableDeck && deck.dist <= _mx(110, this.speed * 0.42)) {
       return { pedal: 'brake', kind: 'bridge' };
     }
-    if (this.terminalBrakeActive) return { pedal: 'brake', kind: 'station' };
     if (this.tipWarning && _ab(this.tilt) >= (this.level.icyRoof ? 13 : 18) * DEGREE) {
       return { pedal: 'brake', kind: 'tilt', progress: this.tipWarning.progress };
     }
@@ -1276,7 +1162,7 @@ export class World {
 
   triggerJump() {
     if (this.phase !== _S0 || this.ollieUsed ||
-        this.time - this.lastRailSupportAt > 0.12) return false;
+        this.time - this.lastRailSupportAt > JUMP_INPUT.coyote) return false;
     this.jumpAnimTimer = 0.32;
     this.lastJumpAt = this.time;
     this.ollieUsed = true;
@@ -1959,6 +1845,10 @@ export class World {
 
     const running = this.phase === _S0;
     this.track.advance(dt, this.suspension.wheels);
+    if (running && this.terminalBrakeActive) {
+      this.stepStationStop(dt);
+      return;
+    }
     if (this.isBoardingPhase()) {
       // 去掉无谓的装车倒计时焦虑，让玩家自由策略布阵，满意后随时点发车；同时驱动站台排队队伍往前补位！
       this.speed = 0; this.accelX = 0; this.braking = false;
@@ -1976,7 +1866,7 @@ export class World {
       this.stepTrainMotion(dt);
       if (this.phase === 'crashed') return;
       const hardBrake = !this.crouching && this.driveInput < 0 && this.braking &&
-        !this.terminalBrakeActive && this.accelX <= -MANUAL_BRAKE_LIMIT * 0.96 && this.speed > this.level.maxSpeed * 0.65;
+        this.accelX <= -MANUAL_BRAKE_LIMIT * 0.96 && this.speed > this.level.maxSpeed * 0.65;
       if (hardBrake && !this.hardBraking) this.registerGripImpact('brake', -this.accelX);
       this.hardBraking = hardBrake;
     } else if (this.phase === _S3) {
@@ -2015,19 +1905,19 @@ export class World {
       this.rampFlight = null;
       const { landingKind: kind, landingSpeed: strength } = this.suspension;
       if (kind || strength > 35) this._ep({ type: 'rampLand', x: 0, y: 0, kind, strength });
-      if (kind === 'clean' && this.trainX - this.lastStuntX >= 84) {
+      if (kind === 'clean' && this.trainX - this.lastStuntX >= STUNT_REWARDS.minimumDistance) {
         this.lastStuntX = this.trainX;
-        this.stuntPoints += 3;
-        this.stuntTime += 0.5;
-        this._ep({ type: 'stunt', x: 0, y: -32, gain: 3, time: 0.5 });
+        this.stuntPoints += STUNT_REWARDS.cleanPoints;
+        this.stuntTime += STUNT_REWARDS.cleanTime;
+        this._ep({ type: 'stunt', x: 0, y: -32, gain: STUNT_REWARDS.cleanPoints, time: STUNT_REWARDS.cleanTime });
         if (this.suspension.landingFlip) {
-          this.stuntPoints += 10;
-          this.stuntTime += 1;
-          this._ep({ type: 'stunt', x: 0, y: -75, gain: 10, time: 1, flip: true });
+          this.stuntPoints += STUNT_REWARDS.flipPoints;
+          this.stuntTime += STUNT_REWARDS.flipTime;
+          this._ep({ type: 'stunt', x: 0, y: -75, gain: STUNT_REWARDS.flipPoints, time: STUNT_REWARDS.flipTime, flip: true });
         }
       }
-      if (kind === 'hard' || (kind !== 'clean' && strength > 260) || strength > 500) {
-        this.registerGripImpact('landing', kind === 'hard' ? _mx(295, strength) : strength);
+      if (kind === 'hard' || (kind !== 'clean' && strength > LANDING_IMPACT_SPEED) || strength > LANDING_EXTREME_IMPACT_SPEED) {
+        this.registerGripImpact('landing', kind === 'hard' ? _mx(LANDING_HARD_IMPACT_SPEED, strength) : strength);
       }
     }
     this.stepPhysics(dt, activeCrouch);
@@ -2037,6 +1927,7 @@ export class World {
     const score = this.onBoardScore();
     if (alive > this.peakOnBoard) this.peakOnBoard = alive;
     if (score > this.peakScore) this.peakScore = score;
+    if (moving && this.trainX >= this.level.distance) this.beginStationStop();
   }
 
   stepTerrainFeatures() {
@@ -2251,110 +2142,101 @@ export class World {
     }
   }
 
+  beginStationStop() {
+    this.terminalBrakeActive = true;
+    this.terminalBrakeHeld = this.crouchBlend >= 0.55;
+    this.tunnelAlert = null;
+    this.clearActions();
+    this._ep({ type: 'braking' });
+  }
+
+  stepStationStop(dt) {
+    const lv = this.level;
+    const mass = this.massStats(this._stepStats);
+    const deceleration = lv.terminalBrake?.decel ?? DRIVE_STATION_DECEL;
+    const target = -deceleration - this.suspension.groundAccelX;
+    this.motorAccel = _mn(0, this.motorAccel);
+    this.motorAccel += (target - this.motorAccel) * (1 - Math.exp(-DRIVE_STATION_SMOOTHING * dt));
+    const motion = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
+      gravity: gravityFor(lv), mass, drive: 0, accelX: this.accelX, speed: this.speed,
+      terminalBrake: true, motor: this.motorAccel,
+    });
+    this.trainX = motion.x; this.speed = motion.speed; this.accelX = motion.accelX;
+    this.tilt = motion.tilt; this.tiltV = motion.tiltV;
+    this.braking = !this.suspension.airborne && this.speed > 0;
+    this.airLift = this.suspension.airborne ? _mx(0, this.trackY(this.trainX) - this.suspension.y) : 0;
+    if (this.suspension.crashed) {
+      this.crash(dt);
+      return;
+    }
+    if (this.suspension.airborne || this.speed > 0) return;
+
+    this.accelX = 0;
+    this.terminalBrakeActive = false;
+    this.phase = 'arrived';
+    this.settleTime = 0;
+    const crewDelivered = this.onBoardCount() > 0;
+    if (this.terminalBrakeHeld && crewDelivered) {
+      this.perfectStop = true;
+      this._ep({ type: 'perfectStop' });
+    }
+    this.onTime = crewDelivered && this.timedRun <= this.arrivalDeadline;
+    this.onTimeBonus = this.onTime ? this.onTimePointsAt(this.timedRun) : 0;
+    if (this.onTimeBonus) this._ep({ type: 'onTime', bonus: this.onTimeBonus, seconds: this.runTime });
+    this.computeArrivalBreakdown();
+    this._ep({ type: 'arrived', count: this.finalCount, score: this.finalScore, bonus: this.mechanicBonusScore });
+  }
+
   stepTrainMotion(dt) {
     const lv = this.level;
-    const rem = lv.distance - this.trainX;
+    const beforeX = this.trainX;
     const airborne = this.suspension.airborne;
     const gradeAccel = airborne ? 0 : this.suspension.groundAccelX;
     const stats = this.massStats(this._stepStats);
     const mass = stats.totalMass;
-    const tb = lv.terminalBrake;
-    const maxDecel = tb?.decel ?? 520;
-    const termBrakeSpan = _mx(tb?.dist || lv.brakeDist || 460, this.speed ** 2 / (2 * maxDecel) + this.speed * 0.2 + 100);
-    const termWarnSpan = termBrakeSpan + _mx(300, this.speed * 0.9);
-    if (rem <= termWarnSpan && rem > termBrakeSpan && !this.brakeAlerted) {
-      this.brakeAlerted = true;
-      this._ep({ type: 'braking', label: (tb && tb.label) || 'TERMINAL BRAKE!' });
-    }
-
-    let targetAccel = 0;
-    if (airborne) {
-      this.braking = false;
-      targetAccel = this.motorAccel;
-    } else if (this.terminalBrakeActive || rem <= termBrakeSpan) {
-      if (!this.terminalBrakeActive) this.terminalFallsBefore = this.fallenTotal;
-      this.braking = true;
-      this.terminalBrakeActive = true;
-      if (!this.brakeAlerted) {
-        this.brakeAlerted = true;
-        this._ep({ type: 'braking', label: (tb && tb.label) || 'TERMINAL BRAKE!' });
-      }
-      if (this.crouching && this.crouchBlend > 0.5) this.terminalBrakeHeld = true;
-      const limit = lv.maxSpeed * (this.driveInput < 0 ? DRIVE_SPEED.brake : this.driveInput > 0 ? 0.88 : DRIVE_SPEED.coast);
-      const desiredV = _mn(limit, _mx(22, _sq(_mx(0, rem - 8) * maxDecel * 0.94)));
-      const speedError = (desiredV - this.speed) * 6.5 - gradeAccel;
-      const motorCommand = this.driveInput < 0 ? _mn(0, speedError) : speedError;
-      targetAccel = _mx(-maxDecel, _mn(lv.accel / (1 + mass / 16), motorCommand));
-      if (rem <= 12 && _ab(this.speed) <= 25) {
-        this.trainX = lv.distance;
-        this.suspension.place(this.track, this.trainX);
-        this.speed = 0; this.accelX = 0; this.braking = false;
-        this.terminalBrakeActive = false;
-        this.phase = 'arrived';
-        this.settleTime = 0;
-        if (this.terminalBrakeHeld && this.crouchBlend >= 0.55 && this.onBoardCount() > 0 && this.fallenTotal === this.terminalFallsBefore) {
-          this.perfectStop = true;
-          this._ep({ type: 'perfectStop' });
-        }
-        const crewDelivered = this.onBoardCount() > 0;
-        this.onTime = crewDelivered && this.timedRun <= this.arrivalDeadline;
-        this.onTimeBonus = this.onTime ? this.onTimePointsAt(this.timedRun) : 0;
-        if (this.onTimeBonus) {
-          this._ep({ type: 'onTime', bonus: this.onTimeBonus, seconds: this.runTime });
-        }
-        this.computeArrivalBreakdown();
-        this._ep({
-          type: 'arrived',
-          count: this.finalCount,
-          score: this.finalScore,
-          bonus: this.mechanicBonusScore,
-        });
-        return;
-      }
-    } else {
-      const pedal = this.driveInput;
-      this.braking = pedal < 0;
-      this.terminalBrakeActive = false;
-      if (pedal < 0) {
-        targetAccel = this.speed < 0 ? _mn(MANUAL_BRAKE_LIMIT, -this.speed * 7)
-          : _mx(-MANUAL_BRAKE_LIMIT, _mn(-BRAKE_CREEP_DECEL, (lv.maxSpeed * DRIVE_SPEED.brake - this.speed) * 4));
+    const pedal = this.driveInput;
+    const manualBrake = pedal < 0;
+    const crawl = !manualBrake && _ab(this.track.gradeAt(this.trainX)) < 0.08;
+    this.braking = !airborne && manualBrake;
+    if (!airborne) {
+      let targetAccel;
+      if (manualBrake) {
+        targetAccel = this.speed < 0 ? _mn(MANUAL_BRAKE_LIMIT, -this.speed * DRIVE_BRAKE_RECOVERY)
+          : _mx(-MANUAL_BRAKE_LIMIT, _mn(-BRAKE_CREEP_DECEL, (lv.maxSpeed * DRIVE_SPEED.brake - this.speed) * DRIVE_BRAKE_RESPONSE));
       } else if (pedal > 0) {
-        const peak = _mx(580, _mn(680, 510 + lv.accel * 0.65)) * (this.vehicle.id === 'moto' ? 1.12 : 1) / (1 + mass / 12);
+        const peak = _mx(DRIVE_PEAK_MIN, _mn(DRIVE_PEAK_MAX, DRIVE_PEAK_BASE + lv.accel * DRIVE_PEAK_BY_ACCEL)) * (this.vehicle.id === 'moto' ? DRIVE_MOTO_BOOST : 1) / (1 + mass / DRIVE_PEAK_MASS);
         const speedGap = lv.maxSpeed * DRIVE_SPEED.boost - this.speed;
-        targetAccel = peak * Math.tanh(7.5 * speedGap / peak);
+        targetAccel = peak * Math.tanh(DRIVE_SPEED_CURVE * speedGap / peak);
       } else {
         const speedGap = lv.maxSpeed * DRIVE_SPEED.coast - this.speed;
-        const response = speedGap > 0 ? _mn(1.5, lv.accel / 140) / (1 + mass / 22) : 0.14 + 0.00025 * this.speed;
+        const response = speedGap > 0 ? _mn(DRIVE_COAST_MAX_RESPONSE, lv.accel / DRIVE_COAST_BY_ACCEL) / (1 + mass / DRIVE_COAST_MASS) : DRIVE_DRAG_BASE + DRIVE_DRAG_BY_SPEED * this.speed;
         targetAccel = speedGap * response;
       }
-    }
-
-    const manualBrake = this.driveInput < 0 && !this.terminalBrakeActive;
-    const crawl = this.terminalBrakeActive || (!manualBrake && _ab(this.track.gradeAt(this.trainX)) < 0.08);
-    if (!airborne) {
       for (const feature of this.track.features) {
-        if (feature.crushEnd > this.trainX) targetAccel -= 4500 / (feature.len * (1 + mass / 12));
+        if (feature.crushEnd > this.trainX) targetAccel -= DRIVE_CRATE_DRAG / (feature.len * (1 + mass / DRIVE_PEAK_MASS));
       }
       if (crawl && this.speed >= 0 && this.speed < CRAWL_SPEED) {
-        targetAccel = _mx(targetAccel, (CRAWL_SPEED - this.speed) * 6 - gradeAccel);
-      } else if (this.driveInput < 0 && (manualBrake ? this.speed >= 0 : this.speed >= CRAWL_SPEED)) {
+        targetAccel = _mx(targetAccel, (CRAWL_SPEED - this.speed) * DRIVE_CRAWL_RESPONSE - gradeAccel);
+      } else if (manualBrake && this.speed >= 0) {
         targetAccel = _mn(-BRAKE_CREEP_DECEL - gradeAccel, targetAccel);
         this.motorAccel = _mn(-gradeAccel, this.motorAccel);
       }
-      const response = this.terminalBrakeActive ? 16 : this.driveInput < 0 ? 12 : 26;
+      const response = manualBrake ? DRIVE_BRAKE_SMOOTHING : DRIVE_THROTTLE_SMOOTHING;
       this.motorAccel += (targetAccel - this.motorAccel) * (1 - Math.exp(-dt * response));
     }
     const motion = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
-      gravity: gravityFor(lv), mass: stats, drive: this.driveInput, accelX: this.accelX,
-      terminalBrake: this.terminalBrakeActive, speed: this.speed, motor: this.motorAccel, crawlSpeed: crawl ? CRAWL_SPEED : 0,
+      gravity: gravityFor(lv), mass: stats, drive: pedal, accelX: this.accelX,
+      speed: this.speed, motor: this.motorAccel, crawlSpeed: crawl ? CRAWL_SPEED : 0,
       brakeMinDecel: BRAKE_CREEP_DECEL,
       jumpHeld: this.jumpHeld,
-      landingBrace: this.time - this.crouchStartedAt >= 0.15,
-      rescueTime: this.vehicle.id === 'scooter' && lv.index > 0 && lv.index <= 2 ? 0.55 : this.suspension.rescueTime,
+      landingBrace: this.time - this.crouchStartedAt >= LANDING_BRACE_SECONDS,
+      rescueTime: this.vehicle.id === 'scooter' && lv.index > 0 && lv.index <= 2 ? BEGINNER_RESCUE_TIME : this.suspension.rescueTime,
     });
     this.trainX = motion.x; this.speed = motion.speed; this.accelX = motion.accelX;
     this.tilt = motion.tilt; this.tiltV = motion.tiltV;
-    this.runTime += dt;
+    const timeToLine = beforeX < lv.distance && this.trainX > lv.distance
+      ? (lv.distance - beforeX) / (this.trainX - beforeX) : 1;
+    this.runTime += dt * timeToLine;
     if (this.suspension.crashed) {
       this.crash(dt);
       return;

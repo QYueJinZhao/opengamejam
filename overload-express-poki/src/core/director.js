@@ -1,3 +1,4 @@
+import { IMPACT_TIMING } from '../config/feedback.js';
 // 独立处理短视频冲击节奏与搞笑吐槽统一调度；避免撞洞特写与技能失败横幅同帧互盖！
 import { SKILL_FAIL_LINES } from './levels.js';
 import { L, isZh } from './i18n.js';
@@ -26,22 +27,22 @@ export class TowerImpactClock {
 
   trigger() {
     if (this.cooldown > 0) return false;
-    this.hold = 0.055;
-    this.slow = 0.12;
-    this.cooldown = 1.2;
+    this.hold = IMPACT_TIMING.towerHold;
+    this.slow = IMPACT_TIMING.towerSlow;
+    this.cooldown = IMPACT_TIMING.towerCooldown;
     return true;
   }
 
   triggerCrate() {
     if (this.active || this.crateCooldown > 0) return false;
-    this.hold = 0.025;
-    this.crateCooldown = 0.16;
+    this.hold = IMPACT_TIMING.crateHold;
+    this.crateCooldown = IMPACT_TIMING.crateCooldown;
     return true;
   }
 
   triggerWreck() {
-    this.hold = 0.033;
-    this.slow = 0.25;
+    this.hold = IMPACT_TIMING.wreckHold;
+    this.slow = IMPACT_TIMING.wreckSlow;
   }
 
   advance(dt) {
@@ -51,7 +52,7 @@ export class TowerImpactClock {
     const slow = Math.min(this.slow, dt - hold);
     this.hold -= hold;
     this.slow -= slow;
-    return dt - hold - slow * 0.65;
+    return dt - hold - slow * IMPACT_TIMING.slowFactor;
   }
 }
 

@@ -102,16 +102,16 @@ test('a short brake tap is gentle and sustained braking reaches the manual limit
   assert.ok(peak >= 540 && peak <= 600, peak);
 });
 
-test('terminal braking and both pedals preserve horizontal speed throughout free flight', () => {
-  const outcomes = [-1, 0, 1].map(pedal => {
+test('both pedals preserve horizontal momentum in flight and hand over only past the finish', () => {
+  const simulate = (pedal, crossed) => {
     const world = addRiders(track());
-    world.trainX = world.level.distance - 130;
+    world.trainX = world.level.distance + (crossed ? 2 : -200);
     world.suspension.place(world.track, world.trainX);
     world.suspension.y -= 360;
     world.suspension.sample(world.track, world.trainX, 0, 0, false);
     world.speed = 510;
     world.accelX = -350;
-    world.terminalBrakeActive = true;
+    if (crossed) world.beginStationStop();
     world.setDriveInput(pedal);
     const startX = world.trainX;
     for (let i = 0; i < 36; i++) {
@@ -122,8 +122,45 @@ test('terminal braking and both pedals preserve horizontal speed throughout free
     }
     assert.ok(Math.abs(world.trainX - startX - 36 * 510 * DT) < 1e-8);
     return world.tilt;
-  });
+  };
+  const outcomes = [-1, 0, 1].map(pedal => simulate(pedal, false));
   assert.ok(outcomes[0] > outcomes[1] + 0.1 && outcomes[2] < outcomes[1] - 0.1, outcomes);
+  assert.equal(simulate(-1, true), simulate(1, true));
+});
+
+test('throttle stays live until the finish and the automatic stop does not spend race time', () => {
+  const createApproach = (pedal, remaining) => {
+    const world = addRiders(track({ vehicleId: 'scooter' }));
+    world.trainX = world.level.distance - remaining;
+    world.suspension.place(world.track, world.trainX);
+    world.speed = 280;
+    world.setDriveInput(pedal);
+    world.drainEvents();
+    return world;
+  };
+  for (const pedal of [-1, 1]) {
+    const world = createApproach(pedal, 140);
+    for (let tick = 0; tick < 15; tick++) world.step(DT);
+    assert.equal(world.terminalBrakeActive, false);
+    assert.equal(Math.sign(world.speed - 280), pedal);
+    assert.ok(!world.drainEvents().some(event => event.type === 'braking'));
+  }
+  const world = createApproach(1, 1);
+  world.runTime = world.arrivalDeadline - 0.005;
+  world.step(DT);
+  assert.ok(world.trainX > world.level.distance);
+  assert.ok(world.terminalBrakeActive && world.speed > 280);
+  const crossedAt = world.runTime;
+  assert.ok(crossedAt < world.arrivalDeadline);
+  assert.ok(world.drainEvents().some(event => event.type === 'braking'));
+  world.setDriveInput(1);
+  assert.equal(world.requestJump(), false);
+  for (let tick = 0; tick < 200 && world.phase === 'running'; tick++) world.step(DT);
+  assert.equal(world.phase, 'arrived');
+  assert.equal(world.speed, 0);
+  assert.equal(world.runTime, crossedAt);
+  assert.equal(world.onTime, true);
+  assert.equal(world.finalCount, 1);
 });
 
 test('the suspension publishes bounded whole-step acceleration to the riders', () => {
@@ -525,7 +562,7 @@ test('a flat clean landing delivers its 12 percent boost over one quarter second
     if (i === 15) assert.ok(speed - from > 27 && speed - from < 33, speed);
   }
   assert.ok(Math.abs(speed - 1.12 * from) < 0.5, speed);
-  assert.equal(suspension.landingBoost, null);
+  assert.equal(suspension.landingResponse, null);
   step();
   assert.ok(Math.abs(speed - 1.12 * from) < 0.5, speed);
 });
@@ -546,7 +583,17 @@ test('landing angle separates speed preservation, hard hits and wrecks', () => {
     assert.equal(suspension.landingKind, kind);
     assert.equal(suspension.crashed, crash);
     if (kind === 'normal') assert.equal(speed, 450);
-    if (kind === 'hard') assert.ok(speed < 400);
+    if (kind === 'hard') {
+      assert.ok(speed > 447, speed);
+      let loss = 0;
+      for (let i = 0; i < 30; i++) {
+        const delta = suspension.stepLandingResponse(DT, true, true);
+        assert.ok(delta <= 0 && delta / DT > -900);
+        loss -= delta;
+      }
+      assert.ok(loss > 80 && loss < 112, loss);
+      assert.equal(suspension.landingResponse, null);
+    }
   }
 });
 
@@ -1194,11 +1241,10 @@ test('a weak engine can roll backward on a steep climb and throttle recovers it'
   assert.ok(world.speed > 100 && world.trainX > low + 25, [world.speed, world.trainX]);
 });
 
-test('campaign slopes finish before the marked station braking zone', () => {
+test('campaign finish lines lead onto flat braking lanes', () => {
   for (const level of LEVELS) {
     const { track } = new World(level, 21);
-    const brakeStart = level.distance - level.terminalBrake.dist;
-    for (let x = brakeStart; x <= level.distance; x += 8) {
+    for (let x = level.distance - 120; x <= level.distance + level.terminalBrake.dist; x += 8) {
       assert.ok(Math.abs(track.gradeAt(x)) < 0.005, [level.id, x, track.gradeAt(x)]);
     }
   }

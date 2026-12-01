@@ -11,6 +11,7 @@ const technicalRoute = new Set([3, 5, 9, 10, 15, 17, 18]);
 const precisionHop = new Set([3, 5, 6, 8, 12, 13, 16]);
 const simpleGapApproach = { 9: 800, 17: 1000, 18: 825 };
 const basicCruise = { 1: 1, 2: 1, 3: 1.2, 6: 1.11, 7: 1.35, 12: 1.41, 13: 1.2, 17: 1.11 };
+const basicRunout = { 2: 3980, 4: 4440 };
 const advancedBrakeLead = { 1: -4, 18: -24 };
 const advancedCruise = {
   2: 1.26, 3: 1.11, 7: 1.27, 8: 1.3, 9: 1.23, 11: 1.16,
@@ -55,7 +56,11 @@ function ride(world, driver, timing) {
       basic ? index === 12 : !technicalRoute.has(index), !basic || index !== 5,
       basic ? 180 : advancedSkywalkLead[index] ?? 180);
     const grounded = !world.suspension.airborne;
-    const cruise = basic ? (basicCruise[index] ?? (longerRoute.has(index) ? 1.38 : 1.15)) : advancedCruise[index] ?? Infinity;
+    let cruise = advancedCruise[index] ?? Infinity;
+    if (basic) {
+      cruise = basicCruise[index] ?? (longerRoute.has(index) ? 1.38 : 1.15);
+      if (world.trainX > (basicRunout[index] ?? Infinity)) cruise = 1.42;
+    }
     if (grounded && world.driveInput > 0 && world.speed > cruise * maxSpeed &&
         (basic || !world.tunnelAlert?.walkableDeck)) world.setDriveInput(0);
     if (grounded && world.driveInput > 0) {
@@ -196,6 +201,9 @@ function verify(row) {
       }
       if (driver === 'SS' && (run.boarded !== row.population || run.skywalk < row.walkableDecks)) {
         issues.push({ station, driver, timing: run.timing, boarded: run.boarded, skywalk: run.skywalk });
+      }
+      if (driver === 'SS' && (run.seconds < 14 || run.seconds > 20)) {
+        issues.push({ station, driver, timing: run.timing, seconds: run.seconds, reason: 'advanced finish outside 14–20 seconds' });
       }
     }
   }

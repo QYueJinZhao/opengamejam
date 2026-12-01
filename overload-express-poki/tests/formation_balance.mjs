@@ -29,12 +29,11 @@ export function driveRoute(world, timing = 0, rush = false, seekSkywalk = true, 
   const cue = world.drivingCue();
   const bridge = world.tunnelAlert;
   const blackDist = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
-  const stationFinish = world.terminalBrakeActive && world.level.distance - world.trainX <= 145 + timing;
   const needsBrake = ['counter', 'tension', 'tilt'].includes(cue?.kind) ||
     (!rush && ['wash', 'seesaw'].includes(cue?.kind));
   const narrowClearance = blackDist < (rush ? 96 : 145) + timing;
   const steepAndSlow = world.speed < 105 && world.track.gradeAt(world.trainX + 26) > 0.08;
-  const brake = !steepAndSlow && world.speed > 90 && (stationFinish || narrowClearance || needsBrake);
+  const brake = !steepAndSlow && world.speed > 90 && (narrowClearance || needsBrake);
   world.setDriveInput(world.suspension.airborne ? landingPedal(world)
     : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1) : brake ? -1 : 1);
   world.setCrouching(brake || narrowClearance);
@@ -47,11 +46,10 @@ function expertDrive(world, profile, timing) {
   if (profile >= 4) {
     const bridge = world.tunnelAlert;
     const low = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
-    const finish = world.terminalBrakeActive && world.level.distance - world.trainX < 110;
     const roughTrackBrake = profile === 5 && ['wash', 'seesaw', 'counter'].includes(world.drivingCue()?.kind) &&
       world.speed > world.level.maxSpeed * 0.85;
-    world.setDriveInput(finish || roughTrackBrake ? -1 : 1);
-    world.setCrouching(low < 250 + timing || finish || roughTrackBrake ||
+    world.setDriveInput(roughTrackBrake ? -1 : 1);
+    world.setCrouching(low < 250 + timing || roughTrackBrake ||
       (profile === 5 && world.tipWarning?.progress > 0.5));
     holdHop(world, bridge?.walkableDeck && bridge.dist < 130);
     return;
@@ -60,14 +58,13 @@ function expertDrive(world, profile, timing) {
   const bridge = world.tunnelAlert;
   const low = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
   const slowForBridge = low < brakeLead + timing;
-  const finish = world.terminalBrakeActive && world.level.distance - world.trainX < 110;
   const rescueTower = world.tipWarning?.progress > (profile === 3 ? 0.62 : 0.33);
   const cue = world.drivingCue();
   const technical = profile === 2 && cue?.kind === 'wash' && world.speed > world.level.maxSpeed * 0.58;
   const ease = (profile === 2 && cue?.kind === 'tension' && world.accelX > 175) ||
     (world.suspension.airborne && world.tilt < -0.14 && world.suspension.vy > 25);
-  world.setDriveInput(finish || slowForBridge || technical || rescueTower ? -1 : ease ? 0 : 1);
-  world.setCrouching(finish || slowForBridge || technical || rescueTower);
+  world.setDriveInput(slowForBridge || technical || rescueTower ? -1 : ease ? 0 : 1);
+  world.setCrouching(slowForBridge || technical || rescueTower);
   holdHop(world, (cue?.kind === 'skywalk' && bridge.dist < 130) || world.level.ramps.some(ramp => Math.abs(ramp.x - world.trainX) < 85));
 }
 

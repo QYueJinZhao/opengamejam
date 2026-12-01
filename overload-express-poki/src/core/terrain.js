@@ -1,6 +1,7 @@
+import { TERRAIN_PROFILE } from '../config/terrain.js';
 // Heights grow downwards in Canvas. A positive grade means the track climbs.
 export function trackProfile(slopes = [], ramps = [], terrain = []) {
-  const segments = slopes.map(({ x, len, grade }) => ({ x, len, grade, edge: Math.min(128, len / 3) }));
+  const segments = slopes.map(({ x, len, grade }) => ({ x, len, grade, edge: Math.min(TERRAIN_PROFILE.slopeEdge, len / 3) }));
   const humps = [];
   const features = terrain.map(feature => ({ ...feature, angle: 0, angularSpeed: 0 }));
   const crates = features.filter(feature => feature.kind === 'crate');
@@ -8,8 +9,8 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
   const seesaws = features.filter(feature => feature.kind === 'seesaw');
   const seesawAt = x => seesaws.find(feature => x >= feature.x && x <= feature.x + feature.len);
   // A distinct lip launches the coach. A longer descending face catches the wheels farther down the arc.
-  const lips = ramps.map(({ x, amp = 23 }) => ({
-    x, height: amp * 2.5, approach: Math.max(360, amp * 5 / 0.28), exit: Math.max(290, amp * 13), drop: amp * 0.48,
+  const lips = ramps.map(({ x, amp = TERRAIN_PROFILE.lip.defaultHeight }) => ({
+    x, height: amp * TERRAIN_PROFILE.lip.heightScale, approach: Math.max(TERRAIN_PROFILE.lip.approachMin, amp * TERRAIN_PROFILE.lip.approachScale / TERRAIN_PROFILE.lip.approachGrade), exit: Math.max(TERRAIN_PROFILE.lip.exitMin, amp * TERRAIN_PROFILE.lip.exitScale), drop: amp * TERRAIN_PROFILE.lip.dropScale,
   }));
   for (const feature of features) {
     if (feature.kind === 'rock' || feature.kind === 'counter') {
@@ -102,12 +103,12 @@ export function trackProfile(slopes = [], ramps = [], terrain = []) {
       let torque = 0;
       for (const wheel of wheels) {
         if (wheel.contact && wheel.x >= bridge.x && wheel.x <= bridge.x + bridge.len) {
-          torque += (wheel.x - pivot) * wheel.force / 13500;
+          torque += (wheel.x - pivot) * wheel.force / TERRAIN_PROFILE.seesaw.inertia;
         }
       }
-      bridge.angularSpeed += (torque - bridge.angle * 19 - bridge.angularSpeed * 4) * dt;
-      bridge.angle = Math.max(-0.21, Math.min(0.21, bridge.angle + bridge.angularSpeed * dt));
-      if (Math.abs(bridge.angle) === 0.21 && bridge.angle * bridge.angularSpeed > 0) bridge.angularSpeed = 0;
+      bridge.angularSpeed += (torque - bridge.angle * TERRAIN_PROFILE.seesaw.spring - bridge.angularSpeed * TERRAIN_PROFILE.seesaw.damping) * dt;
+      bridge.angle = Math.max(-TERRAIN_PROFILE.seesaw.maxAngle, Math.min(TERRAIN_PROFILE.seesaw.maxAngle, bridge.angle + bridge.angularSpeed * dt));
+      if (Math.abs(bridge.angle) === TERRAIN_PROFILE.seesaw.maxAngle && bridge.angle * bridge.angularSpeed > 0) bridge.angularSpeed = 0;
     }
   }
 

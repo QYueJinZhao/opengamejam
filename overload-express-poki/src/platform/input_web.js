@@ -1,8 +1,6 @@
 // Poki Web Platform & Input Layer: Desktop Mouse/Keyboard FIRST + Touch Adaptive
-export const BRAKE_KEYS = ['KeyA', 'ArrowLeft'];
-export const BOOST_KEYS = ['KeyD', 'ArrowRight'];
-export const JUMP_KEYS = ['KeyW', 'Space', 'ArrowUp'];
-export const DUCK_KEYS = ['KeyS', 'ArrowDown'];
+import { BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS } from '../config/controls.js';
+export { BRAKE_KEYS, BOOST_KEYS, JUMP_KEYS, DUCK_KEYS } from '../config/controls.js';
 
 function isActionHeld(keys, heldPointers, shortcuts, action) {
   if (shortcuts.some(key => keys.has(key))) return true;
