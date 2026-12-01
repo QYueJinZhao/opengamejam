@@ -58,8 +58,8 @@ def run(out):
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
 
-            def open_page(station, touch=False, unlocked=False, lang='en', unlocked_idx=None):
-                width, height = (844, 390) if touch else (640, 360)
+            def open_page(station, touch=False, unlocked=False, lang='en', unlocked_idx=None, viewport=None):
+                width, height = viewport or ((844, 390) if touch else (640, 360))
                 context = browser.new_context(viewport={'width': width, 'height': height},
                                               device_scale_factor=1, has_touch=touch, is_mobile=touch)
                 context.add_init_script(FRAME_TEXT)
@@ -94,6 +94,11 @@ def run(out):
             page.keyboard.press('Tab')
             page.keyboard.press('Enter')
             advance_until(page, '^MAP$', 700)
+            assert page.evaluate("""() => {
+                const order = ['SNOWY CLIMB', 'RAIL MARKET', 'RUSH HOUR TERMINUS'];
+                const xs = order.map(text => frameLabels.findLast(label => label.text === text)?.x);
+                return xs[0] < xs[1] && xs[1] < xs[2];
+            }"""), 'The lower row should read left to right'
             page.screenshot(path=out / 'route-map.png')
             page.keyboard.press('Tab')
             page.keyboard.press('Tab')
@@ -101,11 +106,11 @@ def run(out):
             advance_until(page, '^LAVA VIADUCT$', 700)
             english_frame(page)
             page.keyboard.press('Escape')
-            advance_until(page, 'PLAY', 700)
+            advance_until(page, r'^▶  (PLAY|CONTINUE)$', 700)
             page.keyboard.press('Enter')
             advance_until(page, '^MAP$', 700)
             page.keyboard.press('Escape')
-            advance_until(page, 'PLAY', 700)
+            advance_until(page, r'^▶  (PLAY|CONTINUE)$', 700)
             page.keyboard.press('Shift+Tab')
             page.keyboard.press('Enter')
             advance_until(page, '^CLICK TO BOARD$', 1000)
@@ -300,6 +305,15 @@ def run(out):
             press_label(page, '^Paint$')
             advance_until(page, '^Equipped$', 650)
             page.screenshot(path=out / 'garage-paint.png')
+            press_label(page, '^Mint Enamel$')
+            advance_until(page, '^Clear station 6$', 650)
+            advance_until(page, 'Or buy .*120 gold$', 650)
+            page.screenshot(path=out / 'garage-paint-locked.png')
+            press_label(page, '^Endless paint$')
+            advance_until(page, '^Endless gold$', 650)
+            press_label(page, '^Aurora Limited$')
+            advance_until(page, '^Wave 3 .*510 gold$', 650)
+            page.screenshot(path=out / 'garage-endless-paint.png')
             context.close()
             checks.append('the garage equips an unlocked vehicle and stores the choice')
 
@@ -371,6 +385,21 @@ def run(out):
             advance_until(page, '^轻点载具上客$', 700)
             context.close()
             checks.append('Chinese touch pause uses pedal instructions and returns to boarding')
+
+            context, page = open_page(1, touch=True, lang='zh', viewport=(390, 844))
+            advance_until(page, '^轻点载具上客$', 1000)
+            page.screenshot(path=out / 'portrait-boarding-zh.png')
+            page.keyboard.press('p')
+            advance_until(page, '^已暂停$', 700)
+            press_label(page, '^计分说明$', True)
+            advance_until(page, '^本站怎么得分$', 700)
+            page.screenshot(path=out / 'portrait-score-guide-zh.png')
+            press_label(page, '^✕$', True)
+            advance_until(page, '^已暂停$', 700)
+            press_label(page, '^✕$', True)
+            advance_until(page, '^轻点载具上客$', 700)
+            context.close()
+            checks.append('portrait touch boarding and nested score guide remain operable')
             browser.close()
     finally:
         child.terminate()

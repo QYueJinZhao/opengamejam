@@ -681,7 +681,9 @@ test('Poki controls follow the painted screen, unlock progressively and fit the 
   assert.equal(ui.acceptsInput(world, 'play', 'pause'), false);
   paint({ modal: 'pause', viewScale: 0.5 });
   assert.ok(!ui.hitboxes.some(b => ['depart', 'pick_loadout_slot', 'crouch'].includes(b.id)));
-  assert.equal(ui.hitTest(640, 160)?.id, 'close_modal');
+  const resume = ui.hitboxes.find(b => b.focusKey === 'resume');
+  assert.equal(ui.hitTest(640 + (resume.x + resume.w / 2 - 640) * ui.panelScale,
+    360 + (resume.y + resume.h / 2 - 360) * ui.panelScale)?.id, 'close_modal');
   assert.equal(ui.hitTest(go.x + go.w / 2, go.y + go.h / 2), null);
   paint();
   world.depart();

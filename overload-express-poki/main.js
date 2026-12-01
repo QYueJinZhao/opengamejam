@@ -107,7 +107,7 @@ function screenToVirtual(sx, sy) {
       platform.refreshMetrics();
     }
   }
-  computeViewport();
+  // Translate against the painted frame. A pointer can switch input mode before redraw.
   return { vx: (sx - viewOffX) / viewScale, vy: (sy - viewOffY) / viewScale };
 }
 
@@ -263,7 +263,7 @@ async function handleTapButton(box) {
       openMenu('pause');
       break;
     case 'score_guide':
-      if (uiMode === 'play') openMenu('score_guide');
+      openMenu('score_guide');
       break;
     case 'play_now': {
       playerAction();
