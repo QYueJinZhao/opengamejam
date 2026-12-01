@@ -1,0 +1,14 @@
+{
+  "server": {
+    "host": "82.157.43.206",
+    "user": "root",
+    "sshPort": 22,
+    "sshKnownHostsPath": "deploy/ssh_known_hosts"
+  },
+  "frontend": {
+    "distPath": "dist",
+    "remoteRoot": "/opt/overload-express-3d",
+    "publicPath": "/overload-express-3d/",
+    "nginxConfigPath": "/etc/nginx/public-apps.d/overload-express-3d.conf"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "char_commuter.glb": {
+    "sha256": "adbaa20c5c82ad1c660463abda81af76aa424b6a3157833b0113271d8584e33c",
+    "bytes": 334144,
+    "meshes": 1,
+    "triangles": 1780,
+    "animations": [
+      "anim_idle",
+      "anim_run"
+    ]
+  },
+  "npc_sacred_cow.glb": {
+    "sha256": "9043bb4a0a8ecd579eda0fc5e9d6f5bdad1f451e6640b07a29649c88043b9e29",
+    "bytes": 29856,
+    "meshes": 1,
+    "triangles": 1199,
+    "animations": []
+  },
+  "street_kit.glb": {
+    "sha256": "ba91fc106d06e0066aa39a4b0eb773033534e3671a435cde88e087d20a0487e6",
+    "bytes": 146884,
+    "meshes": 11,
+    "triangles": 3213,
+    "animations": []
+  },
+  "track_kit.glb": {
+    "sha256": "8a6b828fc644cf46f1658729c95812db0df4e24ccf401ce5fd14061816c82cf0",
+    "bytes": 148820,
+    "meshes": 10,
+    "triangles": 3933,
+    "animations": []
+  },
+  "veh_escooter.glb": {
+    "sha256": "ff3441999a1bd13cf61627cd45971624f37c55633a6531fe44e742a8de694a55",
+    "bytes": 33828,
+    "meshes": 3,
+    "triangles": 2406,
+    "animations": []
+  },
+  "veh_moto.glb": {
+    "sha256": "17a0d712ff1fa431a291bf32c3a4959bd637d0f9771ac79ff962e3640be323bf",
+    "bytes": 38752,
+    "meshes": 3,
+    "triangles": 1555,
+    "animations": []
+  },
+  "veh_pickup.glb": {
+    "sha256": "6a72239aa5e6b2b220cc8a8d95482118a0a11474cebaf1739a82e4dcb3fbc9d3",
+    "bytes": 46944,
+    "meshes": 5,
+    "triangles": 2312,
+    "animations": []
+  },
+  "veh_tuktuk.glb": {
+    "sha256": "3a2c887e14cfe14230b951be1a80bcacf5ae0966cd567d75c5ee3d328d1fdee8",
+    "bytes": 44920,
+    "meshes": 4,
+    "triangles": 2128,
+    "animations": []
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "overload-express-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Overload Express 3D - Indian overload greed runner (Poki web, Three.js)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/physics.test.mjs tests/collision.test.mjs tests/track.test.mjs tests/balance.test.mjs",
+    "smoke": "node tests/smoke_browser.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^23.11.1",
+    "vite": "^6.0.7"
+  }
+}
