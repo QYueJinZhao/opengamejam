@@ -122,6 +122,18 @@ export class Renderer {
     if (world.phase === 'building' && uiState.tab === 'cargo' && uiState.hoverWorld && uiState.selectedBlock) {
       this._drawGhostBlock(ctx, BLOCKS[uiState.selectedBlock], uiState.hoverWorld.x, uiState.hoverWorld.y, uiState.blockAngle);
     }
+    // Clean, zero-clutter bobbing drop cue until the player places their first block
+    if (world.phase === 'building' && uiState.tab === 'cargo' && world.cargoBodies.length === 0) {
+      const c = world.vehicleCenter();
+      const bob = Math.sin(world.time * 5) * 6;
+      ctx.save();
+      ctx.font = `900 16px ${FONT}`; ctx.textAlign = 'center';
+      ctx.lineWidth = 4; ctx.strokeStyle = INK;
+      ctx.strokeText('点这里放货 ↓', c.x, c.y - 108 + bob);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillText('点这里放货 ↓', c.x, c.y - 108 + bob);
+      ctx.restore();
+    }
 
     for (const s of this.sparks) {
       ctx.save(); ctx.globalAlpha = Math.min(1, s.life / 0.2);
@@ -304,7 +316,7 @@ export class Renderer {
       ctx.save();
       ctx.translate(b.position.x, b.position.y);
       ctx.rotate(b.angle);
-      if (m.id === 'wood') {
+      if (m.kind === 'frame') {
         ctx.fillStyle = m.color; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
         ctx.beginPath(); ctx.roundRect(-half, -half, half * 2, half * 2, 4); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = '#92400E'; ctx.lineWidth = 2.5;
@@ -313,21 +325,14 @@ export class Renderer {
         for (const sx of [-half + 6, half - 6]) for (const sy of [-half + 6, half - 6]) {
           ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fill();
         }
-      } else if (m.id === 'iron') {
-        ctx.fillStyle = m.color; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.roundRect(-half, -half, half * 2, half * 2, 3); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#94A3B8'; ctx.fillRect(-half + 5, -half + 5, half * 2 - 10, half * 2 - 10);
-        ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
-        ctx.strokeRect(-half + 5, -half + 5, half * 2 - 10, half * 2 - 10);
       } else if (m.kind === 'engine') {
-        const vibe = world.phase === 'running' ? Math.sin(world.time * (m.id === 'engine_v8' ? 42 : 28)) * 1.6 : 0;
+        const vibe = world.phase === 'running' ? Math.sin(world.time * 38) * 1.6 : 0;
         ctx.translate(0, vibe);
         ctx.fillStyle = m.color; ctx.strokeStyle = INK; ctx.lineWidth = 2.8;
         ctx.beginPath(); ctx.roundRect(-half, -half, half * 2, half * 2, 6); ctx.fill(); ctx.stroke();
-        // Pistons / V8 blower badge
         ctx.fillStyle = '#1E293B'; ctx.fillRect(-12, -12, 24, 14);
         ctx.fillStyle = m.trim; ctx.font = `900 10px ${FONT}`; ctx.textAlign = 'center';
-        ctx.fillText(m.id === 'engine_v8' ? 'V8' : 'ENG', 0, 12);
+        ctx.fillText('V8', 0, 12);
       } else if (m.kind === 'rocket') {
         // Exhaust flame when firing!
         if (world.rocketFiring && b.fuel > 0) {
@@ -444,17 +449,14 @@ export class Renderer {
     const aboard = world.aboardBlocks().length;
     const score = world.phase === 'arrived' ? world.score : world.computeScore();
     const prog = Math.round(Math.max(0, Math.min(100, (center.x / world.track.finishX) * 100)));
-    const eng = world.engineStats();
 
-    this._btn(ctx, 'noop', 14, 14, 156, 42, `★ ${score} · 货 ${aboard} · 马力 ${eng.power.toFixed(1)}`, '#FFFBEB', INK);
-    this._btn(ctx, 'next_track', 178, 14, 134, 42, `🗺 ${world.track.name}`, '#E0F2FE', INK);
-    if (world.phase === 'building') {
-      this._btn(ctx, 'next_preset', 320, 14, 122, 42, `🔧 ${PRESETS[world.presetIndex].name}`, '#FEF3C7', INK);
-    }
+    // Minimal 1-row top HUD: Score + Track + Progress + Retry
+    this._btn(ctx, 'noop', 16, 14, 134, 42, `★ ${score} · 货 ${aboard}`, '#FFFBEB', INK);
+    this._btn(ctx, 'next_track', 160, 14, 152, 42, world.track.name, '#E0F2FE', INK);
 
-    const barW = Math.min(240, W - 620);
+    const barW = Math.min(240, W - 470);
     if (barW > 70) {
-      const bx = W - barW - 140;
+      const bx = W - barW - 134;
       ctx.save();
       ctx.fillStyle = '#334155'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.roundRect(bx, 27, barW, 14, 7); ctx.fill(); ctx.stroke();
@@ -462,59 +464,67 @@ export class Renderer {
       ctx.beginPath(); ctx.roundRect(bx + 2, 29, Math.max(12, (barW - 4) * prog / 100), 10, 5); ctx.fill();
       ctx.restore();
     }
-    this._btn(ctx, 'retry', W - 120, 14, 106, 42, '↻ 重来 [R]', '#FEE2E2', '#991B1B');
+    this._btn(ctx, 'retry', W - 118, 14, 102, 42, '↻ 重来', '#FEE2E2', '#991B1B');
 
     if (world.phase === 'building') {
-      const dockY = H - 82;
-      // Mode toggle tabs right above dock
-      this._btn(ctx, 'tab_build', 16, dockY - 46, 112, 38, '🔧 拼装车体', uiState.tab === 'build' ? '#FACC15' : '#F1F5F9', INK, uiState.tab === 'build');
-      this._btn(ctx, 'tab_cargo', 136, dockY - 46, 112, 38, '📦 堆放货物', uiState.tab === 'cargo' ? '#38BDF8' : '#F1F5F9', INK, uiState.tab === 'cargo');
+      const dockY = H - 78;
+      const inBuild = uiState.tab === 'build' && world.track.allowBuild;
+      const items = inBuild ? world.track.unlockedParts : world.track.unlockedBlocks;
+      const bw = 88, gap = 8;
+      const modeBtnW = world.track.allowBuild ? 92 : 0;
+      const totalW = items.length * (bw + gap) + (modeBtnW ? modeBtnW + gap : 0) + 148;
+      let curX = Math.max(16, (W - totalW) / 2);
 
-      const items = uiState.tab === 'build' ? PART_ORDER : BLOCK_ORDER;
-      const bw = 82, gap = 7;
-      const startX = 16;
-      items.forEach((id, i) => {
-        const meta = uiState.tab === 'build' ? PARTS[id] : BLOCKS[id];
-        const active = uiState.tab === 'build' ? uiState.selectedPart === id : uiState.selectedBlock === id;
-        this._btn(ctx, (uiState.tab === 'build' ? 'part_' : 'pick_') + id, startX + i * (bw + gap), dockY, bw, 62,
+      if (world.track.allowBuild) {
+        this._btn(ctx, inBuild ? 'tab_cargo' : 'tab_build', curX, dockY, modeBtnW, 58,
+          inBuild ? '← 放货' : '🔧 改车', inBuild ? '#38BDF8' : '#FEF3C7', INK);
+        curX += modeBtnW + gap;
+      }
+
+      items.forEach((id) => {
+        const meta = inBuild ? PARTS[id] : BLOCKS[id];
+        const active = inBuild ? uiState.selectedPart === id : uiState.selectedBlock === id;
+        this._btn(ctx, (inBuild ? 'part_' : 'pick_') + id, curX, dockY, bw, 58,
           meta.name, meta.color, INK, active);
+        curX += bw + gap;
       });
-      this._btn(ctx, 'depart', W - 156, dockY, 140, 62, '▶ 发车 [空格]', '#22C55E', '#FFFFFF');
 
-      const hint = uiState.tab === 'build'
-        ? '左键点网格装零件 · 右键拆零件 · 记得装【引擎 + 轮子】 · 切【堆放货物】装奇葩货！'
-        : '点击车上方投放刚体货物 · Q/E 旋转角度 · 按 [空格] 发车 · [Shift] 点燃煤气火箭！';
-      ctx.save();
-      ctx.fillStyle = 'rgba(15,23,42,0.78)';
-      ctx.beginPath(); ctx.roundRect(W / 2 - 270, 66, 540, 28, 14); ctx.fill();
-      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center';
-      ctx.fillText(hint, W / 2, 84);
-      ctx.restore();
+      const pulse = !inBuild && world.cargoBodies.length > 0 ? Math.sin(world.time * 7) * 2 : 0;
+      this._btn(ctx, 'depart', curX + 4, dockY - pulse, 142, 58 + pulse * 2, '▶ 发车 [空格]', '#22C55E', '#FFFFFF');
+
+      if (inBuild) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15,23,42,0.72)';
+        ctx.beginPath(); ctx.roundRect(W / 2 - 135, 66, 270, 26, 13); ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center';
+        ctx.fillText('左键装零件 · 右键拆零件', W / 2, 83);
+        ctx.restore();
+      }
     } else if (world.phase === 'running') {
       const fuel = world.rocketFuelRatio();
       ctx.save();
-      ctx.fillStyle = 'rgba(15,23,42,0.76)';
-      ctx.beginPath(); ctx.roundRect(W / 2 - 230, H - 46, 460, 30, 15); ctx.fill();
+      ctx.fillStyle = 'rgba(15,23,42,0.72)';
+      ctx.beginPath(); ctx.roundRect(W / 2 - 180, H - 44, 360, 28, 14); ctx.fill();
       ctx.fillStyle = '#FEF08A'; ctx.font = `800 13px ${FONT}`; ctx.textAlign = 'center';
-      const rocketTip = fuel > 0 ? ` · Shift 火箭(${Math.round(fuel * 100)}%)` : '';
-      ctx.fillText(`D/→ 油门 · A/← 刹车 · W/空格 跳跃${rocketTip} · 进度 ${prog}%`, W / 2, H - 26);
+      const rocketTip = fuel > 0 ? ' · Shift 火箭' : '';
+      ctx.fillText(`D 油门 · A 刹车 · 空格 跳${rocketTip}`, W / 2, H - 25);
       ctx.restore();
     } else if (world.phase === 'crashed' || world.phase === 'arrived') {
       const win = world.phase === 'arrived';
-      const mw = 430, mh = 220, mx = (W - mw) / 2, my = (H - mh) / 2;
+      const mw = 400, mh = 204, mx = (W - mw) / 2, my = (H - mh) / 2;
       ctx.save();
       ctx.fillStyle = 'rgba(15,23,42,0.55)'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#FFFBEB'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 18); ctx.fill(); ctx.stroke();
       ctx.fillStyle = win ? '#15803D' : '#B91C1C';
-      ctx.beginPath(); ctx.roundRect(mx + 2, my + 2, mw - 4, 54, [15, 15, 0, 0]); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(mx + 2, my + 2, mw - 4, 52, [15, 15, 0, 0]); ctx.fill();
       ctx.fillStyle = '#FFFFFF'; ctx.font = `900 24px ${FONT}`; ctx.textAlign = 'center';
-      ctx.fillText(world.flyingFinish ? '飞人绝杀冲线!!' : win ? '魔改车送达成功!!' : '彻底散架掉坑啦!', W / 2, my + 38);
+      ctx.fillText(world.flyingFinish ? '飞人绝杀冲线!!' : win ? '送达成功!' : '翻车散架啦!', W / 2, my + 36);
       ctx.fillStyle = INK; ctx.font = `900 18px ${FONT}`;
-      ctx.fillText(win ? `得分 ${world.score} · 送达 ${aboard} 件 · 断焊 ${world.weldsBroken} 处` : `跑到 ${prog}% · 断焊 ${world.weldsBroken} 处 · 甩飞 ${world.maxFlingMeters} 米`, W / 2, my + 106);
+      ctx.fillText(win ? `得分 ${world.score} · 送达 ${aboard} 件` : `跑到 ${prog}% · 甩飞 ${world.maxFlingMeters} 米`, W / 2, my + 98);
       ctx.restore();
-      this._btn(ctx, 'retry', mx + 24, my + 144, 184, 52, '↻ 原车重来 [空格]', '#FACC15', INK);
-      this._btn(ctx, 'next_track', mx + 222, my + 144, 184, 52, '▶ 下一关', '#22C55E', '#FFFFFF');
+      this._btn(ctx, 'retry', mx + 22, my + 132, 170, 50, '↻ 重来 [空格]', '#FACC15', INK);
+      this._btn(ctx, 'next_track', mx + 208, my + 132, 170, 50, '▶ 下一关', '#22C55E', '#FFFFFF');
     }
   }
 }

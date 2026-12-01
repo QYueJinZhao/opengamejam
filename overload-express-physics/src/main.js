@@ -1,21 +1,16 @@
 import { PhysicsWorld } from './physics_world.js';
 import { Renderer } from './renderer.js';
 import { SoundFX } from './audio.js';
-import { PART_ORDER, BLOCK_ORDER, PRESETS, TRACKS } from './config.js';
+import { PRESETS, TRACKS } from './config.js';
 
 const canvas = document.getElementById('stage');
 const world = new PhysicsWorld(0, 0);
 const renderer = new Renderer(canvas);
 const sfx = new SoundFX();
 
-// Starter sample cargo so the custom grid vehicle looks fun right away!
-const c0 = world.vehicleCenter();
-world.spawnBlock('cube', c0.x - 20, c0.y - 60);
-world.spawnBlock('cake', c0.x + 22, c0.y - 72);
-
 const uiState = {
-  tab: 'build',        // 'build' | 'cargo'
-  selectedPart: 'wood',
+  tab: 'cargo',        // Default directly to clean Cargo view (no grid clutter on first screen!)
+  selectedPart: 'frame',
   selectedBlock: 'cube',
   blockAngle: 0,
   hoverWorld: null,
@@ -41,8 +36,12 @@ window.addEventListener('keydown', (e) => {
   if ((e.code === 'KeyW' || e.code === 'ArrowUp') && world.phase === 'running') jumpQueued = true;
   if (world.phase === 'building' && e.code.startsWith('Digit')) {
     const idx = parseInt(e.code.slice(5), 10) - 1;
-    if (uiState.tab === 'build' && idx >= 0 && idx < PART_ORDER.length) uiState.selectedPart = PART_ORDER[idx];
-    if (uiState.tab === 'cargo' && idx >= 0 && idx < BLOCK_ORDER.length) uiState.selectedBlock = BLOCK_ORDER[idx];
+    const inBuild = uiState.tab === 'build' && world.track.allowBuild;
+    const choices = inBuild ? world.track.unlockedParts : world.track.unlockedBlocks;
+    if (idx >= 0 && idx < choices.length) {
+      if (inBuild) uiState.selectedPart = choices[idx];
+      else uiState.selectedBlock = choices[idx];
+    }
   }
 });
 
@@ -76,7 +75,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (world.phase !== 'building') return;
   const pt = renderer.screenToWorld(sx, sy);
 
-  if (uiState.tab === 'build') {
+  if (uiState.tab === 'build' && world.track.allowBuild) {
+    if (!world.track.unlockedParts.includes(uiState.selectedPart)) return;
     const cell = world.worldToCell(pt.x, pt.y);
     if (!cell) return;
     if (e.button === 2) {
@@ -85,6 +85,7 @@ canvas.addEventListener('pointerdown', (e) => {
       if (world.setGridPart(cell.c, cell.r, uiState.selectedPart)) sfx.place();
     }
   } else {
+    if (!world.track.unlockedBlocks.includes(uiState.selectedBlock)) return;
     const maxY = world.groundY(pt.x) - 26;
     if (world.spawnBlock(uiState.selectedBlock, pt.x, Math.min(pt.y, maxY), uiState.blockAngle)) sfx.place();
   }
@@ -92,13 +93,18 @@ canvas.addEventListener('pointerdown', (e) => {
 
 function handleButton(id) {
   if (id === 'noop') return;
-  if (id === 'tab_build') { uiState.tab = 'build'; return; }
+  if (id === 'tab_build') { if (world.track.allowBuild) uiState.tab = 'build'; return; }
   if (id === 'tab_cargo') { uiState.tab = 'cargo'; return; }
   if (id === 'depart') { world.depart(); sfx.chime(); return; }
   if (id === 'retry') { world.load(world.trackIndex, true); return; }
   if (id === 'next_track') {
+    const nextIdx = (world.trackIndex + 1) % TRACKS.length;
     world.savedCargo = [];
-    world.load((world.trackIndex + 1) % TRACKS.length, false);
+    world.loadPreset(TRACKS[nextIdx].presetIndex || 0, false);
+    world.load(nextIdx, false);
+    uiState.tab = 'cargo';
+    uiState.selectedPart = world.track.unlockedParts[0];
+    uiState.selectedBlock = world.track.unlockedBlocks[0];
     return;
   }
   if (id === 'next_preset') {
