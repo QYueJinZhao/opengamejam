@@ -1,36 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PhysicsWorld } from '../src/physics_world.js';
-import { VEHICLE_ORDER } from '../src/config.js';
 
-test('true wheel-driven rigid body accelerates forward and suspends real block weight', () => {
-  const w = new PhysicsWorld(0, 'scooter');
-  for (let i = 0; i < 40; i++) w.step(1 / 60);
-  const emptyY = w.chassis.position.y;
-  // Drop a heavy fridge directly onto the chassis and verify real suspension sag
-  w.spawnBlock('fridge', w.chassis.position.x, w.chassis.position.y - 65);
-  for (let i = 0; i < 80; i++) w.step(1 / 60);
-  assert.ok(w.chassis.position.y > emptyY + 1.5, `Fridge compresses suspension (${emptyY.toFixed(1)} -> ${w.chassis.position.y.toFixed(1)})`);
-
+test('modular snap-grid vehicle drives via real engine power and fails to drive without an engine', () => {
+  const w = new PhysicsWorld(0, 0); // starter preset has 1 mini engine + 2 small wheels
+  assert.ok(w.engineStats().power >= 1.0);
   assert.ok(w.depart());
-  const startX = w.chassis.position.x;
+  const startX = w.vehicleCenter().x;
   for (let i = 0; i < 120; i++) w.step(1 / 60, { drive: 1 });
-  assert.ok(w.chassis.position.x > startX + 350, `Driven wheels propel vehicle forward (${w.chassis.position.x - startX})`);
+  assert.ok(w.vehicleCenter().x > startX + 300, `Engine-powered wheels propel vehicle (${w.vehicleCenter().x - startX})`);
+
+  // Remove the engine from cell (4,2) -> wheels receive zero motor drive!
+  const noEng = new PhysicsWorld(0, 0);
+  noEng.setGridPart(4, 2, 'wood');
+  assert.equal(noEng.engineStats().power, 0);
+  noEng.depart();
+  const nx0 = noEng.vehicleCenter().x;
+  for (let i = 0; i < 60; i++) noEng.step(1 / 60, { drive: 1 });
+  assert.ok(Math.abs(noEng.vehicleCenter().x - nx0) < 35, 'No engine means no wheel propulsion');
 });
 
-test('all 4 vehicles have distinct physical chassis sizes and wheelbases', () => {
-  const widths = VEHICLE_ORDER.map(id => new PhysicsWorld(0, id).vehicle.chassisW);
-  for (let i = 1; i < widths.length; i++) {
-    assert.ok(widths[i] > widths[i - 1], `Vehicle widths strictly ascend: ${widths}`);
-  }
-});
-
-test('crash detaches real wheel suspension constraints for physical break-apart', () => {
-  const w = new PhysicsWorld(0, 'moto');
+test('gas rocket thruster applies real forward propulsion and consumes fuel', () => {
+  const w = new PhysicsWorld(0, 2); // rocket_rig preset
+  const fuelBefore = w.rocketFuelRatio();
+  assert.equal(fuelBefore, 1);
   w.depart();
-  assert.equal(w.suspConstraints.length, 6);
-  w.triggerCrash();
-  assert.equal(w.phase, 'crashed');
-  assert.equal(w.wheelsDetached, true);
-  assert.equal(w.suspConstraints.length, 0);
+  const x0 = w.vehicleCenter().x;
+  for (let i = 0; i < 90; i++) w.step(1 / 60, { drive: 0, rocket: true });
+  assert.ok(w.vehicleCenter().x > x0 + 260, `Rocket propels vehicle forward (${w.vehicleCenter().x - x0})`);
+  assert.ok(w.rocketFuelRatio() < fuelBefore, 'Rocket consumes fuel');
+});
+
+test('V8 beast preset has higher engine power and stronger iron welds than starter', () => {
+  const starter = new PhysicsWorld(0, 0);
+  const v8 = new PhysicsWorld(0, 1);
+  assert.ok(v8.engineStats().power > starter.engineStats().power * 3);
+  const avgStrength = (world) => world.weldLinks.reduce((s, l) => s + l.strength, 0) / world.weldLinks.length;
+  assert.ok(avgStrength(v8) > avgStrength(starter), 'Iron/V8 welds are stronger than wood welds');
 });
