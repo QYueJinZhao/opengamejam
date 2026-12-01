@@ -1,0 +1,17 @@
+{
+  "name": "overload-express-physics",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/physics.test.mjs",
+    "dev": "npx serve . -l 4173"
+  },
+  "dependencies": {
+    "matter-js": "^0.20.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

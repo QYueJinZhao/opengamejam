@@ -1,0 +1,16 @@
+{
+  "server": {
+    "host": "82.157.43.206",
+    "user": "root",
+    "sshPort": 22,
+    "sshKeyPath": "C:/UGit/MyCodex/config/txyFree.pem",
+    "sshKnownHostsPath": "C:/Users/ASUS/.ssh/known_hosts"
+  },
+  "frontend": {
+    "remoteRoot": "/opt/overload-express-physics",
+    "publicPath": "/overload-express-physics/",
+    "publicUrl": "http://82.157.43.206/overload-express-physics/",
+    "nginxLocationFile": "/etc/nginx/public-apps.d/overload-express-physics.conf",
+    "nginxParentFile": "/etc/nginx/sites-enabled/public-apps-frontend"
+  }
+}

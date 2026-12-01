@@ -1,0 +1,31 @@
+# 超载特快 · 真刚体物理版
+
+独立 Matter.js 原型，包含四种载具、六种积木货物与三条赛道。车辆和货物由刚体接触、悬挂约束和车轮驱动参与模拟。
+
+## 操作
+
+点击车顶上方投放货物，底部切换货物或撤回。顶部切换赛道与车型。空格发车，`D / →` 加速，`A / ←` 刹车与压头，`W / 空格` 跳跃，`R` 重来。
+
+## 开发与验收
+
+```powershell
+npm ci
+npm test
+npm run build
+```
+
+`dist` 是静态发布目录，运行不需要外部脚本或业务 API。配置在 `src/config.js`，物理求解、显示和输入各自独立。
+
+## 发布
+
+访问地址为 `http://82.157.43.206/overload-express-physics/`，与 Poki 版本使用独立目录和路由。主机、密钥路径与发布路径见 `deploy/remote-deploy.json`，私钥仅由 SSH 消费。
+
+提交本目录改动后执行以下步骤，使用本次独占的验收目录。
+
+```powershell
+python deploy/deploy.py prepare --out <任务目录>/release
+python deploy/deploy.py publish --out <任务目录>/release --dry-run
+python deploy/deploy.py publish --out <任务目录>/release
+```
+
+准备阶段运行测试与构建，冻结源码和产物指纹。发布阶段使用固定主机公钥校验，先验证候选包，再切换版本并检查 Nginx 与公网文件。失败时恢复前一版本和本项目路由；首次发布失败时撤回本项目入口。每次发布保留独立版本、前一状态和验收回执。
