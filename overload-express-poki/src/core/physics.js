@@ -1,4 +1,4 @@
-import { vehicleById, vehicleSeatGap } from './vehicles.js';
+import { vehicleById } from './vehicles.js';
 // Fixed-step rider, train, and route simulation shared by the web modes.
 import { COIN_TYPES, assignRouteCoins, routeCoinBudget } from './coins.js';
 import { trackProfile } from './terrain.js';
@@ -33,7 +33,8 @@ const CROUCH_REBOUND_DAMPING = 4.6;
 const FALL_MAX_SPEED_X = 180;
 const FALL_REST_TIME = 0.72;
 const SHOULDER_RISE = 18 * RIDER_SCALE;
-const ON_TIME_POINTS = 20;
+export const ON_TIME_POINTS = 20;
+const ON_TIME_FULL_MARGIN = 6;
 const MAX_BOARD_HEIGHT = 550;
 const gravityFor = level => level.lowGravity ? 560 : 760;
 
@@ -251,7 +252,7 @@ function resolvePartPair(A, aPart, B, bPart, isLast) {
   }
 }
 
-function projectTrainSurface(point, spec, part, out, gap = null, vehicle = TRAIN) {
+function projectTrainSurface(point, spec, part, out, vehicle = TRAIN) {
   const x = point.x, y = point.y, r = part === 0 ? spec.r0 : spec.r1;
   const L = -vehicle.halfW;
   const R = vehicle.halfW;
@@ -262,7 +263,7 @@ function projectTrainSurface(point, spec, part, out, gap = null, vehicle = TRAIN
   let nx = 0;
   let ny = 0;
 
-  if (!(gap && x > gap.minX + r && x < gap.maxX - r) && x > L - r && x < R + r && y > T - r && y < B + r) {
+  if (x > L - r && x < R + r && y > T - r && y < B + r) {
     const penTop = y - (T - r);
     const penLeft = x - (L - r);
     const penRight = (R + r) - x;
@@ -325,11 +326,8 @@ export class World {
     this.reset();
   }
 
-  get roofGap() {
-    return vehicleSeatGap(this.vehicle, this.level);
-  }
+  _ep(e) { this.events.push(e); }
 
-  _ep(e){this.events.push(e);}
   reset() {
     this._indexDirty = true;
     this.phase = 'loading';
@@ -420,7 +418,7 @@ export class World {
     this.flatSumoDeparture = false;
     this.droveThisRun = false;
     this.drivingTime = 0;
-    this.suspension = new TrainSuspension(this.track, this.trainX, this.vehicle, this.vehicle.id ? this.roofGap : null);
+    this.suspension = new TrainSuspension(this.track, this.trainX, this.vehicle);
     this.driveInput = 0;
     this.jumpBufferedUntil = -Infinity;
     this.jumpHeld = false;
@@ -428,15 +426,20 @@ export class World {
     this.lastRailSupportAt = -Infinity;
     this.ollieUsed = false;
     this.ollieBoardedSkywalk = false;
-    this.departureLayout = null;
     this.gripImpact = null;
     this.hardBraking = false;
     for (const rider of this.people || EMPTY_EVENTS) rider.gripImpact = null;
     this.rampFlight = null;
     this.airLift = 0;
     this.cratesBroken = 0;
+    this.stuntPoints = 0;
+    this.stuntTime = 0;
+    this.lastStuntX = -Infinity;
+    this.crouchStartedAt = Infinity;
+    this.departureSetup = null;
     this.onTime = false;
     this.onTimeBonus = 0;
+    this.departureCrewPoints = 0;
     this.terminalBrakeHeld = false;
     this.toyStreak = 0;
     this.lastToyAt = -Infinity;
@@ -488,6 +491,7 @@ export class World {
     if (duck === this.crouching) return;
     if (this.phase === _S0) this._ep({ type: duck ? 'duck' : 'duckRelease' });
     this.crouching = duck;
+    this.crouchStartedAt = duck ? this.time : Infinity;
   }
 
   crouchAt(time, spec = TYPE_MAP.thin) {
@@ -564,6 +568,26 @@ export class World {
 
   get arrivalDeadline() {
     return this.level.onTimeTarget ?? Math.round(this.level.distance / (this.level.maxSpeed * 0.96) + 3);
+  }
+
+  get timedRun() {
+    return _mx(0, this.runTime - this.stuntTime);
+  }
+
+  onTimePointsAt(elapsed) {
+    const margin = this.arrivalDeadline - elapsed;
+    return margin < 0 ? 0 : _rd(_mx(1, _mn(ON_TIME_POINTS, margin * ON_TIME_POINTS / ON_TIME_FULL_MARGIN)));
+  }
+
+  get projectedOnTimeBonus() {
+    if (this.phase !== _S0) return this.onTimeBonus;
+    const remaining = _mx(0, 1 - this.trainX / this.level.distance);
+    const pace = _mx(0, this.arrivalDeadline - ON_TIME_FULL_MARGIN - 1.25);
+    return this.onTimePointsAt(this.timedRun + remaining * pace);
+  }
+
+  get pendingMailPoints() {
+    return this.mailbags.reduce((points, bag) => points + (bag.state === 'aboard' ? MAIL_SCORE : 0), 0);
   }
 
   drivingCue() {
@@ -805,7 +829,7 @@ export class World {
         if (!reaches) continue;
         m.carrier = p.id;
         m.state = 'aboard';
-        this._ep({ type: 'mailCatch', x: p.p1.x, y: p.p1.y });
+        this._ep({ type: 'mailCatch', x: p.p1.x, y: p.p1.y, gain: MAIL_SCORE });
         break;
       }
       if (m.state === 'waiting' && dx < -this.vehicle.halfW - 50) {
@@ -875,9 +899,10 @@ export class World {
       for (let x = from; x <= to; x += 10) if (_ab(this.track.gradeAt(x)) > 0.04) return false;
       return _ab(this.track.gradeAt(to)) <= 0.04 &&
         !obstacles.some(t => from < t.x + t.len + 120 && to > t.x - 120) &&
-        !ramps.some(r => from < r.x + 280 && to > r.x - 80);
+        !ramps.some(r => from < r.x + 280 && to > r.x - 80) &&
+        !this.track.features.some(f => f.kind === 'gap' && from < f.x + f.len && to > f.x);
     };
-    const span = 264;
+    const span = authoredTrack ? 208 : 264;
     const addStairs = (from, to) => {
       for (let x = Math.round(from); x + span <= to; x += 60) {
         if (!clearSpan(x, x + span)) continue;
@@ -886,7 +911,8 @@ export class World {
           if (count <= 0) break;
           for (let n = 0; n < count; n++) {
             rings.push({ id: rid++, kind: 'stairs', tier, last: n === count - 1,
-              x: x + (tier - 1) * 38 + n * 28, y: this.vehicle.roofY - RIDE_HEIGHT - (36 + (tier - 1) * 40),
+              x: x + (tier - 1) * (authoredTrack ? 29 : 38) + n * (authoredTrack ? 22 : 28),
+              y: this.vehicle.roofY - RIDE_HEIGHT - (36 + (tier - 1) * 40),
               r: 10, value: 1, collected: false, popT: 0 });
           }
         }
@@ -896,6 +922,7 @@ export class World {
     const airCount = rings.length;
     if (lv.coinStairsX) addStairs(lv.coinStairsX, dist * 0.71);
     if (rings.length === airCount) addStairs(lv.mailX ? lv.mailX + 105 : 650, dist * 0.83);
+    if (authoredTrack && rings.length === airCount) addStairs(520, dist - 500);
     if (authoredTrack) {
       for (const ramp of ramps.slice(1)) {
         for (const [dx, dy, toy] of arc.slice(1)) {
@@ -903,14 +930,15 @@ export class World {
         }
       }
     }
+    const trailSpan = authoredTrack ? 184 : 232;
     const starts = (lv.coinRuns || EMPTY_EVENTS)
-      .filter(x => x >= 520 && x + 222 <= dist - 500 && clearSpan(x, x + 222));
+      .filter(x => x >= 520 && x + trailSpan <= dist - 500 && clearSpan(x, x + trailSpan));
     const fillTrail = (start, count) => {
       const limit = _mn(maxCount, rings.length + count);
       const guideRows = this.vehicle.id ? [34, 75, 132, 168] : [110, 144, 178];
       for (const [row, height] of guideRows.entries()) {
         for (let i = 0; i < 5 + row && rings.length < limit; i++) {
-          const x = start + i * 28 + row * 11, y = this.vehicle.roofY - height;
+          const x = start + i * (authoredTrack ? 21 : 28) + row * 11, y = this.vehicle.roofY - height;
           if (rings.some(coin => _ab(coin.x - x) < 21 && _ab(coin.y - y) < 21)) continue;
           rings.push({ id: rid++, kind: 'highTrail', tier: row + (this.vehicle.id ? 1 : 3), x, y, r: 10, value: 1,
             collected: false, popT: 0 });
@@ -921,8 +949,8 @@ export class World {
       fillTrail(starts[i], Math.ceil((maxCount - rings.length) / (starts.length - i)));
     }
     if (profile) {
-      for (let x = 600; x + 222 < dist - 500 && rings.length < maxCount; x += 136) {
-        if (clearSpan(x, x + 222)) fillTrail(x, maxCount - rings.length);
+      for (let x = 520; x + trailSpan < dist - 500 && rings.length < maxCount; x += 63) {
+        if (clearSpan(x, x + trailSpan)) fillTrail(x, maxCount - rings.length);
       }
     }
 
@@ -1078,20 +1106,14 @@ export class World {
   /** 根据当前选中角色，返回车顶/车门上的「乐高推荐磁吸卡槽」列表 */
   getLegoSlots(typeId = this.squadFilter) {
     if (!typeId || typeId === 'mix' || (this.level && this.level.strictQueue)) return [];
-    const gap = this.roofGap;
-    const inGap = (x) => Boolean(gap && x >= gap.minX - 10 && x <= gap.maxX + 10);
     const slots = [];
     const kW = this.vehicle.halfW / 265;
     if (typeId === _T1) {
       const xs = [_rd(182 * kW), _rd(78 * kW), _rd(-78 * kW), _rd(-182 * kW)];
       const tags = ['FRONT', 'SHIELD', 'BASE', 'TAIL'];
       for (let i = 0; i < xs.length; i++) {
-        if (inGap(xs[i])) continue;
         slots.push({ x: xs[i], y: this.vehicle.roofY - 19, w: 54, h: 36, tag: tags[i], color: _P4, kind: 'base' });
       }
-    } else if (typeId === _S4) {
-      if (gap) slots.push({ x: (gap.minX + gap.maxX) / 2, y: this.vehicle.roofY - 42,
-        w: 94, h: 34, tag: 'SPAN GAP', color: '#2DD4BF', kind: 'bridge' });
     } else if (typeId === _T0) {
       slots.push({ x: _rd(-118 * kW), y: this.vehicle.roofY - 58, w: 66, h: 30, tag: 'PARKOUR', color: _P2, kind: 'parkour' });
       slots.push({ x: 0, y: this.vehicle.roofY - 64, w: 66, h: 30, tag: 'JUMP ZONE', color: _P2, kind: 'parkour' });
@@ -1147,17 +1169,6 @@ export class World {
   }
 
   geckoLanding(x, y, moved) {
-    const gap = this.roofGap;
-    if (gap && x >= gap.minX && x <= gap.maxX && _ab(y - this.vehicle.roofY) < 55 &&
-        !this.people.some(p => p !== moved && !p.grabbed && p.geckoMode === 'span' && (p.flying || this.isGapSpan(p)))) {
-      let left, right;
-      for (const anchor of this.vehicleAnchors) {
-        if (anchor.kind !== 'roof') continue;
-        if (anchor.x < gap.minX) left = anchor;
-        if (anchor.x > gap.maxX) { right = anchor; break; }
-      }
-      if (left && right) return { x: (gap.minX + gap.maxX) / 2, y: this.vehicle.roofY - 17, geckoMode: 'span', links: [left, right] };
-    }
     if (y > this.vehicle.roofY - 7 || _ab(x) > this.vehicle.halfW) return null;
     // A brace needs one reachable end on each side of the drop.
     const nearest = [null, null];
@@ -1212,9 +1223,8 @@ export class World {
       if (typeId === _T1) return { x: cx, y: cy, blocked: true, warning: 'TOO HEAVY!', warningTarget: king.id };
       const kx = king.flying ? king.flyToX : king.p1.x;
       const dir = cx >= kx ? 1 : -1;
-      const gap = this.roofGap;
       const side = [48 * dir, -48 * dir, 78 * dir, -78 * dir].map(delta => kx + delta).find(x =>
-        _ab(x) < this.vehicle.halfW - 12 && (!gap || x < gap.minX || x > gap.maxX || this.people.some(p => this.isGapSpan(p))) &&
+        _ab(x) < this.vehicle.halfW - 12 &&
         !this.people.some(p => p !== moved && onTrain(p) &&
           _ab(x - (p.flying ? p.flyToX : p.p0.x)) < 25 && (p.flying ? p.flyToY : p.p0.y) > this.vehicle.roofY - 45));
       return { x: side ?? cx, y: side == null ? cy : this.vehicle.roofY - 12, blocked: side == null,
@@ -1264,14 +1274,6 @@ export class World {
     return best ? { x: best.x, y: best.y, slot: best } : null;
   }
 
-  /** Hover preview placement taboo warning (returns concise English warning or '') */
-  checkPlacementTaboo(cx, cy, typeId = this.squadFilter) {
-    if (!typeId || typeId === 'mix') return '';
-    const gap = this.roofGap;
-    if (gap && typeId !== _S4 && cx >= gap.minX && cx <= gap.maxX && !this.people.some(p => this.isGapSpan(p)) && cy < this.vehicle.roofY + 2) return 'NO GRIP ON GAP!';
-    return '';
-  }
-
   triggerJump() {
     if (this.phase !== _S0 || this.ollieUsed ||
         this.time - this.lastRailSupportAt > 0.12) return false;
@@ -1279,8 +1281,7 @@ export class World {
     this.lastJumpAt = this.time;
     this.ollieUsed = true;
     this.ollieBoardedSkywalk = false;
-    this.suspension.ollie();
-    this.tiltV = _mn(this.tiltV, -1.31);
+    this.tiltV = this.suspension.ollie(this.tiltV);
     this._ep({ type: 'jump' });
     return true;
   }
@@ -1360,11 +1361,6 @@ export class World {
     if (!TYPE_MAP[tid] || (!moved && !free && !this.canDeploy(tid))) return [];
     const snap = this.snapToLegoSlot(targetX, targetY, tid, moved);
     const x = snap?.x ?? targetX, y = snap?.y ?? targetY;
-    const gap = this.roofGap;
-    if (tid === _T1 && !snap?.shoulderPair && !snap?.support && gap && x >= gap.minX && x <= gap.maxX) {
-      return [{ typeId: tid, x, y, blocked: true, warning: 'TOO HEAVY!' }];
-    }
-    if (!snap?.blocked && this.checkPlacementTaboo(x, y, tid) === 'NO GRIP ON GAP!') return [];
     return [{ typeId: tid, x, y, ...snap, snapped: Boolean(snap) }];
   }
 
@@ -1446,17 +1442,18 @@ export class World {
       }
     }
     this.departCount = this.onBoardCount();
+    if (!this.level.isEndless) {
+      this.departureSetup = structuredClone({
+        station: this.level.id, vehicleId: this.vehicle.id, people: this.people.filter(onTrain),
+        nextPersonId: this.nextPersonId, populationLeft: this.populationLeft, slot: this.activeSlotIdx,
+      });
+    }
+    this.departureCrewPoints = this.stationScore().crew;
     this.flatSumoDeparture = Boolean(this.level.trackDecisions) &&
       this.people.filter(onTrain).every(p => p.typeId === _T1 && p.boardingLayer === 1);
     const st = this.massStats(this._stepStats);
     this.peakHeight = _mx(this.peakHeight, st.maxHeight);
     this.departSumoCount = this.people.filter(p => onTrain(p) && p.typeId === _T1).length;
-    this.departureLayout = structuredClone({
-      vehicleId: this.vehicle.id,
-      people: this.people.filter(onTrain), populationLeft: this.populationLeft,
-      nextPersonId: this.nextPersonId, activeSlotIdx: this.activeSlotIdx,
-      spawnedTotal: this.spawnedTotal, undoStack: this.undoStack,
-    });
     this.phase = 'running';
     this.undoStack.length = 0;
     this.lastLaunchTime = this.time || 0;
@@ -1464,20 +1461,31 @@ export class World {
     return true;
   }
 
-  restoreDepartureLayout(layout) {
-    if (!this.isBoardingPhase() || !layout) return false;
-    const { people, populationLeft, nextPersonId, activeSlotIdx, spawnedTotal, undoStack } = structuredClone(layout);
-    for (const rider of people) {
-      rider.spec = TYPE_MAP[rider.typeId];
-      rider.p0.ox = rider.p0.x;
-      rider.p0.oy = rider.p0.y;
-      rider.p1.ox = rider.p1.x;
-      rider.p1.oy = rider.p1.y;
+  restoreBoarding(setup) {
+    if (!setup || !this.isBoardingPhase() || setup.station !== this.level.id ||
+        setup.vehicleId !== this.vehicle.id || this.people.length) return false;
+    this.people = structuredClone(setup.people);
+    for (const p of this.people) {
+      p.spec = TYPE_MAP[p.typeId];
+      p.p0.ox = p.p0.x; p.p0.oy = p.p0.y;
+      p.p1.ox = p.p1.x; p.p1.oy = p.p1.y;
     }
-    Object.assign(this, { people, populationLeft, nextPersonId, spawnedTotal, undoStack });
-    this.selectLoadoutSlot(activeSlotIdx);
+    this.nextPersonId = setup.nextPersonId;
+    this.populationLeft = setup.populationLeft;
+    this.selectLoadoutSlot(setup.slot);
     this._indexDirty = true;
-    return this.depart();
+    return true;
+  }
+
+  clearBoarding() {
+    if (!this.isBoardingPhase() || this.grabbedPerson) return false;
+    for (const p of [...this.people, ...this.stationLine]) {
+      if (!p.boardingLocked) this.refundCrew(p);
+    }
+    this.people = this.people.filter(p => p.boardingLocked);
+    this.stationLine.length = this.undoStack.length = 0;
+    this._indexDirty = true;
+    return true;
   }
 
   finishFly(p) {
@@ -1495,7 +1503,7 @@ export class World {
       return;
     }
 
-    const horizontal = p.geckoMode === 'span' || p.geckoMode === 'tie';
+    const horizontal = p.geckoMode === 'tie';
     const safe = horizontal || p.seatPose
       ? { x: p.flyToX, y: p.flyToY }
       : this.pushOutOfTrain(p.flyToX, p.flyToY, p.spec.r0);
@@ -1533,6 +1541,9 @@ export class World {
       y: safe.y,
       grips: p.grips.length,
       typeId: p.typeId,
+      layer: onTrain(p) ? this.passengerLayer(p) : 0,
+      headX: p.p1.x,
+      headY: p.p1.y,
       scoreWeight: p.spec.scoreWeight,
       legoTag: p.legoTag || '',
       tabooTag: p.tabooTag || '',
@@ -1557,9 +1568,7 @@ export class World {
         this.legoSnapCount = (this.legoSnapCount || 0) + 1;
       }
     } else if (p.typeId === _S4) {
-      if (p.geckoMode === 'span') {
-        p.legoTag = 'GAP BRIDGED!';
-      } else if (p.geckoMode === 'tie') {
+      if (p.geckoMode === 'tie') {
         p.legoTag = 'CABLE LOCKED!';
       }
     } else if (p.typeId === _T3) {
@@ -1589,7 +1598,6 @@ export class World {
     const spec = p.spec;
     if (this.isBoardingPhase() && _ab(p.p0.x) > this.vehicle.halfW + spec.r0 + 22) return;
     const cands = [];
-    const gap = this.roofGap;
     if (p.seatPose) {
       const front = p.seatPose === 'nose';
       const mountX = front ? this.vehicle.halfW + this.vehicle.noseW * 0.70 : -this.vehicle.halfW - this.vehicle.tailW * 0.88;
@@ -1604,19 +1612,15 @@ export class World {
       return;
     }
     if (p.geckoLinks?.length === 2) {
-      const span = p.geckoMode === 'span';
       p.grips = p.geckoLinks.map((link, i) => {
         const point = i === 0 ? p.p0 : p.p1;
-        const joint = span ? { kind: 'anchor', anchor: link } : { kind: 'tie', targetId: link.id, targetPart: 1 };
-        return { ...joint, myPart: i, restLen: _mx(8, _hy(link.x - point.x, link.y - point.y)), strain: 0, breakT: 0 };
+        return { kind: 'tie', targetId: link.id, targetPart: 1, myPart: i, restLen: _mx(8, _hy(link.x - point.x, link.y - point.y)), strain: 0, breakT: 0 };
       });
       return;
     }
 
     for (let i = 0; i < this.vehicleAnchors.length; i++) {
       const a = this.vehicleAnchors[i];
-      // 车顶断口没有中间锚点。
-      if (gap && a.kind === 'roof' && a.x >= gap.minX && a.x <= gap.maxX) continue;
       const d0 = _hy(a.x - p.p0.x, a.y - p.p0.y);
       const d1 = _hy(a.x - p.p1.x, a.y - p.p1.y);
       const bestD = _mn(d0, d1);
@@ -1691,7 +1695,7 @@ export class World {
   pushOutOfTrain(x, y, r, out = {}) {
     this._projectionInput.x = x; this._projectionInput.y = y;
     this._projectionSpec.r0 = r;
-    return projectTrainSurface(this._projectionInput, this._projectionSpec, 0, out, this.roofGap, this.vehicle);
+    return projectTrainSurface(this._projectionInput, this._projectionSpec, 0, out, this.vehicle);
   }
 
   onBoardCount() {
@@ -1731,6 +1735,21 @@ export class World {
 
   passengerLayer(rider) {
     return this.boardingStack(rider).layer;
+  }
+
+  placementLayer(slot) {
+    const byId = this.syncPeopleIndex();
+    let support = byId.get(slot.shoulderPair?.[0].id ?? slot.support);
+    if (!support && slot.geckoMode === 'tie') {
+      const [a, b] = slot.links.map(link => byId.get(link.id));
+      if (a && b) support = a.p1.y > b.p1.y ? a : b;
+    }
+    return support ? this.passengerLayer(support) + 1 : 1;
+  }
+
+  riderArrivalPoints(layer, typeId) {
+    const points = layerPoints(layer);
+    return points + (typeId === _T3 ? kingLayerBonus(points, this.level.royalBonus) : 0);
   }
 
   beginSkywalk(rider, bridgeX) {
@@ -1807,10 +1826,30 @@ export class World {
     }
     const mail = this.mailbags.reduce((points, bag) => points + (bag.state === 'delivered' ? MAIL_SCORE : 0), 0);
     const crates = this.cratesBroken * CRATE_SCORE;
-    const loot = gold + mail + crates;
+    const loot = gold + mail + crates + this.stuntPoints;
     return {
       layers, crew, kingBonus, loot, gold, routeMax: this.skyRings.length, routeCoins, mail, crates,
+      ...(this.stuntPoints ? { stunts: this.stuntPoints } : {}),
       onTimeBonus: this.onTimeBonus, total: crew + loot + this.onTimeBonus,
+    };
+  }
+
+  scoreReferences(crewScore = this.scoreReceipt?.crew ?? 0) {
+    // Reference a full roster divided into five-layer towers, or this run's stronger departure.
+    const hasKing = Boolean(this.getRoleCard(_T3));
+    let crew = 0;
+    for (let i = 0; i < this.maxPopulation(); i++) {
+      const layer = i % LAYER_POINTS.length + 1;
+      const top = layer === LAYER_POINTS.length || i === this.maxPopulation() - 1;
+      crew += this.riderArrivalPoints(layer, hasKing && top && layer > 1 ? _T3 : _T0);
+    }
+    const coins = this.skyRings.reduce((points, ring) => points + COIN_TYPES[ring.coinType || 'regular'].points, 0);
+    const crates = this.track.features.filter(feature => feature.kind === 'crate').length;
+    return {
+      crew: _mx(crew, this.departureCrewPoints || 0, crewScore),
+      loot: _mx(this.scoreReceipt?.loot || 0, coins + this.mailbags.length * MAIL_SCORE + crates * CRATE_SCORE +
+        (this.level.ramps?.length || 0) * 3 + 10),
+      onTimeBonus: ON_TIME_POINTS,
     };
   }
 
@@ -1822,7 +1861,7 @@ export class World {
   }
 
   isRoofCable(p, byId) {
-    return this.isRoofTie(p, byId) || this.isGapSpan(p);
+    return this.isRoofTie(p, byId);
   }
 
   royalSeat(rider, byId = this.syncPeopleIndex()) {
@@ -1841,16 +1880,8 @@ export class World {
     return sumos === 2 ? 'iron' : shoulders ? 'solo' : null;
   }
 
-  isGapSpan(p) {
-    const gap = this.roofGap;
-    return Boolean(gap && p.typeId === _S4 && p.geckoMode === 'span' && onTrain(p) && !p.grabbed && !p.flying &&
-      p.p0.x >= gap.minX && p.p0.x <= gap.maxX && Math.abs(p.p0.y - this.vehicle.roofY) < 57 &&
-      p.grips.some(g => g.kind === 'anchor' && g.anchor.x < gap.minX) &&
-      p.grips.some(g => g.kind === 'anchor' && g.anchor.x > gap.maxX));
-  }
-
   get lateForMastery() {
-    return this.phase === _S3 && Boolean(this.level.trackDecisions) && this.runTime > this.arrivalDeadline;
+    return this.phase === _S3 && Boolean(this.level.trackDecisions) && this.timedRun > this.arrivalDeadline;
   }
 
   get idleFlatSumos() {
@@ -1890,6 +1921,7 @@ export class World {
   massStats(out = {}) {
     let totalMass = 0;
     let momentX = 0;
+    let momentY = 0;
     let maxHeight = 0;
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
@@ -1898,12 +1930,14 @@ export class World {
       const cx = (p.p0.x + p.p1.x) * 0.5;
       totalMass += m;
       momentX += cx * m;
+      momentY += (p.p0.y + p.p1.y) * 0.5 * m;
       const h = this.vehicle.roofY - _mn(p.p0.y, p.p1.y);
       if (h > maxHeight) maxHeight = h;
     }
     const comX = totalMass > 0 ? momentX / totalMass : 0;
+    const comY = totalMass > 0 ? momentY / totalMass : 0;
     const norm = _mx(-1, _mn(1, comX / this.vehicle.halfW));
-    out.totalMass = totalMass; out.comX = comX; out.norm = norm; out.maxHeight = maxHeight;
+    out.totalMass = totalMass; out.comX = comX; out.comY = comY; out.norm = norm; out.maxHeight = maxHeight;
     return out;
   }
 
@@ -1981,6 +2015,17 @@ export class World {
       this.rampFlight = null;
       const { landingKind: kind, landingSpeed: strength } = this.suspension;
       if (kind || strength > 35) this._ep({ type: 'rampLand', x: 0, y: 0, kind, strength });
+      if (kind === 'clean' && this.trainX - this.lastStuntX >= 84) {
+        this.lastStuntX = this.trainX;
+        this.stuntPoints += 3;
+        this.stuntTime += 0.5;
+        this._ep({ type: 'stunt', x: 0, y: -32, gain: 3, time: 0.5 });
+        if (this.suspension.landingFlip) {
+          this.stuntPoints += 10;
+          this.stuntTime += 1;
+          this._ep({ type: 'stunt', x: 0, y: -75, gain: 10, time: 1, flip: true });
+        }
+      }
       if (kind === 'hard' || (kind !== 'clean' && strength > 260) || strength > 500) {
         this.registerGripImpact('landing', kind === 'hard' ? _mx(295, strength) : strength);
       }
@@ -2040,13 +2085,13 @@ export class World {
       const breakEnergy = 0.53 * this.level.maxSpeed ** 2;
       const leadSumo = this.people.some(rider => rider.typeId === _T1 && onTrain(rider) &&
         !rider.flying && rider.p0.x >= this.vehicle.halfW * 0.5 && rider.p0.y >= this.vehicle.roofY - 45);
-      feature.broken = leadSumo || impactEnergy >= breakEnergy;
+      feature.broken = leadSumo || impactEnergy >= breakEnergy * (this.vehicle.id === 'car' ? 0.68 : 1);
       if (feature.broken) this.cratesBroken++;
       // Wood absorbs work across its crush distance. Intact crates retain wheel contact.
       if (feature.broken) feature.crushEnd = this.trainX + feature.len;
       else this.registerGripImpact('crate', this.speed);
       this._ep({ type: feature.broken ? 'crateSmash' : 'crateBump', x: feature.x - this.trainX,
-        y: crateTop - this.trackY(this.trainX), front: front.contact });
+        y: crateTop - this.trackY(this.trainX), front: front.contact, gain: feature.broken ? CRATE_SCORE : 0 });
     }
   }
 
@@ -2066,7 +2111,8 @@ export class World {
   }
 
   get rollWarning() {
-    return this.phase === _S0 && _ab(this.tilt) >= TRAIN_ROLL_WARNING;
+    return this.phase === _S0 && _ab(this.tilt + this.slopePitch) >=
+      (this.vehicle.id ? this.suspension.rollAngle : TRAIN_ROLL_WARNING);
   }
 
   get wreckSettled() {
@@ -2251,9 +2297,8 @@ export class World {
           this._ep({ type: 'perfectStop' });
         }
         const crewDelivered = this.onBoardCount() > 0;
-        this.onTime = crewDelivered && this.runTime <= this.arrivalDeadline;
-        const timeMargin = this.arrivalDeadline - this.runTime;
-        this.onTimeBonus = this.onTime ? _rd(_mx(1, _mn(ON_TIME_POINTS, timeMargin * ON_TIME_POINTS / 6))) : 0;
+        this.onTime = crewDelivered && this.timedRun <= this.arrivalDeadline;
+        this.onTimeBonus = this.onTime ? this.onTimePointsAt(this.timedRun) : 0;
         if (this.onTimeBonus) {
           this._ep({ type: 'onTime', bonus: this.onTimeBonus, seconds: this.runTime });
         }
@@ -2274,7 +2319,7 @@ export class World {
         targetAccel = this.speed < 0 ? _mn(MANUAL_BRAKE_LIMIT, -this.speed * 7)
           : _mx(-MANUAL_BRAKE_LIMIT, _mn(-BRAKE_CREEP_DECEL, (lv.maxSpeed * DRIVE_SPEED.brake - this.speed) * 4));
       } else if (pedal > 0) {
-        const peak = _mx(580, _mn(680, 510 + lv.accel * 0.65)) / (1 + mass / 12);
+        const peak = _mx(580, _mn(680, 510 + lv.accel * 0.65)) * (this.vehicle.id === 'moto' ? 1.12 : 1) / (1 + mass / 12);
         const speedGap = lv.maxSpeed * DRIVE_SPEED.boost - this.speed;
         targetAccel = peak * Math.tanh(7.5 * speedGap / peak);
       } else {
@@ -2302,8 +2347,10 @@ export class World {
     const motion = this.suspension.advance(this.track, dt, this.trainX, this.tilt, this.tiltV, {
       gravity: gravityFor(lv), mass: stats, drive: this.driveInput, accelX: this.accelX,
       terminalBrake: this.terminalBrakeActive, speed: this.speed, motor: this.motorAccel, crawlSpeed: crawl ? CRAWL_SPEED : 0,
-      brakeStopSpeed: CRAWL_SPEED,
+      brakeMinDecel: BRAKE_CREEP_DECEL,
       jumpHeld: this.jumpHeld,
+      landingBrace: this.time - this.crouchStartedAt >= 0.15,
+      rescueTime: this.vehicle.id === 'scooter' && lv.index > 0 && lv.index <= 2 ? 0.55 : this.suspension.rescueTime,
     });
     this.trainX = motion.x; this.speed = motion.speed; this.accelX = motion.accelX;
     this.tilt = motion.tilt; this.tiltV = motion.tiltV;
@@ -2663,7 +2710,7 @@ export class World {
       if (p.fallen || p.boardingLocked) continue;
       const stance = p.stanceBlend || 0;
       const gripBoost = 1 + 1.25 * _mx(0, stance);
-      const braced = (p.geckoMode === 'span' || p.geckoMode === 'tie') && p.grips.length >= 2;
+      const braced = (p.geckoMode === 'tie') && p.grips.length >= 2;
       const braceStrength = braced ? 2.2 : p.isBaseLocked ? 1.35 : 1;
       const royalGrip = p.royalSeat === 'iron' ? 1.85 : p.royalSeat === 'soft' ? 1.42 : 1;
       const sumoGrip = p.sumoSupportCount === 2 ? SUMO_DOUBLE_GRIP : p.sumoSupportCount === 1 ? SUMO_SINGLE_GRIP : 1;
@@ -2785,7 +2832,6 @@ export class World {
 
   solveSurfaces(cos, sin) {
     const railY = this.trainBaseY();
-    const openGap = this.roofGap && !this.people.some(p => this.isGapSpan(p)) ? this.roofGap : null;
     const active = this._active, n = this._activeCount;
     // Train, bridge and ground contacts.
     for (let i = 0; i < n; i++) {
@@ -2799,7 +2845,7 @@ export class World {
         const pt = part === 0 ? p.p0 : p.p1;
         const r = part === 0 ? p.spec.r0 : p.spec.r1;
         if (!p.fallen && !(p.seatPose === 'tail' && part === 0)) {
-          const out = projectTrainSurface(pt, p.spec, part, this._surfaceOut, p.geckoMode === 'span' ? null : openGap, this.vehicle);
+          const out = projectTrainSurface(pt, p.spec, part, this._surfaceOut, this.vehicle);
           if (out.normalX || out.normalY) {
             pt.x = out.x; pt.y = out.y;
             if (out.normalY < 0) {
@@ -2908,7 +2954,6 @@ export class World {
 
       for (let gi = p.grips.length - 1; gi >= 0; gi--) {
         const g = p.grips[gi];
-        if (g.kind === 'anchor' && p.geckoMode === 'span') { g.breakT = 0; continue; }
         const structural = this.isTowerJoint(p, g);
         const strain = g.strain;
         if (structural && strain > GRIP_WARNING) {

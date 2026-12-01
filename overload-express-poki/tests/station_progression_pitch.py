@@ -27,7 +27,7 @@ def run(out):
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             for station, target, history_tab, locked_tab, title in [
-                (3, 7, 'RUSH HOUR', 'SHORTCUT', 'LAVA ROOF GAP'),
+                (3, 7, 'RUSH HOUR', 'SHORTCUT', 'LAVA VIADUCT'),
                 (7, 13, 'SHORTCUT', 'ORBITAL', 'NEON EXPRESS'),
             ]:
                 context = browser.new_context(viewport={'width': 640, 'height': 360})

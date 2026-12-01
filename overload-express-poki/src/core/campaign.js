@@ -6,15 +6,9 @@ const TRACKS = [
   'rdyfwyrb', 'rwuldrwu', 'rudwskdu', 'ryusdyrw', 'rujryjdu', 'rgyfkhsL',
 ];
 
-const EXTENDED_BEATS = [
-  'wu', 'dw', 'wd', 'fw', 'dw', 'ws',
-  'sw', 'wf', 'dw', 'uw', 'sw', 'ws',
-  'fw', 'sw', 'dw', 'ws', 'sw', 'wf',
-];
-
 const CRATE_BEATS = {
   1: [1.63, 4.58, 6.55], 4: [1.74, 3.52, 6.52], 6: [2.7, 3.55, 5.7, 6.55],
-  7: [1.73, 2.62, 5.62, 6.5], 8: [2.24, 2.65, 3.14, 6.65],
+  7: [1.73, 2.62, 5.62, 6.5], 8: [2.24, 2.65, 3.14, 3.53, 6.65],
   12: [2.6, 3.6, 4.65, 5.65], 13: [1.63, 2.65, 3.42, 6.57],
   17: [1.52, 2.58, 3.48, 6.57], 18: [2.58, 3.55, 4.57, 5.65, 6.5],
 };
@@ -22,8 +16,10 @@ const CRATE_BEATS = {
 // Leave wheel-contact recovery time between a crest or impact and a low overhead gate.
 const LOW_GATE_OFFSETS = {
   2: { 1: 276, 4: 300 },
-  5: { 1: 330 },
+  5: { 1: 421 },
   8: { 1: 398, 5: 469 },
+  12: { 7: 540 },
+  13: { 7: 420 },
   18: { 1: 432, 5: 470 },
 };
 
@@ -44,18 +40,17 @@ const BACKGROUND_TRAINS = {
 export function campaignTrack(level) {
   const { index, maxSpeed, terminalBrake } = level;
   const world = Math.ceil(index / 6);
+  const raceTime = [15, 18, 22][world - 1];
   const deckLift = stationVehicle(index).roofY + 158;
   const starts = Math.round(maxSpeed * 1.28);
-  const spacing = Math.round(maxSpeed * 0.75 * 2.52);
+  const spacing = Math.round(maxSpeed * [1.62, 1.87, 2.09][world - 1]);
   const decisions = [];
   const slopes = [], ramps = [], tunnels = [], terrain = [];
   const express = BACKGROUND_TRAINS[index];
   const backgroundExpress = express && { x: starts + express.slot * spacing, duration: express.duration };
 
-  const baseRoute = TRACKS[index - 1];
-  const extra = EXTENDED_BEATS[index - 1];
-  const route = baseRoute.slice(0, -1) + extra + baseRoute.at(-1);
-  const distance = Math.round(maxSpeed * 17.05) + extra.length * spacing;
+  const route = TRACKS[index - 1];
+  let distance = starts + (route.length - 1) * spacing + Math.round(maxSpeed * 2.1);
   const hill = (center, len, grade) => slopes.push({ x: Math.round(center - len / 2), len: Math.round(len), grade });
   for (const [slot, beat] of [...route].entries()) {
     const center = starts + slot * spacing + (BEAT_OFFSETS[index]?.[slot] || 0);
@@ -84,7 +79,7 @@ export function campaignTrack(level) {
       const glacierGap = index === 9;
       const x = center + (longFlight ? 770 : glacierGap ? 234 : beat === 'L' ? 282 : 147);
       const len = longFlight ? 148 : 248;
-      if (longFlight) terrain.push({ kind: 'gap', x: center + 20, len: 750, drop: 340 });
+      if (longFlight) terrain.push({ kind: 'gap', x: center + 20, len: 750, drop: 400 });
       if (glacierGap) terrain.push({ kind: 'gap', x: x - 146, len: 146 });
       slopes.push({ x, len, grade: -0.18 });
       terrain.push({ kind: 'landing', x, len });
@@ -106,7 +101,20 @@ export function campaignTrack(level) {
       walkableDeck: true, sideDeck: true, jumpAt: 248,
     });
   }
-  for (const beat of [...(CRATE_BEATS[index] || [2.62, 5.58]), 8.6]) {
+  if (index === 8) terrain.push({ kind: 'wash', x: Math.round(starts + spacing * 3.3), count: 2, spacing: 110, width: 60, height: 10 });
+  for (const gate of tunnels.filter(tunnel => !tunnel.walkableDeck)) {
+    const end = gate.x + gate.len + 12;
+    for (const slope of slopes) {
+      const slopeEnd = slope.x + slope.len;
+      if (slope.x >= end || slopeEnd <= gate.x - 12) continue;
+      if (slope.x < gate.x) slope.len = Math.max(0, gate.x - 12 - slope.x);
+      else { slope.x = end; slope.len = Math.max(0, slopeEnd - end); }
+    }
+  }
+  distance = Math.max(distance,
+    ...slopes.map(slope => Math.ceil(slope.x + slope.len + terminalBrake.dist + 18)),
+    ...tunnels.map(tunnel => Math.ceil(tunnel.x + tunnel.len + terminalBrake.dist + 130)));
+  for (const beat of [...(CRATE_BEATS[index] || [2.62, 5.58]), 7.35]) {
     const x = Math.round(starts + spacing * beat);
     if (!tunnels.some(t => x > t.x - 140 && x < t.x + t.len + 140) &&
         !terrain.some(t => t.kind === 'gap' && x > t.x - 75 && x < t.x + t.len + 75)) {
@@ -121,7 +129,8 @@ export function campaignTrack(level) {
     const buffer = maxSpeed * 0.72;
     for (const shift of [0, 180, -180, 360, -360, 540, -540]) {
       const x = anchor + shift;
-      if (!lowBridges.some(tunnel => x >= tunnel.x - buffer && x <= tunnel.x + tunnel.len + buffer) &&
+      if (x > 200 && x < distance - terminalBrake.dist &&
+          !lowBridges.some(tunnel => x >= tunnel.x - buffer && x <= tunnel.x + tunnel.len + buffer) &&
           !terrain.some(feature => feature.kind === 'gap' && x >= feature.x - 65 && x <= feature.x + feature.len + 65)) return x;
     }
     return null;
@@ -133,7 +142,6 @@ export function campaignTrack(level) {
     trackDecisions: decisions,
     coinStairsX: Math.round(starts + spacing * 1.4),
     coinRuns: [2.6, 4.7, 6.6].map(beat => Math.round(starts + spacing * beat)),
-    onTimeTarget: 5 + (index === 18 ? 28 : index === 2 || index === 5 ? 26 :
-      21.5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65),
+    onTimeTarget: raceTime + 5 + tunnels.filter(tunnel => !tunnel.walkableDeck).length * 0.65,
   };
 }

@@ -343,21 +343,22 @@ export class AudioEngine {
     });
   }
 
-  throttle(speedRatio, powered) {
+  throttle(speedRatio, powered, vehicleId) {
     if (!this.allow('throttle', 390)) return;
     const moving = speedRatio > 0.45;
-    const base = (powered ? 92 : 127) * (moving ? 1.24 : 1);
-    this.playBuf(`drive_${Number(powered)}_${Number(moving)}`, 0.39, (ch, sr) => {
+    const base = (vehicleId === 'moto' ? 142 : vehicleId === 'trike' ? 103 : vehicleId === 'car' ? 73 :
+      powered ? 92 : 127) * (moving ? 1.24 : 1);
+    this.playBuf(`drive_${vehicleId ?? Number(powered)}_${Number(moving)}`, 0.39, (ch, sr) => {
       const end = base * 1.48;
       _mt(ch, sr, { f0: base, f1: end, dur: 0.38, vol: powered ? 0.10 : 0.085,
         attack: 0.022, sustain: 0.058, decayK: 4 });
-      _mt(ch, sr, { f0: base * 2, f1: end * 2, dur: 0.31, vol: powered ? 0.040 : 0.032,
+      _mt(ch, sr, { f0: base * 2, f1: end * 2, dur: 0.31, vol: vehicleId === 'moto' ? 0.05 : powered ? 0.040 : 0.032,
         attack: 0.028, sustain: 0.045, decayK: 4.6 });
       _mn2(ch, sr, { delay: 0.01, dur: 0.20, vol: 0.064, cutoff: powered ? 480 : 610, seed: 610 });
     });
   }
 
-  updateMovement(speedRatio, onRail, running) {
+  updateMovement(speedRatio, onRail, running, vehicleId) {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     this.musicBus?.gain.setTargetAtTime(running && !onRail ? 0 : 1, ctx.currentTime, 0.006);
@@ -389,7 +390,8 @@ export class AudioEngine {
     const ratio = _mn(1.65, _ab(speedRatio));
     const { wheels, air } = this.movement;
     const level = running && !this.paused ? ratio : 0;
-    wheels.band.frequency.setTargetAtTime(390 + ratio * 500, ctx.currentTime, 0.008);
+    const tread = vehicleId === 'scooter' ? 740 : vehicleId === 'moto' ? 475 : vehicleId === 'car' ? 275 : 390;
+    wheels.band.frequency.setTargetAtTime(tread + ratio * 500, ctx.currentTime, 0.008);
     air.band.frequency.setTargetAtTime(260 + ratio * 185, ctx.currentTime, 0.008);
     wheels.volume.gain.setTargetAtTime(onRail ? level * 0.14 : 0, ctx.currentTime, 0.004);
     air.volume.gain.setTargetAtTime(onRail ? 0 : level * 0.10, ctx.currentTime, 0.008);

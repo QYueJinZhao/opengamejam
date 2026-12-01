@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FRAME_TEXT = """
 window.frameLabels = [];
 window.frameOutlinedText = [];
-window.photoTelemetry = { liveOutlinedMax: 0, captures: [] };
+window.photoTelemetry = { liveOutlinedMax: 0, captures: [], scoreBursts: [] };
 const proto = CanvasRenderingContext2D.prototype;
 const transform = proto.setTransform;
 proto.setTransform = function(...args) {
@@ -34,6 +34,9 @@ proto.strokeText = function(text, ...args) {
     // The scene uses outlined text for floating feedback and banter.
     const count = window.frameOutlinedText.push(String(text));
     window.photoTelemetry.liveOutlinedMax = Math.max(window.photoTelemetry.liveOutlinedMax, count);
+    if (/^[+][0-9]+!$/.test(String(text)) && !window.photoTelemetry.scoreBursts.includes(String(text))) {
+      window.photoTelemetry.scoreBursts.push(String(text));
+    }
   }
   return stroke.call(this, text, ...args);
 };
@@ -378,7 +381,7 @@ def run(out):
             page.keyboard.down('w')
             advance_until(page, '^A ◀$', 3500, 16)
             prior_captures = page.evaluate('photoTelemetry.captures.length')
-            result_visible = "frameLabels.some(a => /^(TRAIN WRECK|RETRY SAME CREW)$/.test(a.text))"
+            result_visible = "frameLabels.some(a => a.text === 'RESTART')"
             for _ in range(145):
                 page.clock.run_for(16)
                 assert not page.evaluate(result_visible), 'result covered the wreck before its photo'
@@ -388,24 +391,17 @@ def run(out):
                 raise AssertionError('wreck photo was not captured')
             page.clock.run_for(2180)
             assert not page.evaluate(result_visible), 'result opened before the two-second post-presentation delay'
-            advance_until(page, '^TRAIN WRECK$', 3500, 16)
+            advance_until(page, '^RESTART$', 3500, 16)
             page.keyboard.up('d')
             page.keyboard.up('w')
-            label(page, '^RETRY SAME CREW$')
             photos = page.evaluate('window.photoTelemetry')
             assert photos['captures'] and not any(photos['captures']), photos
             assert page.evaluate("!JSON.parse(localStorage.getItem('overload_express_poki_v2') || '{}').bestByLevel?.s1")
             shot(page, 'wreck-640')
-            press_label(page, '^RETRY SAME CREW$')
-            advance_until(page, '^D$', 850, 16)
-            assert not page.evaluate("frameLabels.some(a => /CLICK THE ROOF|TRAIN WRECK/.test(a.text))")
-            page.keyboard.down('d')
-            page.clock.run_for(1500)
-            page.keyboard.down('w')
-            advance_until(page, '^TRAIN WRECK$', 9000, 16)
-            page.keyboard.up('d')
-            page.keyboard.up('w')
-            checks.append('the wreck presentation finishes, holds two seconds before results, then the same crew retries')
+            press_label(page, '^RESTART$')
+            advance_until(page, '^SEATS$', 850, 16)
+            assert not page.evaluate(result_visible)
+            checks.append('the wreck presentation finishes, holds two seconds before results, then restart opens boarding')
             ctx.close()
 
             for width, height in [(844, 390), (390, 844)]:

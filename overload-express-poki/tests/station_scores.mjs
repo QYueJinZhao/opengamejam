@@ -27,7 +27,6 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
     return rider;
   }
   const has = t => deck.includes(ids[t]);
-  if (crew && level.roofGap && has('acrobat')) board('acrobat',0,TRAIN.roofY-42);
   if (crew && x < 0 && has('fat') && level.slopes.some(slope => slope.grade < -0.16)) board('fat',105,TRAIN.roofY-15);
   let turn = 0;
   while (w.remainingPopulation() > 0 && w.people.length < size && turn < size + 8) {
@@ -54,14 +53,14 @@ export function ride(level, { height = 1, size = 5, x = -88, drive = true, crew 
   assert.equal(r.gold, pickups.reduce((sum, coin) => sum + COIN_TYPES[coin.coinType || 'regular'].points, 0), level.id + ' collected coins');
   return {score:r.total,rank:w.rankOf(r.total).name,spent,boarded:w.departCount,saved:w.finalCount,layers:r.layers,
     coinCount:r.routeCoins,available:r.routeMax,coinPoints:r.gold,crewPoints:r.crew,loot:r.loot,schedule:r.onTimeBonus,
-    skywalk:w.skywalkClears.size,span:w.people.filter(rider=>w.isGapSpan(rider)).length,king:r.kingBonus,
+    skywalk:w.skywalkClears.size,ties:w.people.filter(rider=>w.isRoofTie(rider)).length,king:r.kingBonus,
     seconds:w.runTime,onTime:w.onTime,
     deck};
 }
 
 export function compare(level, seed = 0) {
   const run = opt => ride(level,{...opt,seed});
-  const flat=run({drive:false}), two=run({height:2,x:level.roofGap ? 110 : -88}), three=run({height:3}), five=run({height:5});
+  const flat=run({drive:false}), two=run({height:2,x:-88}), three=run({height:3}), five=run({height:5});
   const crowded=run({drive:false,size:level.maxPop});
   const samples=[];
   for(const x of [-98, 82]) for(const crew of [false,true]) for(const height of [3,5,7]) {
@@ -85,7 +84,7 @@ export function compare(level, seed = 0) {
     score: result.score, rank: result.grade, spent: result.spent, boarded: result.sent, saved: result.arrived,
     layers: result.layers, coinCount: result.coins[0], available: result.coins[1], coinPoints: result.coinPoints,
     crewPoints: result.crew, loot: result.loot, schedule: result.schedule, seconds: result.seconds, onTime: result.onTime,
-    skywalk: result.skywalk, span: result.span, king: result.king,
+    skywalk: result.skywalk, ties: result.tie, king: result.king,
     deck: [...new Set([...result.deck, ...level.unlockedTypes])].map(role => ids[role]),
   });
   samples.push({ setup: { recommended: true }, ...planned(guided) });

@@ -98,7 +98,7 @@ def run(out):
             page.keyboard.press('Tab')
             page.keyboard.press('Tab')
             page.keyboard.press('Enter')
-            advance_until(page, '^LAVA ROOF GAP$', 700)
+            advance_until(page, '^LAVA VIADUCT$', 700)
             english_frame(page)
             page.keyboard.press('Escape')
             advance_until(page, 'PLAY', 700)
@@ -125,10 +125,11 @@ def run(out):
 
             context, page = open_page(1)
             hint = advance_until(page, '^CLICK TO BOARD$', 1000)
-            assert hud_seats(page) == 7
+            assert hud_seats(page) == 5
             page.mouse.click(hint['x'], hint['y'] + 20)
-            page.clock.run_for(420)
-            assert hud_seats(page) == 6
+            advance_until(page, r'^\+2$', 250, 16)
+            page.clock.run_for(290)
+            assert hud_seats(page) == 4
             source = None
             for x in (hint['x'], hint['x'] + 7, hint['x'] - 7):
                 for y in range(round(hint['y']) - 60, round(hint['y']) + 10, 3):
@@ -141,8 +142,9 @@ def run(out):
                     break
             assert source, page.evaluate("frameLabels.map(label => label.text)")
             page.mouse.click(*source)
-            page.clock.run_for(340)
-            assert hud_seats(page) == 5
+            advance_until(page, r'^\+5$', 250, 16)
+            page.clock.run_for(210)
+            assert hud_seats(page) == 3
             page.screenshot(path=out / 'scooter-boarded.png')
             page.keyboard.press('Space')
             page.keyboard.down('d')
@@ -167,26 +169,74 @@ def run(out):
             checks.append('initial throttle PCM and wheel-to-air Web Audio gain routing')
             context.close()
 
+            for rescue in (True, False):
+                context, page = open_page(1)
+                hint = advance_until(page, '^CLICK TO BOARD$', 1000)
+                page.mouse.click(hint['x'], hint['y'] + 20)
+                page.clock.run_for(400)
+                for floor, points in [(2, 5), (3, 8)]:
+                    for y in range(round(hint['y']) - 12, round(hint['y']) - 112, -4):
+                        page.mouse.move(hint['x'], y)
+                        page.clock.run_for(16)
+                        if page.evaluate("""label => frameLabels.some(el => el.text === label)""", f'{floor}F (+{points})'):
+                            page.mouse.click(hint['x'], y)
+                            page.clock.run_for(360)
+                            break
+                    else:
+                        raise AssertionError(f'No floor {floor} placement for the loaded wheelie')
+                page.keyboard.press('Space')
+                page.keyboard.down('d')
+                advance_until(page, '^A ◀$', 4200, 16)
+                if rescue:
+                    page.screenshot(path=out / 's1-roll-warning.png')
+                    page.keyboard.up('d')
+                    page.keyboard.down('a')
+                    page.clock.run_for(420)
+                    page.keyboard.up('a')
+                    page.clock.run_for(560)
+                    assert page.evaluate("frameLabels.every(label => !['A ◀', 'D ▶', 'RETRY'].includes(label.text))")
+                    assert page.evaluate("photoTelemetry.captures.length === 0")
+                    page.screenshot(path=out / 's1-roll-recovered.png')
+                else:
+                    advance_until(page, '^RETRY$', 9500, 100)
+                    page.keyboard.up('d')
+                    assert page.evaluate('photoTelemetry.captures.length > 0')
+                context.close()
+            checks.append('S1 keyboard counter-pedal saves the same wheelie that sustained throttle wrecks')
+
             context, page = open_page(1)
             hint = advance_until(page, '^CLICK TO BOARD$', 1000)
             page.mouse.click(hint['x'], hint['y'] + 20)
             page.clock.run_for(400)
             page.keyboard.press('Space')
+            advance_until(page, r'^\+20$', 200, 16)
+            page.clock.run_for(6000)
+            predicted = page.evaluate(r"Number(frameLabels.find(label => label.y < 42 && /^[+]\d+$/.test(label.text))?.text)")
+            assert 0 <= predicted < 20, predicted
+            page.screenshot(path=out / 'schedule-hud.png')
+            page.keyboard.down('d')
+            page.clock.run_for(1000)
+            page.keyboard.up('d')
+            advance_until(page, r'^\+8!$', 3500, 16)
+            page.screenshot(path=out / 'crate-score-burst.png')
             advance_until(page, '^GRADE$', 90000, 250)
-            page.clock.run_for(600)
+            page.clock.run_for(700)
             assert page.evaluate("photoTelemetry.captures.length > 0 && photoTelemetry.captures.every(layer => !layer.length)")
+            assert page.evaluate("photoTelemetry.scoreBursts.includes('+8!')")
+            assert page.evaluate(r"frameLabels.filter(label => /^\d+\/\d+$/.test(label.text)).length === 3")
+            assert page.evaluate("frameLabels.some(label => label.text.includes('LEFT · Mint Enamel'))")
             english_frame(page)
             page.screenshot(path=out / 'arrival-clean-photo.png')
             context.close()
-            checks.append('live arrival displays a clean Polaroid and English result')
+            checks.append('boarded layer points, ticking schedule, crate reward, three result ratios, paint goal and clean Polaroid')
 
             context, page = open_page(14, unlocked=True)
             hint = advance_until(page, '^CLICK TO BOARD$', 1000)
             page.mouse.click(hint['x'] - 20, hint['y'] + 20)
             page.clock.run_for(400)
-            assert hud_seats(page) == 12
+            assert hud_seats(page) == 11
             page.keyboard.press('Space')
-            result_visible = "frameLabels.some(label => label.text === 'RETRY SAME CREW')"
+            result_visible = "frameLabels.some(label => label.text === 'RETRY')"
             for _ in range(250):
                 page.clock.run_for(100)
                 assert not page.evaluate(result_visible), 'Results covered the wreck before its photo'
@@ -194,20 +244,24 @@ def run(out):
                     break
             else:
                 raise AssertionError('The long-gap wreck did not produce a photo')
-            page.clock.run_for(1990)
-            assert not page.evaluate(result_visible), 'Results appeared before the wreck had two more seconds'
-            advance_until(page, '^RETRY SAME CREW$', 8500, 100)
+            page.clock.run_for(300)
+            assert not page.evaluate(result_visible), 'Retry covered the short wreck presentation'
+            advance_until(page, '^RETRY$', 520, 16)
+            assert page.evaluate("frameLabels.every(label => !['GRADE', 'TOTAL SCORE'].includes(label.text))")
             assert page.evaluate('photoTelemetry.captures.every(layer => !layer.length)')
             english_frame(page)
             page.screenshot(path=out / 's14-wipeout.png')
-            press_label(page, '^RETRY SAME CREW$')
-            advance_until(page, '^D$', 850, 16)
+            page.keyboard.press('Space')
+            advance_until(page, '^SEATS$', 200, 16)
             assert not page.evaluate(result_visible)
-            assert page.evaluate("frameLabels.every(label => label.text !== 'SEATS')")
+            assert hud_seats(page) == 11
+            press_label(page, '^CLEAR$')
+            page.clock.run_for(80)
+            assert hud_seats(page) == 12
             context.close()
-            checks.append('real gap wreck, clean Polaroid, delayed results and same-crew replay')
+            checks.append('real gap wreck, clean Polaroid, lightweight retry restores crew and clear refunds all seats')
 
-            populations = [7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 13, 14, 14, 14, 14]
+            populations = [5, 6, 6, 7, 8, 8, 9, 9, 10, 10, 11, 11, 11, 12, 12, 13, 13, 14]
             captures = {4: 'moto', 7: 'trike', 8: 'deep-mine', 13: 'car'}
             for station, population in enumerate(populations, 1):
                 context, page = open_page(station, unlocked=True)
@@ -285,7 +339,7 @@ def run(out):
             scale = min(844 / 1280, 390 / 720)
             page.touchscreen.tap(hint['x'], hint['y'] + 40 * scale)
             page.clock.run_for(350)
-            assert hud_seats(page) == 6
+            assert hud_seats(page) == 4
             press_label(page, 'GO!', True)
             page.clock.run_for(80)
             finger = context.new_cdp_session(page)

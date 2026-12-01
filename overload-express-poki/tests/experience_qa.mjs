@@ -164,6 +164,12 @@ function referenceDrive(world) {
   world.setDriveInput(world.suspension.airborne ? landingPedal(world) : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1)
     : steepAndSlow ? 1 : braking ? -1 : approachingStop || caution || downhill ? 0 : 1);
   world.setCrouching(Boolean(low || caution || approachingStop));
+  if (world.level.index === 5 && !world.suspension.airborne && !approachingStop) {
+    const pitch = degrees(-(world.tilt + world.slopePitch + world.tiltV * 0.12));
+    if (pitch > 31 && world.speed > 95) world.setDriveInput(-1);
+    else if (world.driveInput > 0 && ((pitch > 24 && world.speed > 75) ||
+        world.speed > world.level.maxSpeed * 1.18)) world.setDriveInput(0);
+  }
   const jump = bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 182;
   world.setJumpHeld(world.time - world.lastJumpAt < 0.16);
   if (jump && world.time - world.lastJumpAt >= 0.5) {
@@ -258,7 +264,7 @@ function checkIdleSumos() {
     const v = world.vehicle;
     const seats = [[-v.halfW - v.tailW / 2, v.tailY], [v.halfW + v.noseW / 2, v.noseY]];
     for (let x = -v.halfW + 14; x <= v.halfW - 14; x += 48) {
-      if (!world.roofGap || x < world.roofGap.minX || x > world.roofGap.maxX) seats.push([x, v.roofY - 12]);
+      seats.push([x, v.roofY - 12]);
     }
     for (const [x, y] of seats) {
       assert.equal(world.launchAt(x, y), 1, level.id);
@@ -268,7 +274,13 @@ function checkIdleSumos() {
     assert.ok(world.depart(), level.id);
     assert.ok(world.people.every(rider => rider.boardingLayer === 1 && rider.typeId === 'fat'), level.id);
     for (let tick = 0; tick < 180 / DT && world.phase === 'running'; tick++) {
-      if (drive) referenceDrive(world);
+      if (drive) {
+        referenceDrive(world);
+        // A loaded short wheelbase needs the throttle eased before the roll warning.
+        const pitch = degrees(-(world.tilt + world.tiltV * 0.13));
+        if (!world.suspension.airborne && pitch > 40 && world.speed > 145) world.setDriveInput(-1);
+        else if (!world.suspension.airborne && pitch > 22 && world.speed > 75) world.setDriveInput(0);
+      }
       world.step(DT);
       world.drainEvents();
     }

@@ -40,8 +40,8 @@ export class TowerImpactClock {
   }
 
   triggerWreck() {
-    this.hold = 0.09;
-    this.slow = 0.92;
+    this.hold = 0.033;
+    this.slow = 0.25;
   }
 
   advance(dt) {

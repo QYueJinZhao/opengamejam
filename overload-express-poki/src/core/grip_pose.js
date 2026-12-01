@@ -15,7 +15,7 @@ export function armReach(spec) {
 }
 
 function solveArm(hand, link, pose, side) {
-  const braced = link.grip.kind === 'tie' || hand.owner.geckoMode === 'span';
+  const braced = link.grip.kind === 'tie';
   const reach = braced ? pose.reach * (1.45 + Math.min(1.15, link.grip.strain || 0) * .58) : pose.reach;
   const { sx, sy } = hand;
   let dx = link.tx - sx, dy = link.ty - sy;

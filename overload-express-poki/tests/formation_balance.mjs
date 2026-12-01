@@ -25,7 +25,7 @@ export function landingPedal(world) {
   return Math.abs(error) > 0.075 ? Math.sign(error) : 0;
 }
 
-export function driveRoute(world, timing = 0, rush = false, seekSkywalk = true) {
+export function driveRoute(world, timing = 0, rush = false, seekSkywalk = true, skywalkLead = 180) {
   const cue = world.drivingCue();
   const bridge = world.tunnelAlert;
   const blackDist = bridge && !bridge.walkableDeck ? bridge.dist : Infinity;
@@ -38,7 +38,7 @@ export function driveRoute(world, timing = 0, rush = false, seekSkywalk = true) 
   world.setDriveInput(world.suspension.airborne ? landingPedal(world)
     : cue?.kind === 'rollover' ? (cue.pedal === 'brake' ? -1 : 1) : brake ? -1 : 1);
   world.setCrouching(brake || narrowClearance);
-  const jump = seekSkywalk && bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < 180;
+  const jump = seekSkywalk && bridge?.walkableDeck && bridge.dist >= -10 && bridge.dist < skywalkLead;
   holdHop(world, jump);
 }
 
@@ -74,18 +74,12 @@ function expertDrive(world, profile, timing) {
 function roadShape(world, shape) {
   const ratio = world.vehicle.halfW / TRAIN.halfW;
   const move = x => Math.round(x * ratio);
-  const baseX = x => {
-    const moved = move(x);
-    const gap = world.roofGap;
-    if (!gap || moved < gap.minX || moved > gap.maxX) return moved;
-    return moved ? (moved < 0 ? gap.minX - 10 : gap.maxX + 10) : moved;
-  };
   return {
     ...shape,
     first: (shape.first || []).map(([x, h, base, cap, pair]) =>
-      [base === 'acrobat' && x === 0 ? 0 : baseX(x), h, base, cap, pair ? Math.min(pair, world.vehicle.halfW * 0.47) : undefined]),
+      [move(x), h, base, cap, pair ? Math.min(pair, world.vehicle.halfW * 0.47) : undefined]),
     ties: (shape.ties || []).map(([x, layer, royal]) => [move(x), layer, royal]),
-    flatX: (shape.flatX || fillPositions).map(baseX),
+    flatX: (shape.flatX || fillPositions).map(move),
   };
 }
 
@@ -104,8 +98,6 @@ export function buildFormation(world, shape, guided) {
     return rider;
   }
   function tower(x, height, base, cap, floor, halfWidth) {
-    const gap = world.roofGap;
-    const cross = base === 'acrobat' && gap && x >= gap.minX && x <= gap.maxX;
     let top;
     let startLayer = 2;
     if (halfWidth) {
@@ -115,7 +107,7 @@ export function buildFormation(world, shape, guided) {
       top = place(base, (left.p1.x + right.p1.x) / 2, (left.p1.y + right.p1.y) / 2 - 48);
       if (!top) return;
       startLayer = 3;
-    } else top = place(base, x, cross ? world.vehicle.roofY - 42 : floor);
+    } else top = place(base, x, floor);
     for (let layer = startLayer; top && layer <= height && world.remainingPopulation(); layer++) {
       const role = cap && layer === height ? cap : 'thin';
       const placed = place(role, top.p1.x, top.p1.y - 48);
@@ -145,7 +137,7 @@ export function buildFormation(world, shape, guided) {
       const top = tops.find(p => world.passengerLayer(p) < (shape.maxLayer ?? 5) &&
         world.previewFormation(p.p1.x, p.p1.y - 48, { typeId: 'thin' })[0]?.support === p.id);
       if (top && place('thin', top.p1.x, top.p1.y - 48)) continue;
-      const sides = world.roofGap ? [world.roofGap.minX - 12, world.roofGap.maxX + 12] : [-halfW * 0.72, halfW * 0.72, 0];
+      const sides = [-halfW * 0.72, halfW * 0.72, 0];
       const free = sides.find(x => !active.some(p => Math.abs(x - p.p0.x) < 29 && p.p0.y > roofY - 40));
       if (free === undefined || !place('thin', free, roof)) break;
     }
@@ -201,7 +193,7 @@ export function runFormation(level, shape, timing = 0, drive = true, useGuide = 
     sent: world.departCount, arrived: world.finalCount, layers: receipt.layers, deck: roles, booked, events,
     survivingRoles: Object.fromEntries(roles.map(role => [role, world.people.filter(p => p.typeId === role && !p.fallen).length])),
     coinPoints: receipt.gold, coins: [receipt.routeCoins, receipt.routeMax], mail: receipt.mail,
-    skywalk: world.skywalkClears.size, span: world.people.filter(rider => world.isGapSpan(rider)).length,
+    skywalk: world.skywalkClears.size,
     king: receipt.kingBonus, crew: receipt.crew, loot: receipt.loot, crates: receipt.crates,
     tie: world.people.filter(rider => world.isRoofTie(rider)).length, schedule: receipt.onTimeBonus,
     kingPositions: world.people.filter(p => p.typeId === 'vip' && !p.fallen).map(p => [Math.round(p.p0.x), Math.round(p.p0.y)]),

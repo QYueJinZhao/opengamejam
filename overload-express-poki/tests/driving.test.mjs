@@ -388,7 +388,7 @@ test('a tapped ollie clears small rocks and a held ollie reaches cruising jump h
 
 test('a six-Sumo formation still clears both wheels by 30 px tapped and 70 px held', () => {
   for (const hold of [false, true]) {
-    const world = new World(track({ unlockedTypes: ['fat'], newType: 'fat' }), 21);
+    const world = new World(track({ maxPop: 6, unlockedTypes: ['fat'], newType: 'fat' }), 21);
     for (const x of [-152, -92, -34, 26, 86, 146]) {
       assert.equal(world.launchAt(x, TRAIN.roofY - 12, 0, { typeId: 'fat' }), 1);
       for (let tick = 0; tick < 150; tick++) world.step(DT);
@@ -427,6 +427,76 @@ test('a rear Sumo holds a 15 to 35 degree rear-wheel manual on the S3 route', ()
     longest = Math.max(longest, stretch);
   }
   assert.ok(longest * DT >= 0.20, longest * DT);
+});
+
+test('ground pitch pedals build pressure over 80 ms and reverse without a stale torque command', () => {
+  const world = addRiders(track());
+  world.setDriveInput(1);
+  world.step(DT);
+  assert.ok(world.suspension.groundDrive > 0 && world.suspension.groundDrive < 0.12);
+  for (let i = 1; i < 9; i++) world.step(DT);
+  assert.ok(world.suspension.groundDrive < 1);
+  world.step(DT);
+  assert.equal(world.suspension.groundDrive, 1);
+  world.setDriveInput(-1);
+  world.step(DT);
+  assert.ok(world.suspension.groundDrive < 0 && world.suspension.groundDrive > -0.12);
+});
+
+test('raising the center of mass adds outward torque at the same rear-wheel contact', () => {
+  const rail = trackProfile();
+  const vehicle = new World('s1').vehicle;
+  const tilt = -50 * Math.PI / 180;
+  const angularSpeed = comY => {
+    const x = 1000;
+    const suspension = new TrainSuspension(rail, x, vehicle);
+    suspension.y = -suspension.wheels[0].offset * Math.sin(tilt) - 26 * Math.cos(tilt) + 12;
+    suspension.sample(rail, x, tilt, 0, false);
+    assert.deepEqual(suspension.wheels.map(wheel => wheel.contact), [true, false]);
+    const pose = suspension.advance(rail, DT, x, tilt, 0, {
+      gravity: 760, mass: { totalMass: 4, comX: 0, comY, norm: 0 }, drive: 0, motor: 0,
+    });
+    return pose.tiltV;
+  };
+  assert.ok(angularSpeed(-225) < angularSpeed(-85) - 0.02);
+});
+
+test('a high rear tower tips faster after the pivot, but an early counter-pedal restores both wheels', () => {
+  const level = {
+    ...LEVELS[0], id: 'pivot_fixture', distance: 6000,
+    slopes: [], ramps: [], tunnels: [], terrain: [], mailStops: [],
+  };
+  const trial = (count, switchAt, pedal) => {
+    const world = new World(level, 1097);
+    for (let i = 0; i < count; i++) {
+      const support = world.people.at(-1);
+      assert.ok(world.launchAt(support ? support.p1.x : -18, support ? support.p1.y - 48 : world.vehicle.roofY - 12));
+      for (let tick = 0; tick < 42; tick++) world.step(DT);
+    }
+    assert.ok(world.depart());
+    const centerY = world.massStats().comY;
+    const spin = {};
+    let switchedAt = -1, recovered = false, peak = 0;
+    for (let i = 0; i < 430 && world.phase === 'running'; i++) {
+      if (switchedAt < 0 && -world.tilt * 180 / Math.PI >= switchAt) switchedAt = i;
+      world.setDriveInput(switchedAt < 0 ? 1 : !recovered ? pedal : 0);
+      world.step(DT);
+      const degrees = -world.tilt * 180 / Math.PI;
+      peak = Math.max(peak, degrees);
+      for (const angle of [70, 75, 80]) if (degrees >= angle) spin[angle] ??= -world.tiltV;
+      recovered ||= switchedAt >= 0 && i > switchedAt + 30 && degrees < 30 &&
+        world.suspension.wheels.every(wheel => wheel.contact);
+    }
+    return { centerY, phase: world.phase, peak, spin, recovered };
+  };
+  const low = trial(1, 8, 0);
+  const high = trial(4, 48, 0);
+  const rescued = trial(4, 36, -1);
+  assert.ok(low.recovered && low.peak < 38, low);
+  assert.ok(high.centerY < low.centerY - 30, [high.centerY, low.centerY]);
+  assert.equal(high.phase, 'crashed');
+  assert.ok(high.spin[80] > high.spin[75] && high.spin[80] > 0.30, high.spin);
+  assert.ok(rescued.recovered && rescued.phase === 'running' && rescued.peak < 60, rescued);
 });
 
 test('a flat clean landing delivers its 12 percent boost over one quarter second', () => {
@@ -477,6 +547,35 @@ test('landing angle separates speed preservation, hard hits and wrecks', () => {
     assert.equal(suspension.crashed, crash);
     if (kind === 'normal') assert.equal(speed, 450);
     if (kind === 'hard') assert.ok(speed < 400);
+  }
+});
+
+test('holding duck before a clean 15 degree landing pays and credits the clock once', () => {
+  for (const duration of [0.10, 0.16]) {
+    const world = addRiders(track());
+    const suspension = world.suspension;
+    world.setCrouching(true);
+    world.time += duration;
+    world.trainX = 1200;
+    world.speed = 450;
+    world.tilt = 15 * Math.PI / 180;
+    suspension.place(world.track, world.trainX);
+    suspension.y = -Math.sin(world.tilt) * suspension.wheels[1].offset -
+      Math.cos(world.tilt) * suspension.wheelReach - 1;
+    suspension.vy = 220;
+    suspension.airTime = 0.25;
+    suspension.airClearance = 22;
+    suspension.airRotation = 2 * Math.PI + 0.04;
+    suspension.sample(world.track, world.trainX, world.tilt, 0, false, world.speed);
+    world.step(DT);
+    const braced = duration >= 0.15;
+    assert.equal(suspension.landingKind, braced ? 'clean' : 'normal');
+    assert.equal(world.stationScore().stunts ?? 0, braced ? 13 : 0);
+    assert.equal(world.stuntTime, braced ? 1.5 : 0);
+    assert.deepEqual(world.drainEvents().filter(event => event.type === 'stunt').map(event => event.gain),
+      braced ? [3, 10] : []);
+    for (let i = 0; i < 12; i++) world.step(DT);
+    assert.equal(world.stationScore().stunts ?? 0, braced ? 13 : 0);
   }
 });
 
@@ -568,7 +667,7 @@ test('the S14 train can drive from the station, rotate fully and land under play
   assert.ok(gap);
   let rotation = 0, peak = 0, accepted = false, released = false, landed = false, requested = false;
   for (let tick = 0; tick < 2100 && world.phase === 'running'; tick++) {
-    if (!requested && world.trainX >= gap.x - 160) {
+    if (!requested && world.trainX >= gap.x - 70) {
       requested = true;
       world.setJumpHeld(true);
       world.requestJump();
@@ -602,6 +701,37 @@ test('the S14 train can drive from the station, rotate fully and land under play
   assert.ok(bothWheels && world.phase === 'running');
 });
 
+test('a scooter can earn a full flip and clean landing on the first S1 ramp', () => {
+  const world = new World('s1', 1097);
+  assert.ok(world.launchAt(0, world.vehicle.roofY - 12));
+  for (let i = 0; i < 70; i++) world.step(DT);
+  assert.ok(world.depart());
+  let requested = false, accepted = false, rotation = 0, landed = false;
+  for (let i = 0; i < 480 && world.phase === 'running'; i++) {
+    if (!requested && world.trainX >= world.level.ramps[0].x + 11) {
+      requested = true;
+      world.requestJump();
+    }
+    world.setJumpHeld(requested);
+    world.setDriveInput(!accepted || Math.abs(rotation) < 6.08 ? 1 : 0);
+    const previous = world.tilt;
+    world.step(DT);
+    for (const event of world.drainEvents()) {
+      if (event.type === 'jump') accepted = true;
+      if (accepted && event.type === 'rampLand') landed = event.kind === 'clean';
+    }
+    if (accepted) {
+      const delta = world.tilt - previous;
+      rotation += Math.atan2(Math.sin(delta), Math.cos(delta));
+    }
+    if (landed) break;
+  }
+  assert.ok(landed && Math.abs(rotation) >= 2 * Math.PI);
+  assert.equal(world.stationScore().stunts, 13);
+  assert.equal(world.stuntTime, 1.5);
+  assert.equal(world.onBoardCount(), 1);
+});
+
 test('crate hitstop uses 25 ms and upgrades to a tower break without stacking clocks', () => {
   const clock = new TowerImpactClock();
   assert.equal(typeof clock.triggerCrate, 'function');
@@ -615,13 +745,13 @@ test('crate hitstop uses 25 ms and upgrades to a tower break without stacking cl
   assert.ok(!clock.triggerCrate());
 });
 
-test('a wreck replaces existing hitstop with 90 ms of freeze and 920 ms of slow motion', () => {
+test('a wreck replaces existing hitstop with a two-frame freeze and 250 ms of slow motion', () => {
   const clock = new TowerImpactClock();
   clock.trigger();
   clock.triggerWreck();
-  assert.equal(clock.advance(0.09), 0);
+  assert.equal(clock.advance(0.033), 0);
   assert.ok(clock.active);
-  assert.ok(Math.abs(clock.advance(0.92) - 0.92 * 0.35) < 1e-9);
+  assert.ok(Math.abs(clock.advance(0.25) - 0.25 * 0.35) < 1e-9);
   assert.ok(!clock.active);
   assert.equal(clock.advance(0.04), 0.04);
 });
@@ -819,7 +949,7 @@ test('v7.4 grades, paid gold and unlocks survive the impact-physics score rebala
     rankByLevel: { s8: 'B', s9: 'A', s16: 'B', s17: 'A' },
     bestRewardByLevel: { s8: 45, s9: 90, s16: 45, s17: 90 }, ownedRiderSkins: ['express_cap'] };
   const store = new ProgressStore({ get: () => old, set() {} });
-  assert.equal(store.data.scoreVersion, 18);
+  assert.equal(store.data.scoreVersion, 19);
   for (const [id, grade] of Object.entries(old.rankByLevel)) {
     const level = LEVELS.find(item => item.id === id), rank = grade === 'B' ? 0 : 1;
     assert.equal(store.data.bestByLevel[id], level.targets[rank]);
@@ -1216,7 +1346,7 @@ test('a boosted crest sends the train off the rails into the air and braking tak
 });
 
 test('campaign populations, first launch opportunities, and black-bridge variety follow the driving layout', () => {
-  const limits = [[7, 10], [10, 13], [13, 14]];
+  const limits = [[5, 8], [9, 11], [11, 14]];
   for (const level of LEVELS) {
     const [low, high] = limits[level.world - 1];
     assert.ok(level.maxPop >= low && level.maxPop <= high, level.id);
@@ -1231,7 +1361,7 @@ test('campaign populations, first launch opportunities, and black-bridge variety
 
 test('a locked chapter recommends the closest unlocked station below S', () => {
   const store = new ProgressStore({ get: () => ({
-    scoreVersion: 18, unlockedIdx: 5,
+    scoreVersion: 19, unlockedIdx: 5,
     rankByLevel: { s1: 'S', s2: 'A', s3: 'A' },
     bestByLevel: { s1: LEVELS[0].targets[2], s2: LEVELS[1].targets[2] - 5, s3: LEVELS[2].targets[2] - 2, s9: 100 },
   }), set() {} });
@@ -1246,6 +1376,16 @@ test('a prior campaign B and its paid gold survive the higher rating line', () =
   assert.equal(store.data.bestByLevel.s1, LEVELS[0].targets[0]);
   assert.equal(store.data.bestRewardByLevel.s1, 25);
   assert.equal(store.wallet(false), 47);
+});
+
+test('a v8.0 S record migrates to the same grade with its wallet and payout intact', () => {
+  const old = { scoreVersion: 18, unlockedIdx: 1, tickets: 52, bestByLevel: { s1: 83 },
+    bestRewardByLevel: { s1: 152 }, rankByLevel: { s1: 'S' } };
+  const store = new ProgressStore({ get: () => old });
+  const world = new World('s1');
+  assert.equal(world.rankOf(store.data.bestByLevel.s1).name, 'S');
+  assert.equal(store.data.bestRewardByLevel.s1, 152);
+  assert.equal(store.wallet(), 52);
 });
 
 test('v7.2 records keep their grade and paid reward after the contact-physics rebalance', () => {

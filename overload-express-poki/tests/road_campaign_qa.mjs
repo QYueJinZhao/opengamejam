@@ -9,17 +9,27 @@ const reducedBasicCrew = new Set([3, 5]);
 const longerRoute = new Set([6, 8, 12, 18]);
 const technicalRoute = new Set([3, 5, 9, 10, 15, 17, 18]);
 const precisionHop = new Set([3, 5, 6, 8, 12, 13, 16]);
+const simpleGapApproach = { 9: 800, 17: 1000, 18: 825 };
+const basicCruise = { 1: 1, 2: 1, 3: 1.2, 6: 1.11, 7: 1.35, 12: 1.41, 13: 1.2, 17: 1.11 };
+const advancedBrakeLead = { 1: -4, 18: -24 };
+const advancedCruise = {
+  2: 1.26, 3: 1.11, 7: 1.27, 8: 1.3, 9: 1.23, 11: 1.16,
+  13: 1.31, 14: 1.19, 15: 1.27, 16: 1.04, 17: 1.07,
+};
+const advancedSkywalkLead = { 5: 205, 6: 140, 18: 165 };
+const advancedRampBrake = { 15: 0, 17: 2 };
+const advancedStackHeight = { 10: [0, 1, 0], 11: [0, 1, -1] };
+const advancedGatePace = {
+  2: [0, 0.78, 185], 5: [2300, 0.78, 260], 8: [0, 0.95, 185],
+  12: [0, 0.95, 185], 18: [5500, 1.3, 450, 300],
+};
 const routeEvents = new Set(['rampLaunch', 'rampLand', 'bonk', 'towerBreak', 'gapDrop', 'rockClear', 'rockBump',
   'crateSmash', 'crateBump', 'skywalkClear', 'mailCatch', 'mailClear', 'mailDrop', 'closeCall', 'royalRivals']);
 
 function flatCrew(world, type) {
   const { halfW, noseY, noseW, tailY, tailW, roofY } = world.vehicle;
   const seats = [[-halfW - tailW / 2, tailY], [halfW + noseW / 2, noseY]];
-  const gap = world.roofGap;
-  if (gap) seats.push([gap.minX - 16, roofY - 12], [gap.maxX + 16, roofY - 12]);
-  else {
-    for (let x = -halfW + 15; x <= halfW - 13; x += type === 'fat' ? 49 : 30) seats.push([x, roofY - 12]);
-  }
+  for (let x = -halfW + 15; x <= halfW - 13; x += type === 'fat' ? 49 : 30) seats.push([x, roofY - 12]);
   for (const [x, y] of seats) {
     if (!world.remainingPopulation()) break;
     assert.equal(world.launchAt(x, y, 0, { typeId: type }), 1);
@@ -32,18 +42,37 @@ function ride(world, driver, timing) {
   if (driver === 'A') {
     const deck = world.tunnelAlert;
     const climb = world.track.gradeAt(world.trainX + 30) > 0.08 && world.speed < 115;
+    const approach = simpleGapApproach[index] ?? 730;
     const gap = world.track.features.some(feature => feature.kind === 'gap' &&
-      world.trainX > feature.x - 730 && world.trainX < feature.x + feature.len + 95);
+      world.trainX > feature.x - approach && world.trainX < feature.x + feature.len + 95);
     world.setCrouching(Boolean(deck && !deck.walkableDeck && deck.dist < 160 + timing * 4));
     world.setDriveInput(world.suspension.airborne ? landingPedal(world)
       : world.runTime < 1 || gap || climb ? 1 : 0);
   } else if (driver === 'S' || driver === 'SS') {
     const basic = driver === 'S';
-    // On S5 the optional yellow deck distinguishes the advanced line from the road route.
-    driveRoute(world, timing * 4, basic ? index === 12 : !technicalRoute.has(index), !basic || index !== 5);
+    // Enter the optional upper route from the approach appropriate to the vehicle.
+    driveRoute(world, timing * 4 + (basic ? 0 : advancedBrakeLead[index] ?? 0),
+      basic ? index === 12 : !technicalRoute.has(index), !basic || index !== 5,
+      basic ? 180 : advancedSkywalkLead[index] ?? 180);
     const grounded = !world.suspension.airborne;
-    if (driver === 'S' && grounded && world.driveInput > 0 &&
-        world.speed > (longerRoute.has(index) ? 1.38 : 1.15) * maxSpeed) world.setDriveInput(0);
+    const cruise = basic ? (basicCruise[index] ?? (longerRoute.has(index) ? 1.38 : 1.15)) : advancedCruise[index] ?? Infinity;
+    if (grounded && world.driveInput > 0 && world.speed > cruise * maxSpeed &&
+        (basic || !world.tunnelAlert?.walkableDeck)) world.setDriveInput(0);
+    if (grounded && world.driveInput > 0) {
+      // Ease the trike onto the first lip. Brake briefly before the steeper advanced approaches.
+      const ramp = world.level.ramps[basic && index === 7 ? 0 : basic ? -1 : advancedRampBrake[index]];
+      const lead = (ramp?.x ?? Infinity) - world.trainX;
+      if (basic && index === 7 && lead > 25 && lead < 215) world.setDriveInput(0);
+      if (!basic && lead > 50 && lead < 190) world.setDriveInput(-1);
+    }
+    const gatePace = !basic && advancedGatePace[index];
+    if (gatePace && grounded && world.tunnelAlert?.walkableDeck === false) {
+      const [start, speedRatio, approach, exit = 290] = gatePace;
+      if (world.trainX > start && world.tunnelAlert.dist < approach && world.tunnelAlert.dist > -exit) {
+        world.setCrouching(true);
+        world.setDriveInput(world.speed < speedRatio * maxSpeed ? 1 : 0);
+      }
+    }
     if (driver === 'SS' && precisionHop.has(index) && grounded && world.tilt > -0.33 &&
         world.track.features.some(feature => ['rock', 'gap'].includes(feature.kind) &&
           feature.x - world.trainX > 135 && feature.x - world.trainX < 165)) {
@@ -71,19 +100,21 @@ function trial(level, driver, timing) {
   const world = new World(fat ? { ...level, unlockedTypes: ['fat'], newType: 'fat' } : level, 1000 + level.index * 97 + timing);
   if (flat) flatCrew(world, fat ? 'fat' : 'thin');
   else {
+    const index = level.index;
     const guide = FORMATION_GUIDES[level.id].recipe;
-    const simpleSeats = level.maxPop - (level.index <= 2 ? 4 : reducedBasicCrew.has(level.index) ? 3 : 2);
+    const height = advancedStackHeight[index];
+    const simpleSeats = level.maxPop - (index === 2 ? 4 : index === 1 || reducedBasicCrew.has(index) ? 3 : index === 18 ? 1 : 2);
     const setup = driver === 'A' ? {
-      first: world.roofGap ? [[-125, 3], [125, 3], [0, 1, 'acrobat']] : [[-115, 3], [110, 3], [0, 2]],
-      ties: [], fillHeight: 1, maxLayer: 3, maxCrew: Math.min(7, level.maxPop),
+      first: [[-115, 3], [110, 3], [0, 2]],
+      ties: [], fillHeight: 1, maxLayer: 3, maxCrew: Math.min(index === 9 || index === 14 ? 8 : 7, level.maxPop),
     } : driver === 'S' ? {
       ...guide, first: guide.first.map(([x, h, ...rest]) => [x, Math.min(3, h), ...rest]),
       maxCrew: simpleSeats, maxLayer: 3,
-    } : guide;
+    } : height ? { ...guide, first: guide.first.map(([x, layers, ...rest], i) => [x, layers + height[i], ...rest]) } : guide;
     buildFormation(world, { ...setup, placementTicks: 32 + timing }, true);
   }
   assert.ok(world.depart(), level.id + ' ' + driver);
-  const maxLayer = Math.max(...world.departureLayout.people.map(rider => rider.boardingLayer));
+  const maxLayer = Math.max(...world.people.map(rider => rider.boardingLayer ?? 0));
   if (flat) assert.equal(maxLayer, 1, level.id + ' ' + driver);
   if (driver === 'A') assert.ok(maxLayer >= 2 && maxLayer <= 3, level.id + ' A');
   const bridges = level.tunnels.filter(bridge => !bridge.walkableDeck);
@@ -116,7 +147,7 @@ function trial(level, driver, timing) {
     const coins = world.skyRings.filter(ring => ring.collected);
     const coinPoints = coins.reduce((points, ring) => points + COIN_TYPES[ring.coinType || 'regular'].points, 0);
     assert.equal(receipt.gold, coinPoints, level.id + ' every pickup scores');
-    assert.equal(receipt.loot, receipt.gold + receipt.mail + receipt.crates, level.id + ' loot receipt');
+    assert.equal(receipt.loot, receipt.gold + receipt.mail + receipt.crates + (receipt.stunts ?? 0), level.id + ' loot receipt');
     assert.equal(receipt.total, receipt.crew + receipt.loot + receipt.onTimeBonus, level.id + ' score receipt');
   }
   if (flat) {

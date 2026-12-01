@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DT, LEVELS, World } from '../src/core/physics.js';
 import { ProgressStore } from '../src/core/progress.js';
 import { VEHICLES } from '../src/core/vehicles.js';
+import { TrainSuspension } from '../src/core/suspension.js';
 
 function wait(world, ticks = 70) {
   for (let i = 0; i < ticks; i++) world.step(DT);
@@ -21,6 +22,7 @@ function onFlat(level) {
 }
 
 test('the four station vehicles share authored silhouettes, axle geometry and ollie clearance', () => {
+  const heldClearances = [];
   for (const [i, vehicle] of VEHICLES.entries()) {
     const station = LEVELS[vehicle.station - 1];
     assert.equal(station.vehicleId, vehicle.id);
@@ -31,9 +33,11 @@ test('the four station vehicles share authored silhouettes, axle geometry and ol
       for (const x of [-vehicle.halfW * 0.7, vehicle.halfW * 0.7]) board(world, x, vehicle.roofY - 12);
       assert.deepEqual(world.suspension.wheels.map(wheel => wheel.offset), [-vehicle.wheelX, vehicle.wheelX]);
       assert.ok(world.depart());
+      world.step(DT);
+      assert.ok(world.triggerJump());
+      assert.equal(world.suspension.vy, vehicle.suspension.ollieVy);
       world.speed = 300;
       world.setJumpHeld(hold);
-      world.requestJump();
       world.step(DT);
       assert.ok(world.suspension.airborne, vehicle.id);
       let clearance = 0;
@@ -44,9 +48,37 @@ test('the four station vehicles share authored silhouettes, axle geometry and ol
         world.step(DT);
       }
       assert.ok(clearance >= (hold ? 70 : 30), [vehicle.id, hold, clearance]);
+      if (hold) heldClearances.push(clearance);
       assert.equal(world.onBoardCount(), 2);
     }
   }
+  assert.ok(heldClearances.every((height, i) => !i || height < heldClearances[i - 1]), heldClearances);
+});
+
+test('the same drop and air input expose four distinct chassis responses', () => {
+  const rail = onFlat(LEVELS[0]).track;
+  const gravity = 760, mass = { totalMass: 6, comX: 0, comY: -70, norm: 0 };
+  const results = VEHICLES.map(vehicle => {
+    const suspension = new TrainSuspension(rail, 1000, vehicle);
+    suspension.y = -500;
+    const air = suspension.advance(rail, DT, 1000, 0, 0, { gravity, mass, drive: 1, motor: 0 });
+    suspension.place(rail, 1000);
+    suspension.y = -80;
+    suspension.vy = 170;
+    let pose = { x: 1000, tilt: 0, tiltV: 0 };
+    let minY = Infinity, deepestCompression = 0, firstRebound = null;
+    for (let i = 0; i < 240; i++) {
+      const lastVy = suspension.vy;
+      pose = suspension.advance(rail, DT, pose.x, pose.tilt, pose.tiltV, { gravity, mass, drive: 0, motor: 0 });
+      deepestCompression = Math.max(deepestCompression, ...suspension.wheels.map(wheel => wheel.compression));
+      if (lastVy < 0 && suspension.vy >= 0 && firstRebound === null) firstRebound = suspension.y;
+      if (firstRebound !== null) minY = Math.min(minY, suspension.y);
+    }
+    return { turnRate: -air.tiltV, deepestCompression, rebound: firstRebound === null ? 0 : suspension.y - minY };
+  });
+  assert.ok(results.every((result, i) => !i || result.turnRate < results[i - 1].turnRate), results);
+  assert.ok(results[1].rebound > results[0].rebound + 2, results);
+  assert.ok(results[3].deepestCompression > results[0].deepestCompression + 5, results);
 });
 
 test('hood and bumper mounts are unique, keep both riders in layer one, and unlocked shoulders retain the drag offset', () => {
@@ -69,23 +101,13 @@ test('hood and bumper mounts are unique, keep both riders in layer one, and unlo
   assert.ok(front.p1.x > front.p0.x && tail.p1.y < tail.p0.y);
 });
 
-test('the open trike can bridge its 80 px seat gap with an Acrobat', () => {
+test('the trike takes a middle rider and its continuous roof collides when overturned', () => {
   const world = onFlat(LEVELS[6]);
-  assert.equal(world.roofGap.maxX - world.roofGap.minX, 80);
-  assert.equal(world.launchAt(0, world.vehicle.roofY - 42, 0, { typeId: 'fat' }), 0);
-  const acrobat = board(world, 0, world.vehicle.roofY - 42, 'acrobat');
-  assert.ok(world.isGapSpan(acrobat));
-  assert.equal(acrobat.grips.length, 2);
-});
-
-test('only the real roof panels catch an overturned road vehicle', () => {
-  const trike = onFlat(LEVELS[6]).suspension;
-  const car = onFlat(LEVELS[12]).suspension;
-  trike.y = car.y = 0;
-  const peak = x => ({ railAt: sample => Math.abs(sample - x) < 2 ? 60 : 200 });
-  assert.equal(trike.roofPenetration(peak(0), 0, Math.PI), 0);
-  assert.ok(trike.roofPenetration(peak(40), 0, Math.PI) > 0);
-  assert.ok(car.roofPenetration(peak(0), 0, Math.PI) > 0);
+  const rider = board(world, 0, world.vehicle.roofY - 12);
+  assert.equal(world.passengerLayer(rider), 1);
+  world.suspension.y = 0;
+  const peak = { railAt: x => Math.abs(x) < 2 ? 60 : 200 };
+  assert.ok(world.suspension.roofPenetration(peak, 0, Math.PI) > 0);
 });
 
 test('vehicle unlocks are free and selection persists separately for Endless', () => {

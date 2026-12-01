@@ -8,13 +8,16 @@ import {
 const { max: _mx, min: _mn, floor: _fl, round: _rd } = Math;
 
 const SAVE_KEY = 'overload_express_poki_v2';
-const SCORE_VERSION = 18;
+const SCORE_VERSION = 19;
 const CAMPAIGN_REPLAY_GOLD = [0, 1, 2, 3, 4];
 const RETIRED_ROLE_PRICES = {
   sprinter_trio: [90, 280], sumo_anchor: [145, 310], gecko_pair: [130, 290],
   stretchy_pair: [145, 315], king_vip: [160, 335],
 };
 const OLD_CAMPAIGN_TARGETS = {
+  18: [[35,58,80,91],[38,63,73,87],[49,82,101,106],[47,80,82,126],[44,74,109,115],[51,65,127,151],
+    [46,77,123,129],[55,82,122,141],[54,92,120,143],[43,73,148,165],[46,78,133,159],[55,80,174,190],
+    [59,89,144,182],[51,87,157,172],[47,80,142,206],[49,83,144,159],[53,90,164,199],[56,95,151,170]],
   17: [[15,38,68,82],[27,38,62,76],[32,49,79,104],[30,52,83,108],[32,43,74,91],[34,45,83,106],
     [36,60,92,111],[50,55,96,116],[60,72,101,122],[62,71,113,133],[58,64,117,140],[59,65,122,145],
     [48,66,126,150],[66,76,137,160],[78,86,140,162],[90,110,143,168],[77,96,154,173],[58,72,165,178]],
@@ -364,6 +367,20 @@ export class ProgressStore {
     return TRAIN_SKINS.find(skin => skin.id === id) || TRAIN_SKINS[0];
   }
 
+  cosmeticRequirements(skin, endless) {
+    return endless ? { wave: _mx(0, (skin.minWave || 0) - this.data.bestEndlessWave), medals: 0, mastery: 0 }
+      : { wave: 0, medals: skin.medals ? _mx(0, skin.medals - this.medalCount()) : 0,
+        mastery: skin.mastery ? _mx(0, skin.mastery - this.masteryCount()) : 0 };
+  }
+
+  nextPaintGoal(endless = false) {
+    const options = TRAIN_SKINS.filter(skin => skin.price > 0 && isEndlessPaint(skin) === endless &&
+      !this.isSkinUnlocked(skin.id, endless)).sort((a, b) => a.price - b.price).map(skin => ({
+        skin, gold: _mx(0, skin.price - this.wallet(endless)), ...this.cosmeticRequirements(skin, endless),
+      }));
+    return options.find(goal => !goal.medals && !goal.mastery && !goal.wave) || options[0];
+  }
+
   cosmeticState(id, isEndless = false) {
     const paint = TRAIN_SKINS.find(skin => skin.id === id);
     const rider = RIDER_SKINS.find(skin => skin.id === id);
@@ -372,7 +389,8 @@ export class ProgressStore {
     const owned = paint ? this.isSkinUnlocked(id, isEndless) : this.data.ownedRiderSkins.includes(id);
     const equipped = paint ? this.getActiveSkin(isEndless).id === id : this.data.equippedRiderSkins[rider.typeId] === id;
     const unlockedRole = !rider || this.isRoleUnlocked(SQUAD_CARD_LIST.find(card => card.typeId === rider.typeId).id);
-    const eligible = isEndless ? this.data.bestEndlessWave >= (skin.minWave || 0) : this.medalCount() >= (skin.medals || 0) && this.masteryCount() >= (skin.mastery || 0);
+    const { wave, medals, mastery } = this.cosmeticRequirements(skin, isEndless);
+    const eligible = !wave && !medals && !mastery;
     const canBuy = !owned && skin.price > 0 && eligible && unlockedRole && this.wallet(isEndless) >= skin.price;
     return { owned, equipped, canBuy, unlockedRole };
   }

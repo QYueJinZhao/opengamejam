@@ -52,8 +52,8 @@ const director = new ImpactDirector(stage);
 const towerImpact = new TowerImpactClock();
 const sceneCamera = new SceneCamera();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const WRECK_PHOTO_AT = 0.28;
-const WRECK_RESULT_DELAY = 2;
+const WRECK_PHOTO_AT = 0.25;
+const WRECK_RESULT_DELAY = 0.8;
 const scenePhotos = new Map();
 const announcedMoments = new Set();
 
@@ -181,12 +181,12 @@ function openMenu(name) {
   poki.gameplayStop();
 }
 
-function startLevelObj(levelObj, { showTitle = false, layout = null } = {}) {
+function startLevelObj(levelObj, { showTitle = false, setup = null } = {}) {
 
   const detSeed = 1000 + (levelObj.index || 1) * 97 + (levelObj.wave || 0) * 31;
   world = new World(levelObj, detSeed, {
       deck: progress.getActiveDeckForLevel(levelObj),
-      vehicleId: layout?.vehicleId ?? progress.getVehicleId(levelObj),
+      vehicleId: progress.getVehicleId(levelObj),
   });
   uiMode = showTitle ? 'title' : 'play';
   modal = null;
@@ -212,7 +212,7 @@ function startLevelObj(levelObj, { showTitle = false, layout = null } = {}) {
     world.depart();
     poki.gameplayStop();
   } else {
-    world.restoreDepartureLayout(layout);
+    world.restoreBoarding(setup);
     resumeGameplay();
   }
 }
@@ -237,8 +237,9 @@ function startMainLevel(idx, showTitle = false, preview = false) {
   return true;
 }
 
-function restartStation() {
-  startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level);
+function restartStation(keepCrew = false) {
+  const setup = keepCrew ? world.departureSetup : null;
+  startLevelObj(world.level.isEndless ? buildEndlessLevel(1) : world.level, { setup });
 }
 
 function pauseForAd() {
@@ -411,8 +412,10 @@ async function handleTapButton(box) {
       restartStation();
       break;
     case 'retry':
-      if (world.phase === 'crashed' && !world.level.isEndless) startLevelObj(world.level, { layout: world.departureLayout });
-      else restartStation();
+      restartStation(true);
+      break;
+    case 'clear_boarding':
+      if (world.clearBoarding()) audio.undo();
       break;
     case 'next_level': {
       const index = box.idx ?? LEVELS.findIndex(level => level.id === world.level.id) + 1;
@@ -558,6 +561,14 @@ platform.onPointerUp((pts) => {
 platform.onKeyDown((code, event) => {
   if (adPaused || paused) return;
   audio.init();
+  if (modal === 'wreck') {
+    if (!event.repeat && (code === 'Space' || code === 'Enter' || code === 'KeyR')) {
+      event.preventDefault();
+      platform.keys.delete(code);
+      restartStation(true);
+    }
+    return;
+  }
 
   const canNavigate = modal || uiMode === 'title' || world.isBoardingPhase();
   const ready = canNavigate && ui.acceptsInput(world, uiMode, modal);
@@ -627,7 +638,7 @@ platform.onKeyDown((code, event) => {
       if (world.runCards[slotIdx]) handleTapButton({ id: 'pick_loadout_slot', slotIdx });
     } else if (code === 'KeyZ') {
       world.undoLastBatch();
-    } else if (code === 'Space' || code === 'Enter') {
+    } else if (!event.repeat && (code === 'Space' || code === 'Enter')) {
       world.depart();
     }
   }
@@ -687,6 +698,7 @@ function resetTripEffects() {
   queuedPhoto = null;
   photoPriority = 0;
   ui.setPolaroid(null);
+  ui.clearScoreGains();
   stage.clearTransientEffects();
 }
 
@@ -721,6 +733,15 @@ function drawShutterFrame(ctx, alpha, left, right) {
   ctx.restore();
 }
 
+function showLootGain(event, pending = false, label = '', time = 0) {
+  const c = _cs(world.tilt), s = _sn(world.tilt);
+  const x = pending ? event.x * c - event.y * s : event.x;
+  const y = pending ? event.x * s + event.y * c : event.y;
+  const baseY = event.type === 'crateSmash' ? stage.trackGround(world, world.trainX) : stage.trainBaseY(world);
+  const origin = stage.sceneToVirtual(ORIGIN_X + x, baseY + y);
+  ui.addScoreGain(origin, event.gain, pending, label, time);
+}
+
 // Drain physics events -> crisp comic pops & audio
 function handleEvents() {
   if (uiMode === 'title') { world.drainEvents(); return; }
@@ -732,6 +753,12 @@ function handleEvents() {
       const lTier = typeof world.getStackTierAtY === 'function' ? world.getStackTierAtY(ev.y) : 1;
       if (lTier >= 2) _bg(ev.x, ev.y);
       _shk(_mn(5, 1.5 + ev.count * 0.6));
+    } else if (ev.type === 'grab' && ev.layer) {
+      if (world.isBoardingPhase()) {
+        const gain = world.riderArrivalPoints(ev.layer, ev.typeId);
+        stage.addPop(ORIGIN_X + ev.headX, stage.trainBaseY(world) + ev.headY - 27,
+          '+' + gain, undefined, 20, ev.layer, ev.typeId === 'vip');
+      }
     } else if (ev.type === 'legoSnap') {
       audio.legoSnap(true);
       _bg(ev.x, ev.y);
@@ -759,14 +786,17 @@ function handleEvents() {
     } else if (ev.type === 'mailCatch' || ev.type === 'mailClear' || ev.type === 'mailDrop' || ev.type === 'mailMiss') {
       const good = ev.type === 'mailCatch' || ev.type === 'mailClear';
       audio.legoSnap(good);
-      const text = ev.type === 'mailCatch' ? L('MAIL ABOARD!', '接到邮袋！') : ev.type === 'mailClear'
-        ? L('MAIL SAFE!', '邮袋过桥！') : ev.type === 'mailMiss' ? L('MAIL MISSED', '错过邮袋') : L('MAIL DROPPED!', '邮袋掉了！');
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 52, text, good ? '#ffe29e' : '#ffb4a0', 25);
+      if (ev.type === 'mailCatch') showLootGain(ev, true);
+      else {
+        const text = ev.type === 'mailClear' ? L('MAIL SAFE!', '邮袋过桥！')
+          : ev.type === 'mailMiss' ? L('MAIL MISSED', '错过邮袋') : L('MAIL DROPPED!', '邮袋掉了！');
+        _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 52, text, good ? '#ffe29e' : '#ffb4a0', 25);
+      }
     } else if (ev.type === 'skyRing') {
       if (ev.toy) audio.toyPop(ev.toy, ev.toyStreak);
       else audio.skyRing(ev.tier);
       _bg(ev.x, ev.y);
-      if (ev.gain > 1) _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 24, '+' + ev.gain, _C0, 22);
+      showLootGain(ev);
       if (ev.toyStreak === 3 && world.rampFlight) queueSceneShot('air-loot', L('AIR TOY CHAIN!', '空中连爆！'), 2, ev);
     } else if (ev.type === 'bridgeRun') {
       audio.launch(1, true);
@@ -775,7 +805,7 @@ function handleEvents() {
     } else if (ev.type === 'skywalkClear') {
       _pop(ORIGIN_X - 40, GROUND_Y + ev.y - 36, L('SKYWALK CLEAR!', '跑完黄桥！'), _C1, 21);
     } else if (ev.type === 'engineBoost') {
-      audio.throttle(world.speed / world.level.maxSpeed, world.vehicle.id !== 'scooter');
+      audio.throttle(world.speed / world.level.maxSpeed, world.vehicle.id !== 'scooter', world.vehicle.id);
       stage.tractionBurst(world, false);
     } else if (ev.type === 'engineBrake') {
       if (world.speed > world.level.maxSpeed * 0.48) {
@@ -789,11 +819,14 @@ function handleEvents() {
     } else if (ev.type === 'rampLand') {
       audio.landing(ev.strength, ev.kind);
       stage.land(ev.strength, world, ev.kind);
+    } else if (ev.type === 'stunt') {
+      audio.scoreTick(ev.flip ? 4 : 2);
+      showLootGain(ev, false, ev.flip ? L('360° FLIP!', '360° 空翻！') : L('SMOOTH!', '完美贴坡！'), ev.time);
     } else if (ev.type === 'crateSmash') {
       if (uiMode === 'play' && !modal && !reducedMotion.matches) towerImpact.triggerCrate();
       audio.crateCrack();
       stage.burstCrate(ev.x, ev.y, world);
-      _pop(ORIGIN_X + ev.x, GROUND_Y + ev.y - 28, L('CRATE SMASH!', '木箱撞碎！'), '#ffc16f', 24);
+      showLootGain(ev);
     } else if (ev.type === 'crateBump') {
       audio.bonk();
     } else if (ev.type === 'rockClear') {
@@ -988,13 +1021,12 @@ function tick(now) {
         if (viewfinder.animated) stage.pulseZoom(1.04, 0.34, shot.x, shot.y);
       }
       if (viewfinder.animated) audio.shutterSnap();
-      if (finishFrame?.shown) {
-        const presentingWreck = finishFrame.crash && (duringTowerImpact || !world.wreckSettled);
-        finishFrame.age = presentingWreck ? 0 : finishFrame.age + rawDt;
+      if (finishFrame && (finishFrame.crash || finishFrame.shown)) {
+        finishFrame.age += rawDt;
         const resultDelay = finishFrame.crash ? WRECK_RESULT_DELAY : 0.08;
-        if (finishFrame.age >= resultDelay && !sceneCamera.active) {
-          openResult();
-          if (finishFrame.crash) ui.skipResult();
+        if (finishFrame.shown && finishFrame.age >= resultDelay && !sceneCamera.active) {
+          if (finishFrame.crash) modal = 'wreck';
+          else openResult();
           finishFrame = null;
           computeViewport();
         }
@@ -1032,7 +1064,7 @@ function tick(now) {
     stage.updateFx(rawDt, world);
   }
   audio.updateMovement(world.speed / world.level.maxSpeed, world.suspension.wheels.some(wheel => wheel.contact),
-    !paused && !adPaused && uiMode === 'play' && !modal && world.phase === _S0);
+    !paused && !adPaused && uiMode === 'play' && !modal && world.phase === _S0, world.vehicle.id);
 
   // Hover preview for physical placement on the roof.
   const grabbed = world.grabbedPerson;
@@ -1064,7 +1096,7 @@ function tick(now) {
   const topV = -viewOffY / viewScale;
   const bottomV = (platform.winH - viewOffY) / viewScale;
   const rotateFooter = platform.winH > platform.winW && platform.isTouchDevice ? 54 / viewScale : 0;
-  const crashPhoto = !modal && finishFrame?.crash && !finishFrame.shown && world.wreckTime >= WRECK_PHOTO_AT;
+  const crashPhoto = !modal && finishFrame?.crash && !finishFrame.shown && finishFrame.age >= WRECK_PHOTO_AT;
   const cleanPhoto = !modal && Boolean(crashPhoto || queuedPhoto || viewfinder.shot);
   stage.draw(ctx, world, previewPt, {
     topV, bottomV,
@@ -1087,6 +1119,10 @@ function tick(now) {
   if (viewfinder.shot && !modal) {
     rememberPhoto(viewfinder.shot);
     if (finishFrame && viewfinder.shot.arrival) finishFrame.shown = true;
+  }
+  if (!modal && !cleanPhoto && !reducedMotion.matches && (finishFrame?.crash && finishFrame.age < 0.033 || towerImpact.hold > 0)) {
+    ctx.fillStyle = 'rgba(255,248,229,.28)';
+    ctx.fillRect(leftV, topV, rightV - leftV, bottomV - topV);
   }
   if (viewfinder.flash && !modal) drawShutterFrame(ctx, viewfinder.flash, leftV, rightV);
   if (uiMode === 'play' && !modal && stage.banner && (world.phase === 'arrived' ||

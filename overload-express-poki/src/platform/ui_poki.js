@@ -1,7 +1,7 @@
 import { VEHICLES, vehicleById } from '../core/vehicles.js';
 // Poki Polished Tactile UI — Clean Vector Craftsmanship + Ultra-Short Universal Hints (1-3 Words)
 import { LEVELS, WORLDS, pickRunTitle, TRAIN_SKINS, RIDER_SKINS, STATION_CARD_REWARDS, ENDLESS_UNLOCK_STATION, SQUAD_CARDS, SQUAD_CARD_LIST } from '../core/levels.js';
-import { LAYER_POINTS, layerPoints } from '../core/physics.js';
+import { LAYER_POINTS, ON_TIME_POINTS, layerPoints } from '../core/physics.js';
 import { COIN_TYPES } from '../core/coins.js';
 import { stationMechanics, counterForRole } from '../core/formations.js';
 import { VW, VH, FONT, MONO, rrect, drawCollectibleCoin, drawPortrait } from '../core/render.js';
@@ -88,7 +88,7 @@ const CAUTION = '#ffd9cd';
 const CORAL = '#ef4444';
 const TEAL = '#22c55e';
 const PANEL_HEADER = 68;
-const PANEL_SIZES = { stations: [716, 522], garage: [704, 546], pause: [580, 554], score_guide: [658, 396], endless_vehicle: [704, 454] };
+const PANEL_SIZES = { stations: [716, 522], garage: [704, 546], pause: [580, 554], score_guide: [658, 396], endless_vehicle: [704, 454], wreck: [520, 430] };
 
 const BIOME_BADGE = {
   sun: { label: 'MEADOW', bg: _C17, fg: _C18 },
@@ -160,6 +160,8 @@ export class PokiUI {
     this.resultDoneAt = 0;
     this.keyboardFocus = false;
     this.focusByScreen = new Map();
+    this.scoreGains = [];
+    this.scorePulse = 0;
   }
 
   setPolaroid(img, caption) {
@@ -191,11 +193,38 @@ export class PokiUI {
     this.awardPending = false;
   }
 
+  clearScoreGains() {
+    this.scoreGains.length = 0;
+    this.scorePulse = 0;
+    this.clockGain = 0;
+    this.clockFlash = 0;
+  }
+
+  addScoreGain(origin, gain, pending, label, time) {
+    if (!(gain > 0)) return;
+    if (this.scoreGains.length >= 4) this.scoreGains.shift();
+    this.scoreGains.push({ ...origin, gain, pending, label, age: 0 });
+    if (!pending) this.scorePulse = 0.24;
+    if (time) {
+      this.clockGain = (this.clockFlash ? this.clockGain : 0) + time;
+      this.clockFlash = 0.62;
+    }
+  }
+
   update(dt) {
     if (!this.resultReady()) this.resultAge = Math.min(this.resultDoneAt, this.resultAge + dt);
     if (this.toast) {
       this.toast.life -= dt;
       if (this.toast.life <= 0) this.toast = null;
+    }
+    this.scorePulse = Math.max(0, this.scorePulse - dt);
+    this.clockFlash = Math.max(0, (this.clockFlash || 0) - dt);
+    for (let i = this.scoreGains.length - 1; i >= 0; i--) {
+      const effect = this.scoreGains[i];
+      const previous = effect.age;
+      effect.age += dt;
+      if (!effect.pending && previous < 0.54 && effect.age >= 0.54) this.scorePulse = 0.16;
+      if (effect.age >= 0.59) this.scoreGains.splice(i, 1);
     }
   }
 
@@ -482,6 +511,7 @@ export class PokiUI {
     else if (modal === 'garage') this.drawGarageModal(ctx, progress, world.level);
     else if (modal === 'endless_vehicle' && this.endlessDraft) this.drawEndlessVehicleModal(ctx, progress, this.endlessDraft);
     else if (modal === 'result') this.drawResultModal(ctx, world, progress, resultMeta, leftV, rightV);
+    else if (modal === 'wreck') this.drawWreckRetry(ctx, isTouch);
     else if (modal === 'pause') this.drawPauseModal(ctx, muted, bgmMuted, isTouch);
     const focus = this.focusedMenuBox();
     const hovered = state.pointer && this.hitTest(state.pointer.vx, state.pointer.vy, true);
@@ -539,10 +569,15 @@ export class PokiUI {
 
   drawPlayHUD(ctx, world, leftV, rightV, isTouch) {
     const loading = world.isBoardingPhase();
+    const running = world.phase === _S0;
     const left = leftV + 16, right = rightV - 16;
     const size = isTouch ? 44 / this.viewScale : Math.min(64, 44 / this.viewScale);
     const y = this.visibleTop + Math.min(loading ? 4 : 2, 4 / this.viewScale);
     const cardW = 158;
+    const centerY = y + size / 2;
+    const clockX = left + cardW + 7, clockW = 91;
+    const mailX = clockX + clockW + 7, mailW = 82;
+    const pendingMail = running ? world.pendingMailPoints : 0;
     this.drawToyCard(ctx, left, y, cardW, size, { radius: 16, shadow: 3 });
     if (loading) {
       drawCrewGlyph(ctx, left + 24, y + size / 2, 22, INK);
@@ -551,19 +586,34 @@ export class PokiUI {
     } else {
       const score = world.phase === 'arrived' ? world.finalScore : world.stationScore().total;
       drawIcon(ctx, 'star', left + 24, y + size / 2, 28, AMBER);
-      _tx(ctx, String(score), left + 48, y + size / 2 + 11, INK, F(34, 1), _AL, cardW - 90);
+      const pulse = running ? this.scorePulse / 0.24 : 0;
+      const font = 34 + (this.stage?.reduceMotion ? 0 : 7 * pulse);
+      _tx(ctx, String(score), left + 48, centerY + font * 0.32, pulse ? '#98510d' : INK, F(font, 1), _AL, cardW - 90);
       const cx = left + cardW - 25, cy = y + size / 2;
       ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); _st(ctx, 'rgba(22,63,71,.18)', 3);
       ctx.beginPath(); ctx.arc(cx, cy, 15, -Math.PI / 2, -Math.PI / 2 + Math.min(1, score / world.level.targets[2]) * Math.PI * 2);
       _st(ctx, AMBER, 3);
       _tx(ctx, 'S', cx, cy + 5, INK, F(15), _AC);
     }
+    if (running) {
+      const projected = world.projectedOnTimeBonus;
+      const clockColor = projected > 10 ? INK : '#913e2c';
+      this.drawToyCard(ctx, clockX, y, clockW, size, { radius: 13, shadow: 3, fill: projected > 10 ? PAPER : '#ffe5ca' });
+      drawIcon(ctx, 'clock', clockX + 19, centerY, 23, clockColor);
+      const timerText = this.clockFlash ? '+' + this.clockGain.toFixed(1) + 's' : '+' + projected;
+      _tx(ctx, timerText, clockX + 34, centerY + 8, this.clockFlash ? '#246953' : clockColor, F(23, true), _AL, clockW - 40);
+      if (pendingMail) {
+        this.drawToyCard(ctx, mailX, y, mailW, size, { radius: 13, shadow: 3, fill: '#ffe4a9' });
+        drawIcon(ctx, 'mail', mailX + 17, centerY, 21, INK);
+        _tx(ctx, '+' + pendingMail, mailX + 30, centerY + 7, INK, F(20, true), _AL, mailW - 36);
+      }
+    }
     const toolbar = loading ? [
       ['pause', null, 'Ⅱ'], ['open_garage', 'paint', L('Garage', '车库')], ['open_stations', 'map', L('Map', '选关')],
     ] : [['pause', null, 'Ⅱ']];
     toolbar.forEach(([id, icon, label], i) =>
       this.drawHudIcon(ctx, id, right - size - i * (size + 10), y, size, icon, label));
-    const progressLeft = left + cardW + 22;
+    const progressLeft = (pendingMail ? mailX + mailW : running ? clockX + clockW : left + cardW) + 22;
     const progressRight = right - toolbar.length * (size + 10) - 14;
     const width = Math.min(278, progressRight - progressLeft);
     if (width > 55) {
@@ -589,10 +639,43 @@ export class PokiUI {
     }
     if (loading) {
       this.drawLoadingDock(ctx, world, left, right, isTouch);
-    } else if (world.phase === 'running') {
+    } else if (running) {
       this.drawRunningControls(ctx, world, left, right, isTouch);
       const cue = world.drivingCue();
       if (cue) this.drawDrivingCue(ctx, world, cue);
+      this.drawScoreGains(ctx, left + 65, pendingMail ? mailX + mailW / 2 : mailX, centerY);
+    }
+  }
+
+  drawScoreGains(ctx, scoreX, pendingX, targetY) {
+    const reduced = this.stage?.reduceMotion;
+    for (const effect of this.scoreGains) {
+      const p = Math.min(1, Math.max(0, (effect.age - 0.16) / 0.43));
+      const flight = reduced ? 0 : p * p;
+      const sx = Math.max(this.visibleLeft + 46, Math.min(this.visibleRight - 46, effect.x));
+      const sy = Math.max(this.visibleTop + 105, Math.min(this.visibleBottom - 98, effect.y));
+      const targetX = effect.pending ? pendingX : scoreX;
+      const x = sx + (targetX - sx) * flight;
+      const y = sy + (targetY - sy) * flight - (reduced ? 0 : 46 * Math.sin(p * Math.PI));
+      const size = effect.gain > 1 ? 36 : 24;
+      const burst = reduced ? 1 : 1 + 0.22 * Math.sin(Math.min(1, effect.age / 0.16) * Math.PI);
+      const text = '+' + effect.gain + (effect.gain > 1 && !effect.pending ? '!' : '');
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (0.59 - effect.age) / 0.13);
+      ctx.font = F(size * burst * (1 - flight * 0.48), true);
+      ctx.textAlign = _AC;
+      if (effect.pending) drawIcon(ctx, 'mail', x - 34 * (1 - flight * 0.48), y - 9, 19, '#ffe29e');
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = INK;
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = effect.pending ? '#ffe29e' : PAPER;
+      ctx.fillText(text, x, y);
+      if (effect.label && effect.age < 0.30) {
+        ctx.font = F(23);
+        ctx.strokeText(effect.label, x, y - 33);
+        ctx.fillText(effect.label, x, y - 33);
+      }
+      ctx.restore();
     }
   }
 
@@ -620,10 +703,12 @@ export class PokiUI {
     const undoSize = Math.max(compact ? 64 : 74, isTouch ? 44 / this.viewScale : 0);
     const goW = compact ? (isTouch ? Math.max(128, 64 / this.viewScale) : 172) : 226;
     const canUndo = !world.grabbedPerson && world.undoStack.length > 0;
-    this.drawCircleBtn(ctx, 'undo', left + undoSize / 2, y + h / 2, undoSize / 2, 'undo', {
+    const canClear = !world.grabbedPerson && [...world.people, ...world.stationLine].some(p => !p.boardingLocked);
+    this.drawCircleBtn(ctx, 'undo', left + undoSize / 2, y + (canClear ? 24 : h / 2), canClear ? 22 : undoSize / 2, 'undo', {
       fill: canUndo ? PAPER : SLATE, iconColor: canUndo ? INK : '#536865',
     });
     this.hitboxes.at(-1).disabled = !canUndo;
+    if (canClear) this.resultAction(ctx, 'clear_boarding', L('CLEAR', '一键清空'), left, y + 49, undoSize, 43, 'outline');
     const areaLeft = left + undoSize + gap, areaRight = right - goW - gap;
     const actualCardW = Math.min(128, (areaRight - areaLeft - gap * (slots.length - 1)) / slots.length);
     const trayW = slots.length * actualCardW + gap * (slots.length - 1);
@@ -814,6 +899,13 @@ export class PokiUI {
     const h = 578, x = (VW - w) / 2, y = (VH - h) / 2;
     const left = x + 24, split = x + w * 0.62, right = x + w - 24;
     const sheet = world.scoreReceipt || world.stationScore();
+    const refs = world.scoreReferences(sheet.crew);
+    let lowest = null, weakest = 1;
+    for (const key of ['crew', 'loot', 'onTimeBonus']) {
+      if (!refs[key]) continue;
+      const ratio = sheet[key] / refs[key];
+      if (ratio < weakest) { weakest = ratio; lowest = key; }
+    }
     const rank = world.rankOf(world.finalScore), passed = rank.idx > 0;
     const { level } = world;
     const entry = Math.min(1, this.resultAge / 0.16);
@@ -850,9 +942,19 @@ export class PokiUI {
     };
 
     const totalX = split - 24, contentW = totalX - left;
+    const drawRatio = (key, x, y) => {
+      const value = refs[key] ? sheet[key] + '/' + refs[key] : '—';
+      const color = key === lowest ? '#a0452c' : INK;
+      _tx(ctx, value, x, y, color, F(22, true), _AR, 112);
+      if (key === lowest) {
+        const markX = x - Math.min(112, ctx.measureText(value).width) - 14;
+        _bx(ctx, markX - 7, y - 15, 14, 16, 4, '#ffd8bd');
+        _tx(ctx, '!', markX, y - 2, color, F(14), _AC);
+      }
+    };
     reveal(0.16, () => {
       _tx(ctx, L('ARRIVED LAYERS', '到站层分'), left, y + 104, PETROL, F(19), _AL);
-      _tx(ctx, '+' + sheet.crew, totalX, y + 106, INK, F(25), _AR);
+      drawRatio('crew', totalX, y + 106);
       const counts = LAYER_POINTS.map((points, i) => ({ label: i + 1, count: sheet.layers[i] || 0, points }));
       const high = sheet.layers.slice(LAYER_POINTS.length).reduce((sum, count) => sum + count, 0);
       if (high) counts.push({ label: '6+', count: high, points: layerPoints(6) });
@@ -865,19 +967,19 @@ export class PokiUI {
       });
     });
     const rows = [
-      ['coin', L('ROUTE LOOT', '沿途战利品'), sheet.loot,
+      ['coin', L('ROUTE LOOT & STUNTS', '战利品与特技'), 'loot',
         [sheet.gold && L('Coins ', '金币 ') + sheet.gold, sheet.crates && L('Crates ', '木箱 ') + sheet.crates,
-          sheet.mail && L('Mail ', '邮袋 ') + sheet.mail].filter(Boolean).join(' · ')],
-      ['bolt', L('ON-TIME BONUS', '准点飙车奖'), sheet.onTimeBonus, world.runTime > 0 ? world.runTime.toFixed(1) + L('s', ' 秒') : ''],
+          sheet.mail && L('Mail ', '邮袋 ') + sheet.mail, sheet.stunts && L('Stunts ', '特技 ') + sheet.stunts].filter(Boolean).join(' · ')],
+      ['clock', L('ON-TIME BONUS', '准点飙车奖'), 'onTimeBonus', world.runTime > 0 ? world.runTime.toFixed(1) + L('s', ' 秒') : ''],
     ];
-    rows.forEach(([icon, label, score, detail], i) => reveal(0.24 + i * 0.075, () => {
+    rows.forEach(([icon, label, key, detail], i) => reveal(0.24 + i * 0.075, () => {
       const ry = y + 191 + i * 66;
       _bx(ctx, left, ry - 19, contentW, 55, 7, RECESS);
       if (icon === 'coin') drawCoinGlyph(ctx, left + 13, ry, 8);
       else _di(ctx, icon, left + 13, ry, 10, PETROL);
       _tx(ctx, label, left + 30, ry + 7, PETROL, F(18), _AL);
       if (detail) _tx(ctx, detail, left + 30, ry + 23, PETROL, F(13, true), _AL);
-      _tx(ctx, '+' + (score || 0), totalX - 7, ry + 8, INK, F(23), _AR);
+      drawRatio(key, totalX - 7, ry + 8);
     }));
 
     const needsSchedule = world.lateForMastery && world.finalScore >= level.targets[2];
@@ -959,6 +1061,20 @@ export class PokiUI {
     ctx.restore();
   }
 
+  drawWreckRetry(ctx, isTouch) {
+    const x = VW / 2, y = VH / 2 - 184;
+    ctx.save();
+    ctx.translate(x, y);
+    if (!this.stage?.reduceMotion) ctx.rotate(-0.045);
+    _bx(ctx, -184, 0, 368, 259, 9, PAPER, INK, 2.5);
+    _bx(ctx, -172, 12, 344, 202, 4, PETROL);
+    if (this.polaroid?.img) ctx.drawImage(this.polaroid.img, -172, 12, 344, 202);
+    _tx(ctx, L('WIPEOUT', '翻车了！'), 0, 244, INK, F(22), _AC);
+    ctx.restore();
+    this.drawTicket(ctx, x - 191, y + 284, 382, 80, L('RETRY', '重来'), isTouch ? '' : 'SPACE');
+    this.addBox('retry', x - 191, y + 284, 382, 80, { primary: true });
+  }
+
   drawResultWallet(ctx, progress, meta, endless, x, right, y, showHistory) {
     if (this.resultAge < this.awardAt) return;
     const p = Math.min(1, (this.resultAge - this.awardAt) / this.awardDuration);
@@ -982,6 +1098,26 @@ export class PokiUI {
       ctx.fillStyle = PETROL; ctx.font = F(16); ctx.textAlign = _AL;
       ctx.fillText(L('Previous best reward ', '历史最高奖励 ') + meta.previousReward, x, y + 413, right - x - 144);
     }
+    if (this.resultAge >= this.awardAt + this.awardDuration - 1e-6) {
+      const gate = endless ? null : meta.gate || progress.chapterGate();
+      const paint = gate ? null : progress.nextPaintGoal(endless);
+      let goal = '';
+      if (gate) {
+        const chapter = gate.station === 7 ? 2 : 3;
+        goal = L(`CH. ${chapter} · ${gate.missing} S LEFT`, `第 ${chapter} 章还差 ${gate.missing} 枚 S`);
+      } else if (paint) {
+        const name = trSkinName(paint.skin);
+        goal = paint.wave ? L(`WAVE ${paint.skin.minWave} · ${name}`, `第 ${paint.skin.minWave} 波 · ${name}`)
+          : paint.medals ? L(`${paint.medals} S LEFT · ${name}`, `还差 ${paint.medals} 枚 S · ${name}`)
+          : paint.mastery ? L(`${paint.mastery} SS LEFT · ${name}`, `还差 ${paint.mastery} 枚 SS · ${name}`)
+          : paint.gold ? L(`${paint.gold} GOLD LEFT · ${name}`, `还差 ${paint.gold} 金 · ${name}`)
+          : L(`${name} AVAILABLE`, `${name}可购买`);
+      }
+      if (goal) {
+        drawIcon(ctx, gate ? 'lock' : 'paint', x + 9, y + 434, 17, PETROL);
+        _tx(ctx, goal, x + 22, y + 440, PETROL, F(16), _AL, right - x - 24);
+      }
+    }
     if (p > 0 && p < 1 && earned && !this.reduceResultMotion) {
       for (let i = 0; i < 4; i++) {
         const t = p * 1.4 - i * 0.12;
@@ -993,7 +1129,7 @@ export class PokiUI {
   drawResultActions(ctx, world, progress, meta, passed, left, right, y) {
     const { level } = world;
     let next = { id: 'next_level', label: L('NEXT STATION  ▶', '下一站  ▶') };
-    const restart = { id: 'retry', label: world.phase === 'crashed' && !level.isEndless ? L('RETRY SAME CREW', '原阵重来') : L('RESTART', '重来') };
+    const restart = { id: 'retry', label: L('RETRY', '重来') };
     let other = restart;
     if (!passed) {
       next = other;
@@ -1025,16 +1161,8 @@ export class PokiUI {
     const width = right - left, primaryW = other ? width * 0.58 : width;
     this.resultAction(ctx, next.id, next.label, left, y + 466, primaryW, 55, 'ticket', { primary: true, idx: next.idx });
     if (other) this.resultAction(ctx, other.id, other.label, left + primaryW + 10, y + 466, width - primaryW - 10, 55, 'outline', { station: other.station });
-    if (next.id !== 'open_stations') this.resultAction(ctx, 'open_stations', L('Map', '选关'), left, y + 524, 132, 45, 'outline');
-    if (meta.endlessOpened) this.resultAction(ctx, 'start_endless', L('Try Endless', '试试无尽'), left + 138, y + 524, 154, 45);
     if (other?.id === 'ad_chapter_gate') {
-      this.resultAction(ctx, restart.id, restart.label, right - 276, y + 524, 132, 45, 'outline');
-    }
-    this.resultAction(ctx, 'open_garage', L('Garage', '车库'), right - 136, y + 524, 136, 45, 'outline');
-    const canBuy = [...RIDER_SKINS, ...TRAIN_SKINS].some(skin => progress.cosmeticState(skin.id, level.isEndless)?.canBuy);
-    if (canBuy) {
-      ctx.beginPath(); ctx.arc(right - 30, y + 537, 6, 0, Math.PI * 2);
-      _fi(ctx, '#cd4843');
+      this.resultAction(ctx, restart.id, restart.label, right - 132, y + 524, 132, 45, 'outline');
     }
   }
 

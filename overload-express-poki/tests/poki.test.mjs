@@ -151,7 +151,7 @@ test('Existing campaign clears keep their milestone paint and unlocked stations'
   assert.ok(store.isLevelUnlocked(12));
 });
 
-test('Removed combo controls stay out of both modes, and the garage is reachable from an arrival', () => {
+test('Removed combo controls stay out of both modes, and the garage is reachable during boarding', () => {
   const progress = new ProgressStore({ get: () => null });
   const ui = new PokiUI();
   const buttons = (level, modal, touch) => {
@@ -166,7 +166,7 @@ test('Removed combo controls stay out of both modes, and the garage is reachable
     assert.ok(!buttons(buildEndlessLevel(1), 'pause', touch).includes('open_synergies'));
     assert.ok(!buttons(buildEndlessLevel(1), null, touch).includes('open_synergies'));
     assert.ok(!buttons(buildEndlessLevel(1), 'perks', touch).includes('open_synergies'));
-    assert.ok(buttons(LEVELS[0], 'result', touch).includes('open_garage'));
+    assert.deepEqual(buttons(LEVELS[0], 'result', touch), ['retry']);
   }
 });
 
@@ -622,11 +622,11 @@ test('Arrival tickets expose the correct actions for campaign, daily, endless an
     ui.skipResult();
     ui.draw(mockCtx(), state);
     const secondary = passed ? [level.isEndless ? 'start_endless' : 'retry'] : [];
-    assert.deepEqual(ui.hitboxes.map(b => b.id), [expected, ...secondary, ...(expected === 'open_stations' ? [] : ['open_stations']), 'open_garage']);
+    assert.deepEqual(ui.hitboxes.map(b => b.id), [expected, ...secondary]);
     assert.equal(ui.hitboxes.filter(b => b.primary).length, 1);
     ui.moveMenuFocus(1, true);
     assert.equal(ui.focusedMenuBox().id,
-      passed ? level.isEndless ? 'start_endless' : 'retry' : 'open_stations');
+      passed ? level.isEndless ? 'start_endless' : 'retry' : 'retry');
   }
 
   const world = new World(LEVELS[5], 81);
@@ -637,13 +637,12 @@ test('Arrival tickets expose the correct actions for campaign, daily, endless an
   ui.skipResult();
   ui.draw(mockCtx(), { world, uiMode: 'play', modal: 'result', progress: store, resultMeta, viewScale: 0.5 });
   assert.deepEqual(ui.hitboxes.map(box => box.id),
-    ['open_gate_map', 'ad_chapter_gate', 'open_stations', 'start_endless', 'retry', 'open_garage']);
-  const [endless, restart, garage] = ui.hitboxes.slice(-3);
-  assert.ok(endless.x + endless.w < restart.x && restart.x + restart.w < garage.x);
+    ['open_gate_map', 'ad_chapter_gate', 'retry']);
+  assert.ok(ui.hitboxes.at(-1).y > ui.hitboxes[0].y);
 });
 
 test('Campaign population follows the authored curve and all four roles consume one place each', () => {
-  assert.deepEqual(LEVELS.map(level => level.maxPop), [7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 13, 14, 14, 14, 14]);
+  assert.deepEqual(LEVELS.map(level => level.maxPop), [5, 6, 6, 7, 8, 8, 9, 9, 10, 10, 11, 11, 11, 12, 12, 13, 13, 14]);
   assert.equal(WORLDS.length, 3);
   assert.equal(DECK_MAX, 4);
   const world = new World('s10', 17);
@@ -827,7 +826,7 @@ test('Language-Independent Poki UI renders all modals (Title, HUD, crew and trai
   assert.equal(ui.hitboxes.length, 0);
   ui.skipResult();
   ui.draw(c, result);
-  assert.deepEqual(ui.hitboxes.map(b => b.id), ['next_level', 'retry', 'open_stations', 'open_garage']);
+  assert.deepEqual(ui.hitboxes.map(b => b.id), ['next_level', 'retry']);
   assert.ok(ui.hitboxes[0].primary);
 
 
@@ -881,11 +880,13 @@ test('Arrival reveals the points, stamps the grade, then counts up the actual go
     return seen;
   };
   const early = at(0.20);
-  assert.ok(early.includes('ARRIVED LAYERS') && !early.includes('ROUTE LOOT') && !early.includes('GRADE'));
+  assert.ok(early.includes('ARRIVED LAYERS') && !early.includes('ROUTE LOOT & STUNTS') && !early.includes('GRADE'));
   const total = at(0.53);
-  assert.ok(total.includes('ROUTE LOOT') && total.includes('TOTAL SCORE') && !total.includes('GRADE'));
+  assert.ok(total.includes('ROUTE LOOT & STUNTS') && total.includes('TOTAL SCORE') && !total.includes('GRADE'));
   assert.ok(total.includes('ON-TIME BONUS'));
   assert.ok(total.some(text => text.includes('Mail 10')));
+  const refs = w.scoreReferences(w.scoreReceipt.crew);
+  for (const key of ['crew', 'loot', 'onTimeBonus']) assert.ok(total.includes(w.scoreReceipt[key] + '/' + refs[key]));
   assert.ok(!total.includes('ROLE TRICKS') && !total.includes('DRIVING SKILL'));
   const stamped = at(0.72);
   assert.ok(stamped.includes('GRADE') && stamped.includes(w.rankOf(w.finalScore).name));
@@ -897,15 +898,16 @@ test('Arrival reveals the points, stamps the grade, then counts up the actual go
   assert.equal(ui.hitboxes.length, 0);
   const settled = at(ui.resultDoneAt + 0.01);
   assert.ok(settled.includes('GOLD +28') && settled.includes('Balance 98'));
-  assert.ok(ui.hitboxes.some(box => box.id === 'open_garage'));
+  assert.ok(settled.includes('2 S LEFT · Mint Enamel'));
+  assert.ok(ui.hitboxes.some(box => box.id === 'retry'));
 
   w.finalScore = 0;
   ui.beginResult();
   const failed = at(0.2);
-  assert.ok(!failed.includes('RESTART') && !failed.includes('GRADE'));
+  assert.ok(!failed.includes('RETRY') && !failed.includes('GRADE'));
   ui.skipResult();
   const skipped = at(ui.resultAge);
-  assert.ok(skipped.includes('RESTART'));
+  assert.ok(skipped.includes('RETRY'));
   assert.ok(skipped.includes(w.level.targets[0] + ' PTS TO B'));
   assert.equal(ui.stampPending, false);
   assert.equal(ui.awardPending, false);
@@ -1035,18 +1037,18 @@ test('Poki Submission Compliance & i18n: Chinese default, 0 CJK in EN mode, clea
   setLang('en');
 });
 
-test('An active Acrobat spans the centre roof gap and can support a rider', () => {
-  const w=new World('s9',109,{deck:['gecko_pair','sprinter_trio']});
-  w.selectLoadoutSlot(1);
-  assert.equal(w.launchAt(0,w.vehicle.roofY-10),0);
-  w.selectLoadoutSlot(0); assert.equal(w.launchAt(0,w.vehicle.roofY-48),1);
-  stepSec(w,.28);
-  assert.ok(w.isGapSpan(w.people[0]));
-  const t=w.people[0]; w.selectLoadoutSlot(1);
-  assert.ok(w.launchAt(t.p1.x,t.p1.y-48)); stepSec(w,.28);
-  assert.equal(w.passengerLayer(w.people[1]),2);
-  assert.ok(w.depart());
-  assert.ok(w.isGapSpan(w.people[0]));
+test('The trike roof takes riders at its center and the Acrobat can still tie two towers', () => {
+  const w = new World('s9', 109, { deck: ['gecko_pair', 'sprinter_trio'] });
+  for (const x of [-50, 50]) {
+    assert.ok(w.launchAt(x, w.vehicle.roofY - 12, 0, { typeId: 'thin' }));
+    stepSec(w, 0.3);
+  }
+  const y = w.people[0].p1.y;
+  assert.ok(w.launchAt(0, y, 0, { typeId: 'acrobat' }));
+  stepSec(w, 0.3);
+  const rider = w.people.at(-1);
+  assert.ok(w.isRoofTie(rider));
+  assert.equal(rider.grips.length, 2);
 });
 
 test('Live boarding score and fall-loss events use the deployed riders', () => {
@@ -1162,6 +1164,16 @@ test('Dragging over a crew member paints one held rider and uses a marker for th
   assert.ok(markers > 0);
 });
 
+test('placement previews draw an opaque rider beneath the layer label', () => {
+  const world = new World('s1');
+  const stage = new StageRenderer();
+  const painted = [];
+  stage.drawSinglePerson = (_, rider, alpha) => painted.push([rider.id, alpha]);
+  const ctx = { ...mockCtx(), fillText: label => painted.push(label) };
+  assert.ok(stage.drawPlacementPreview(ctx, world, { x: 0, y: world.vehicle.roofY - 12 }));
+  assert.deepEqual(painted, [[0, 1], '1F (+2)']);
+});
+
 test('Both air toys and skywalk coins enter the live score immediately', () => {
   const w1 = new World('s1', 91);
   w1.launchAt(0, w1.vehicle.roofY - 12); stepSec(w1, 0.3);
@@ -1203,11 +1215,13 @@ test('Ramp launches, balanced loading, physical role skills, run titles and retr
   w3.setCrouching(false);
   let jumped = false;
   for (let tick = 0; tick < 360; tick++) {
-    if (!jumped && Math.abs(w3.trainX - w3.level.ramps[0].x) < 175 && !w3.suspension.airborne) {
+    w3.setDriveInput(w3.suspension.airborne ? 0 : 1);
+    if (!jumped && Math.abs(w3.trainX - w3.level.ramps[0].x) < 205 && !w3.suspension.airborne) {
       w3.requestJump();
       jumped = true;
     }
     w3.step(DT);
+    if (jumped && w3.events.some(event => event.type === 'rampLaunch')) break;
   }
   const manualHops = w3.events.filter(event => event.type === 'jump');
   assert.deepEqual(manualHops, [{ type: 'jump' }]);
@@ -1444,6 +1458,26 @@ test('All modes score the same roster, immediate loot and schedule', () => {
   assert.deepEqual(score({ isDaily: true }), first);
 });
 
+test('live schedule and carried mail project gains without awarding them early', () => {
+  const world = boardMailCrew('s1', true);
+  assert.ok(world.depart());
+  assert.equal(world.projectedOnTimeBonus, 20);
+  const initialScore = world.stationScore().total;
+  world.runTime = 5;
+  assert.ok(world.projectedOnTimeBonus < 20 && world.projectedOnTimeBonus > 0);
+  world.trainX = world.level.distance;
+  world.runTime = world.arrivalDeadline - 3;
+  assert.equal(world.projectedOnTimeBonus, 10);
+  world.runTime = world.arrivalDeadline + 1;
+  assert.equal(world.projectedOnTimeBonus, 0);
+  world.mail.state = 'aboard';
+  assert.equal(world.pendingMailPoints, 10);
+  assert.equal(world.stationScore().total, initialScore);
+  world.mail.state = 'lost';
+  assert.equal(world.pendingMailPoints, 0);
+  assert.equal(world.stationScore().total, initialScore);
+});
+
 test('Endless clears trip-specific scoring and tips when advancing a wave', () => {
   const w = new World(buildEndlessLevel(1), 51);
   w.launchAt(0, TRAIN.roofY - 12);
@@ -1517,7 +1551,7 @@ test('Placing and undoing a rider leaves both cosmetic wallets intact', () => {
 test('Route counters match the actual obstacles as soon as each role appears', () => {
   assert.equal(counterForRole(stationMechanics(LEVELS[3]), 'fat').icon, 'ice');
   assert.equal(counterForRole(stationMechanics(LEVELS[5]), 'acrobat').icon, 'hook');
-  assert.equal(counterForRole(stationMechanics(LEVELS[6]), 'acrobat').icon, 'gap');
+  assert.equal(counterForRole(stationMechanics(LEVELS[6]), 'acrobat').icon, 'hook');
   assert.equal(counterForRole(stationMechanics(LEVELS[12]), 'fat').icon, 'arrowUp');
   assert.equal(counterForRole(stationMechanics(LEVELS[13]), 'vip').icon, 'crown');
   assert.equal(counterForRole(stationMechanics(LEVELS[0]), 'acrobat'), undefined);
@@ -1570,14 +1604,18 @@ test('the background express draws once with identical rider motion, cues and sc
   assert.ok(decorated.paints.length > 20 && decorated.paints[0] > decorated.paints.at(-1));
 });
 
-test('An Acrobat span holds under tension on the first ride', () => {
-  const w = new World('s9', 17, { deck: ['gecko_pair', 'sprinter_trio'] });
-  w.selectLoadoutSlot(0); w.launchAt(0, w.vehicle.roofY - 40); stepSec(w, .3);
-  const p = w.people[0]; assert.ok(w.isGapSpan(p));
-  w.depart();
-  for (const grip of p.grips) { grip.strain = 3; grip.breakT = 1; }
-  w.finishPhysics(DT, false);
-  assert.ok(w.isGapSpan(p));
+test('Retry restores the original boarded formation and clear refunds its seats', () => {
+  const original = boardTower(3, 's6');
+  assert.ok(original.depart());
+  const layers = original.departureSetup.people.map(p => p.boardingLayer);
+  original.crash(DT);
+  const fresh = new World(original.level, 17, { vehicleId: original.vehicle.id });
+  assert.ok(fresh.restoreBoarding(original.departureSetup));
+  assert.deepEqual(fresh.people.map(p => fresh.passengerLayer(p)), layers);
+  assert.equal(fresh.remainingPopulation(), fresh.maxPopulation() - layers.length);
+  assert.ok(fresh.clearBoarding());
+  assert.equal(fresh.remainingPopulation(), fresh.maxPopulation());
+  assert.equal(fresh.people.length, 0);
 });
 
 test('A version-five record carries collected roadside fares into the single station reward exactly once', () => {
@@ -2004,12 +2042,25 @@ test('Authored black bridges and coin stairs stay on flat track and trains brake
   }
   const w = new World('s3');
   w.launchAt(0, w.vehicle.roofY - 12); stepSec(w, 0.3); w.depart();
-  let climb = 0, descent = 0;
+  const coastOnGrade = sign => {
+    const sample = new World('s3');
+    const slope = sample.level.slopes.find(section => Math.sign(section.grade) === sign && section.len > 350);
+    sample.launchAt(0, sample.vehicle.roofY - 12);
+    stepSec(sample, 0.3);
+    assert.ok(sample.depart());
+    sample.trainX = slope.x + 0.35 * slope.len;
+    sample.speed = 200;
+    sample.tilt = -Math.atan(sample.track.gradeAt(sample.trainX));
+    sample.suspension.place(sample.track, sample.trainX);
+    sample.suspension.sample(sample.track, sample.trainX, sample.tilt, 0, false, sample.speed);
+    stepSec(sample, 0.3);
+    return sample.speed;
+  };
+  const climb = coastOnGrade(1), descent = coastOnGrade(-1);
   for (let i = 0; i < 32000 && w.phase !== 'arrived'; i++) {
-    if (w.track.gradeAt(w.trainX) > 0.21) climb = w.speed;
-    if (w.track.gradeAt(w.trainX) < -0.23) descent = w.speed;
     const speed = w.speed;
     driveRoute(w);
+    if (!w.suspension.airborne && w.driveInput > 0 && w.speed > w.level.maxSpeed * 1.18) w.setDriveInput(0);
     w.step(DT);
     if (w.phase === 'arrived') assert.ok(speed <= 25);
   }

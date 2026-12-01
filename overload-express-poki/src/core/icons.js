@@ -28,6 +28,17 @@ export function drawIcon(ctx, name, cx, cy, size = 18, color = '#FFFFFF') {
   ctx.lineJoin = 'round';
 
   switch (name) {
+    case 'clock': {
+      _bp(ctx); _ar(ctx, 0, 1, 7, 0, 2 * _PI); _s0(ctx);
+      _bp(ctx); _mt(ctx, -2, -9); _lt(ctx, 2, -9);
+      _mt(ctx, 0, 1); _lt(ctx, 0, -3); _mt(ctx, 0, 1); _lt(ctx, 3, 2); _s0(ctx);
+      break;
+    }
+    case 'mail': {
+      _bp(ctx); ctx.rect(-8, -5, 16, 11); _s0(ctx);
+      _bp(ctx); _mt(ctx, -8, -5); _lt(ctx, 0, 1); _lt(ctx, 8, -5); _s0(ctx);
+      break;
+    }
     case 'train': {
       _bp(ctx);
       ctx.roundRect ? ctx.roundRect(-8, -7, 16, 12, 3) : ctx.rect(-8, -7, 16, 12);
