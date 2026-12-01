@@ -34,9 +34,23 @@ if [ "$action" = deploy ]; then mkdir -p -m 0755 -- "$base/releases"; fi
 test -d "$base/releases"
 exec 9>"$base/.deploy.lock"; flock -n 9
 exec 8>/etc/nginx/.physics-location.lock; flock -n 8
+local_origin=http://127.0.0.1
 http_hash() {
-  curl --noproxy '*' --fail --silent --show-error --max-time 10 -H "Host: $host" \
-    "http://127.0.0.1$public$1?v=$release" | sha256sum | cut -d ' ' -f 1
+  curl --noproxy '*' --fail --silent --show-error --max-time 1 -H "Host: $host" \
+    "$local_origin$public$1?v=$release" | sha256sum | cut -d ' ' -f 1
+}
+wait_for_route() {
+  deadline=$((SECONDS + 5))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if [ "$(http_hash index.html 2>"$stage/index-probe.error")" = "$index_hash" ] &&
+       [ "$(http_hash game.bundle.js 2>"$stage/bundle-probe.error")" = "$bundle_hash" ]; then
+      printf 'ROUTE_HASHES_READY\n'
+      return 0
+    fi
+    sleep 0.1
+  done
+  printf 'ROUTE_NOT_READY: content did not match within startup window\n' >&2
+  return 1
 }
 swap() {
   ln -s -- "$1" "$base/current.$release.$2"
@@ -143,8 +157,7 @@ nginx -t
 systemctl reload nginx
 systemctl is-active --quiet nginx
 test "$(readlink -f "$base/current")" = "$next"
-test "$(http_hash index.html)" = "$index_hash"
-test "$(http_hash game.bundle.js)" = "$bundle_hash"
+wait_for_route
 printf 'ACTIVATED %s\n' "$next"
 """
 
