@@ -10,5 +10,9 @@
     "remoteRoot": "/opt/overload-express-3d",
     "publicPath": "/overload-express-3d/",
     "nginxConfigPath": "/etc/nginx/public-apps.d/overload-express-3d.conf"
+  },
+  "tls": {
+    "certbot": "/opt/certbot/bin/certbot",
+    "existingServerName": "yuejinzhao.icu"
   }
 }
