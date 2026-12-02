@@ -552,6 +552,16 @@ function makeShelter(zone) {
   block(trim, 2.62, 2.52, 0.67, 0.76, 0.86, 0.14);
   block('#F3E3BE', 2.62, 2.53, 0.76, 0.47, 0.41, 0.045);
   block(dark, 2.62, 2.58, 0.79, 0.34, 0.12, 0.025);
+  // 站房在候车亭后退一进，绕到车头时仍能从售票窗、遮雨檐和检票通道认出站台。
+  block(market ? '#C78969' : '#92A79D', 0, 2.15, -6.2, 13.2, 4.3, 3.8);
+  block(STONE, 0, 4.24, -6.1, 13.55, 0.23, 4.05);
+  block(trim, 0, 3.69, -4.23, 13.25, 0.25, 0.2);
+  for (const x of [-4.5, -1.5, 1.5, 4.5]) {
+    block(STONE, x, 1.65, -4.22, 2.18, 2.55, 0.24);
+    block(dark, x, 1.68, -4.05, 1.9, 2.28, 0.15);
+    block('#829F97', x, 2.22, -3.95, 1.62, 0.91, 0.09);
+    block(STONE, x, 1.22, -3.88, 2.21, 0.15, 0.55);
+  }
   mergeStaticChildren(g, true);
   return g;
 }
@@ -617,21 +627,28 @@ export class StreetPool {
     for (const batch of this.staticBatches) {
       const { mesh, bounds, matrices, colors, indices } = batch;
       let count = 0;
-      let changed = false;
+      let firstChange = indices.length;
+      let lastChange = -1;
       for (let i = 0; i < bounds.length; i += 1) {
         if (!this.viewFrustum.intersectsSphere(bounds[i])) continue;
-        if (indices[count] !== i) changed = true;
-        indices[count++] = i;
-      }
-      if (!changed && count === mesh.count) continue;
-      for (let pos = 0; pos < count; pos += 1) {
-        const src = indices[pos];
-        mesh.instanceMatrix.array.set(matrices.subarray(src * 16, src * 16 + 16), pos * 16);
-        if (colors) mesh.instanceColor.array.set(colors.subarray(src * 3, src * 3 + 3), pos * 3);
+        if (indices[count] !== i) {
+          indices[count] = i;
+          mesh.instanceMatrix.array.set(matrices.subarray(i * 16, i * 16 + 16), count * 16);
+          if (colors) mesh.instanceColor.array.set(colors.subarray(i * 3, i * 3 + 3), count * 3);
+          firstChange = Math.min(firstChange, count);
+          lastChange = count;
+        }
+        count += 1;
       }
       mesh.count = count;
+      if (lastChange < 0) continue;
+      const length = lastChange - firstChange + 1;
+      mesh.instanceMatrix.addUpdateRange(firstChange * 16, length * 16);
       mesh.instanceMatrix.needsUpdate = true;
-      if (colors) mesh.instanceColor.needsUpdate = true;
+      if (colors) {
+        mesh.instanceColor.addUpdateRange(firstChange * 3, length * 3);
+        mesh.instanceColor.needsUpdate = true;
+      }
     }
   }
 

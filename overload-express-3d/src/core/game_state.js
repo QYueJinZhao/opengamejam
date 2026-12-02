@@ -209,6 +209,24 @@ export class GameSession {
     this._emitLoad({ type: 'preset', capacity: max });
   }
 
+  /** 增减人数保留车上乘客身份、姿势与玩家刚调整好的挂点。 */
+  adjustLoadCount(n) {
+    if (this.state !== STATE.STATION) return;
+    const target = clamp(n, 0, Math.min(this.capacity, this.passengersRemaining));
+    while (this.sim.count < target) {
+      if (!this._boardRider({}, p => this.sim.loadNext({ ...p, align: this.sim.alignMode }))) break;
+    }
+    while (this.sim.count > target) {
+      const slots = this.sim.occupiedSlots();
+      const supports = new Set(slots.map(slot => slot.parentSlotId));
+      const last = [...this.sim.occupied].reverse().find(id => !supports.has(id));
+      if (!last) break;
+      this.sim.unloadSlot(last);
+      this.riders.delete(last);
+    }
+    this._emitLoad({ type: 'load', count: this.sim.count });
+  }
+
   /** 手动在指定挂点安置乘客（可指定姿态、朝向、偏移、对齐与词条） */
   placeSlot(slotId, config = {}) {
     if (this.state !== STATE.STATION) return { ok: false, reason: 'not_station' };

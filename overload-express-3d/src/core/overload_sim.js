@@ -150,6 +150,7 @@ export class OverloadSim {
     const pairs = [];
     for (let i = 0; i < ids.length; i += 1) {
       const pa = this.slotLocalPos(ids[i]);
+      if (this.vehicle.driver && this._positionsOverlap(pa, this.vehicle.driver.seat)) pairs.push([ids[i], 'driver']);
       for (let j = i + 1; j < ids.length; j += 1) {
         const pb = this.slotLocalPos(ids[j]);
         if (this._positionsOverlap(pa, pb)) pairs.push([ids[i], ids[j]]);
@@ -160,6 +161,7 @@ export class OverloadSim {
 
   /** 检查给定局部坐标是否与车上其他乘客（除 ignoreIds）重叠 */
   _conflictsAt(pos, ignoreIds = new Set()) {
+    if (this.vehicle.driver && this._positionsOverlap(pos, this.vehicle.driver.seat)) return true;
     for (const id of this.occupied) {
       if (ignoreIds.has(id)) continue;
       if (this._positionsOverlap(pos, this.slotLocalPos(id))) return true;
@@ -184,6 +186,19 @@ export class OverloadSim {
     ];
     if (!this._conflictsAt(desiredPos, ignore)) {
       return { ok: true, offset: baseOff, shifted: false };
+    }
+    // 掠过驾驶座时贴着圆形边界滑动，保留拖动方向和高度。
+    const seat = this.vehicle.driver?.seat;
+    if (seat && this._positionsOverlap(desiredPos, seat)) {
+      const dx = desiredPos[0] - seat[0], dz = desiredPos[2] - seat[2];
+      const distance = Math.hypot(dx, dz);
+      if (distance > 0.001) {
+        const shift = (BODY_SEP_XZ + 0.008) / distance - 1;
+        const tangent = this._clampOffset([baseOff[0] + dx * shift, baseOff[1], baseOff[2] + dz * shift]);
+        if (!this._conflictsAt(this.slotLocalPos(slotId, tangent), ignore)) {
+          return { ok: true, offset: tangent, shifted: true };
+        }
+      }
     }
 
     // 同层螺旋搜索最近安全点（先尝试原地与更贴近中轴/外扩方向，确保绝不穿模）
@@ -453,7 +468,8 @@ export class OverloadSim {
   loadNext(config = {}) {
     for (const s of this.vehicle.slots) {
       if (this.canLoad(s.id)) {
-        return this.loadSlot(s.id, config);
+        const placed = this.loadSlot(s.id, config);
+        if (placed) return placed;
       }
     }
     return null;
@@ -480,7 +496,8 @@ export class OverloadSim {
       ]);
     }
     const solved = this.resolveNonOverlappingOffset(slotId, desiredOff);
-    const offset = solved.ok ? solved.offset : [0, 0, 0];
+    if (!solved.ok) return null;
+    const offset = solved.offset;
     this.occupied.add(slotId);
     this.placements.set(slotId, { pose, yaw, offset, archetype });
     const m = this.slotMetrics(s);
@@ -512,13 +529,12 @@ export class OverloadSim {
       );
       return da - db;
     });
-    const chosen = candidates[0];
-    const desiredOff = this._clampOffset([
-      aligned[0] - chosen.localPos[0],
-      aligned[1] - chosen.localPos[1],
-      aligned[2] - chosen.localPos[2],
-    ]);
-    return this.loadSlot(chosen.id, { ...config, offset: desiredOff, align: 'free' });
+    for (const slot of candidates) {
+      const offset = aligned.map((v, i) => v - slot.localPos[i]);
+      const placed = this.loadSlot(slot.id, { ...config, offset, align: 'free' });
+      if (placed) return placed;
+    }
+    return null;
   }
 
   /** 将当前所有已放置乘客按指定对齐方式重新整理，严格保证 0 重叠 */
@@ -530,6 +546,7 @@ export class OverloadSim {
     if (!ordered.length) return { mode, adjusted: 0, overlaps: 0 };
 
     // 按序增量固定，确保先排好的乘客不会被后者撞重叠
+    const original = new Map(this.placements);
     const placedIds = new Set();
     let adjusted = 0;
 
@@ -578,6 +595,10 @@ export class OverloadSim {
       }
     }
 
+    if (this.findOverlaps().length) {
+      this.placements = original;
+      adjusted = 0;
+    }
     this._updateDerived();
     return { mode, adjusted, overlaps: this.findOverlaps().length };
   }
@@ -610,7 +631,10 @@ export class OverloadSim {
     const allowed = allowedPosesForSlot(s);
     const nextPose = pose !== undefined && allowed.includes(pose) ? pose : cur.pose;
     const nextYaw = yaw !== undefined ? normalizeYaw(yaw) : cur.yaw;
-    const nextOffset = offset !== undefined ? this._clampOffset(offset) : [...(cur.offset ?? [0, 0, 0])];
+    const solved = offset === undefined ? { ok: true, offset: cur.offset }
+      : this.resolveNonOverlappingOffset(slotId, offset);
+    if (!solved.ok) return { ok: false, reason: 'overlap', unloadedChildren: [] };
+    const nextOffset = [...solved.offset];
     const placement = {
       pose: nextPose,
       yaw: nextYaw,
@@ -665,7 +689,7 @@ export class OverloadSim {
   resetSlotOffset(slotId) {
     if (!this.occupied.has(slotId)) return { ok: false };
     const solved = this.resolveNonOverlappingOffset(slotId, [0, 0, 0]);
-    return this.setSlotConfig(slotId, { offset: solved.ok ? solved.offset : [0, 0, 0] });
+    return solved.ok ? this.setSlotConfig(slotId, { offset: solved.offset }) : { ok: false, reason: 'overlap' };
   }
 
   /** 将已放置乘客挪到另一个挂点，或与目标挂点上的乘客互换位置 */
@@ -683,8 +707,8 @@ export class OverloadSim {
       const srcAllowed = allowedPosesForSlot(srcSlot);
       const newDstPose = dstAllowed.includes(srcPl.pose) ? srcPl.pose : defaultPoseForSlot(dst);
       const newSrcPose = srcAllowed.includes(dstPl.pose) ? dstPl.pose : defaultPoseForSlot(srcSlot);
-      this.placements.set(toSlotId, { ...srcPl, pose: newDstPose, offset: [0, 0, 0] });
-      this.placements.set(fromSlotId, { ...dstPl, pose: newSrcPose, offset: [0, 0, 0] });
+      this.placements.set(toSlotId, { ...srcPl, pose: newDstPose, offset: [...dstPl.offset] });
+      this.placements.set(fromSlotId, { ...dstPl, pose: newSrcPose, offset: [...srcPl.offset] });
       const unloadedChildren = [];
       for (const id of [fromSlotId, toSlotId]) {
         const pl = this.getPlacement(id);
@@ -705,8 +729,10 @@ export class OverloadSim {
     const reason = this.loadBlockReason(toSlotId);
     if (reason) return { ok: false, reason };
 
-    const unloadedChildren = [];
     const kids = this.vehicle.slots.filter((c) => c.parentSlotId === fromSlotId && this.occupied.has(c.id));
+    const solution = this.resolveNonOverlappingOffset(toSlotId, [0, 0, 0], new Set([fromSlotId, ...kids.map(c => c.id)]));
+    if (!solution.ok) return { ok: false, reason: 'overlap' };
+    const unloadedChildren = [];
     for (const k of kids) unloadedChildren.push(...this.unloadSlot(k.id));
     this.occupied.delete(fromSlotId);
     this.placements.delete(fromSlotId);
@@ -715,7 +741,7 @@ export class OverloadSim {
 
     const dstAllowed = allowedPosesForSlot(dst);
     const nextPose = dstAllowed.includes(srcPl.pose) ? srcPl.pose : defaultPoseForSlot(dst);
-    this.loadSlot(toSlotId, { ...srcPl, pose: nextPose, offset: [0, 0, 0] });
+    this.loadSlot(toSlotId, { ...srcPl, pose: nextPose, offset: solution.offset });
     return { ok: true, swapped: false, unloadedChildren };
   }
 

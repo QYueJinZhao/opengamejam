@@ -21,6 +21,17 @@ const _c = new THREE.Color();
 const _shirt = new THREE.Color();
 const _pants = new THREE.Color();
 const _warningRed = new THREE.Color('#FF3327');
+const _armAxis = new THREE.Vector3(0, 1, 0);
+const _armDirection = new THREE.Vector3();
+const _shoulder = new THREE.Vector3();
+const _elbow = new THREE.Vector3();
+
+function driverLimb(from, to, width) {
+  _armDirection.subVectors(from, to);
+  const length = _armDirection.length();
+  _q.setFromUnitVectors(_armAxis, _armDirection.normalize());
+  return _m[16].compose(_p.lerpVectors(from, to, 0.5), _q, _s.set(width, length / ARM_LEN, width));
+}
 
 function trs(target, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   _e.set(rx, ry, rz);
@@ -28,16 +39,6 @@ function trs(target, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   _p.set(x, y, z);
   _s.set(sx, sy, sz);
   return target.compose(_p, _q, _s);
-}
-
-function partOf(mesh, idx, matrix, color) {
-  if (idx >= mesh.instanceMatrix.count) return false;
-  mesh.setMatrixAt(idx, matrix);
-  if (color !== undefined) {
-    _c.set(color);
-    mesh.setColorAt(idx, _c);
-  }
-  return true;
 }
 
 export class CrowdRenderer {
@@ -62,6 +63,7 @@ export class CrowdRenderer {
         });
       const cap = opts.capacity ?? MAX;
       const mesh = new THREE.InstancedMesh(geometry, material, cap);
+      mesh.userData.stationOwners = [];
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -85,7 +87,7 @@ export class CrowdRenderer {
       head: inst(geo.head),
       face: inst(geo.face, { material: vcMat, perInstanceColor: false }),
       hair: inst(geo.hair, { vertexColors: true }),
-      arm: inst(geo.arm, { capacity: MAX_LIMBS }),
+      arm: inst(geo.arm, { capacity: MAX_LIMBS + 2 }),
       hand: inst(geo.hand, { capacity: MAX_LIMBS }),
       leg: inst(geo.leg, { capacity: MAX_LIMBS }),
       shoe: inst(geo.shoe, { capacity: MAX_LIMBS }),
@@ -100,6 +102,9 @@ export class CrowdRenderer {
       gripMark: inst(gripMark, { material: new THREE.MeshBasicMaterial({ toneMapped: false }) }),
     };
     this.m.gripMark.name = 'rider_grip_warning';
+    this.stationParts = Object.values(this.m).filter((mesh) => mesh !== this.m.gripMark);
+    this.pickProxy = new THREE.Mesh(geo.torso, this.m.torso.material);
+    this.pickHits = [];
 
     const blobGeo = new THREE.CircleGeometry(0.34, 10);
     this.blob = new THREE.InstancedMesh(
@@ -124,14 +129,15 @@ export class CrowdRenderer {
   /**
    * items: [{
    *   matrix: Matrix4 根变换（脚底/坐点，含朝向与载具变换）,
-   *   pose: 'sit'|'cling'|'prone'|'roof'|'stand'|'cheer'|'idle'|'run'|'tumble',
+   *   pose: 'driver'|'sit'|'cling'|'prone'|'roof'|'stand'|'cheer'|'idle'|'run'|'tumble',
    *   identity: {outfit, skin, id, accessory, vip, archetype},
+   *   slotId: 已上车乘客的挂点；driverHands: 司机的两个世界坐标握点,
    *   riding: bool, gripState: 'normal'|'flag'|'grace', duck: 0~1, flag: 0~1, leanDir: -1|1,
    *   reach: 0~1, lean: 外挂伸手方向 -1|1,
    *   phase, scale, tumble: 0~1, groundShadow: bool
    * }]
    */
-  update(items, dt) {
+  update(items, dt, stationPicking = true) {
     this.time += dt;
     this.landingAge = Math.min(LANDING_TIME, this.landingAge + dt);
     if (this.camera) updateCameraFrustum(this.camera, this.frustum);
@@ -156,6 +162,14 @@ export class CrowdRenderer {
       blob: 0,
     };
     const m = this.m;
+    let owner = null;
+    const partOf = (mesh, idx, matrix, color) => {
+      if (idx >= mesh.instanceMatrix.count) return false;
+      mesh.setMatrixAt(idx, matrix);
+      if (stationPicking || mesh === m.head) mesh.userData.stationOwners[idx] = owner;
+      if (color !== undefined) mesh.setColorAt(idx, _c.set(color));
+      return true;
+    };
 
     for (const item of items) {
       const root = item.matrix;
@@ -167,6 +181,7 @@ export class CrowdRenderer {
         if (!this.frustum.intersectsSphere(this.riderBounds)) continue;
       }
       const pose = item.pose ?? 'idle';
+      owner = item.slotId || pose === 'driver' ? item : null;
       const id = item.identity ?? {};
       const arch = id.archetype ?? 'normal';
       const gymbro = arch === 'gymbro';
@@ -205,6 +220,12 @@ export class CrowdRenderer {
         hipsY = HIP_Y + Math.sin(t * 2.4) * 0.015;
         headYaw = Math.sin(t * 1.1) * 0.22;
         armSwing = Math.sin(t * 1.6) * 0.08;
+      } else if (pose === 'driver') {
+        hipsY = 0.02;
+        torsoPitch = 0.22;
+        legBase = -0.87;
+        headPitch = 0.02;
+        headYaw = (item.driverSteer ?? 0) * 0.12;
       } else if (pose === 'sit') {
         hipsY = 0.04;
         torsoPitch = 0.05 + Math.sin(t * 3.2) * 0.02;
@@ -288,7 +309,7 @@ export class CrowdRenderer {
       // 躯干
       const torsoM = _m[6].multiplyMatrices(torsoF, trs(_m[7], 0, 0.31, 0));
       if (gymbro) torsoM.scale(_s.set(1.28, 1, 1.18));
-      if (partOf(m.torso, counts.torso, torsoM, shirt)) counts.torso += 1;
+      if (partOf(m.torso, counts.torso, torsoM, pose === 'driver' ? '#FFB744' : shirt)) counts.torso += 1;
 
       // 球头 + 豆豆眼腮红 + 头发（headM 保留在槽 8，供挂件复用）
       const headM = _m[8]
@@ -319,6 +340,17 @@ export class CrowdRenderer {
       const shoulderY = 0.52;
       const armSpread = 0.14 + armUp;
       for (const sideSign of [-1, 1]) {
+        const shoulder = _m[12].multiplyMatrices(torsoF, trs(_m[13], sideSign * 0.21, shoulderY, 0));
+        const grip = item.driverHands?.[sideSign < 0 ? 0 : 1];
+        if (grip) {
+          _shoulder.setFromMatrixPosition(shoulder);
+          _elbow.set(sideSign * 0.075, -0.18, -0.08).applyMatrix4(shoulder).lerp(grip, 0.42);
+          if (partOf(m.arm, counts.arm, driverLimb(_shoulder, _elbow, scale * 1.12), '#276463')) counts.arm += 1;
+          if (partOf(m.arm, counts.arm, driverLimb(_elbow, grip, scale * 0.85), skin)) counts.arm += 1;
+          const handM = _m[16].compose(grip, _q, _s.setScalar(scale));
+          if (partOf(m.hand, counts.hand, handM, skin)) counts.hand += 1;
+          continue;
+        }
         const swingAmt = pose === 'run' || pose === 'tumble' || pose === 'idle' ? 1 : 0;
         let ax = armBase + armSwing * sideSign * swingAmt;
         let az = armSpread * sideSign + (pose === 'stand' ? Math.sin(t * 4.5) * 0.2 : 0);
@@ -333,7 +365,6 @@ export class CrowdRenderer {
           az += item.reach * 1.25 * (item.lean ?? -1);
           ax += -item.reach * 0.9;
         }
-        const shoulder = _m[12].multiplyMatrices(torsoF, trs(_m[13], sideSign * 0.21, shoulderY, 0));
         const armRot = _m[14].multiplyMatrices(shoulder, trs(_m[15], 0, 0, 0, ax, 0, az));
         const armM = _m[16].multiplyMatrices(armRot, trs(_m[17], 0, -ARM_LEN / 2, 0));
         if (gymbro) armM.scale(_s.set(1.26, 1, 1.26));
@@ -395,6 +426,36 @@ export class CrowdRenderer {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+  }
+
+  pickStationPerson(raycaster) {
+    this.group.updateWorldMatrix(true, true);
+    const { pickProxy, pickHits } = this;
+    let closest = Infinity;
+    let person = null;
+    for (const mesh of this.stationParts) {
+      if (!mesh.visible) continue;
+      pickProxy.geometry = mesh.geometry;
+      pickProxy.material = mesh.material;
+      for (let i = 0; i < mesh.count; i++) {
+        const owner = mesh.userData.stationOwners[i];
+        if (!owner) continue;
+        // 按当前帧实例的精确三角形拾取，车体移动/换车后也不依赖旧实例包围球。
+        mesh.getMatrixAt(i, pickProxy.matrixWorld);
+        pickProxy.matrixWorld.premultiply(mesh.matrixWorld);
+        pickHits.length = 0;
+        pickProxy.raycast(raycaster, pickHits);
+        for (const hit of pickHits) {
+          if (hit.distance < closest) {
+            closest = hit.distance;
+            person = owner;
+          }
+        }
+      }
+    }
+    if (!person) return null;
+    if (person.pose === 'driver') return { kind: 'driver', distance: closest };
+    return { kind: 'occupied', slotId: person.slotId, distance: closest };
   }
 
   dispose() {

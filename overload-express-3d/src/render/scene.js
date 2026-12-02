@@ -172,14 +172,20 @@ export class CameraRig {
       const widthExtra = Math.max(0, Math.max(pose.halfWidthLeft, pose.halfWidthRight) - 0.7);
       const heightExtra = Math.max(0, pose.height - 2.0);
       const radius = 4.9 + widthExtra * 1.15 + (pose.vehicleLength ?? 2.2) * 0.42;
-      const orbit = pose.stationOrbit ?? -0.68;
+      const editor = pose.stationEditor;
+      const orbit = editor?.orbit ?? -0.68;
+      const eyeHeight = 1.7 + heightExtra * 0.22;
+      const pitch = THREE.MathUtils.clamp(Math.atan2(eyeHeight, radius) + (editor?.pitchDelta ?? 0), 0.04, 1.36);
+      const distance = Math.hypot(radius, eyeHeight) / (editor?.zoom ?? 1);
+      const horizontal = Math.cos(pitch) * distance;
+      const lookX = pose.x + (editor?.pivot.x ?? 0);
+      const lookY = pose.y + 0.85 + heightExtra * 0.18 + (editor?.pivot.y ?? 0);
+      const lookZ = pose.z + 0.1 + (editor?.pivot.z ?? 0);
       return {
-        x: pose.x + Math.sin(orbit) * radius,
-        y: pose.y + 2.55 + heightExtra * 0.4,
-        z: pose.z - Math.cos(orbit) * radius,
-        lookX: pose.x,
-        lookY: pose.y + 0.85 + heightExtra * 0.18,
-        lookZ: pose.z + 0.1,
+        x: lookX + Math.sin(orbit) * horizontal,
+        y: Math.max(0.32, lookY + Math.sin(pitch) * distance),
+        z: lookZ - Math.cos(orbit) * horizontal,
+        lookX, lookY, lookZ,
         fov: 50,
       };
     }

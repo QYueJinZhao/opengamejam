@@ -14,6 +14,41 @@ import { GameSession, STATE } from '../src/core/game_state.js';
 
 const DT = 1 / 60;
 
+test('四车型驾驶座始终保留，摆阵可满载并避开司机', () => {
+  for (const vehicle of Object.values(VEHICLES)) {
+    const sim = new OverloadSim(vehicle);
+    assert.equal(sim.count, 0);
+    const seat = vehicle.driver.seat;
+    assert.equal(sim._conflictsAt(seat), true);
+    while (sim.loadNext());
+    assert.equal(sim.count, vehicle.slots.length);
+    const nearest = sim.occupiedSlots().reduce((best, slot) => {
+      const dist = s => Math.hypot(...s.localPos.map((v, i) => v - seat[i]));
+      return dist(slot) < dist(best) ? slot : best;
+    });
+    sim.setSlotConfig(nearest.id, { offset: seat.map((v, i) => v - nearest.localPos[i]) });
+    assert.deepEqual(sim.findOverlaps(), []);
+    for (const mode of ['grid', 'center', 'symmetry', 'compact', 'free']) {
+      sim.applyAlignment(mode);
+      assert.deepEqual(sim.findOverlaps(), [], vehicle.id + ' ' + mode);
+    }
+    sim.unloadAll();
+    assert.equal(sim.count, 0);
+    assert.equal(sim._conflictsAt(seat), true);
+  }
+});
+
+test('增减人数保留已编辑乘客的身份和位置', () => {
+  const session = new GameSession({ level: getLevel(7), vehicle: getVehicle('tuktuk') });
+  const id = 'slot_t1_01';
+  session.placeSlot(id, { pose: 'stand', yaw: Math.PI, offset: [-0.15, 0.13, 0] });
+  const rider = structuredClone(session.getRiders()[0]);
+  session.adjustLoadCount(4);
+  session.adjustLoadCount(2);
+  assert.equal(session.sim.count, 2);
+  assert.deepEqual(session.getRiders().find(r => r.slot.id === id), rider);
+});
+
 function fullSim(vehicle) {
   const sim = new OverloadSim(vehicle);
   while (sim.loadNext());

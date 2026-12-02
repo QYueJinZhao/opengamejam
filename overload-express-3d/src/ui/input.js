@@ -22,20 +22,19 @@ export class Input {
         return;
       }
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (e.target?.matches?.('input,textarea,select,[contenteditable="true"]')) return;
       this.keys.add(e.code);
+      if (this.stationMode && this.onSpecial.stationKey?.(e)) {
+        e.preventDefault();
+        return;
+      }
       if (e.code === 'KeyP' || e.code === 'Escape') this.onSpecial.pause?.();
       else if (e.code === 'KeyM') this.onSpecial.mute?.();
       else if (e.code === 'F2') this.onSpecial.debug?.();
       else if (e.code === 'KeyH') this.onSpecial.horn?.();
-      else if (e.code === 'KeyE') this.onSpecial.cyclePose?.();
       else if (e.code === 'KeyR') this.onSpecial.rotateOrRetry?.();
-      else if (e.code === 'KeyF') this.onSpecial.toggleMoveMode?.();
-      else if (this.stationMode && (e.code === 'KeyA' || e.code === 'ArrowLeft')) this.onSpecial.nudge?.(-0.08, 0, 0);
-      else if (this.stationMode && (e.code === 'KeyD' || e.code === 'ArrowRight')) this.onSpecial.nudge?.(0.08, 0, 0);
-      else if (this.stationMode && e.code === 'KeyW') this.onSpecial.nudge?.(0, 0, 0.08);
-      else if (this.stationMode && e.code === 'KeyS') this.onSpecial.nudge?.(0, 0, -0.08);
-      else if (this.stationMode && e.code === 'KeyQ') this.onSpecial.nudge?.(0, 0.06, 0);
-      else if (this.stationMode && e.code === 'KeyZ') this.onSpecial.nudge?.(0, -0.06, 0);
+      else if (this.stationMode && e.code === 'ArrowLeft') this.onSpecial.nudge?.(-0.08, 0, 0);
+      else if (this.stationMode && e.code === 'ArrowRight') this.onSpecial.nudge?.(0.08, 0, 0);
       else if (e.code === 'Backspace' || e.code === 'Delete') this.onSpecial.removeSelected?.();
       else if (e.code === 'Space' || e.code === 'Enter') this.onSpecial.confirm?.();
       else if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'ArrowUp') this.onSpecial.loadDelta?.(1);

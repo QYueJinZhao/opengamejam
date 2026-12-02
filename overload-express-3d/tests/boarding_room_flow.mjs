@@ -19,6 +19,10 @@ export async function verifyBoardingTrip(page, captureBoarding) {
   const action = (name, value) => page.click(`#screen-station [data-action="${name}"]${value === undefined ? '' : `[data-val="${value}"]`}`);
   const layout = () => page.evaluate(() => window.__OE3D__.app.session.sim.exportLayout());
   assert.deepEqual(await layout(), []);
+  await page.waitForFunction(() => {
+    const { items, session } = window.__OE3D__.app;
+    return items.filter(item => item.pose === 'driver' && !item.slotId).length === 1 && session.sim.count === 0;
+  });
   assert.ok(await page.$eval('[data-action="depart"]', (button) => button.disabled), '空车应停在站台');
   await action('load-plus');
   assert.equal((await layout()).length, 1);
@@ -40,6 +44,12 @@ export async function verifyBoardingTrip(page, captureBoarding) {
   await page.waitForFunction(() => window.__OE3D__.app.vehicleView.placementGhost.visible);
   await page.mouse.click(point.x, point.y);
   assert.equal((await layout())[0]?.slotId, slotId, '点击前排挂点应放置并选中乘客');
+  await page.keyboard.press('w');
+  await page.waitForFunction(() => !!window.__OE3D__.app.stationEditor.gizmo?.getAxisWorld('x'));
+  await page.mouse.wheel({ deltaY: -120 });
+  await page.waitForFunction(() => window.__OE3D__.app.stationEditor.zoom > 1);
+  await page.keyboard.press('e');
+  await page.waitForFunction(() => !!window.__OE3D__.app.stationEditor.gizmo?.getAxisWorld('yaw'));
 
   await action('station-tools');
   for (const mode of ['grid', 'center', 'symmetry', 'compact', 'free']) {
@@ -60,6 +70,17 @@ export async function verifyBoardingTrip(page, captureBoarding) {
   const formation = await layout();
   assert.ok(formation[0].offset[0] > beforeNudge);
   assert.equal(formation[0].yaw, Math.PI);
+  await action('editor-compare');
+  assert.equal(await page.$eval('[data-action="depart"]', (button) => button.disabled), true);
+  await page.waitForFunction(expected => {
+    const app = window.__OE3D__.app;
+    const historical = app.stationEditor.previous.riders[0];
+    const item = app.items.find(i => i.slotId === historical.slot.id);
+    const local = app.camera.position.clone().setFromMatrixPosition(item.matrix).applyMatrix4(app.vehicleView.getChassisMatrix().clone().invert());
+    return app.stationEditor.comparing && Math.abs(local.x - app.vehicleView.getSlotAnchor(historical.slot).localPos[0] - expected) < 0.001;
+  }, {}, beforeNudge);
+  await action('editor-compare');
+  assert.deepEqual(await layout(), formation);
   await action('close-station-tools');
   if (captureBoarding) await captureBoarding();
   await action('depart');
@@ -72,7 +93,7 @@ export async function verifyBoardingTrip(page, captureBoarding) {
     const { session, vehicleView, crowd, items, camera } = window.__OE3D__.app;
     const [rider] = session.getRiders();
     const item = items.find((entry) => entry.riding && entry.identity?.id === rider?.identity?.id);
-    if (!item || !crowd.m.head.count) return false;
+    if (!item || !crowd.m.head.count || items.filter(i => i.pose === 'driver' && !i.slotId).length !== 1) return false;
     const expected = camera.position.clone().set(...vehicleView.getSlotAnchor(rider.slot).localPos);
     expected.add(camera.position.clone().set(...rider.placement.offset)).applyMatrix4(vehicleView.getChassisMatrix());
     return item.pose === rider.placement.pose && expected.distanceTo(camera.position.clone().setFromMatrixPosition(item.matrix)) < 0.001;

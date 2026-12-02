@@ -182,7 +182,7 @@ const S = (id, tier, zone, layer, basePose, localPos, opts = {}) => ({
 });
 
 const ESCOOTER_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.78, -0.3], { height: 1.8, grip: 100, cf: 0.08 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.86, -0.38], { height: 1.8, grip: 100, cf: 0.08 }),
   S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.8, -0.62], {
     height: 1.85, grip: 78, cf: 0.35, parent: 'slot_t1_01',
   }),
@@ -196,12 +196,12 @@ const ESCOOTER_SLOTS = [
 ];
 
 const MOTO_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.82, 0.05], { height: 1.85, grip: 100, cf: 0.08 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.91, 0.015], { height: 1.85, grip: 100, cf: 0.08 }),
   S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 0.82, -0.35], { height: 1.85, grip: 100, cf: 0.1 }),
   S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.84, -0.68], {
     height: 1.9, grip: 78, cf: 0.4, parent: 'slot_t1_02',
   }),
-  S('slot_t2_front_01', 2, 'front', 1, 'anim_cling', [0, 0.86, 0.62], { height: 1.7, grip: 65, cf: 0.7 }),
+  S('slot_t2_front_01', 2, 'front', 1, 'anim_cling', [0, 0.86, 0.84], { height: 1.7, grip: 65, cf: 0.7 }),
   S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [0, 1.6, -0.35], {
     height: 2.55, grip: 75, cf: 0.9, parent: 'slot_t1_02',
   }),
@@ -217,10 +217,10 @@ const MOTO_SLOTS = [
 ];
 
 const TUKTUK_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.32, 0.62, 0.28], { height: 1.75, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.32, 0.62, 0.28], { height: 1.75, grip: 100, cf: 0.08 }),
-  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.32, 0.62, -0.38], { height: 1.75, grip: 100, cf: 0.1 }),
-  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [0.32, 0.62, -0.38], { height: 1.75, grip: 100, cf: 0.1 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.32, 0.81, 0.12], { height: 1.75, grip: 100, cf: 0.08 }),
+  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.32, 0.81, 0.12], { height: 1.75, grip: 100, cf: 0.08 }),
+  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.32, 0.81, -0.44], { height: 1.75, grip: 100, cf: 0.1 }),
+  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [0.32, 0.81, -0.44], { height: 1.75, grip: 100, cf: 0.1 }),
   S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.3, 1.66, 0.18], { height: 2.0, grip: 76, cf: 0.8 }),
   S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.3, 1.66, 0.18], { height: 2.0, grip: 76, cf: 0.8 }),
   S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [-0.3, 2.12, 0.18], {
@@ -247,8 +247,8 @@ const TUKTUK_SLOTS = [
 ];
 
 const TRUCK_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.36, 0.95, 0.9], { height: 1.95, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.36, 0.95, 0.9], { height: 1.95, grip: 100, cf: 0.08 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0.36, 1.02, 0.84], { height: 1.95, grip: 100, cf: 0.08 }),
+  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 1.06, -0.79], { height: 1.95, grip: 100, cf: 0.08 }),
   S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.66, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
   S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [-0.22, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
   S('slot_t1_05', 1, 'inside', 1, 'anim_sit', [0.22, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
@@ -262,7 +262,7 @@ const TRUCK_SLOTS = [
   S('slot_t2_squeeze_03', 2, 'rear', 1, 'anim_cling', [0.58, 0.86, -1.12], {
     height: 2.45, grip: 74, cf: 0.7, parent: 'slot_t1_05',
   }),
-  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.35, 1.8, 0.88], { height: 2.05, grip: 72, cf: 0.85 }),
+  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.35, 1.8, 0.30], { height: 2.05, grip: 72, cf: 0.85 }),
   S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.35, 1.8, 0.88], { height: 2.05, grip: 72, cf: 0.85 }),
   S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [0.35, 2.28, 0.88], {
     height: 2.72, grip: 68, cf: 1.05, parent: 'slot_t2_roof_02',
@@ -305,6 +305,7 @@ export const VEHICLES = {
     baseHeight: 1.15,
     length: 1.9,
     wheelCount: 2,
+    driver: { seat: [0, 0.89, -0.02], scale: 0.89 },
     slots: ESCOOTER_SLOTS,
   },
   moto: {
@@ -324,6 +325,7 @@ export const VEHICLES = {
     baseHeight: 1.2,
     length: 2.2,
     wheelCount: 2,
+    driver: { seat: [0, 0.93, 0.35], scale: 0.89 },
     slots: MOTO_SLOTS,
   },
   tuktuk: {
@@ -343,6 +345,7 @@ export const VEHICLES = {
     baseHeight: 1.62,
     length: 2.6,
     wheelCount: 3,
+    driver: { seat: [0, 0.85, 0.56], scale: 0.76 },
     slots: TUKTUK_SLOTS,
   },
   truck: {
@@ -362,6 +365,7 @@ export const VEHICLES = {
     baseHeight: 1.72,
     length: 4.6,
     wheelCount: 4,
+    driver: { seat: [-0.4, 1.03, 0.84], scale: 0.84 },
     slots: TRUCK_SLOTS,
   },
 };

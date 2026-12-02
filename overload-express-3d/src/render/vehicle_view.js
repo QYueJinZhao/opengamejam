@@ -19,12 +19,12 @@ export class VehicleView {
     this.debugVisible = false;
     this.stationGroup = null;
     this.slotMarkers = [];
-    this.facingArrow = null;
     this.placementGhost = null;
     this.surfaceCollider = null;
     this.clearanceGauge = null;
     this.buffFx = null;
     this.wheelSpin = 0;
+    this.driverHands = [new THREE.Vector3(), new THREE.Vector3()];
     this.time = 0;
   }
 
@@ -54,7 +54,6 @@ export class VehicleView {
     this.debugGroup = null;
     this.stationGroup = null;
     this.slotMarkers = [];
-    this.facingArrow = null;
     this.placementGhost = null;
     this.surfaceCollider = null;
     this.clearanceGauge = null;
@@ -68,10 +67,10 @@ export class VehicleView {
     this.stationGroup.visible = false;
     this.slotMarkers = [];
     const colors = { 1: '#2ECC71', 2: '#F1C40F', 3: '#E74C3C' };
-    const ringGeo = new THREE.RingGeometry(0.14, 0.24, 16);
+    const ringGeo = new THREE.RingGeometry(0.151, 0.178, 24);
     ringGeo.rotateX(-Math.PI / 2);
     ringGeo.userData.assetShared = false;
-    const coreGeo = new THREE.SphereGeometry(0.09, 10, 8);
+    const coreGeo = new THREE.SphereGeometry(0.055, 8, 6);
     const hitGeo = new THREE.SphereGeometry(0.3, 8, 6);
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -88,6 +87,7 @@ export class VehicleView {
         depthTest: false,
       });
       const ring = new THREE.Mesh(ringGeo.clone(), ringMat);
+      ring.userData.slotId = slot.id;
       ring.position.y = 0.05;
       ring.renderOrder = 20;
       holder.add(ring);
@@ -111,26 +111,6 @@ export class VehicleView {
       this.stationGroup.add(holder);
       this.slotMarkers.push({ slot, holder, ring, core, hit, baseColor: colors[slot.tier] });
     }
-
-    // 选中乘客朝向箭头
-    const arrow = new THREE.Group();
-    const shaft = new THREE.Mesh(
-      new THREE.BoxGeometry(0.09, 0.04, 0.34),
-      new THREE.MeshBasicMaterial({ color: '#00F5D4', depthTest: false }),
-    );
-    shaft.position.set(0, 0.1, 0.28);
-    shaft.renderOrder = 30;
-    const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.14, 0.24, 4),
-      new THREE.MeshBasicMaterial({ color: '#00F5D4', depthTest: false }),
-    );
-    tip.rotation.x = Math.PI / 2;
-    tip.position.set(0, 0.1, 0.52);
-    tip.renderOrder = 30;
-    arrow.add(shaft, tip);
-    arrow.visible = false;
-    this.stationGroup.add(arrow);
-    this.facingArrow = arrow;
 
     // 悬停车身任意位置的 3D 落点预览环（放置前实时预览落位与朝向）
     const ghost = new THREE.Group();
@@ -190,8 +170,6 @@ export class VehicleView {
     if (!this.stationGroup) return;
     this.stationGroup.visible = !!visible;
     if (!visible || !sim) return;
-    let arrowPos = null;
-    let arrowYaw = 0;
     for (let i = 0; i < this.slotMarkers.length; i += 1) {
       const m = this.slotMarkers[i];
       const anchor = this.getSlotAnchor(m.slot);
@@ -199,20 +177,13 @@ export class VehicleView {
       const pl = occupied ? sim.getPlacement(m.slot.id) : null;
       const [ox, oy, oz] = pl?.offset ?? [0, 0, 0];
       m.holder.position.set(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz);
-      // 已放乘客的点击命中体略微放大，点身体任意部位即可轻松选中调位置/方向/姿势
-      m.hit.scale.setScalar(occupied ? 1.35 : 1);
-
       const canLoad = !occupied && sim.canLoad(m.slot.id);
       const selected = m.slot.id === selectedSlotId;
       const isMoveTarget = moveMode && selectedSlotId && !selected && (occupied || canLoad);
       const pulse = 1 + Math.sin(time * 5 + i * 0.7) * 0.12;
+      m.ring.visible = !selected;
       if (selected) {
-        m.ring.material.color.set(moveMode ? '#FFD23F' : '#00F5D4');
-        m.ring.material.opacity = 1;
-        m.ring.scale.setScalar(1.36);
         m.core.visible = false;
-        arrowPos = m.holder.position;
-        arrowYaw = pl.yaw;
       } else if (isMoveTarget) {
         m.ring.material.color.set('#FFD23F');
         m.ring.material.opacity = 0.96;
@@ -222,12 +193,12 @@ export class VehicleView {
         m.core.position.y = 0.22 + Math.sin(time * 6 + i) * 0.05;
       } else if (occupied) {
         m.ring.material.color.set(m.baseColor);
-        m.ring.material.opacity = 0.55;
+        m.ring.material.opacity = 0.27;
         m.ring.scale.setScalar(0.98);
         m.core.visible = false;
       } else if (canLoad) {
         m.ring.material.color.set(m.baseColor);
-        m.ring.material.opacity = 0.92;
+        m.ring.material.opacity = 0.78;
         m.ring.scale.setScalar(pulse);
         m.core.visible = true;
         m.core.material.color.set(m.baseColor);
@@ -240,13 +211,6 @@ export class VehicleView {
         m.core.visible = true;
         m.core.material.color.set('#9BA3B4');
         m.core.position.y = 0.16;
-      }
-    }
-    if (this.facingArrow) {
-      this.facingArrow.visible = !!arrowPos;
-      if (arrowPos) {
-        this.facingArrow.position.copy(arrowPos);
-        this.facingArrow.rotation.y = arrowYaw;
       }
     }
     if (this.clearanceGauge) {
@@ -279,7 +243,8 @@ export class VehicleView {
   pickStationTarget(raycaster, sim) {
     if (!this.stationGroup || !this.stationGroup.visible || !this.model) return null;
     this.root.updateMatrixWorld(true);
-    const occupiedHits = this.slotMarkers.filter((m) => sim?.isOccupied(m.slot.id)).map((m) => m.hit);
+    // 人体由当前帧的实例网格拾取；脚下可见的落位环仍是一个明确的点击目标。
+    const occupiedHits = this.slotMarkers.filter((m) => m.ring.visible && sim?.isOccupied(m.slot.id)).map((m) => m.ring);
     if (occupiedHits.length) {
       const h = raycaster.intersectObjects(occupiedHits, false);
       if (h.length) return { kind: 'occupied', slotId: h[0].object.userData.slotId };
@@ -434,7 +399,8 @@ export class VehicleView {
     chassis.rotation.x = -(pose.wheelie ?? 0) * 0.24 + (pose.accelWheelie ?? 0) * -0.05;
     chassis.rotation.y = 0;
     if (this.model.handlebar) {
-      this.model.handlebar.rotation.y = (pose.steer ?? 0) * 0.2;
+      if (this.vehicleDef.id === 'truck') this.model.handlebar.rotation.z = -(pose.steer ?? 0) * 0.42;
+      else this.model.handlebar.rotation.y = (pose.steer ?? 0) * 0.2;
     }
     const spinDelta = ((pose.speed ?? 0) / 0.32) * dt;
     this.wheelSpin += spinDelta;
@@ -487,6 +453,14 @@ export class VehicleView {
     if (!this.model) return null;
     this.model.chassis.updateWorldMatrix(true, false);
     return this.model.chassis.matrixWorld;
+  }
+
+  getDriverHands() {
+    const { handlebar, gripHalfWidth } = this.model;
+    handlebar.updateWorldMatrix(true, false);
+    this.driverHands[0].set(-gripHalfWidth, 0, 0).applyMatrix4(handlebar.matrixWorld);
+    this.driverHands[1].set(gripHalfWidth, 0, 0).applyMatrix4(handlebar.matrixWorld);
+    return this.driverHands;
   }
 
   getRearWorld(out = _v, offsetY = 0.35) {

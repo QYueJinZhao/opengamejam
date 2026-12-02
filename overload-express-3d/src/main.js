@@ -9,6 +9,7 @@ import { Effects } from './render/effects.js';
 import { SoundManager } from './audio/sound.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './ui/input.js';
+import { StationViewport } from './ui/station_viewport.js';
 import { GameSession, STATE } from './core/game_state.js';
 import { encodeChallengeQuery, parseChallengeQuery, buildChallengeShareText } from './core/comedy_systems.js';
 import { getLevel, ENDLESS } from './core/levels.js';
@@ -46,6 +47,7 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _lm = new THREE.Matrix4();
+const DRIVER_IDENTITY = { id: 0, outfit: 0, skin: 2, accessory: 'cap' };
 
 class App {
   constructor(profile) {
@@ -69,6 +71,7 @@ class App {
     this.hud = new Hud(this.uiRoot, this._callbacks(), this.input);
 
     this.input.onSpecial = {
+      stationKey: (event) => this.stationEditor.key(event),
       pause: () => this.togglePause(),
       mute: () => this.toggleMute(),
       debug: () => {
@@ -80,15 +83,9 @@ class App {
           this._triggerManualHorn();
         }
       },
-      cyclePose: () => {
-        if (this.session?.state === STATE.STATION) this.cycleSelectedPose();
-      },
       rotateOrRetry: () => {
         if (this.session?.state === STATE.STATION) this.rotateSelectedYaw();
         else if (this.mode === 'results' && this.level) this.restartCurrent();
-      },
-      toggleMoveMode: () => {
-        if (this.session?.state === STATE.STATION && this.selectedSlotId) this.toggleMoveMode();
       },
       nudge: (dx, dy, dz) => {
         if (this.session?.state === STATE.STATION && this.selectedSlotId) {
@@ -135,13 +132,9 @@ class App {
     this.selectedSlotId = null;
     this.moveMode = false;
     this.placeBrush = { pose: 'auto', yaw: 'auto', posBias: 'click' };
-    this.stationOrbit = -0.68;
     this.slotPop = new Map(); // slotId -> 弹性落位缩放余时(s)
     this.hitstopTimer = 0;
     this.hitstopCooldown = 0;
-    this.raycaster = new THREE.Raycaster();
-    this.ndc = new THREE.Vector2();
-    this.stationDrag = null;
     this.wobbleAnim = null;
     this.tripPhotos = [];
     this.bestPhoto = null;
@@ -149,7 +142,7 @@ class App {
     this.photoCanvas = document.createElement('canvas');
     this.photoCanvas.width = 420;
     this.photoCanvas.height = 260;
-    this._bindStationPointer();
+    this.stationEditor = new StationViewport(this);
 
     if (window.matchMedia?.('(pointer: coarse)').matches) document.body.classList.add('touch');
     window.addEventListener('resize', () => this.onResize());
@@ -202,6 +195,11 @@ class App {
       onSetBrushPose: (pose) => this.setPlaceBrush({ pose }),
       onSetBrushYaw: (yaw) => this.setPlaceBrush({ yaw }),
       onSetBrushPosBias: (posBias) => this.setPlaceBrush({ posBias }),
+      onEditorTool: (mode) => this.stationEditor.tool(mode),
+      onEditorCamera: (action) => this.stationEditor.cameraAction(action),
+      onInspectorResize: () => this.stationEditor.frameInspector(),
+      onEditorCompare: () => this.stationEditor.compare(),
+      onEditorSelect: (id) => this.selectSlotById(id),
       onSetAlignMode: (mode) => this.setAlignMode(mode),
       onSetPhysicsMode: (mode) => this.setPhysicsMode(mode),
       onRemoveSelected: () => this.removeSelectedSlot(),
@@ -278,6 +276,7 @@ class App {
   }
 
   enterMenu(showLevels = false) {
+    this.stationEditor.reset();
     this.session = null;
     this.mode = 'menu';
     this.paused = false;
@@ -350,6 +349,7 @@ class App {
   }
 
   beginSession(level, vehicleDef, endless) {
+    this.stationEditor.reset();
     this.mode = 'run';
     this.paused = false;
     this.endless = endless;
@@ -362,7 +362,6 @@ class App {
     this.queueIdentities = null;
     this.selectedSlotId = null;
     this.moveMode = false;
-    this.stationOrbit = -0.68;
     this.wobbleAnim = null;
     this.tripPhotos = [];
     this.bestPhoto = null;
@@ -401,7 +400,7 @@ class App {
     let lastEquip = '';
     return {
       onLoad: (e) => {
-        if (!this.session) return;
+        if (!this.session || this.stationEditor.groupStart) return;
         if (this.session.state === STATE.STATION) {
           if (this.mode === 'run') this.refreshStation();
           const equip = e?.equip ?? e?.quip ?? '';
@@ -416,6 +415,7 @@ class App {
         }
       },
       onDepart: (data) => {
+        this.stationEditor.reset();
         this.mode = 'run';
         this.wobbleAnim = null;
         this.selectedSlotId = null;
@@ -466,6 +466,7 @@ class App {
         if (this.session) this.effects.burst(this.session.x, 1.0, this.session.z, 'coin');
       },
       onReturn: () => {
+        this.stationEditor.reset();
         this.trackView.dispose();
         this.trackView.group.visible = false;
         this.tumble = [];
@@ -546,17 +547,17 @@ class App {
       this.selectedSlotId = null;
       this.moveMode = false;
     }
-    const hud = s.getHud();
+    const currentHud = s.getHud();
+    const editor = this.stationEditor;
+    editor.observe(s, currentHud);
+    const shown = editor.comparing ? editor.previous : editor.current;
+    const hud = editor.comparing ? shown.hud : currentHud;
     const filledByTier = { 1: 0, 2: 0, 3: 0 };
     const maxByTier = { 1: 0, 2: 0, 3: 0 };
-    for (const slot of s.sim.occupiedSlots()) filledByTier[slot.tier] += 1;
+    for (const { slot } of shown.riders) filledByTier[slot.tier] += 1;
     for (const slot of s.vehicle.slots) maxByTier[slot.tier] += 1;
-    const selected = this.selectedSlotId
-      ? {
-          slot: s.sim.slotMap.get(this.selectedSlotId),
-          placement: s.sim.getPlacement(this.selectedSlotId),
-        }
-      : null;
+    const selected = shown.riders.find(rider => rider.slot.id === this.selectedSlotId) ?? null;
+    editor.updateManipulator(this.vehicleView, s.sim, this.selectedSlotId, !editor.comparing && !this.moveMode);
     this.hud.showStation({
       level: this.level,
       vehicle: s.vehicle,
@@ -564,6 +565,7 @@ class App {
       filledByTier,
       maxByTier,
       selected,
+      editor: editor.view(),
       brush: this.placeBrush,
       moveMode: this.moveMode,
     });
@@ -581,115 +583,51 @@ class App {
     return preview;
   }
 
-  _bindStationPointer() {
-    this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.session?.state !== STATE.STATION) return;
-      this.sound.ensure();
-      this.stationDrag = {
-        id: e.pointerId,
-        x0: e.clientX,
-        y0: e.clientY,
-        lastX: e.clientX,
-        button: e.button,
-        moved: false,
-      };
-    });
-    this.canvas.addEventListener('pointermove', (e) => {
-      if (this.session?.state !== STATE.STATION) {
-        this.stationDrag = null;
-        this.vehicleView.setPlacementPreview(null, 0, false);
+  stationClick(target) {
+    if (this.stationEditor.comparing) return;
+    if (target?.kind === 'driver') {
+      this.hud.toast('驾驶位 · 司机已就座');
+      return;
+    }
+    if (!target) {
+      this.selectedSlotId = null;
+      this.moveMode = false;
+      this.refreshStation();
+      return;
+    }
+    if (this.moveMode && this.selectedSlotId) {
+      if ((target.kind === 'occupied' || target.kind === 'slot') && target.slotId !== this.selectedSlotId) {
+        this.moveSelectedTo(target.slotId);
         return;
       }
-      if (this.stationDrag && this.stationDrag.id === e.pointerId) {
-        const dx = e.clientX - this.stationDrag.lastX;
-        this.stationDrag.lastX = e.clientX;
-        if (Math.hypot(e.clientX - this.stationDrag.x0, e.clientY - this.stationDrag.y0) > 8) {
-          this.stationDrag.moved = true;
-        }
-        if (this.stationDrag.moved) {
-          this.stationOrbit = clamp(this.stationOrbit - dx * 0.01, -2.15, 2.15);
-          this.vehicleView.setPlacementPreview(null, 0, false);
-        }
-        return;
-      }
-      // 悬停车身时显示 3D 落点预览环与预设朝向箭头
-      const rect = this.canvas.getBoundingClientRect();
-      this.ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      this.ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      this.raycaster.setFromCamera(this.ndc, this.camera);
-      const hit = this.vehicleView.pickStationTarget(this.raycaster, this.session.sim);
-      if (hit && (hit.kind === 'surface' || hit.kind === 'slot')) {
-        const previewPos = hit.kind === 'slot'
-          ? this.vehicleView.getSlotAnchor(this.session.sim.slotMap.get(hit.slotId)).localPos
-          : hit.localPos;
-        const previewYaw = this.placeBrush.yaw === 'auto' ? 0 : Number(this.placeBrush.yaw);
-        this.vehicleView.setPlacementPreview(previewPos, previewYaw, true);
-      } else {
-        this.vehicleView.setPlacementPreview(null, 0, false);
-      }
-    });
-    const endDrag = (e) => {
-      if (!this.stationDrag || this.stationDrag.id !== e.pointerId) return;
-      const drag = this.stationDrag;
-      this.stationDrag = null;
-      if (this.session?.state !== STATE.STATION) return;
-      if (drag.moved) return;
-      const rect = this.canvas.getBoundingClientRect();
-      this.ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      this.ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      this.raycaster.setFromCamera(this.ndc, this.camera);
-      const target = this.vehicleView.pickStationTarget(this.raycaster, this.session.sim);
-      if (!target) {
-        if (this.selectedSlotId || this.moveMode) {
-          this.selectedSlotId = null;
-          this.moveMode = false;
-          this.refreshStation();
-        }
-        return;
-      }
-      if (drag.button === 2) {
-        if (target.kind === 'occupied') this.removeSlotById(target.slotId);
-        return;
-      }
-      if (this.moveMode && this.selectedSlotId) {
-        if ((target.kind === 'occupied' || target.kind === 'slot') && target.slotId !== this.selectedSlotId) {
-          this.moveSelectedTo(target.slotId);
-          return;
-        }
-        if (target.kind === 'surface') {
-          const curSlot = this.session.sim.slotMap.get(this.selectedSlotId);
-          if (curSlot) {
-            const dx = target.localPos[0] - curSlot.localPos[0];
-            const dy = target.localPos[1] - curSlot.localPos[1];
-            const dz = target.localPos[2] - curSlot.localPos[2];
-            const res = this.session.sim.resolveNonOverlappingOffset(this.selectedSlotId, [dx, dy, dz]);
-            if (res.ok) {
-              this.session.setSlotConfig(this.selectedSlotId, { offset: res.offset });
-              this.moveMode = false;
-              this.sound.poseClick();
-              this.hud.toast('已移至点击位置');
-              this.refreshStation();
-            }
+      if (target.kind === 'surface') {
+        const curSlot = this.session.sim.slotMap.get(this.selectedSlotId);
+        if (curSlot) {
+          const dx = target.localPos[0] - curSlot.localPos[0];
+          const dy = target.localPos[1] - curSlot.localPos[1];
+          const dz = target.localPos[2] - curSlot.localPos[2];
+          const res = this.session.sim.resolveNonOverlappingOffset(this.selectedSlotId, [dx, dy, dz]);
+          if (res.ok) {
+            this.session.setSlotConfig(this.selectedSlotId, { offset: res.offset });
+            this.moveMode = false;
+            this.sound.poseClick();
+            this.hud.toast('已移至点击位置');
+            this.refreshStation();
           }
-          return;
         }
+        return;
       }
-      if (target.kind === 'occupied') {
-        this.selectedSlotId = target.slotId;
-        this.moveMode = false;
-        this.sound.poseClick();
-        this.refreshStation();
-      } else if (target.kind === 'slot') {
-        this.placeSlotById(target.slotId);
-      } else if (target.kind === 'surface') {
-        this.placeAtLocalPos(target.localPos);
-      }
-    };
-    this.canvas.addEventListener('pointerup', endDrag);
-    this.canvas.addEventListener('pointercancel', () => {
-      this.stationDrag = null;
-      this.vehicleView.setPlacementPreview(null, 0, false);
-    });
+    }
+    if (target.kind === 'occupied') {
+      this.selectedSlotId = target.slotId;
+      this.moveMode = false;
+      this.sound.poseClick();
+      this.refreshStation();
+    } else if (target.kind === 'slot') {
+      this.placeSlotById(target.slotId);
+    } else if (target.kind === 'surface') {
+      this.placeAtLocalPos(target.localPos);
+    }
   }
 
   setPlaceBrush({ pose, yaw, posBias } = {}) {
@@ -988,13 +926,14 @@ class App {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return;
     const max = Math.min(s.capacity, s.passengersRemaining);
-    s.setLoadCount(clamp(Math.round(Number.isFinite(n) ? n : max), 0, max));
+    s.adjustLoadCount(clamp(Math.round(Number.isFinite(n) ? n : max), 0, max));
     this.refreshStation();
   }
 
   departNow() {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return false;
+    if (this.stationEditor.comparing) return false;
     if (s.sim.count === 0) {
       this.hud.toast('至少载一位乘客再发车', true);
       return false;
@@ -1292,7 +1231,7 @@ class App {
       halfWidthRight: env.halfWidthRight,
       height: env.height,
       vehicleLength: s?.vehicle?.length ?? 2.2,
-      stationOrbit: this.stationOrbit,
+      stationEditor: this.stationEditor,
       roadHalfWidth,
       mode,
     };
@@ -1384,7 +1323,7 @@ class App {
       const a = this.menuT * 0.22;
       const aimHeight = def.baseHeight * 0.8;
       const distance = Math.max(4.6, def.length * 1.35, (def.length + 0.5) / cam.aspect);
-      const angle = 0.72 + Math.sin(a) * 0.2;
+      const angle = 2.06 + Math.sin(a) * 0.06;
       cam.position.set(-distance * Math.sin(angle), aimHeight + distance * 0.32, -distance * Math.cos(angle));
       cam.lookAt(0, aimHeight, 0);
       if (Math.abs(cam.fov - 54) > 0.05) {
@@ -1395,7 +1334,7 @@ class App {
         { ...this._idlePose(), suspension: def.maxCompress * 0.65, roll: Math.sin(this.menuT * 1.4) * 0.04 },
         dt,
       );
-      this.crowd.update(this._buildTitleShowcase(def), dt);
+      this.crowd.update(this._buildTitleShowcase(def), dt, false);
       this.followSun(0, 0);
       return;
     }
@@ -1427,10 +1366,15 @@ class App {
       }
     }
     this.vehicleView.setPose(vehiclePose, dt);
+    const editable = s.state === STATE.STATION && !this.stationEditor.comparing;
+    if (s.state === STATE.STATION) {
+      this.stationEditor.updateManipulator(this.vehicleView, s.sim, this.selectedSlotId, editable && !this.moveMode);
+      this.stationEditor.fly(dt);
+    }
     this.vehicleView.updateStationMarkers(
       s.sim,
       this.selectedSlotId,
-      s.state === STATE.STATION,
+      editable,
       this.t,
       this.moveMode,
       !!this.level?.features?.height,
@@ -1450,7 +1394,7 @@ class App {
     }
 
     const items = this._buildCrowd(track, pose, dt);
-    this.crowd.update(items, dt);
+    this.crowd.update(items, dt, editable);
 
     // 车尾扬尘与喷焰
     this.dustTimer -= dt;
@@ -1487,11 +1431,15 @@ class App {
     }
   }
 
-  _poolItem() {
+  _poolItem(slotId) {
     const item = this.pool[this.poolIdx] ?? (this.pool[this.poolIdx] = { matrix: new THREE.Matrix4() });
     this.poolIdx += 1;
     item.pose = 'idle';
     item.identity = null;
+    if (slotId) item.slotId = slotId;
+    else delete item.slotId;
+    item.driverHands = null;
+    item.driverSteer = 0;
     item.phase = 0;
     item.scale = 1;
     item.duck = 0;
@@ -1522,11 +1470,22 @@ class App {
     return identity.accessory;
   }
 
+  _appendDriver(vehicle, chassis, steer = 0) {
+    const item = this._poolItem();
+    item.matrix.copy(chassis).multiply(_lm.makeTranslation(...vehicle.driver.seat));
+    item.pose = 'driver';
+    item.identity = DRIVER_IDENTITY;
+    item.scale = vehicle.driver.scale;
+    item.driverSteer = steer;
+    item.driverHands = this.vehicleView.getDriverHands();
+  }
+
   _buildTitleShowcase(def) {
     this.items.length = 0;
     this.poolIdx = 0;
     const chassis = this.vehicleView.getChassisMatrix();
     if (!chassis) return this.items;
+    this._appendDriver(def, chassis);
     for (let i = 0; i < def.slots.length; i += 1) {
       const slot = def.slots[i];
       const id = this._makeIdentity(100 + i, i, 5);
@@ -1536,7 +1495,7 @@ class App {
         _q.setFromEuler(_e.set(0, anchor.faceYaw ?? 0, 0)),
         _s.set(1, 1, 1),
       );
-      const item = this._poolItem();
+      const item = this._poolItem(slot.id);
       item.matrix.copy(chassis).multiply(_lm);
       item.pose = slot.basePose === 'anim_sit' ? 'sit' : slot.zone === 'roof' ? 'roof' : 'cling';
       item.identity = { ...id, accessory: this._accessoryFor(id) };
@@ -1557,7 +1516,8 @@ class App {
 
     // 骑乘乘客
     const chassis = this.vehicleView.getChassisMatrix();
-    const riders = s.getRiders();
+    if (chassis) this._appendDriver(s.vehicle, chassis, pose.steer);
+    const riders = this.stationEditor.comparing ? this.stationEditor.previous.riders : s.getRiders();
     let reachL = 0;
     let reachR = 0;
     if (track && s.state === STATE.DRIVING) {
@@ -1586,7 +1546,7 @@ class App {
         _q.setFromEuler(_e.set(0, yaw, 0)),
         _s.set(1, 1, 1),
       );
-      const item = this._poolItem();
+      const item = this._poolItem(slot.id);
       item.matrix.copy(chassis).multiply(_lm);
       const basePose = placement?.pose ?? (slot.basePose === 'anim_sit' ? 'sit' : 'cling');
       item.pose = isPhotoPose && (basePose === 'sit' || basePose === 'cling') ? 'cheer' : basePose;
@@ -1609,7 +1569,7 @@ class App {
       const halfRoad = s.track?.roadHalfWidth ?? (s.level.laneCount * 3.2) / 2 + 0.8;
       const baseX = halfRoad + 1.15;
       const waitCount = this.queue.length;
-      const preview = s.getNextQueuePreview(waitCount);
+      const preview = this.stationEditor.comparing ? this.stationEditor.previous.queue : s.getNextQueuePreview(waitCount);
       for (let i = 0; i < waitCount; i += 1) {
         const id = this.queue[i];
         const item = this._poolItem();
@@ -1728,6 +1688,7 @@ class App {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.stationEditor.frameInspector();
   }
 
   _testHooks() {

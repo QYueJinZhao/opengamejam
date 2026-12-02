@@ -1,0 +1,61 @@
+{
+  "desktop": {
+    "before": [
+      0,
+      0,
+      0
+    ],
+    "after": [
+      0.18,
+      0,
+      0
+    ],
+    "quarterTurn": 1.5707963267948966,
+    "raised": {
+      "zoom": 1.4918246976412703,
+      "orbit": -1.8199999999999998,
+      "pitch": 0.1,
+      "y": 0.25364474071132304,
+      "mode": "rotate"
+    },
+    "lowered": {
+      "zoom": 1.4918246976412703,
+      "orbit": -1.8199999999999998,
+      "pitch": 0.1,
+      "y": -0.2860852592886773,
+      "mode": "rotate"
+    },
+    "vehicles": [
+      {
+        "id": "escooter",
+        "seats": 5,
+        "emptyDriver": 1,
+        "fullDriver": 1
+      },
+      {
+        "id": "moto",
+        "seats": 8,
+        "emptyDriver": 1,
+        "fullDriver": 1
+      },
+      {
+        "id": "tuktuk",
+        "seats": 13,
+        "emptyDriver": 1,
+        "fullDriver": 1
+      },
+      {
+        "id": "truck",
+        "seats": 18,
+        "emptyDriver": 1,
+        "fullDriver": 1
+      }
+    ]
+  },
+  "mobile": {
+    "width": 374,
+    "height": 300,
+    "visible": true,
+    "overflow": false
+  }
+}

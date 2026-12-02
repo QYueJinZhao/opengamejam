@@ -10,10 +10,9 @@ import {
   FACINGS,
   ALIGN_MODES,
   allowedPosesForSlot,
-  facingInfo,
-  normalizeYaw,
   zoneLabel,
 } from '../core/vehicles.js';
+import { getArchetype } from '../core/comedy_systems.js';
 import {
   COSMETICS,
   isLevelUnlocked,
@@ -49,6 +48,89 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => 
 const badgeLabel = (badge) => typeof badge === 'string'
   ? badge
   : [badge?.icon, badge?.name].filter(Boolean).join(' ');
+
+const STATION_TOOLS = [
+  { mode: 'select', label: '选择', key: 'Q', symbol: '↖' },
+  { mode: 'translate', label: '移动', key: 'W', symbol: '✥' },
+  { mode: 'rotate', label: '旋转', key: 'E', symbol: '↻' },
+];
+
+function stationChoice(action, value, label, active, disabled = false, title = '') {
+  return `<button type="button" class="paper-choice" data-action="${action}" data-val="${escapeHtml(value)}"
+    aria-pressed="${active}" ${disabled ? 'disabled' : ''} ${title ? `title="${escapeHtml(title)}"` : ''}>${escapeHtml(label)}</button>`;
+}
+
+function stationField(label, content, note = '') {
+  return `<section class="paper-field" aria-label="${label}">
+    <div class="field-heading"><h3>${label}</h3>${note}</div>${content}</section>`;
+}
+
+function stationDetails(id, label, content) {
+  return `<details class="ticket-fold" data-section="${id}"><summary>${label}</summary>
+    <div class="fold-body">${content}</div></details>`;
+}
+
+function renderPassengerFields({ slot, placement }, moveMode) {
+  const allowed = allowedPosesForSlot(slot);
+  const poseChoices = POSE_IDS.map((id) =>
+    stationChoice('set-pose', id, POSES[id].label, placement.pose === id, !allowed.includes(id))).join('');
+  const yaw = placement.yaw ?? 0;
+  const facingChoices = FACINGS.map(({ yaw: angle, short }) => {
+    const active = Math.abs(Math.atan2(Math.sin(yaw - angle), Math.cos(yaw - angle))) < 0.01;
+    return stationChoice('set-yaw', angle, short, active);
+  }).join('');
+  const offset = placement.offset ?? [0, 0, 0];
+  const axes = [
+    ['x', '左右', '向左', '向右', 0.08],
+    ['y', '高度', '向下', '向上', 0.06],
+    ['z', '前后', '向后', '向前', 0.08],
+  ].map(([axis, label, less, more, step], i) => {
+    const value = Math.round(offset[i] * 100);
+    return `<div class="axis-row axis-${axis}">
+      <span class="axis-name"><b>${axis.toUpperCase()}</b>${label}</span>
+      <output aria-label="${label}偏移">${value > 0 ? '+' : ''}${value}<small> cm</small></output>
+      <button type="button" data-action="nudge" data-d${axis}="-${step}" aria-label="${less}微移" title="${less} ${step * 100} 厘米">−</button>
+      <button type="button" data-action="nudge" data-d${axis}="${step}" aria-label="${more}微移" title="${more} ${step * 100} 厘米">＋</button></div>`;
+  }).join('');
+  const reset = `<button class="field-reset" data-action="reset-offset" ${offset.some((v) => Math.abs(v) > 0.005) ? '' : 'disabled'}>归位</button>`;
+  const degrees = Math.round(yaw * 180 / Math.PI);
+  return `${stationField('位置', `<div class="axis-table">${axes}</div>`, reset)}
+    ${stationField('朝向', `<div class="paper-options">${facingChoices}</div>`, `<span>${degrees}°</span>`)}
+    ${stationField('姿势', `<div class="paper-options">${poseChoices}</div>`)}
+    <div class="passenger-actions">
+      <button class="paper-choice" data-action="toggle-move" aria-pressed="${moveMode}">${moveMode ? '取消换位' : '更换挂点'}</button>
+      <button class="paper-choice remove-rider" data-action="remove-slot" title="让选中乘客下车（Delete）">乘客下车</button>
+    </div>`;
+}
+
+function renderBrushFields(brush) {
+  const positions = [['click', '随点'], ['left', '偏左'], ['center', '居中'], ['right', '偏右']];
+  const positionChoices = positions.map(([id, label]) =>
+    stationChoice('brush-pos', id, label, (brush.posBias ?? 'click') === id)).join('');
+  const poseChoices = stationChoice('brush-pose', 'auto', '自动', brush.pose === 'auto') +
+    POSE_IDS.map((id) => stationChoice('brush-pose', id, POSES[id].short, brush.pose === id)).join('');
+  const facingChoices = stationChoice('brush-yaw', 'auto', '自动', brush.yaw === 'auto') +
+    FACINGS.map(({ yaw, short }) => stationChoice('brush-yaw', yaw, short,
+      brush.yaw !== 'auto' && Math.abs(Number(brush.yaw) - yaw) < 0.05)).join('');
+  return stationDetails('brush', '放置笔刷',
+    stationField('落点', `<div class="paper-options">${positionChoices}</div>`) +
+    stationField('初始朝向', `<div class="paper-options">${facingChoices}</div>`) +
+    stationField('初始姿势', `<div class="paper-options">${poseChoices}</div>`));
+}
+
+function renderRiderPicker(selected, riders, next, load) {
+  const selectedName = selected ? getArchetype(selected.placement.archetype).name : '';
+  const title = selectedName || (load ? '选择车上乘客' : (next?.name ?? '等待上客'));
+  const subtitle = selected ? `乘客 ${String(selected.identity?.id ?? '').padStart(2, '0')} · ${zoneLabel(selected.slot.zone)} · ${POSES[selected.placement.pose]?.label ?? ''}`
+    : load ? '也可以直接点车上的人' : '下一位上车 · 点车身或彩环放人';
+  const identity = `<span class="rider-identity"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(subtitle)}</small></span>`;
+  if (!riders.length) return `<div class="rider-ticket">${identity}</div>`;
+  const list = riders.map(({ id, label }) =>
+    stationChoice('editor-select', id, label, selected?.slot.id === id)).join('');
+  return `<details class="rider-ticket rider-picker" data-section="riders">
+    <summary title="从车上乘客名单中选择">${identity}<span class="list-caption">名单 ▾</span></summary>
+    <div class="rider-list" role="group" aria-label="车上乘客">${list}</div></details>`;
+}
 
 function renderSynergyChips(synergies) {
   if (!synergies?.length) return '';
@@ -242,10 +324,56 @@ export class Hud {
       </div>
 
       <div class="screen" id="screen-station" hidden>
-        <div class="station-quip" data-ref="station-quip" role="status" hidden><span></span></div>
+        <div class="viewport-tools">
+          <div class="enamel-tools" role="group" aria-label="摆阵视口工具">
+            <div class="transform-tools" role="group" aria-label="变换工具">
+              ${STATION_TOOLS.map(({ mode, label, key, symbol }) => `
+                <button class="view-tool" data-action="editor-tool" data-val="${mode}" aria-label="${label}工具"
+                  title="${label}（${key}）" aria-keyshortcuts="${key}" aria-pressed="false">
+                  <span class="tool-symbol" aria-hidden="true">${symbol}</span>
+                  <span class="tool-label">${label}</span><kbd>${key}</kbd></button>`).join('')}
+            </div>
+            <details class="camera-menu" data-ref="editor-camera-menu">
+              <summary class="view-tool" title="视角与操作说明" aria-label="视角与操作说明">
+                <span class="tool-symbol" aria-hidden="true">⊙</span><span class="tool-label">视角</span>
+                <span class="camera-scale" data-ref="editor-zoom">100%</span>
+              </summary>
+              <div class="camera-popover">
+                <div class="camera-actions" role="group" aria-label="视角操作">
+                  <button data-action="editor-camera" data-val="closer">拉近 ＋</button>
+                  <button data-action="editor-camera" data-val="farther">拉远 −</button>
+                  <button data-action="editor-camera" data-val="up">升高 ↑</button>
+                  <button data-action="editor-camera" data-val="down">降低 ↓</button>
+                  <button data-action="editor-camera" data-val="focus" title="聚焦（F）">聚焦</button>
+                  <button data-action="editor-camera" data-val="reset">全车视角</button>
+                </div>
+                <div class="viewport-guide hint-keys">
+                  <p><b>工具</b>Q 选择，W 移动，E 旋转</p>
+                  <p><b>环绕</b>拖空白处或 Alt ＋ 左键</p>
+                  <p><b>平移</b>拖中键　<b>缩放</b>滚轮或 Alt ＋ 右键</p>
+                  <p><b>飞行</b>拖右键转头，按住右键用 WASD 移动、Q 降 E 升</p>
+                  <p><b>选中</b>F 聚焦，Delete 下车</p>
+                </div>
+                <div class="viewport-guide hint-touch">
+                  <p><b>环绕</b>单指拖空白处　<b>缩放</b>双指捏合</p>
+                  <p><b>编辑</b>点选乘客后拖动轴柄或转向环</p>
+                </div>
+              </div>
+            </details>
+            <button class="view-tool compare-tool" data-action="editor-compare" aria-pressed="false" disabled>
+              <span class="tool-symbol" aria-hidden="true">⇄</span><span class="tool-label" data-ref="editor-compare-label">修改前</span>
+            </button>
+          </div>
+          <div class="viewport-cue" data-ref="editor-cue"></div>
+          <div class="station-quip" data-ref="station-quip" role="status" hidden><span></span></div>
+        </div>
         <div class="station-dock">
           <div class="panel station-panel" data-ref="station-panel"></div>
-          <section class="station-drawer" id="station-drawer" aria-label="摆阵工具" hidden></section>
+          <section class="station-drawer" id="station-drawer" aria-label="摆阵工具" hidden>
+            <div class="drawer-head"><h2 data-ref="editor-title">摆阵工具</h2>
+              <button class="drawer-close" data-action="close-station-tools" aria-label="收起摆阵工具" title="收起（Esc）">×</button></div>
+            <div class="drawer-body" data-ref="editor-fields"></div>
+          </section>
         </div>
       </div>
 
@@ -384,6 +512,14 @@ export class Hud {
       stationPanel: root.querySelector('[data-ref="station-panel"]'),
       stationDrawer: root.querySelector('#station-drawer'),
       stationQuip: root.querySelector('[data-ref="station-quip"]'),
+      editorTitle: root.querySelector('[data-ref="editor-title"]'),
+      editorFields: root.querySelector('[data-ref="editor-fields"]'),
+      editorTools: root.querySelectorAll('[data-action="editor-tool"]'),
+      editorCameraMenu: root.querySelector('[data-ref="editor-camera-menu"]'),
+      editorZoom: root.querySelector('[data-ref="editor-zoom"]'),
+      editorCompare: root.querySelector('[data-action="editor-compare"]'),
+      editorCompareLabel: root.querySelector('[data-ref="editor-compare-label"]'),
+      editorCue: root.querySelector('[data-ref="editor-cue"]'),
       ticket: root.querySelector('[data-ref="ticket"]'),
       remaining: root.querySelector('[data-ref="hud-remaining"]'),
       load: root.querySelector('[data-ref="hud-load"]'),
@@ -427,8 +563,17 @@ export class Hud {
     touchLayout.addEventListener('change', updateTouchLayout);
 
     root.addEventListener('click', (e) => this._onClick(e));
+    document.addEventListener('pointerdown', (e) => {
+      const menu = this.refs.editorCameraMenu;
+      if (menu.open && !menu.contains(e.target)) menu.open = false;
+    }, true);
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.current === 'station' && !this.refs.stationDrawer.hidden) {
+      if (e.key !== 'Escape' || this.current !== 'station') return;
+      if (this.refs.editorCameraMenu.open) {
+        e.preventDefault();
+        this.refs.editorCameraMenu.open = false;
+        this.refs.editorCameraMenu.querySelector('summary').focus({ preventScroll: true });
+      } else if (!this.refs.stationDrawer.hidden) {
         e.preventDefault();
         this._setStationTools(false);
       }
@@ -448,7 +593,7 @@ export class Hud {
 
   _onClick(e) {
     const el = e.target.closest('[data-action]');
-    if (!el) return;
+    if (!el || el.matches(':disabled')) return;
     const action = el.dataset.action;
     if (action !== 'mute') this.cb.gesture?.();
     switch (action) {
@@ -502,6 +647,19 @@ export class Hud {
         break;
       case 'close-station-tools':
         this._setStationTools(false);
+        break;
+      case 'editor-tool':
+        this.cb.onEditorTool?.(el.dataset.val);
+        break;
+      case 'editor-camera':
+        this.cb.onEditorCamera?.(el.dataset.val);
+        break;
+      case 'editor-compare':
+        this.cb.onEditorCompare?.();
+        break;
+      case 'editor-select':
+        el.closest('details').open = false;
+        this.cb.onEditorSelect?.(el.dataset.val);
         break;
       case 'load-plus':
         this.cb.onLoadDelta?.(1);
@@ -835,14 +993,41 @@ export class Hud {
   }
 
   _setStationTools(open) {
-    const { stationPanel, stationDrawer } = this.refs;
+    const { stationPanel, stationDrawer, editorFields } = this.refs;
     const toggle = stationPanel.querySelector('[data-action="station-tools"]');
     stationDrawer.hidden = !open;
-    if (open) stationDrawer.scrollTop = 0;
+    this.cb.onInspectorResize?.();
+    if (open) editorFields.scrollTop = 0;
     toggle.setAttribute('aria-expanded', String(open));
-    toggle.textContent = open ? '收起工具' : '摆阵工具';
+    toggle.textContent = open ? '收起工具' : this.stationView.selected ? '乘客属性' : '摆阵工具';
     const nextFocus = open ? stationDrawer.querySelector('[data-action="close-station-tools"]') : toggle;
     nextFocus.focus({ preventScroll: true });
+  }
+
+  setEditorZoom(zoom) {
+    this.refs.editorZoom.textContent = `${Math.round(zoom * 100)}%`;
+  }
+
+  _updateViewportTools(editor, selected, moveMode) {
+    const mode = editor.mode ?? 'select';
+    const comparing = Boolean(editor.comparing);
+    const { editorTools, editorCompare, editorCompareLabel, editorCue } = this.refs;
+    for (const button of editorTools) {
+      button.setAttribute('aria-pressed', String(mode === button.dataset.val));
+      button.disabled = comparing;
+    }
+    this.setEditorZoom(editor.zoom ?? 1);
+    editorCompare.disabled = !comparing && !editor.canCompare;
+    editorCompare.setAttribute('aria-pressed', String(comparing));
+    editorCompare.title = comparing ? '返回正在编辑的阵型' : editor.canCompare ? '查看修改前的阵型' : '修改阵型后可对比';
+    editorCompareLabel.textContent = comparing ? '返回编辑' : '修改前';
+    let cue = this.stationView.hud.load ? '点车上的乘客选择 · 点空位上客' : '点车身或彩环，放上第一位乘客';
+    if (selected) {
+      const hint = moveMode ? '点目标挂点换位' : mode === 'translate' ? '拖动彩色轴柄移动'
+        : mode === 'rotate' ? '拖动转向环旋转' : zoneLabel(selected.slot.zone);
+      cue = `${getArchetype(selected.placement.archetype).name} · ${hint}`;
+    }
+    editorCue.textContent = comparing ? '正在查看修改前的阵型' : cue;
   }
 
   updateStation(view) {
@@ -857,6 +1042,7 @@ export class Hud {
       selected,
       brush = { pose: 'auto', yaw: 'auto' },
       moveMode = false,
+      editor = {},
     } = view;
     const blocks = [1, 2, 3]
       .map((tier) => {
@@ -910,171 +1096,115 @@ export class Hud {
     };
     const isPhysics = (hud.physicsMode ?? 'physics') === 'physics';
     const curAlign = hud.alignMode ?? 'free';
-    const modeToggleHtml = `
-      <div class="mode-switch" role="group" aria-label="物理模式">
-        <button class="seg-btn${isPhysics ? ' on' : ''}" data-action="physics-mode" data-val="physics">物理模拟<small>开车开启</small></button>
-        <button class="seg-btn${!isPhysics ? ' on' : ''}" data-action="physics-mode" data-val="static">非模拟<small>静态稳态</small></button>
-      </div>`;
-    const alignBtnsHtml = `
-      <div class="align-bar">
-        <span class="ctrl-lbl">对齐(防重叠)</span>
-        ${ALIGN_MODES.map(
-          (a) =>
-            `<button class="chip-btn${curAlign === a.id ? ' on' : ''}" data-action="align-mode" data-val="${a.id}" title="${a.desc}">${a.label}</button>`,
-        ).join('')}
-      </div>`;
-
-    let editorHtml = '';
-    if (selected) {
-      const allowed = allowedPosesForSlot(selected.slot);
-      const curPose = selected.placement.pose;
-      const curYaw = normalizeYaw(selected.placement.yaw);
-      const [ox, oy, oz] = selected.placement.offset ?? [0, 0, 0];
-      const hasOffset = Math.abs(ox) + Math.abs(oy) + Math.abs(oz) > 0.005;
-      const poseBtns = POSE_IDS.map((pid) => {
-        const ok = allowed.includes(pid);
-        return `<button class="chip-btn${curPose === pid ? ' on' : ''}" data-action="set-pose" data-val="${pid}" ${ok ? '' : 'disabled'}>${POSES[pid].short}</button>`;
-      }).join('');
-      const yawBtns = FACINGS.map((f) => {
-        const on = Math.abs(f.yaw - curYaw) < 0.05;
-        return `<button class="chip-btn${on ? ' on' : ''}" data-action="set-yaw" data-val="${f.yaw}">${f.short}</button>`;
-      }).join('');
-      editorHtml = `
-        <div class="inspector-box">
-          <div class="ins-top">
-            <span class="ins-name">已选：<b>${zoneLabel(selected.slot.zone)}</b> · ${POSES[curPose]?.label ?? '坐姿'} · ${facingInfo(curYaw).label}</span>
-            <div class="ins-actions">
-              <button class="btn mini${moveMode ? ' primary' : ' blue'}" data-action="toggle-move">${moveMode ? '点目标位换位…' : '换位 F'}</button>
-              <button class="btn mini red" data-action="remove-slot">下车</button>
-            </div>
-          </div>
-          <div class="ins-controls">
-            <div class="ctrl-grp"><span class="ctrl-lbl">姿势</span>${poseBtns}</div>
-            <div class="ctrl-grp"><span class="ctrl-lbl">方向</span>${yawBtns}</div>
-            <div class="ctrl-grp">
-              <span class="ctrl-lbl">位置</span>
-              <button class="chip-btn" data-action="nudge" data-dx="-0.08" aria-label="向左微移" title="左移 A">←</button>
-              <button class="chip-btn" data-action="nudge" data-dx="0.08" aria-label="向右微移" title="右移 D">→</button>
-              <button class="chip-btn" data-action="nudge" data-dz="0.08" aria-label="向前微移" title="前移 W">前</button>
-              <button class="chip-btn" data-action="nudge" data-dz="-0.08" aria-label="向后微移" title="后移 S">后</button>
-              <button class="chip-btn" data-action="nudge" data-dy="0.06" aria-label="向上微移" title="抬高 Q">↑</button>
-              <button class="chip-btn" data-action="nudge" data-dy="-0.06" aria-label="向下微移" title="压低 Z">↓</button>
-              <button class="chip-btn" data-action="reset-offset" ${hasOffset ? '' : 'disabled'}>归位</button>
-            </div>
-          </div>
-        </div>`;
-    } else {
-      const brushPoseBtns = [
-        `<button class="chip-btn${brush.pose === 'auto' ? ' on' : ''}" data-action="brush-pose" data-val="auto">自动</button>`,
-        ...POSE_IDS.map(
-          (pid) =>
-            `<button class="chip-btn${brush.pose === pid ? ' on' : ''}" data-action="brush-pose" data-val="${pid}">${POSES[pid].short}</button>`,
-        ),
-      ].join('');
-      const brushYawBtns = [
-        `<button class="chip-btn${brush.yaw === 'auto' ? ' on' : ''}" data-action="brush-yaw" data-val="auto">自动</button>`,
-        ...FACINGS.map((f) => {
-          const on = brush.yaw !== 'auto' && Math.abs(Number(brush.yaw) - f.yaw) < 0.05;
-          return `<button class="chip-btn${on ? ' on' : ''}" data-action="brush-yaw" data-val="${f.yaw}">${f.short}</button>`;
-        }),
-      ].join('');
-      const brushPosBtns = [
-        ['click', '随点'],
-        ['left', '偏左'],
-        ['center', '居中'],
-        ['right', '偏右'],
-      ]
-        .map(
-          ([id, lbl]) =>
-            `<button class="chip-btn${(brush.posBias ?? 'click') === id ? ' on' : ''}" data-action="brush-pos" data-val="${id}">${lbl}</button>`,
-        )
-        .join('');
-      editorHtml = `
-        <div class="brush-box">
-          <div class="ins-controls">
-            <div class="ctrl-grp"><span class="ctrl-lbl">放置位置</span>${brushPosBtns}</div>
-            <div class="ctrl-grp"><span class="ctrl-lbl">姿势</span>${brushPoseBtns}</div>
-            <div class="ctrl-grp"><span class="ctrl-lbl">方向</span>${brushYawBtns}</div>
-          </div>
-          <div class="station-tip">点击车身任意位置或彩环直接放人 · 点已放乘客调位置/方向/姿势 · 拖动空白旋视角</div>
-        </div>`;
-    }
-
-    const canDepart = hud.load > 0;
+    const comparing = Boolean(editor.comparing);
     const maxCanLoad = Math.min(hud.capacity, hud.passengersRemaining);
-    const { stationPanel, stationDrawer } = this.refs;
-    const toolsOpen = this.current === 'station' && !stationDrawer.hidden;
-    const scrollTop = toolsOpen ? stationDrawer.scrollTop : 0;
+    const { stationPanel, stationDrawer, editorFields, editorTitle, editorCameraMenu } = this.refs;
+    const onStation = this.current === 'station';
+    const toolsOpen = onStation && !stationDrawer.hidden;
     const focus = document.activeElement;
     const focusedData = this.screens.station.contains(focus) && focus.matches('button:focus-visible')
-      ? focus.dataset : null;
-    const title = hud.endless ? level.name : `S${level.id} · ${level.name}`;
-    const hint = moveMode ? '点高亮挂点换位' : selected ? `已选${zoneLabel(selected.slot.zone)} · 工具可微调` : '点车身或彩环放人';
+      ? { ...focus.dataset } : null;
+    const focusedSection = this.screens.station.contains(focus) && focus.matches('summary:focus-visible')
+      ? focus.parentElement.dataset.section : null;
+
+    if (!onStation) editorCameraMenu.open = false;
+    this._updateViewportTools(editor, selected, moveMode);
+    const routeCode = hud.endless ? '∞' : `S${level.id}`;
     const roadPreview = roads[0]?.label.split('（')[0];
-    stationPanel.innerHTML = `
+    const dockHtml = `
       <div class="station-summary">
-        <div class="station-title">${title}${roadPreview ? ` · ${roadPreview}` : ''}</div>
-        <div class="station-sub">待送 ${hud.passengersRemaining} 人 · ${hint}</div>
-        <div class="station-readout">${d.balanceLabel} · 高 ${d.topHeight.toFixed(2)}m · 宽 ${d.totalWidth.toFixed(2)}m · 稳 ${d.stability}% · 风格 ×${d.styleMultiplier.toFixed(2)}</div>
+        <b class="station-code">${escapeHtml(routeCode)}</b>
+        <div class="station-route"><div class="station-title">${escapeHtml(level.name)}</div>
+          <div class="station-sub">待送 ${hud.passengersRemaining} 人${roadPreview ? ` · ${escapeHtml(roadPreview)}` : ''}</div></div>
       </div>
+      <div class="dock-condition"><span>车况</span>
+        <b>${escapeHtml(d.balanceLabel)}</b><small>高 ${d.topHeight.toFixed(2)} m · 宽 ${d.totalWidth.toFixed(2)} m</small></div>
       <div class="load-row">
-        <button class="round-btn" data-action="load-minus" aria-label="减少一名乘客" ${hud.load <= 0 ? 'disabled' : ''}>−</button>
-        <div class="load-count" aria-label="载客 ${hud.load} 人，容量 ${hud.capacity} 人">${hud.load}<small> / ${hud.capacity}</small></div>
-        <button class="round-btn" data-action="load-plus" aria-label="增加一名乘客" ${hud.load >= maxCanLoad ? 'disabled' : ''}>＋</button>
+        <button class="round-btn" data-action="load-minus" aria-label="减少一名乘客" ${hud.load <= 0 || comparing ? 'disabled' : ''}>−</button>
+        <div class="load-count" aria-label="载客 ${hud.load} 人，容量 ${hud.capacity} 人"><span>载客</span><b>${hud.load}<small> / ${hud.capacity}</small></b></div>
+        <button class="round-btn" data-action="load-plus" aria-label="增加一名乘客" ${hud.load >= maxCanLoad || comparing ? 'disabled' : ''}>＋</button>
       </div>
-      <button class="btn station-tools" data-action="station-tools" aria-controls="station-drawer" aria-expanded="${toolsOpen}">${toolsOpen ? '收起工具' : '摆阵工具'}</button>
-      <button class="btn green station-depart" data-action="depart" ${canDepart ? '' : 'disabled'}>${canDepart ? `发车 · ${hud.load}人` : '请先放人'}</button>`;
-    stationDrawer.hidden = !toolsOpen;
-    stationDrawer.innerHTML = `
-      <div class="drawer-head">
-        <strong>摆阵工具</strong>
-        <button class="btn mini" data-action="close-station-tools">收起</button>
-      </div>
-      <div class="drawer-body">
-        <div class="station-sub">${title} · ${vehicle.name} · ${ZONES.find((z) => z.id === level.zone)?.name ?? ''}</div>
-        ${alignBtnsHtml}
-        ${editorHtml}
-        <div class="preset-row">
-          <button class="btn mini" data-action="load-clear" ${hud.load <= 0 ? 'disabled' : ''}>清空</button>
-          <button class="btn mini" data-action="load-safe" ${hud.passengersRemaining <= 0 ? 'disabled' : ''}>安全座</button>
-          ${hud.hasLastLayout ? `<button class="btn mini blue" data-action="load-last">沿用上趟</button>` : ''}
-          <button class="btn mini primary" data-action="load-max" ${hud.load >= maxCanLoad ? 'disabled' : ''}>全满</button>
-          <button class="btn mini wobble-btn" data-action="wobble-test" ${hud.load <= 0 ? 'disabled' : ''}>🔧 试车抖一抖</button>
-        </div>
-        <div class="tier-bar">${blocks}</div>
-        <div class="station-top-row">
-          <div class="targets">${targetsHtml}</div>
-          ${modeToggleHtml}
-        </div>
-        <div class="road-tags">${roadTags}</div>
-        <div class="diag-row">
-          <span class="diag ${d.balanceRisk}">配平 <b>${d.balanceLabel}</b></span>
-          <span class="diag ${d.heightRisk}">车高 <b>${d.topHeight.toFixed(2)}m</b></span>
-          <span class="diag ${d.widthRisk}">车宽 <b>${d.totalWidth.toFixed(2)}m</b></span>
-          <span class="diag ok">稳固 <b>${d.stability}%</b> · 风格 <b>×${d.styleMultiplier.toFixed(2)}</b></span>
-        </div>
-        ${comedyHtml}
-        ${renderSynergyChips(hud.synergies)}
-        ${queueCards ? `<div class="queue-strip" aria-label="待上车乘客">${queueCards}</div>` : ''}
-        <button class="btn mini drawer-quit" data-action="quit">返回选关</button>
-      </div>`;
-    this._show('station');
-    stationDrawer.scrollTop = scrollTop;
-    for (const option of stationDrawer.querySelectorAll('button[data-val]')) {
-      option.setAttribute('aria-pressed', String(option.classList.contains('on')));
+      <button class="station-tools" data-action="station-tools" aria-controls="station-drawer" aria-expanded="${toolsOpen}">${toolsOpen ? '收起工具' : selected ? '乘客属性' : '摆阵工具'}</button>
+      <button class="station-depart" data-action="depart" ${hud.load > 0 && !comparing ? '' : 'disabled'}>${comparing ? '对比中' : hud.load ? '发车' : '请先放人'}</button>`;
+    if (this.stationDockMarkup !== dockHtml) {
+      stationPanel.innerHTML = dockHtml;
+      this.stationDockMarkup = dockHtml;
     }
-    if (focusedData) {
+
+    editorTitle.textContent = comparing ? '修改前的阵型' : selected ? '乘客属性' : '摆阵工具';
+    stationDrawer.hidden = !toolsOpen;
+    const alignChoices = ALIGN_MODES.map(({ id, label, desc }) =>
+      stationChoice('align-mode', id, label, curAlign === id, false, desc)).join('');
+    const presets = `<div class="paper-options">
+      <button class="paper-choice" data-action="load-safe" ${hud.passengersRemaining <= 0 ? 'disabled' : ''}>只坐安全座</button>
+      ${hud.hasLastLayout ? '<button class="paper-choice" data-action="load-last">沿用上趟</button>' : ''}
+      <button class="paper-choice remove-rider" data-action="load-clear" ${hud.load <= 0 ? 'disabled' : ''}>清空车辆</button></div>`;
+    const vehicleDetails = `
+      <div class="vehicle-metrics">
+        <span>配平<b>${escapeHtml(d.balanceLabel)}</b></span><span>稳固<b>${d.stability}%</b></span>
+        <span>车高<b>${d.topHeight.toFixed(2)} m</b></span><span>车宽<b>${d.totalWidth.toFixed(2)} m</b></span>
+        <span>风格<b>×${d.styleMultiplier.toFixed(2)}</b></span>
+      </div>
+      <div class="tier-bar" aria-label="各载客层占用状态">${blocks}</div>
+      <div class="paper-options">
+        ${stationChoice('physics-mode', 'physics', '开车启用物理', isPhysics)}
+        ${stationChoice('physics-mode', 'static', '静态稳态', !isPhysics)}
+      </div>
+      <button class="paper-choice" data-action="wobble-test" ${hud.load <= 0 ? 'disabled' : ''}>试车抖一抖</button>`;
+    const journeyDetails = `
+      <div class="journey-name">${escapeHtml(vehicle.name)} · ${escapeHtml(ZONES.find((z) => z.id === level.zone)?.name ?? '')}</div>
+      <div class="targets">${targetsHtml}</div><div class="road-tags">${roadTags}</div>
+      ${comedyHtml}${renderSynergyChips(hud.synergies)}
+      ${queueCards ? `<div class="queue-strip" aria-label="待上车乘客">${queueCards}</div>` : ''}`;
+    const fieldsHtml = `
+      ${renderRiderPicker(selected, editor.riders ?? [], hud.nextQueue?.[0]?.archetype, hud.load)}
+      ${selected ? renderPassengerFields(selected, moveMode) : ''}
+      ${stationField('对齐方式', `<div class="paper-options align-options">${alignChoices}</div>`)}
+      ${selected ? '' : renderBrushFields(brush)}
+      <div class="boarding-shortcuts">
+        <button class="paper-choice quick-fill" data-action="load-max" ${hud.load >= maxCanLoad ? 'disabled' : ''}>一键坐满</button>
+        ${stationDetails('presets', '装车预设', presets)}
+      </div>
+      ${stationDetails('vehicle', '车况与试车', vehicleDetails)}
+      ${stationDetails('route', '路况与乘客队列', journeyDetails)}
+      <button class="station-exit" data-action="quit">返回选关</button>`;
+
+    if (!onStation || this.stationFieldsMarkup !== fieldsHtml || this.fieldsComparing !== comparing) {
+      const scrollTop = toolsOpen ? editorFields.scrollTop : 0;
+      const openSections = onStation
+        ? [...editorFields.querySelectorAll('details[open]')].map((section) => section.dataset.section)
+        : [];
+      editorFields.innerHTML = fieldsHtml;
+      this.stationFieldsMarkup = fieldsHtml;
+      this.fieldsComparing = comparing;
+      for (const section of editorFields.querySelectorAll('details')) {
+        section.open = openSections.includes(section.dataset.section);
+      }
+      if (comparing) {
+        for (const button of editorFields.querySelectorAll('button')) {
+          if (button.dataset.action !== 'quit') button.disabled = true;
+        }
+      }
+      editorFields.scrollTop = scrollTop;
+    }
+    this._show('station');
+    if (focusedData && !focus.isConnected) {
       const buttons = this.screens.station.querySelectorAll('button:enabled');
       const next = Array.from(buttons).find((button) =>
         Object.keys(focusedData).every((key) => button.dataset[key] === focusedData[key]));
       (next ?? stationPanel.querySelector('[data-action="station-tools"]')).focus({ preventScroll: true });
+    } else if (focusedSection && !focus.isConnected) {
+      editorFields.querySelector(`[data-section="${focusedSection}"] > summary`)?.focus({ preventScroll: true });
     }
 
     const quip = this.refs.stationQuip;
-    quip.classList.remove('on');
-    quip.hidden = !hud.quip;
-    if (hud.quip) {
+    if (!hud.quip || comparing) {
+      quip.hidden = true;
+      quip.classList.remove('on');
+    } else if (quip.hidden || quip.firstElementChild.textContent !== hud.quip) {
+      quip.hidden = false;
       quip.firstElementChild.textContent = hud.quip;
+      quip.classList.remove('on');
       void quip.offsetWidth;
       quip.classList.add('on');
     }

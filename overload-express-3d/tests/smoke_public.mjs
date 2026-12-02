@@ -72,7 +72,7 @@ for (const [name, executablePath] of browsers) {
       () => page.screenshot({ path: join(evidence, `public-${release}-${name}-boarding.png`) }) : undefined);
     assert.deepEqual(errors, []);
     if (evidence) await page.screenshot({ path: join(evidence, `public-${release}-${name}.png`) });
-    console.log(`Public browser verified: ${name}, ${version.release}, boarding controls and driving formation`);
+    console.log(`Public browser verified: ${name}, ${version.release}, fixed driver, translation and rotation tools, zoom, comparison and driving formation`);
   } finally {
     await closeBrowser(browser, name);
   }

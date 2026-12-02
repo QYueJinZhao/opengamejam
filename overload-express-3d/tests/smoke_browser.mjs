@@ -7,6 +7,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { verifyBoardingTrip } from './boarding_room_flow.mjs';
+import { verifyStationEditor } from './station_editor_flow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = resolve(process.env.OE3D_DIST_DIR || join(ROOT, 'dist'));
@@ -748,7 +749,10 @@ try {
       s.update(1 / 60);
       app.visual(1 / 60);
       const bone = app.vehicleView.root.matrix.clone();
-      app.crowd.m.head.getMatrixAt(0, bone);
+      const heads = app.crowd.m.head;
+      const riderIndex = heads.userData.stationOwners.slice(0, heads.count).findIndex(rider => rider?.slotId === 'slot_t1_01');
+      if (riderIndex < 0) throw new Error('落地中的乘客缺少头部实例');
+      heads.getMatrixAt(riderIndex, bone);
       bone.premultiply(app.vehicleView.getChassisMatrix().clone().invert());
       heights.push(bone.elements[13]);
     }
@@ -1070,6 +1074,8 @@ try {
   await page.evaluate(() => window.__OE3D__.app.enterMenu(false));
   await verifyBoardingTrip(page);
   check('release boarding and driving flow on the candidate build', true);
+  const editor = await verifyStationEditor(browser, URL, QA_DIR);
+  check('station passenger picking, gizmos, camera, comparison, four fixed drivers and touch editing', true, JSON.stringify(editor));
   check('zero GLB/WASM requests throughout full session', binaryAssetRequests.length === 0, `count=${binaryAssetRequests.length}`);
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   if (errors.length) {
