@@ -1,12 +1,19 @@
 // 黄金时刻场景：渐变天空、暖雾、追踪日光阴影、斜后方追尾相机与镜头震动。
 import * as THREE from 'three';
-import { PALETTE } from './asset_loader.js';
 
 const ZONE_SKY = {
-  market: { top: '#4FA8E8', horizon: '#FFD39B', fogNear: 55, fogFar: 165, sun: 1.75 },
-  spice: { top: '#3F9DE8', horizon: '#FFC987', fogNear: 50, fogFar: 150, sun: 1.85 },
-  coast: { top: '#5AB4F0', horizon: '#FFE0AE', fogNear: 65, fogFar: 190, sun: 1.65 },
+  market: { top: '#60B9CA', horizon: '#FFD7A3', skyline: '#C48D77', ground: '#C7A277', fogNear: 45, fogFar: 146, sun: 1.64, district: 0 },
+  spice: { top: '#51A9CA', horizon: '#FFDFAC', skyline: '#829A9A', ground: '#B0A38C', fogNear: 51, fogFar: 162, sun: 1.76, district: 1 },
+  coast: { top: '#83AED3', horizon: '#FFD19F', skyline: '#A68E9D', ground: '#C7A78F', fogNear: 65, fogFar: 188, sun: 1.58, district: 2 },
 };
+
+const _viewProjection = new THREE.Matrix4();
+
+export function updateCameraFrustum(camera, frustum) {
+  camera.updateWorldMatrix(true, false);
+  _viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(_viewProjection);
+}
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({
@@ -26,39 +33,71 @@ export function createRenderer(canvas) {
 }
 
 function createSky() {
-  const geo = new THREE.SphereGeometry(400, 24, 12);
+  const geo = new THREE.SphereGeometry(1, 24, 12);
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    toneMapped: false,
     fog: false,
     uniforms: {
-      topColor: { value: new THREE.Color(PALETTE.skyTop) },
-      horizonColor: { value: new THREE.Color(PALETTE.skyHorizon) },
+      topColor: { value: new THREE.Color(ZONE_SKY.market.top) },
+      horizonColor: { value: new THREE.Color(ZONE_SKY.market.horizon) },
+      skylineColor: { value: new THREE.Color(ZONE_SKY.market.skyline) },
+      district: { value: 0 },
     },
     vertexShader: `
-      varying vec3 vWorldPos;
+      varying vec3 skyDirection;
       void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorldPos = world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
+        skyDirection = position;
+        // 只应用视线旋转。车走到长路线尽头时，天空仍在最远处。
+        vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+        gl_Position = clip.xyww;
       }
     `,
     fragmentShader: `
       uniform vec3 topColor;
       uniform vec3 horizonColor;
-      varying vec3 vWorldPos;
+      uniform vec3 skylineColor;
+      uniform float district;
+      varying vec3 skyDirection;
+      float ink(float edge, float v) {
+        return smoothstep(edge - 0.0015, edge + 0.0015, v);
+      }
       void main() {
-        float h = normalize(vWorldPos).y;
-        float t = smoothstep(0.0, 0.55, max(h, 0.0));
-        vec3 col = mix(horizonColor, topColor, t);
-        col = mix(vec3(1.0, 0.86, 0.62), col, smoothstep(-0.05, 0.08, h));
+        vec3 d = normalize(skyDirection);
+        float h = d.y;
+        float a = atan(d.x, d.z);
+        vec3 col = mix(horizonColor, topColor, smoothstep(-0.018, 0.33, h));
+        vec3 sunlight = vec3(1.0, 0.88, 0.60);
+        float sunDistance = distance(d, normalize(vec3(-0.35, 0.24, 1.0)));
+        col = mix(col, sunlight, 0.24 * (1.0 - smoothstep(0.050, 0.145, sunDistance)));
+        col = mix(col, vec3(1.0, 0.96, 0.81), 1.0 - ink(0.049, sunDistance));
+
+        // 两组横向云带与远处屋顶共用天幕，不增加透明面或绘制调用。
+        float cloudArc = sin(a * 5.0 + 0.8) + 0.40 * sin(a * 9.0);
+        float curl = 0.205 + 0.031 * sin(a * 3.0);
+        float cloud = (1.0 - smoothstep(0.005, 0.016, abs(h - curl))) * smoothstep(0.38, 0.9, cloudArc);
+        cloud += (1.0 - smoothstep(0.002, 0.008, abs(h - curl - 0.025))) * smoothstep(0.84, 1.24, cloudArc);
+        col = mix(col, vec3(1.0, 0.91, 0.76), cloud * 0.60);
+        float ridge = 0.028 + 0.018 * sin(a * 7.0) + 0.013 * sin(a * 13.0);
+        col = mix(col, skylineColor, 0.30 * (1.0 - ink(ridge, h)));
+        float block = floor(a * 11.0);
+        float u = fract(a * 11.0);
+        float variation = fract(sin(block * 54.73) * 865.1);
+        float roof = 0.012 + 0.050 * variation;
+        if (district < 0.5) roof += 0.023 * sqrt(max(0.0, 1.0 - pow(abs(u - 0.5) * 3.4, 2.0)));
+        else if (district < 1.5) roof += 0.025 * step(0.26, u) * step(u, 0.58);
+        else roof = ridge * 0.65 + 0.035 * variation * step(0.28, u);
+        col = mix(col, skylineColor, 0.48 * (1.0 - ink(roof, h)));
         gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
       }
     `,
   });
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'sky';
   mesh.frustumCulled = false;
+  mesh.renderOrder = 1000;
   return mesh;
 }
 
@@ -69,7 +108,7 @@ export function createScene() {
   scene.fog = new THREE.Fog(new THREE.Color(ZONE_SKY.market.horizon), 55, 165);
   scene.background = new THREE.Color(ZONE_SKY.market.horizon);
 
-  const hemi = new THREE.HemisphereLight(0x87ceeb, 0xe8b88a, 0.95);
+  const hemi = new THREE.HemisphereLight(0xfff3de, 0x9dbcc4, 1.05);
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.75);
@@ -103,6 +142,10 @@ export function applyZoneMood(ctx, zone) {
   const mood = ZONE_SKY[zone] ?? ZONE_SKY.market;
   ctx.sky.material.uniforms.topColor.value.set(mood.top);
   ctx.sky.material.uniforms.horizonColor.value.set(mood.horizon);
+  ctx.sky.material.uniforms.skylineColor.value.set(mood.skyline);
+  ctx.sky.material.uniforms.district.value = mood.district;
+  ctx.ground.material.color.set(mood.ground);
+  ctx.ground.position.y = zone === 'coast' ? -6.8 : -0.04;
   ctx.scene.fog.color.set(mood.horizon);
   ctx.scene.fog.near = mood.fogNear;
   ctx.scene.fog.far = mood.fogFar;
@@ -121,6 +164,7 @@ export class CameraRig {
     this.joltVel = 0;
     this.baseFov = 60;
     this.roll = 0;
+    this.lastDriveZ = null;
   }
 
   desired(pose) {
@@ -157,27 +201,42 @@ export class CameraRig {
         fov: 46,
       };
     }
-    const widthExtra = Math.max(pose.halfWidthLeft, pose.halfWidthRight) - 0.9;
+    const halfWidth = Math.max(pose.halfWidthLeft, pose.halfWidthRight);
+    const widthExtra = Math.max(0, halfWidth - 0.9);
     const heightExtra = Math.max(0, pose.height - 2.4);
-    const dist = 8.1 + Math.max(0, widthExtra) * 1.0 + heightExtra * 0.45 + pose.speed * 0.055;
-    const side = 1.65 + Math.max(0, widthExtra) * 0.2;
-    const height = 3.55 + heightExtra * 0.5 + pose.y * 0.4;
+    const length = pose.vehicleLength ?? 2.2;
+    const fov = this.baseFov + (pose.turbo ? 7 : 0) + Math.min(4, pose.speed * 0.08);
+    const halfView = Math.tan(THREE.MathUtils.degToRad(fov / 2)) * this.camera.aspect;
+    // 窄视口给车尾两侧外挂预留空间；长皮卡与两层人塔稍微拉开。
+    const dist = Math.max(
+      5.9 + widthExtra * 0.55 + heightExtra * 0.38 + Math.max(0, length - 2.2) * 0.35 + pose.speed * 0.025,
+      length * 0.47 + (halfWidth + 0.26) / (halfView * 0.87),
+    );
+    const side = Math.min(1, this.camera.aspect) * (1.05 + widthExtra * 0.15);
+    const height = 2.57 + heightExtra * 0.55 + Math.max(0, length - 2.2) * 0.08;
     const maxCamX = Math.max(2.6, (pose.roadHalfWidth ?? 5.6) - 0.65);
     const rawX = pose.x + side + pose.lean * 0.4;
     const camX = Math.max(-maxCamX, Math.min(maxCamX, rawX));
     return {
       x: camX,
-      y: pose.y + height,
+      y: pose.y * 0.78 + height,
       z: pose.z - dist,
       lookX: pose.x + pose.lean * 0.3,
-      lookY: pose.y + 1.25,
-      lookZ: pose.z + 5.2,
-      fov: this.baseFov + (pose.turbo ? 7 : 0) + Math.min(4, pose.speed * 0.08),
+      lookY: pose.y * 0.8 + 1.02 + heightExtra * 0.17,
+      lookZ: pose.z + 5.4,
+      fov,
     };
   }
 
   update(dt, pose) {
     const d = this.desired(pose);
+    // 跟随车辆的前进位移，仅对构图偏移阻尼，避免高速时镜头多拖出几米。
+    if (pose.mode === 'driving' && this.lastDriveZ !== null) {
+      const advance = pose.z - this.lastDriveZ;
+      this.pos.z += advance;
+      this.look.z += advance;
+    }
+    this.lastDriveZ = pose.mode === 'driving' ? pose.z : null;
     const k = 1 - Math.exp(-dt * 4.2);
     this.pos.x += (d.x - this.pos.x) * k;
     this.pos.y += (d.y - this.pos.y) * k;
@@ -233,6 +292,7 @@ export class CameraRig {
 
   snap(pose) {
     const d = this.desired(pose);
+    this.lastDriveZ = pose.mode === 'driving' ? pose.z : null;
     this.pos.set(d.x, d.y, d.z);
     this.look.set(d.lookX, d.lookY, d.lookZ);
     this.camera.position.copy(this.pos);

@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { createVehicleModel } from './asset_loader.js';
 
 const _v = new THREE.Vector3();
+const _waveMatrix = new THREE.Matrix4();
+const _waveScale = new THREE.Vector3();
+const _waveRotation = new THREE.Quaternion();
 
 export class VehicleView {
   constructor(scene) {
@@ -41,6 +44,7 @@ export class VehicleView {
       this.root.remove(this.model.group);
       this.model.group.traverse((o) => {
         if (o.isMesh) {
+          if (o.isInstancedMesh) o.dispose();
           if (!o.geometry.userData.assetShared) o.geometry.dispose();
           if (!o.material.__shared) o.material.dispose();
         }
@@ -336,41 +340,53 @@ export class VehicleView {
       [-0.28, h + 1.2, -0.26],
       [0.3, h + 1.18, -0.24],
     ];
+    const orbMaterial = new THREE.MeshLambertMaterial({ emissive: 0xffffff, emissiveIntensity: 0.22 });
+    // 原有球体的自发光色与表面色相同，实例色同时作用于这两项。
+    orbMaterial.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;',
+      );
+    };
+    const orbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 9, 7), orbMaterial, bOffsets.length);
+    const strings = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 1, 4),
+      new THREE.MeshBasicMaterial({ color: '#FFF7E6' }),
+      bOffsets.length,
+    );
+    const balloonMatrix = new THREE.Matrix4();
+    const balloonColor = new THREE.Color();
     for (let i = 0; i < bOffsets.length; i += 1) {
       const [bx, by, bz] = bOffsets[i];
-      const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.24, 9, 7),
-        new THREE.MeshLambertMaterial({ color: bColors[i], emissive: bColors[i], emissiveIntensity: 0.22 }),
-      );
-      orb.position.set(bx, by, bz);
-      balloons.add(orb);
-      const str = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.012, 0.012, by - h * 0.7, 4),
-        new THREE.MeshBasicMaterial({ color: '#FFF7E6' }),
-      );
-      str.position.set(bx * 0.5, (by + h * 0.7) * 0.5, bz * 0.5);
-      balloons.add(str);
+      orbs.setMatrixAt(i, balloonMatrix.makeTranslation(bx, by, bz));
+      orbs.setColorAt(i, balloonColor.set(bColors[i]));
+      balloonMatrix.makeScale(1, by - h * 0.7, 1).setPosition(bx * 0.5, (by + h * 0.7) * 0.5, bz * 0.5);
+      strings.setMatrixAt(i, balloonMatrix);
     }
+    balloons.add(orbs, strings);
     balloons.visible = false;
     fx.add(balloons);
 
-    // 招财磁铁光环
+    // 磁铁环是无厚度的平面，每个视角只见一侧，可单趟绘制双面材质。
     const magnet = new THREE.Mesh(
       new THREE.RingGeometry(Math.max(w, len) * 0.52, Math.max(w, len) * 0.62, 24),
-      new THREE.MeshBasicMaterial({ color: '#FF4D6D', side: THREE.DoubleSide, transparent: true, opacity: 0.7 }),
+      new THREE.MeshBasicMaterial({ color: '#FF4D6D', side: THREE.DoubleSide, transparent: true, opacity: 0.7, forceSinglePass: true }),
     );
     magnet.rotation.x = -Math.PI / 2;
     magnet.position.y = 0.12;
     magnet.visible = false;
     fx.add(magnet);
 
-    // 神喇叭声波冲击环
-    const hornWave = new THREE.Mesh(
-      new THREE.TorusGeometry(1, 0.08, 6, 28),
-      new THREE.MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.85 }),
+    // 两道声波从车头向前依次推开，共用一批实例。
+    const hornWave = new THREE.InstancedMesh(
+      new THREE.TorusGeometry(1, 0.045, 5, 28),
+      new THREE.MeshBasicMaterial({ color: '#FFD864', transparent: true, depthWrite: false, toneMapped: false }),
+      2,
     );
-    hornWave.rotation.x = Math.PI / 2;
-    hornWave.position.y = 0.8;
+    hornWave.name = 'horn_sound_waves';
+    hornWave.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    hornWave.frustumCulled = false;
+    hornWave.count = 0;
     hornWave.visible = false;
     fx.add(hornWave);
 
@@ -447,11 +463,21 @@ export class VehicleView {
         fx.magnet.scale.setScalar(s);
       }
       const hw = pose.hornWave ?? 0;
-      fx.hornWave.visible = hw > 0.001;
+      fx.hornWave.visible = hw > 0 && hw < 1;
+      fx.hornWave.count = 0;
       if (fx.hornWave.visible) {
-        const radius = 1.2 + hw * 14;
-        fx.hornWave.scale.setScalar(radius);
-        fx.hornWave.material.opacity = Math.max(0, (1 - hw) * 0.9);
+        const nose = this.vehicleDef.length * 0.5;
+        for (const delay of [0, 0.22]) {
+          if (hw < delay) continue;
+          const age = (hw - delay) / (1 - delay);
+          _v.set(0, 0.82 + age * 0.35, nose + 0.15 + age * 18);
+          _waveScale.set(0.62 + age * 4.0, 0.32 + age * 0.95, 1);
+          _waveMatrix.compose(_v, _waveRotation, _waveScale);
+          fx.hornWave.setMatrixAt(fx.hornWave.count++, _waveMatrix);
+        }
+        fx.hornWave.instanceMatrix.needsUpdate = true;
+        fx.hornWave.material.color.set(pose.disco ? '#61FFE0' : '#FFD864');
+        fx.hornWave.material.opacity = Math.min(0.88, (1 - hw) * 2.8);
       }
     }
     this.root.updateMatrixWorld(true);

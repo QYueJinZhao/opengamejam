@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, mat, vertexColorMat, createRampGeometry, trackPrefabGeometries } from './asset_loader.js';
+import { updateCameraFrustum } from './scene.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -94,8 +95,11 @@ const SEDAN_COLORS = ['#5AA9A3', '#4C6FBF', '#C75B5B', '#D9A441', '#8E7CC3'];
 const BUS_COLORS = ['#F3E5C3', '#3D6FE0', '#5AA05A', '#E0B03D'];
 
 export class TrackView {
-  constructor(scene) {
+  constructor(scene, camera = null) {
     this.scene = scene;
+    this.camera = camera;
+    this.frustum = new THREE.Frustum();
+    this.entityBounds = new THREE.Sphere();
     this.group = new THREE.Group();
     this.group.name = 'track_entities';
     scene.add(this.group);
@@ -140,6 +144,11 @@ export class TrackView {
       g.add(mesh);
       P[key] = new Pack(mesh);
     };
+    const lines = by('clothesline');
+    if (lines.length) {
+      reg('laundry', new THREE.BoxGeometry(0.44, 0.56, 0.06),
+        new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), lines.length * 6);
+    }
 
     // ---- 小轿车 / 变道车 / 横穿车（2 批：多色车身 + 合并细节件 + 转向尾灯） ----
     if (traffic.length) {
@@ -258,11 +267,7 @@ export class TrackView {
         const clothColors = ['#E76F51', '#2A9D8F', '#E9C46A', '#F4A261', '#6D9DC5', '#B5838D'];
         for (let i = 0; i < 6; i += 1) {
           const x = -half + 0.6 + i * ((half * 2 - 1.2) / 5);
-          const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.06), mat(clothColors[i % clothColors.length]));
-          cloth.position.set(x, clearance + 0.05, 0);
-          cloth.userData.phase = i * 0.9;
-          group.add(cloth);
-          cloths.push(cloth);
+          cloths.push({ x, y: clearance + 0.05, phase: i * 0.9, color: clothColors[i] });
         }
         for (let i = 0; i < 5; i += 1) {
           const bunting = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 3), mat(i % 2 ? PALETTE.yellow : PALETTE.red));
@@ -291,6 +296,7 @@ export class TrackView {
 
   update(track, vehicleZ, time) {
     if (!track) return;
+    if (this.camera) updateCameraFrustum(this.camera, this.frustum);
     const P = this.packs;
     const start = vehicleZ - 45;
     const end = vehicleZ + 170;
@@ -298,6 +304,12 @@ export class TrackView {
 
     for (const e of track.entities) {
       if (!visible(e)) continue;
+      if (this.camera) {
+        this.entityBounds.center.set(e.x ?? 0, e.y ?? 1, e.z);
+        // 7m 覆盖含保险杠的大巴及整辆侧跳的牛；横跨道路的减速带随宽度扩大。
+        this.entityBounds.radius = Math.max(7, (e.w ?? 0) * 0.65, (e.l ?? 0) * 0.65);
+        if (!this.frustum.intersectsSphere(this.entityBounds)) continue;
+      }
       const yawCross = e.type === 'crosser' ? (e.crossDir > 0 ? Math.PI / 2 : -Math.PI / 2) : 0;
       switch (e.type) {
         case 'car_slow':
@@ -324,8 +336,11 @@ export class TrackView {
         }
         case 'cow': {
           if (!P.sacredCow) break;
+          const hop = e.hornHop ?? 0;
+          const dir = e.hornHopDir ?? 0;
           const sway = Math.sin(time * 1.4 + (e.sway ?? 0)) * 0.05;
-          P.sacredCow.add(compose(e.x, 0.02, e.z, 0, 0, sway));
+          P.sacredCow.add(compose(e.x, 0.02 + hop * 0.52, e.z,
+            -hop * 0.11, dir * hop * 0.28, sway * (1 - hop) - dir * hop * 0.13));
           break;
         }
         case 'fruit_stall': {
@@ -442,8 +457,6 @@ export class TrackView {
       }
     }
 
-    for (const key of Object.keys(P)) P[key].end();
-
     for (const bar of this.bars) {
       if (bar.z < start || bar.z > end) {
         bar.group.visible = false;
@@ -451,9 +464,11 @@ export class TrackView {
       }
       bar.group.visible = true;
       for (const cloth of bar.cloths) {
-        cloth.rotation.z = Math.sin(time * 2.1 + cloth.userData.phase) * 0.12;
+        const angle = Math.sin(time * 2.1 + cloth.phase) * 0.12;
+        P.laundry.add(compose(cloth.x, cloth.y, bar.z, 0, 0, angle), cloth.color);
       }
     }
+    for (const key of Object.keys(P)) P[key].end();
   }
 
   dispose() {

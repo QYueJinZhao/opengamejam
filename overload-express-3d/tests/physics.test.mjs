@@ -105,7 +105,7 @@ test('急变道离心力先耗外挂抓握并触发脱手，安全座不受影�
   assert.equal(sim.gripOf('slot_t1_01'), 100);
   stepSim(sim, 3, { latAccel: 34, accel: 4 });
   const events = sim.drainEvents();
-  const centrifugal = events.filter((e) => e.reason === 'centrifugal');
+  const centrifugal = events.filter((e) => e.type === 'detach' && e.reason === 'centrifugal');
   assert.ok(centrifugal.length >= 1, '应出现离心脱手');
   assert.ok(
     centrifugal.every((e) => e.slot.tier === 3 || e.slot.layer >= 2 || e.slot.zone === 'roof'),
@@ -119,10 +119,19 @@ test('支撑位掉落必触发子挂点链式判定', () => {
   const sim = fullSim(v);
   assert.ok(sim.isOccupied('slot_t2_shoulder_01'));
   const events = sim.detach('slot_t2_roof_01', 'side', { side: -1 });
-  assert.ok(!sim.isOccupied('slot_t2_shoulder_01'), '骑肩子挂点应被连带拽飞');
-  const chained = events.filter((e) => e.slotId === 'slot_t2_shoulder_01');
+  assert.deepEqual(events.map(e => e.slotId), ['slot_t2_roof_01']);
+  const warning = sim.drainEvents().find(e => e.type === 'chain_warning');
+  assert.equal(warning.parentSlotId, 'slot_t2_roof_01');
+  assert.equal(warning.slotId, 'slot_t2_shoulder_01');
+  assert.equal(warning.delay, 0.12);
+  sim.update(0.119);
+  assert.ok(sim.isOccupied('slot_t2_shoulder_01'), '支撑脱落后仍保留 0.12s 惊呼时间');
+  sim.update(0.001);
+  assert.ok(!sim.isOccupied('slot_t2_shoulder_01'));
+  const chained = sim.drainEvents().filter(e => e.type === 'detach' && e.slotId === warning.slotId);
   assert.equal(chained.length, 1);
   assert.equal(chained[0].chain, true);
+  assert.equal(chained[0].reason, 'chain');
 });
 
 test('涡轮冲刺与 S 压低都锁定抓握、不掉人', () => {
@@ -169,14 +178,21 @@ test('追尾优先甩飞车头/车顶人员', () => {
   }
 });
 
-test('重落地弹飞车顶/车尾，S 压低可稳住', () => {
+test('同一次重砸只弹飞站立或原本残血的乘客，S 压低可稳住', () => {
   const v = getVehicle('tuktuk');
   const sim = fullSim(v);
-  const events = sim.applyVerticalImpact(8.5, false);
-  assert.ok(events.length >= 1);
-  assert.ok(events.every((e) => ['roof', 'shoulder', 'rear'].includes(e.slot.zone)));
+  const id = 'slot_t3_rear_01';
+  assert.equal(sim.applyVerticalImpact(8.5, false).length, 0, '原本抓牢且未站立者仅扣抓握');
+  assert.ok(sim.gripOf(id) < sim.slotMetrics(id).gripMax - 10);
+  const exposed = fullSim(v);
+  exposed.setSlotConfig('slot_t2_shoulder_01', { pose: 'stand' });
+  exposed.grip.set(id, 1);
+  const events = exposed.applyVerticalImpact(8.5, false);
+  assert.deepEqual(new Set(events.map(e => e.slotId)), new Set([id, 'slot_t2_shoulder_01']));
+  assert.ok(events.every(e => e.reason === 'vertical'));
 
   const sim2 = fullSim(v);
+  sim2.grip.set(id, 1);
   const clamped = sim2.applyVerticalImpact(8.5, true);
   assert.equal(clamped.length, 0);
   assert.equal(sim2.count, vehicleCapacity(v));
@@ -253,7 +269,7 @@ test('半路掉人回站后剩余待送人数不变（不 Game Over）', () => {
   assert.ok(session.dropped >= 1);
 });
 
-test('实机驾驶：满挂皮卡高速猛打方向会甩飞外侧外挂，按住 S 可保人', () => {
+test('驾驶输入：满载高速连续急甩会甩飞，按 S 做同一组动作可保人', () => {
   const level = getLevel(18);
   const truck = getVehicle('truck');
   const reckless = new GameSession({ level, vehicle: truck });
@@ -261,7 +277,7 @@ test('实机驾驶：满挂皮卡高速猛打方向会甩飞外侧外挂，按�
   reckless.depart();
   reckless.track.entities = []; // 清空障碍，纯验离心甩飞
   for (let i = 0; i < 120; i += 1) reckless.update(DT, { steer: 0, jump: false, duck: false });
-  for (let i = 0; i < 120; i += 1) reckless.update(DT, { steer: 1, jump: false, duck: false });
+  for (let i = 0; i < 180; i += 1) reckless.update(DT, { steer: Math.floor(i / 18) % 2 ? -1 : 1 });
   assert.ok(reckless.dropped >= 1, `应甩飞外侧外挂，实际 dropped=${reckless.dropped}`);
   assert.ok(reckless.loadCount < 18);
 
@@ -270,7 +286,7 @@ test('实机驾驶：满挂皮卡高速猛打方向会甩飞外侧外挂，按�
   safe.depart();
   safe.track.entities = [];
   for (let i = 0; i < 120; i += 1) safe.update(DT, { steer: 0, jump: false, duck: false });
-  for (let i = 0; i < 120; i += 1) safe.update(DT, { steer: 1, jump: false, duck: true });
+  for (let i = 0; i < 180; i += 1) safe.update(DT, { steer: Math.floor(i / 18) % 2 ? -1 : 1, duck: true });
   assert.equal(safe.dropped, 0, '按住 S 压低锁定抓握时不应掉人');
 });
 
@@ -313,6 +329,191 @@ test('朝向矢量物理：外挂朝外变宽增捞钱但更怕离心，朝内�
     outwardSim.gripOf('slot_t3_left_01') < inwardSim.gripOf('slot_t3_left_01'),
     '朝外反手抓车时离心抓握消耗更快',
   );
+});
+
+// 清空随机赛道，只通过 GameSession 的驾驶、鸣笛与碰撞入口施加受控输入。
+function drivingRig({ full = false, disco = false, stand = false, listeners = {} } = {}) {
+  const session = new GameSession({ level: getLevel(18), vehicle: getVehicle('tuktuk'), listeners });
+  if (full) session.setLoadCount(session.capacity, { archetype: 'normal' });
+  else {
+    session.placeSlot('slot_t1_01', { archetype: disco ? 'disco' : 'normal' });
+    session.placeSlot('slot_t3_left_01', { archetype: 'normal', pose: stand ? 'stand' : 'cling' });
+  }
+  assert.equal(session.depart(), true);
+  session.track.entities = [];
+  session.speed = 18;
+  return session;
+}
+
+test('一条车道内的高速单次避障与持续顶墙均保人，墙边横向载荷归零', () => {
+  const session = drivingRig({ full: true });
+  const start = new Map(session.sim.grip);
+  const minimum = new Map(start);
+  for (let i = 0; i < 90 && session.x < session.track.laneWidth; i++) {
+    session.update(DT, { steer: 1 });
+    for (const [id, grip] of session.sim.grip) minimum.set(id, Math.min(grip, minimum.get(id)));
+  }
+  assert.ok(session.x >= session.track.laneWidth);
+  assert.ok(minimum.get('slot_t3_left_01') < start.get('slot_t3_left_01'));
+  for (const [id, grip] of start) assert.ok(minimum.get(id) >= grip * 0.75, id);
+  stepSim(session, 1, { steer: 1 });
+  assert.equal(session.vx, 0);
+  assert.equal(session.sim.latAccel, 0);
+  stepSim(session, 2, { steer: 1 });
+  assert.equal(session.loadCount, start.size);
+  for (const [id, grip] of start) assert.equal(session.sim.gripOf(id), grip);
+});
+
+test('0.55s 内对向快速切舵才有甩鞭，超过 1.2s 的高速满载硬压弯可致险', () => {
+  const quick = drivingRig({ full: true });
+  const slow = drivingRig({ full: true });
+  stepSim(quick, 0.4, { steer: 1 });
+  stepSim(slow, 0.65, { steer: 1 });
+  quick.update(DT, { steer: -1 });
+  slow.update(DT, { steer: -1 });
+  assert.ok(quick.vx > 0 && slow.vx > 0, '反向按下时车辆仍向前一次转向的方向滑动');
+  assert.ok(quick.whipTime > 0);
+  assert.equal(slow.whipTime, 0);
+  assert.ok(Math.abs(quick.sim.latAccel) > Math.abs(slow.sim.latAccel));
+  const events = [];
+  const turn = drivingRig({ full: true, listeners: { onGripDanger: e => events.push(e), onDetach: e => events.push(e) } });
+  turn.x = -turn.track.roadHalfWidth + 0.16;
+  stepSim(turn, 1.2, { steer: 1 });
+  assert.equal(events.filter(e => e.state === 'grace').length, 0);
+  stepSim(turn, 1.2, { steer: 1 });
+  assert.ok(events.some(e => e.state === 'grace' && e.reason === 'centrifugal'));
+  assert.ok(events.some(e => e.type === 'detach' && e.impulse.x < 0));
+});
+
+test('回正 0.35s 后每秒回 22 点，以各挂点自身上限的 50% 区分警告', () => {
+  const sim = new OverloadSim(getVehicle('tuktuk'));
+  const id = 'slot_t3_left_01';
+  sim.loadSlot(id);
+  const max = sim.gripOf(id);
+  sim.grip.set(id, max * 0.49);
+  stepSim(sim, 0.35);
+  assert.equal(sim.gripOf(id), max * 0.49);
+  assert.equal(sim.stateOf(id), 'flag');
+  stepSim(sim, 1);
+  assert.ok(Math.abs(sim.gripOf(id) - max * 0.49 - 22) < 1e-8);
+  assert.equal(sim.stateOf(id), 'normal');
+  stepSim(sim, 2);
+  assert.equal(sim.gripOf(id), max);
+});
+
+function bananaDanger(options) {
+  const events = [];
+  const session = drivingRig({ ...options, listeners: {
+    onGripDanger: e => events.push(e), onGripRescue: e => events.push(e), onDetach: e => events.push(e),
+  } });
+  session.track.entities = [{ id: 9, type: 'banana_slick', kind: 'obstacle', x: -0.05, z: 0.4, w: 2, l: 1 }];
+  const id = 'slot_t3_left_01';
+  for (let i = 0; i < 90 && session.sim.stateOf(id) !== 'grace'; i++) session.update(DT);
+  assert.equal(session.sim.stateOf(id), 'grace');
+  assert.equal(session.sim.gripOf(id), 0);
+  assert.deepEqual(events.map(e => e.state), ['flag', 'grace']);
+  assert.ok(events.every(e => e.slotId === id && e.reason === 'slip'));
+  assert.equal(events[1].remaining, 0.75);
+  return { session, events, id };
+}
+
+test('香蕉失控：外侧预警后留足 0.75s；不操作和普通喇叭均会甩飞', () => {
+  const { session, events, id } = bananaDanger();
+  assert.equal(session.triggerManualHorn().discoPulse, false);
+  stepSim(session, 44 * DT);
+  assert.ok(session.sim.isOccupied(id));
+  assert.equal(session.sim.stateOf(id), 'grace');
+  session.update(DT);
+  assert.equal(session.sim.isOccupied(id), false);
+  assert.ok(session.sim.isOccupied('slot_t1_01'));
+  assert.equal(session.droppedThisTrip, 1);
+  assert.equal(events.at(-1).type, 'detach');
+  assert.equal(events.at(-1).reason, 'slip');
+  assert.ok(events.at(-1).impulse.x < 0);
+});
+
+test('抢救期最后一帧按 S、反向修舵或迪斯科鸣笛，立即捞回 35% 并仅发一次 15 金币', () => {
+  for (const action of ['duck', 'countersteer', 'disco']) {
+    const { session, events, id } = bananaDanger({ disco: action === 'disco' });
+    stepSim(session, 44 * DT);
+    const before = session.coins;
+    if (action === 'disco') session.triggerManualHorn();
+    else session.update(DT, action === 'duck' ? { duck: true } : { steer: -0.3 });
+    assert.equal(session.sim.stateOf(id), 'flag', action);
+    assert.equal(session.sim.gripOf(id), session.sim.slotMetrics(id).gripMax * 0.35, action);
+    assert.equal(session.coins - before, 15, action);
+    assert.equal(events.at(-1).type, 'grip_rescue');
+    assert.equal(events.at(-1).reason, action);
+    assert.equal(events.at(-1).coins, 15);
+    stepSim(session, 2);
+    assert.equal(events.filter(e => e.type === 'grip_rescue').length, 1);
+    assert.equal(session.dropped, 0, action);
+  }
+});
+
+test('蛇形急甩进入濒危，松键回正或反向轻修舵都能立即救车', () => {
+  for (const reason of ['center', 'countersteer']) {
+    const rescues = [];
+    const session = drivingRig({ listeners: { onGripRescue: e => rescues.push(e) } });
+    const id = 'slot_t3_left_01';
+    for (let i = 0; i < 180 && session.sim.stateOf(id) !== 'grace'; i++) {
+      session.update(DT, { steer: Math.floor(i / 18) % 2 ? -1 : 1 });
+    }
+    assert.equal(session.sim.stateOf(id), 'grace');
+    session.update(DT, { steer: reason === 'center' ? 0 : -Math.sign(session.vx) * 0.35 });
+    assert.equal(rescues[0]?.reason, reason);
+    assert.equal(rescues[0]?.slotId, id);
+    assert.equal(session.sim.gripOf(id), session.sim.slotMetrics(id).gripMax * 0.35);
+  }
+});
+
+test('冲线前失去底座：计时当帧冻结，延时掉落只记一次且不计送达', () => {
+  const events = [];
+  const session = drivingRig({ full: true, listeners: { onDetach: e => events.push(e) } });
+  const initial = session.loadCount;
+  session.sim.detach('slot_t2_roof_01', 'side', { side: -1 });
+  session.z = session.track.length - 0.01;
+  session.update(DT);
+  const elapsedAtLine = session.elapsed;
+  assert.ok(session.sim.isOccupied('slot_t2_shoulder_01'));
+  stepSim(session, 0.15);
+  assert.equal(session.elapsed, elapsedAtLine);
+  assert.equal(session.lastArrival.survivors, initial - 2);
+  assert.deepEqual(events.map(e => e.reason), ['side', 'chain']);
+});
+
+test('平地起跳、坡道重砸、落地帧按 S 和碾压减速带各自按来源判定', () => {
+  const id = 'slot_t3_left_01';
+  for (const scenario of ['flat', 'balloon', 'ramp', 'brace', 'bump', 'jumpBump']) {
+    const lands = [];
+    const impacts = [];
+    const session = drivingRig({ stand: true, listeners: {
+      onLand: e => lands.push(e), onImpact: e => impacts.push(e),
+    } });
+    if (scenario === 'balloon') {
+      // 气球主动跳会获得比普通坡道更高的冲击速度，仍按平地跳规则处理。
+      session.balloonTimer = 3;
+    } else if (scenario !== 'flat') {
+      const type = ['ramp', 'brace'].includes(scenario) ? 'ramp' : 'speed_bump';
+      session.track.entities = [{ type, kind: 'obstacle', x: 0, z: scenario === 'jumpBump' ? 3.5 : 0.4, w: 4, l: 1 }];
+    }
+    session.update(DT, { jump: ['flat', 'balloon', 'jumpBump'].includes(scenario) });
+    const max = session.sim.slotMetrics(id).gripMax;
+    for (let i = 0; i < 120 && !lands.length; i++) {
+      const landingFrame = session.vy < 0 && session.y + (session.vy - 15 * DT) * DT <= 0;
+      session.update(DT, { duck: scenario === 'brace' && landingFrame });
+    }
+    assert.ok(session.sim.isOccupied('slot_t1_01'), scenario);
+    if (scenario === 'ramp' || scenario === 'bump') {
+      assert.equal(session.sim.isOccupied(id), false, scenario);
+      assert.ok(session.tripLog.events.some(e => e.reason === 'vertical'), scenario);
+    } else {
+      assert.equal(lands.length, 1, scenario);
+      assert.equal(lands[0].dropped, 0, scenario);
+      assert.ok(session.sim.gripOf(id) >= max - 10, scenario);
+      assert.equal(impacts.length, 0, scenario);
+    }
+  }
 });
 
 test('左右偏心摆位产生明显静态侧倾与跑偏', () => {
@@ -372,6 +573,8 @@ test('新路上道具：绑绳护盾、气球减重高跳、神喇叭清道、�
   ];
   hornRun.z = 2;
   hornRun.update(DT, { steer: 0, jump: false, duck: false });
+  assert.equal(cow.x, 0.1, '鸣笛同帧神牛碰撞中心仍在起点');
+  stepSim(hornRun, 0.5);
   assert.ok(Math.abs(cow.x) > 1.5, `神喇叭应逼退神牛，cow.x=${cow.x}`);
   assert.equal(stall.active, false, '神喇叭应震碎附近水果摊');
   assert.ok(hornRun.coins >= 15);

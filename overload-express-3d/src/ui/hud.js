@@ -19,7 +19,6 @@ import {
   isLevelUnlocked,
   isVehicleUnlocked,
   isEndlessUnlocked,
-  reachesLevel,
 } from '../core/profile.js';
 
 const fmt = (t) => {
@@ -31,6 +30,7 @@ const fmt = (t) => {
 };
 
 const WARN_TEXT = {
+  GRIP_GRACE: '抓不住啦！按住 S 或「压低」救人',
   LOW_BAR: '限高！按住 S 全员压低',
   COW: '神牛挡道！绕开或用气球/喇叭',
   LANE_CHANGE: '前车打灯，准备变道',
@@ -212,13 +212,15 @@ export class Hud {
     root.innerHTML = `
       <div class="screen" id="screen-title" hidden>
         <div class="title-wrap">
-          <div class="logo">满载<span class="accent">狂飙</span><br>3D</div>
-          <div class="logo-sub">OVERLOAD EXPRESS</div>
+          <div class="title-brand">
+            <h1 class="logo">满载狂飙 <small>3D</small></h1>
+          </div>
           <div class="title-card">
             <div class="challenge-banner hidden" data-ref="challengeBanner"></div>
             <button class="btn primary big" data-action="play">开始跑单</button>
             <div class="wallet">金币 <span data-ref="title-coins">0</span></div>
-            <div class="title-hint">A/D 或 ←/→ 变道 · 空格跳跃 · 按住 S 压低头钻限高<br>手机：左右滑动变道，上滑跳跃，下滑压低，或使用底部大按钮</div>
+            <div class="title-hint hint-keys">A/D 或 ←/→ 变道 · 空格跳跃 · S 压低 · H 鸣笛</div>
+            <div class="title-hint hint-touch">左右滑动变道 · 上滑跳跃 · 下滑压低<br>也可使用下方驾驶按钮</div>
           </div>
         </div>
       </div>
@@ -227,8 +229,8 @@ export class Hud {
         <div class="panel">
           <div class="ls-head">
             <div>
-              <div class="ls-title">选择跑单</div>
-              <div class="ls-sub">3 大区 · 18 关 · 满载越快越狠</div>
+              <h2 class="ls-title">选择跑单</h2>
+              <div class="ls-sub">3 条线路，18 个站点</div>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
               <div class="wallet">金币 <span data-ref="menu-coins">0</span></div>
@@ -241,7 +243,10 @@ export class Hud {
 
       <div class="screen" id="screen-station" hidden>
         <div class="station-quip" data-ref="station-quip" role="status" hidden><span></span></div>
-        <div class="panel station-panel" data-ref="station-panel"></div>
+        <div class="station-dock">
+          <div class="panel station-panel" data-ref="station-panel"></div>
+          <section class="station-drawer" id="station-drawer" aria-label="摆阵工具" hidden></section>
+        </div>
       </div>
 
       <div class="hud" id="hud-driving" hidden style="position:absolute;inset:0;pointer-events:none">
@@ -252,7 +257,6 @@ export class Hud {
                 <div class="hud-label">待送</div>
                 <div class="hud-num" data-ref="hud-remaining">0</div>
               </div>
-              <div style="width:2px;height:34px;background:rgba(43,45,66,.16)"></div>
               <div>
                 <div class="hud-label">载客</div>
                 <div class="hud-load"><span data-ref="hud-load">0</span><small data-ref="hud-cap">/0</small></div>
@@ -276,10 +280,10 @@ export class Hud {
               <button class="btn icon" data-action="mute" title="静音 M">M</button>
             </div>
           </div>
-          <div class="warning-banner" data-ref="warning">LOW BAR</div>
+          <div class="warning-banner" data-ref="warning" role="status"></div>
           <div class="buff-row" data-ref="buffs">
             <div class="buff-pill static-mode" data-ref="buff-static">非模拟稳态</div>
-            <div class="turbo-pill" data-ref="turbo">TURBO 冲刺</div>
+            <div class="turbo-pill" data-ref="turbo">冲刺</div>
             <div class="buff-pill bungee" data-ref="buff-bungee">🪢 绑绳护盾</div>
             <div class="buff-pill balloon" data-ref="buff-balloon">🎈 气球减重</div>
             <div class="buff-pill magnet" data-ref="buff-magnet">🧲 招财磁铁</div>
@@ -288,9 +292,6 @@ export class Hud {
             <div class="buff-pill disco" data-ref="buff-disco">🕺 狂欢吸金</div>
           </div>
           <div class="stunt-banner" data-ref="stunt-banner" role="status" hidden></div>
-          <div class="horn-row">
-            <button class="horn-btn" data-action="manual-horn" data-ref="hornBtn" title="鸣笛整活 H">📣 喇叭 <span data-ref="hornCd">H</span></button>
-          </div>
         </div>
         <div class="arrival-photo" id="arrival-photo" hidden>
           <div class="polaroid" data-ref="polaroid"></div>
@@ -301,9 +302,12 @@ export class Hud {
             <button class="tc-btn" data-ctl="left" aria-label="左移">←</button>
             <button class="tc-btn" data-ctl="right" aria-label="右移">→</button>
           </div>
-          <div class="tc-right">
-            <button class="tc-btn duck" data-ctl="duck" aria-label="压低">S</button>
-            <button class="tc-btn jump" data-ctl="jump" aria-label="跳跃">↑</button>
+          <div class="tc-actions">
+            <button class="horn-btn" data-action="manual-horn" data-ref="hornBtn" title="鸣笛 H">📣 喇叭 <span data-ref="hornCd">H</span></button>
+            <div class="tc-right">
+              <button class="tc-btn duck" data-ctl="duck">压低</button>
+              <button class="tc-btn jump" data-ctl="jump">跳跃</button>
+            </div>
           </div>
         </div>
       </div>
@@ -312,7 +316,6 @@ export class Hud {
 
       <div class="screen" id="screen-pause" hidden>
         <div class="panel pause-card">
-          <div class="ls-sub">PAUSED · 歇口气</div>
           <h2>暂停</h2>
           <div class="pause-actions">
             <button class="btn primary big" data-action="resume">继续跑单</button>
@@ -350,7 +353,6 @@ export class Hud {
         }
         .preset-row, .polaroid-actions, .ticket-actions { flex-wrap: wrap; }
         .wobble-btn { border-style: dashed; }
-        .horn-row { display: flex; justify-content: flex-end; margin-top: 6px; }
         .horn-btn {
           display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 9px;
           border: 2px solid #211a1c; border-radius: 10px; box-shadow: 0 2px 0 #211a1c;
@@ -380,6 +382,7 @@ export class Hud {
       menuBody: root.querySelector('[data-ref="menu-body"]'),
       challengeBanner: root.querySelector('[data-ref="challengeBanner"]'),
       stationPanel: root.querySelector('[data-ref="station-panel"]'),
+      stationDrawer: root.querySelector('#station-drawer'),
       stationQuip: root.querySelector('[data-ref="station-quip"]'),
       ticket: root.querySelector('[data-ref="ticket"]'),
       remaining: root.querySelector('[data-ref="hud-remaining"]'),
@@ -415,10 +418,21 @@ export class Hud {
       slFill: root.querySelector('[data-ref="sl-fill"]'),
     };
     this.speedlines = document.querySelector('#speedlines');
-    this.touch = matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
-    document.body.classList.toggle('touch', this.touch);
+    const touchLayout = matchMedia('(pointer: coarse), (max-width: 759px)');
+    const updateTouchLayout = () => {
+      this.touch = touchLayout.matches;
+      document.body.classList.toggle('touch', this.touch);
+    };
+    updateTouchLayout();
+    touchLayout.addEventListener('change', updateTouchLayout);
 
     root.addEventListener('click', (e) => this._onClick(e));
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.current === 'station' && !this.refs.stationDrawer.hidden) {
+        e.preventDefault();
+        this._setStationTools(false);
+      }
+    }, true);
     root.addEventListener('pointerover', (e) => {
       const chip = e.target.closest?.('[data-action="vehicle"]');
       if (chip && !chip.classList.contains('locked')) {
@@ -457,6 +471,9 @@ export class Hud {
       case 'start-level':
         this.cb.onStartLevel?.(Number(el.dataset.id), this.selectedVehicle);
         break;
+      case 'locked-level':
+        this.toast(el.dataset.unlock, true);
+        break;
       case 'start-endless':
         this.cb.onStartEndless?.(this.selectedVehicle);
         break;
@@ -479,6 +496,12 @@ export class Hud {
       }
       case 'load-minus':
         this.cb.onLoadDelta?.(-1);
+        break;
+      case 'station-tools':
+        this._setStationTools(this.refs.stationDrawer.hidden);
+        break;
+      case 'close-station-tools':
+        this._setStationTools(false);
         break;
       case 'load-plus':
         this.cb.onLoadDelta?.(1);
@@ -601,10 +624,20 @@ export class Hud {
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
       btn.addEventListener('pointerleave', release);
+      btn.addEventListener('keydown', (e) => {
+        if (!e.repeat && (e.code === 'Space' || e.code === 'Enter')) press(e);
+      });
+      btn.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'Enter') release(e);
+      });
+      btn.addEventListener('blur', release);
     }
   }
 
   _show(name) {
+    if (this.current === 'levels' && name !== 'levels') {
+      this.refs.toasts.querySelectorAll('[data-screen="levels"]').forEach((toast) => toast.remove());
+    }
     if (name === 'title' || name === 'levels') {
       const anchor = name === 'title'
         ? this.screens.title.querySelector('[data-action="play"]')
@@ -623,6 +656,7 @@ export class Hud {
 
   showTitle(profile) {
     this.profile = profile;
+    this.tab = 'levels';
     this.refs.titleCoins.textContent = profile?.coins ?? 0;
     this._show('title');
   }
@@ -649,7 +683,14 @@ export class Hud {
   }
 
   showDriving() {
+    for (const toast of this.refs.toasts.querySelectorAll('[data-screen="station"]')) toast.remove();
     for (const el of Object.values(this.screens)) el.hidden = true;
+    clearTimeout(this._stuntBannerTimer);
+    this.refs.stuntBanner.hidden = true;
+    this.refs.stuntBanner.textContent = '';
+    this.refs.floaters.replaceChildren();
+    this.refs.warning.classList.remove('on');
+    this.warningKey = null;
     this.hud.hidden = false;
     document.body.classList.remove('in-station');
     this.current = 'driving';
@@ -670,7 +711,7 @@ export class Hud {
       const sel = this.selectedVehicle === id ? ' sel' : '';
       const lockCls = unlocked ? '' : ' locked';
       return `
-        <button class="vehicle-chip${sel}${lockCls}" data-action="vehicle" data-id="${id}">
+        <button class="vehicle-chip${sel}${lockCls}" data-action="vehicle" data-id="${id}" aria-pressed="${this.selectedVehicle === id}">
           <span class="dot" style="background:${v.color}"></span>
           <span>${v.name}<small>${unlocked ? `${v.slots.length} 座 · ${Math.round(v.topSpeed * 3.6)} km/h` : `S${v.unlockLevel} 解锁`}</small></span>
         </button>`;
@@ -681,7 +722,12 @@ export class Hud {
     let html = '';
     for (const zone of ZONES) {
       const levels = LEVELS.filter((l) => l.zone === zone.id);
-      html += `<div class="zone"><div class="zone-name">${zone.name} · ${zone.subtitle}</div><div class="level-grid">`;
+      html += `<section class="zone" data-zone="${zone.id}">
+        <header class="route-head">
+          <div class="route-heading"><h3>${zone.name}</h3><p>${zone.subtitle}</p></div>
+          <div class="route-art" data-zone="${zone.id}" aria-hidden="true"></div>
+        </header>
+        <div class="level-grid">`;
       for (const lv of levels) {
         const unlocked = isLevelUnlocked(this.profile, lv.id);
         const rec = this.profile?.levels?.[lv.id];
@@ -689,13 +735,14 @@ export class Hud {
         const vehicle = getVehicle(lv.recommendedVehicle);
         html += `
           <button class="level-card${unlocked ? '' : ' locked'}" data-action="${unlocked ? 'start-level' : 'locked-level'}" data-id="${lv.id}"
-            data-unlock="${unlocked ? '' : `先通关 S${Math.max(1, reachesLevel(this.profile) - 1)}`}">
+            data-unlock="${unlocked ? '' : `通关 S${lv.id - 1} 后解锁 S${lv.id}`}">
             ${best}
-            <div class="lv">S${lv.id}<small>${vehicle.name}</small></div>
-            <div class="meta">${lv.passengers} 人待送<br>${fmt(lv.targets.S)} 内拿 S</div>
+            <div class="lv">S${lv.id}</div>
+            <strong class="stop-name">${lv.name}</strong>
+            <div class="meta">${vehicle.name} · ${lv.passengers} 人<br>${fmt(lv.targets.S)} 内拿 S</div>
           </button>`;
       }
-      html += '</div></div>';
+      html += '</div></section>';
     }
     return html;
   }
@@ -731,12 +778,16 @@ export class Hud {
     const profile = this.profile;
     const selected = this.selectedVehicle;
     const endlessUnlocked = isEndlessUnlocked(profile);
+    const active = document.activeElement;
+    const focusedOption = this.refs.menuBody.contains(active) && active.matches('button:focus-visible') ? active.dataset : null;
+    this.screens.levels.querySelector('.ls-title').textContent = this.tab === 'garage' ? '车库与商店' : '选择跑单';
+    this.screens.levels.querySelector('.ls-sub').hidden = this.tab === 'garage';
     let body = `
-      <div class="vehicle-row">${this._vehicleChips()}</div>
       <div class="tabs">
-        <button class="tab${this.tab === 'levels' ? ' on' : ''}" data-action="tab" data-id="levels">跑单关卡</button>
-        <button class="tab${this.tab === 'garage' ? ' on' : ''}" data-action="tab" data-id="garage">车库与商店</button>
-      </div>`;
+        <button class="tab${this.tab === 'levels' ? ' on' : ''}" data-action="tab" data-id="levels" aria-pressed="${this.tab === 'levels'}">跑单关卡</button>
+        <button class="tab${this.tab === 'garage' ? ' on' : ''}" data-action="tab" data-id="garage" aria-pressed="${this.tab === 'garage'}">车库与商店</button>
+      </div>
+      <div class="vehicle-row">${this._vehicleChips()}</div>`;
 
     if (this.tab === 'levels') {
       body += this._levelCards();
@@ -771,14 +822,27 @@ export class Hud {
     }
 
     this.refs.menuBody.innerHTML = body;
-    // 锁定的关卡卡也用同一事件出口提示
-    for (const el of this.refs.menuBody.querySelectorAll('[data-action="locked-level"]')) {
-      el.addEventListener('click', () => this.toast(el.dataset.unlock || '尚未解锁', true), { once: true });
+    if (focusedOption) {
+      const options = this.refs.menuBody.querySelectorAll('button:enabled');
+      const next = Array.from(options).find((button) =>
+        Object.keys(focusedOption).every((key) => button.dataset[key] === focusedOption[key]));
+      next?.focus({ preventScroll: true });
     }
   }
 
   showStation(view) {
     this.updateStation(view);
+  }
+
+  _setStationTools(open) {
+    const { stationPanel, stationDrawer } = this.refs;
+    const toggle = stationPanel.querySelector('[data-action="station-tools"]');
+    stationDrawer.hidden = !open;
+    if (open) stationDrawer.scrollTop = 0;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? '收起工具' : '摆阵工具';
+    const nextFocus = open ? stationDrawer.querySelector('[data-action="close-station-tools"]') : toggle;
+    nextFocus.focus({ preventScroll: true });
   }
 
   updateStation(view) {
@@ -813,7 +877,8 @@ export class Hud {
          <span class="tchip" style="color:#0f8b8d">A<b>${fmt(targets.A)}</b></span>
          <span class="tchip" style="color:#ff8c1a">S<b>${fmt(targets.S)}</b></span>
          <span class="tchip" style="color:#8a6a00">SS<b>${fmt(targets.SS)}</b></span>`;
-    const roadTags = levelRoadTags(level)
+    const roads = levelRoadTags(level);
+    const roadTags = roads
       .map((t) => `<span class="rtag ${t.tone}">${t.label}</span>`)
       .join('');
     const { dare, dareCompleted, formation } = hud;
@@ -888,12 +953,12 @@ export class Hud {
             <div class="ctrl-grp"><span class="ctrl-lbl">方向</span>${yawBtns}</div>
             <div class="ctrl-grp">
               <span class="ctrl-lbl">位置</span>
-              <button class="chip-btn" data-action="nudge" data-dx="-0.08" title="左移 A">←</button>
-              <button class="chip-btn" data-action="nudge" data-dx="0.08" title="右移 D">→</button>
-              <button class="chip-btn" data-action="nudge" data-dz="0.08" title="前移 W">前</button>
-              <button class="chip-btn" data-action="nudge" data-dz="-0.08" title="后移 S">后</button>
-              <button class="chip-btn" data-action="nudge" data-dy="0.06" title="抬高 Q">↑</button>
-              <button class="chip-btn" data-action="nudge" data-dy="-0.06" title="压低 Z">↓</button>
+              <button class="chip-btn" data-action="nudge" data-dx="-0.08" aria-label="向左微移" title="左移 A">←</button>
+              <button class="chip-btn" data-action="nudge" data-dx="0.08" aria-label="向右微移" title="右移 D">→</button>
+              <button class="chip-btn" data-action="nudge" data-dz="0.08" aria-label="向前微移" title="前移 W">前</button>
+              <button class="chip-btn" data-action="nudge" data-dz="-0.08" aria-label="向后微移" title="后移 S">后</button>
+              <button class="chip-btn" data-action="nudge" data-dy="0.06" aria-label="向上微移" title="抬高 Q">↑</button>
+              <button class="chip-btn" data-action="nudge" data-dy="-0.06" aria-label="向下微移" title="压低 Z">↓</button>
               <button class="chip-btn" data-action="reset-offset" ${hasOffset ? '' : 'disabled'}>归位</button>
             </div>
           </div>
@@ -937,16 +1002,38 @@ export class Hud {
 
     const canDepart = hud.load > 0;
     const maxCanLoad = Math.min(hud.capacity, hud.passengersRemaining);
-    this.refs.stationPanel.innerHTML = `
-      <div class="station-col">
-        <div class="station-title">${hud.endless ? 'ENDLESS' : `S${level.id}`} · ${level.name}</div>
-        <div class="station-sub">${ZONES.find((z) => z.id === level.zone)?.name ?? ''} · ${vehicle.name} · 待送 <b>${hud.passengersRemaining}</b> 人</div>
-        <div class="load-row">
-          <button class="round-btn" data-action="load-minus" ${hud.load <= 0 ? 'disabled' : ''}>−</button>
-          <div class="load-count">${hud.load}<small> / ${hud.capacity}</small></div>
-          <button class="round-btn" data-action="load-plus" ${hud.load >= maxCanLoad ? 'disabled' : ''}>＋</button>
-        </div>
-        <div class="tier-bar">${blocks}</div>
+    const { stationPanel, stationDrawer } = this.refs;
+    const toolsOpen = this.current === 'station' && !stationDrawer.hidden;
+    const scrollTop = toolsOpen ? stationDrawer.scrollTop : 0;
+    const focus = document.activeElement;
+    const focusedData = this.screens.station.contains(focus) && focus.matches('button:focus-visible')
+      ? focus.dataset : null;
+    const title = hud.endless ? level.name : `S${level.id} · ${level.name}`;
+    const hint = moveMode ? '点高亮挂点换位' : selected ? `已选${zoneLabel(selected.slot.zone)} · 工具可微调` : '点车身或彩环放人';
+    const roadPreview = roads[0]?.label.split('（')[0];
+    stationPanel.innerHTML = `
+      <div class="station-summary">
+        <div class="station-title">${title}${roadPreview ? ` · ${roadPreview}` : ''}</div>
+        <div class="station-sub">待送 ${hud.passengersRemaining} 人 · ${hint}</div>
+        <div class="station-readout">${d.balanceLabel} · 高 ${d.topHeight.toFixed(2)}m · 宽 ${d.totalWidth.toFixed(2)}m · 稳 ${d.stability}% · 风格 ×${d.styleMultiplier.toFixed(2)}</div>
+      </div>
+      <div class="load-row">
+        <button class="round-btn" data-action="load-minus" aria-label="减少一名乘客" ${hud.load <= 0 ? 'disabled' : ''}>−</button>
+        <div class="load-count" aria-label="载客 ${hud.load} 人，容量 ${hud.capacity} 人">${hud.load}<small> / ${hud.capacity}</small></div>
+        <button class="round-btn" data-action="load-plus" aria-label="增加一名乘客" ${hud.load >= maxCanLoad ? 'disabled' : ''}>＋</button>
+      </div>
+      <button class="btn station-tools" data-action="station-tools" aria-controls="station-drawer" aria-expanded="${toolsOpen}">${toolsOpen ? '收起工具' : '摆阵工具'}</button>
+      <button class="btn green station-depart" data-action="depart" ${canDepart ? '' : 'disabled'}>${canDepart ? `发车 · ${hud.load}人` : '请先放人'}</button>`;
+    stationDrawer.hidden = !toolsOpen;
+    stationDrawer.innerHTML = `
+      <div class="drawer-head">
+        <strong>摆阵工具</strong>
+        <button class="btn mini" data-action="close-station-tools">收起</button>
+      </div>
+      <div class="drawer-body">
+        <div class="station-sub">${title} · ${vehicle.name} · ${ZONES.find((z) => z.id === level.zone)?.name ?? ''}</div>
+        ${alignBtnsHtml}
+        ${editorHtml}
         <div class="preset-row">
           <button class="btn mini" data-action="load-clear" ${hud.load <= 0 ? 'disabled' : ''}>清空</button>
           <button class="btn mini" data-action="load-safe" ${hud.passengersRemaining <= 0 ? 'disabled' : ''}>安全座</button>
@@ -954,8 +1041,7 @@ export class Hud {
           <button class="btn mini primary" data-action="load-max" ${hud.load >= maxCanLoad ? 'disabled' : ''}>全满</button>
           <button class="btn mini wobble-btn" data-action="wobble-test" ${hud.load <= 0 ? 'disabled' : ''}>🔧 试车抖一抖</button>
         </div>
-      </div>
-      <div class="station-col grow">
+        <div class="tier-bar">${blocks}</div>
         <div class="station-top-row">
           <div class="targets">${targetsHtml}</div>
           ${modeToggleHtml}
@@ -970,14 +1056,19 @@ export class Hud {
         ${comedyHtml}
         ${renderSynergyChips(hud.synergies)}
         ${queueCards ? `<div class="queue-strip" aria-label="待上车乘客">${queueCards}</div>` : ''}
-        ${alignBtnsHtml}
-        ${editorHtml}
-      </div>
-      <div class="depart-col">
-        <button class="btn green big" data-action="depart" ${canDepart ? '' : 'disabled'}>${canDepart ? `送 ${hud.load} 人发车！` : '请先放人'}</button>
-        <button class="btn" data-action="quit">返回选关</button>
+        <button class="btn mini drawer-quit" data-action="quit">返回选关</button>
       </div>`;
     this._show('station');
+    stationDrawer.scrollTop = scrollTop;
+    for (const option of stationDrawer.querySelectorAll('button[data-val]')) {
+      option.setAttribute('aria-pressed', String(option.classList.contains('on')));
+    }
+    if (focusedData) {
+      const buttons = this.screens.station.querySelectorAll('button:enabled');
+      const next = Array.from(buttons).find((button) =>
+        Object.keys(focusedData).every((key) => button.dataset[key] === focusedData[key]));
+      (next ?? stationPanel.querySelector('[data-action="station-tools"]')).focus({ preventScroll: true });
+    }
 
     const quip = this.refs.stationQuip;
     quip.classList.remove('on');
@@ -1094,7 +1185,8 @@ export class Hud {
       this.refs.tickA.style.left = `${(hud.targets.A / max) * 100}%`;
     }
 
-    const warn = hud.state === 'driving' ? hud.warning?.kind ?? (hud.maxFlag > 0.35 ? 'GRIP_RISK' : null) : null;
+    const hazard = hud.warning?.kind ?? (hud.maxFlag > 0.35 ? 'GRIP_RISK' : null);
+    const warn = hud.state === 'driving' ? (hud.gripGrace ? 'GRIP_GRACE' : hazard) : null;
     if (warn !== this.warningKey) {
       this.warningKey = warn;
       if (warn) {
@@ -1175,9 +1267,8 @@ export class Hud {
     this.refs.ticket.innerHTML = `
       <div class="ticket-head">
         <div>
-          <div class="sub">OVERLOAD EXPRESS · FARE RECEIPT</div>
+          <div class="sub">${result.mode === 'endless' ? '无尽运送结算' : '第 ' + result.levelId + ' 关结算'}</div>
           <h2>${result.levelName}${result.mode === 'endless' ? ' · 无尽收工' : ''}</h2>
-          <div class="ls-sub">${result.mode === 'endless' ? 'ENDLESS RUN' : '第 ' + result.levelId + ' 关结算'}</div>
         </div>
         <div class="stamp ${gradeCls}">${stampText}</div>
       </div>
@@ -1210,6 +1301,7 @@ export class Hud {
   toast(text, bad = false) {
     const el = document.createElement('div');
     el.className = `toast${bad ? ' bad' : ''}`;
+    el.dataset.screen = this.current ?? '';
     el.textContent = text;
     while (this.refs.toasts.children.length >= 2) this.refs.toasts.firstChild.remove();
     this.refs.toasts.appendChild(el);
@@ -1234,8 +1326,9 @@ export class Hud {
   setMuted(muted) {
     this._muted = muted;
     for (const btn of this.root.querySelectorAll('[data-action="mute"]')) {
-      btn.textContent = muted ? '×' : 'M';
-      btn.style.opacity = muted ? '0.6' : '';
+      btn.textContent = muted ? '开声' : '静音';
+      btn.title = muted ? '开启声音 M' : '静音 M';
+      btn.setAttribute('aria-pressed', String(muted));
     }
   }
 

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { getVehicle } from '../src/core/vehicles.js';
+import { GameSession } from '../src/core/game_state.js';
+import { getLevel } from '../src/core/levels.js';
 import { OverloadSim, DUCK_HEIGHT_REDUCTION } from '../src/core/overload_sim.js';
 import {
   computeEnvelope,
@@ -74,6 +76,49 @@ test('神牛不可穿透（软萌铁墙）', () => {
   assert.ok(hit);
   assert.equal(hit.kind, 'cow');
   assert.equal(hit.blocked, true);
+});
+
+test('鸣笛后牛沿同一碰撞中心逐帧侧跳，起跳、中段与落地判定一致', () => {
+  const run = new GameSession({ level: getLevel(7), vehicle: getVehicle('tuktuk') });
+  run.placeSlot('slot_t1_01');
+  run.depart();
+  const cow = { type: 'cow', kind: 'obstacle', x: 0.4, z: 20, w: 1.4, l: 2.3 };
+  run.track.entities = [cow];
+  const probe = pose({ z: 20, x: cow.x - cow.w / 2 - run.envelope.halfWidthRight + 0.10 });
+  assert.equal(run.triggerManualHorn().cowsNudged, 1);
+  assert.equal(collideEntity(probe, run.envelope, cow)?.kind, 'cow', '刚按喇叭仍挡住旧位置');
+  run.update(0.05);
+  assert.ok(cow.x > 0.4 && cow.x < 0.5 && cow.hornHop > 0);
+  assert.equal(collideEntity(probe, run.envelope, cow)?.kind, 'cow');
+  run.update(0.05);
+  assert.equal(collideEntity(probe, run.envelope, cow), null, '中段的旧位置已可通过');
+  assert.equal(collideEntity({ ...probe, x: cow.x }, run.envelope, cow)?.kind, 'cow');
+  for (let i = 0; i < 7; i++) run.update(0.05);
+  assert.equal(cow.x, 1.75);
+  assert.equal(cow.hornHop, 0);
+  assert.equal(collideEntity({ ...probe, x: 1.75 }, run.envelope, cow)?.kind, 'cow');
+});
+
+test('安全座站立仍免离心、颠簸与普通碰撞，仅极端追尾/撞牛可波及前排', () => {
+  const safe = () => {
+    const sim = new OverloadSim(getVehicle('tuktuk'));
+    for (let i = 0; i < 4; i++) sim.loadNext({ pose: 'stand' });
+    return sim;
+  };
+  const sim = safe();
+  for (let i = 0; i < 100; i++) sim.update(0.05, { latAccel: 45 });
+  assert.equal(sim.applyVerticalImpact(12).length, 0);
+  assert.equal(sim.applyHeightSweep(1.7).length, 0);
+  assert.equal(sim.applySideImpact('left').length, 0);
+  assert.equal(sim.applyRearImpact(12).length, 0);
+  assert.equal(sim.applyCowHit(6).length, 0);
+  assert.equal(sim.count, 4);
+  const rear = sim.applyRearImpact(20, 1);
+  assert.ok(rear.length > 0 && rear.every(e => e.reason === 'forward'));
+  assert.ok(rear[0].slot.localPos[2] > 0);
+  const cow = safe().applyCowHit(18);
+  assert.ok(cow.length > 0 && cow.every(e => e.reason === 'cow'));
+  assert.ok(cow[0].slot.localPos[2] > 0);
 });
 
 test('追尾与侧刮分级判定', () => {

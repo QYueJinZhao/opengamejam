@@ -91,6 +91,67 @@ const _tmpPos = new THREE.Vector3();
 const _tmpScale = new THREE.Vector3();
 const _tmpCol = new THREE.Color();
 
+const LIVERY = {
+  peacock: '#075E66', sky: '#56D5CB', indigo: '#253E61', marigold: '#FFB744',
+  vermilion: '#DE5147', rose: '#CB4275', ivory: '#FFE8AC', glass: '#347C94',
+};
+
+// 上下两道八边轮廓，斜角随车长缩放；宽度和纵深均以碰撞/挂点的原尺寸为准。
+function coachworkGeometry(w, h, d, topWidth = 0.9, topDepth = 0.91) {
+  const points = [];
+  const indices = [];
+  for (const upper of [false, true]) {
+    const x = w * (upper ? topWidth : 1) / 2;
+    const z = d * (upper ? topDepth : 1) / 2;
+    const cut = Math.min(x * 0.34, z * 0.32);
+    for (const [px, pz] of [[-x + cut, -z], [-x, -z + cut], [-x, z - cut], [-x + cut, z],
+      [x - cut, z], [x, z - cut], [x, -z + cut], [x - cut, -z]]) {
+      points.push(px, upper ? h / 2 : -h / 2, pz);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const next = (i + 1) % 8;
+    indices.push(i, next, i + 8, next, next + 8, i + 8);
+  }
+  for (let i = 1; i < 7; i++) indices.push(0, i + 1, i, 8, i + 8, i + 9);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function coachwork(w, h, d, color, x, y, z, topWidth, topDepth) {
+  const mesh = new THREE.Mesh(coachworkGeometry(w, h, d, topWidth, topDepth), mat(color));
+  mesh.position.set(x, y, z);
+  return mesh;
+}
+
+// 货车车尾手绘莲花。三个花瓣各用两片三角形，从追尾镜头仍能读出扇形。
+function lotusParts(x, y, z, width, height) {
+  const petal = new THREE.Shape();
+  petal.moveTo(0, -height * 0.5);
+  petal.lineTo(width * 0.18, height * 0.11);
+  petal.lineTo(0, height * 0.55);
+  petal.lineTo(-width * 0.18, height * 0.11);
+  petal.closePath();
+  return [-1, 1, 0].map(side => ({
+    geo: new THREE.ShapeGeometry(petal),
+    pos: [x + side * width * 0.22, y + (side ? 0 : height * 0.16), z - (side ? 0 : 0.003)],
+    rot: [0, Math.PI, side * 0.72],
+    color: side ? LIVERY.sky : LIVERY.marigold,
+  }));
+}
+
+function addTailFlower(group, x, y, z, width, height) {
+  for (const part of lotusParts(x, y, z, width, height)) {
+    const mesh = new THREE.Mesh(part.geo, mat(part.color));
+    mesh.position.set(...part.pos);
+    mesh.rotation.set(...part.rot);
+    group.add(mesh);
+  }
+}
+
 /** 将多个基础几何部件按局部变换与颜色烘焙为单个顶点色 BufferGeometry（合批 1 Draw Call） */
 export function mergeColoredParts(parts) {
   const geos = [];
@@ -155,23 +216,23 @@ const sph = (r, ws, hs, color, x, y, z, opts = {}) => {
 function makeWheel(radius, width, color = '#242736', hubColor = '#DDE3EE') {
   const pivot = new THREE.Group();
   const spin = new THREE.Group();
-  const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 14);
+  const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 12);
   tireGeo.rotateZ(Math.PI / 2);
   const tire = new THREE.Mesh(tireGeo, mat(color));
   tire.castShadow = true;
   spin.add(tire);
 
-  const rimGeo = new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.018, 10);
+  const rimGeo = new THREE.CylinderGeometry(radius * 0.69, radius * 0.69, width + 0.018, 10);
   rimGeo.rotateZ(Math.PI / 2);
   spin.add(new THREE.Mesh(rimGeo, mat(hubColor)));
 
-  const capGeo = new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, width + 0.03, 8);
+  const capGeo = new THREE.CylinderGeometry(radius * 0.26, radius * 0.26, width + 0.034, 6);
   capGeo.rotateZ(Math.PI / 2);
-  spin.add(new THREE.Mesh(capGeo, mat('#4C546B')));
+  spin.add(new THREE.Mesh(capGeo, mat(LIVERY.marigold)));
 
   // 十字辐条（滚动时肉眼可见真实转速）
-  const spokeA = new THREE.Mesh(new THREE.BoxGeometry(width + 0.026, radius * 0.96, radius * 0.16), mat('#5F6882'));
-  const spokeB = new THREE.Mesh(new THREE.BoxGeometry(width + 0.026, radius * 0.16, radius * 0.96), mat('#5F6882'));
+  const spokeA = new THREE.Mesh(new THREE.BoxGeometry(width + 0.026, radius * 1.14, radius * 0.18), mat(LIVERY.indigo));
+  const spokeB = new THREE.Mesh(new THREE.BoxGeometry(width + 0.026, radius * 0.18, radius * 1.14), mat(LIVERY.indigo));
   spin.add(spokeA, spokeB);
 
   pivot.add(spin);
@@ -199,14 +260,20 @@ function escooter(color) {
   c.add(box(0.34, 0.1, 0.34, PALETTE.cream, 0, 0.72, 0.71, { rx: 0.18 })); // 前脸奶油饰板
   c.add(box(0.24, 0.12, 0.42, color, 0, 0.52, 0.84, { rx: 0.25 })); // 前挡泥板
   // 尾壳与圆润弧腹
-  c.add(box(0.52, 0.3, 0.74, color, 0, 0.62, -0.44));
-  c.add(box(0.56, 0.08, 0.66, PALETTE.cream, 0, 0.62, -0.44)); // 车身奶油腰线
+  c.add(coachwork(0.52, 0.3, 0.74, color, 0, 0.62, -0.44, 0.83, 0.87));
+  c.add(coachwork(0.54, 0.07, 0.72, LIVERY.ivory, 0, 0.59, -0.44));
+  for (const side of [-1, 1]) {
+    c.add(box(0.025, 0.082, 0.35, LIVERY.peacock, side * 0.236, 0.666, -0.45, { rx: 0.12 }));
+    c.add(box(0.032, 0.082, 0.082, LIVERY.marigold, side * 0.239, 0.672, -0.42, { rx: Math.PI / 4 }));
+  }
   // 棕色复古皮座 + 绑带
   c.add(box(0.48, 0.14, 0.64, '#8B5E34', 0, 0.82, -0.34));
   c.add(box(0.5, 0.04, 0.1, '#5D3C20', 0, 0.9, -0.34));
   // 后货架与尾灯
-  c.add(box(0.44, 0.06, 0.34, '#D6DCE8', 0, 0.72, -0.88));
-  c.add(box(0.22, 0.1, 0.08, '#E63946', 0, 0.66, -0.84));
+  c.add(coachwork(0.44, 0.07, 0.34, LIVERY.peacock, 0, 0.72, -0.88));
+  c.add(box(0.44, 0.045, 0.26, LIVERY.marigold, 0, 0.755, -0.88));
+  c.add(box(0.25, 0.11, 0.07, LIVERY.vermilion, 0, 0.65, -1.012));
+  c.add(box(0.16, 0.075, 0.035, LIVERY.ivory, 0, 0.55, -1.013));
   // 车头立柱
   c.add(cyl(0.055, 0.075, 0.68, 8, PALETTE.dark, 0, 0.78, 0.58, { rx: 0.22 }));
   // 可转向车把（仪表盘 + 双握把 + 双圆后视镜）
@@ -219,12 +286,12 @@ function escooter(color) {
   v.handlebar.add(box(0.14, 0.05, 0.08, '#DCE8F2', 0, 0.1, 0.02)); // 仪表盘
   for (const sx of [-0.22, 0.22]) {
     v.handlebar.add(cyl(0.014, 0.014, 0.18, 6, '#C7CEDA', sx, 0.11, 0.02, { rz: -sx * 0.9 }));
-    v.handlebar.add(sph(0.055, 8, 6, '#E8EEF5', sx * 1.15, 0.2, 0.02, { sz: 0.45 }));
+    v.handlebar.add(sph(0.055, 6, 4, '#E8EEF5', sx * 1.15, 0.2, 0.02, { sz: 0.45 }));
   }
   mergeStaticChildren(v.handlebar, false);
   c.add(v.handlebar);
   // 圆滚滚自发光大灯
-  const light = sph(0.11, 10, 8, PALETTE.cream, 0, 1.0, 0.8, {
+  const light = sph(0.11, 8, 5, PALETTE.cream, 0, 1.0, 0.8, {
     emissive: PALETTE.yellow,
     emissiveIntensity: 0.65,
     shadow: false,
@@ -252,13 +319,17 @@ function moto(color) {
   c.add(box(0.38, 0.06, 0.42, '#9AA3B5', 0, 0.5, 0.06));
   // 车架与肌肉油箱 + 亮黄赛道条纹
   c.add(box(0.24, 0.16, 1.38, '#2B2D42', 0, 0.68, -0.04));
-  c.add(box(0.44, 0.28, 0.6, color, 0, 0.9, 0.38));
-  c.add(box(0.46, 0.07, 0.54, PALETTE.yellow, 0, 0.92, 0.38));
+  c.add(coachwork(0.44, 0.28, 0.6, color, 0, 0.9, 0.38, 0.72, 0.8));
+  c.add(coachwork(0.45, 0.06, 0.52, LIVERY.marigold, 0, 0.9, 0.38));
   c.add(cyl(0.06, 0.06, 0.04, 8, '#D6DCE8', 0, 1.05, 0.42)); // 油箱盖
   // 超长坐垫 + 尾架 + 侧护杠
   c.add(box(0.38, 0.13, 1.16, '#5B3A24', 0, 0.87, -0.32));
-  c.add(box(0.5, 0.06, 0.44, '#D0D6E2', 0, 0.76, -0.94));
-  c.add(box(0.24, 0.09, 0.08, '#E63946', 0, 0.82, -1.04)); // 尾灯
+  c.add(coachwork(0.5, 0.08, 0.44, LIVERY.indigo, 0, 0.76, -0.94));
+  for (const sx of [-0.205, 0.205]) {
+    c.add(box(0.066, 0.09, 0.39, LIVERY.marigold, sx, 0.79, -0.94));
+  }
+  c.add(box(0.28, 0.1, 0.07, LIVERY.vermilion, 0, 0.76, -1.138));
+  c.add(box(0.17, 0.085, 0.04, LIVERY.ivory, 0, 0.64, -1.12));
   // 双前叉减震管 + 前挡泥板
   for (const sx of [-0.14, 0.14]) {
     c.add(cyl(0.028, 0.032, 0.72, 8, '#C7CEDA', sx, 0.74, 0.76, { rx: 0.24 }));
@@ -273,7 +344,7 @@ function moto(color) {
   v.handlebar.add(cyl(0.065, 0.065, 0.05, 8, '#2B2D42', 0, 0.06, 0.06, { rx: 0.4 }));
   for (const sx of [-0.25, 0.25]) {
     v.handlebar.add(cyl(0.013, 0.013, 0.18, 6, '#C7CEDA', sx, 0.1, 0, { rz: -sx }));
-    v.handlebar.add(sph(0.052, 8, 6, '#E8EEF5', sx * 1.15, 0.19, 0, { sz: 0.45 }));
+    v.handlebar.add(sph(0.052, 6, 4, '#E8EEF5', sx * 1.15, 0.19, 0, { sz: 0.45 }));
   }
   mergeStaticChildren(v.handlebar, false);
   c.add(v.handlebar);
@@ -281,7 +352,7 @@ function moto(color) {
   c.add(cyl(0.055, 0.045, 0.88, 8, '#D0D6E2', 0.24, 0.46, -0.38, { rx: Math.PI / 2 - 0.08 }));
   c.add(box(0.84, 0.05, 0.26, '#6B7A8F', 0, 0.48, -0.05));
   // 前圆大灯
-  const light = sph(0.11, 10, 8, PALETTE.cream, 0, 0.96, 0.94, {
+  const light = sph(0.11, 8, 5, PALETTE.cream, 0, 0.96, 0.94, {
     emissive: PALETTE.yellow,
     emissiveIntensity: 0.65,
     shadow: false,
@@ -303,14 +374,19 @@ function tuktuk(color) {
   v.paintColor = color;
   const c = v.chassis;
   // 下车身 + 奶油装饰条 + 绿顶软棚
-  c.add(box(1.32, 0.48, 1.98, color, 0, 0.6, -0.14));
-  c.add(box(1.36, 0.1, 1.92, '#2ECC71', 0, 0.72, -0.14));
-  c.add(box(1.18, 0.76, 0.82, color, 0, 0.96, 0.66));
-  c.add(box(1.22, 0.66, 0.76, '#F8F1DC', 0, 1.02, -0.68));
+  c.add(coachwork(1.32, 0.48, 1.98, color, 0, 0.6, -0.14));
+  c.add(coachwork(1.36, 0.09, 1.94, LIVERY.peacock, 0, 0.68, -0.14));
+  c.add(coachwork(1.18, 0.76, 0.82, color, 0, 0.96, 0.66));
+  c.add(coachwork(1.22, 0.37, 0.76, LIVERY.peacock, 0, 0.875, -0.68));
+  addTailFlower(c, 0, 0.91, -1.064, 0.71, 0.21);
   // 标志性绿色波浪顶棚 + 行李架
-  c.add(box(1.38, 0.14, 1.84, '#27AE60', 0, 1.62, -0.1));
-  c.add(box(1.32, 0.07, 1.72, '#2ECC71', 0, 1.7, -0.1));
-  c.add(box(1.22, 0.06, 1.46, PALETTE.cream, 0, 1.76, -0.1));
+  c.add(coachwork(1.38, 0.14, 1.84, LIVERY.peacock, 0, 1.62, -0.1));
+  c.add(coachwork(1.32, 0.07, 1.72, '#38A379', 0, 1.7, -0.1));
+  c.add(coachwork(1.18, 0.055, 1.46, '#57B48A', 0, 1.758, -0.1));
+  for (const sx of [-0.42, 0.42]) {
+    c.add(box(0.072, 0.04, 1.38, LIVERY.ivory, sx, 1.771, -0.1));
+  }
+  c.add(box(1.19, 0.06, 0.065, LIVERY.marigold, 0, 1.585, -1.001));
   // 前挡风玻璃框 + 玻璃 + 雨刷
   c.add(box(1.06, 0.44, 0.09, '#2B2D42', 0, 1.32, 1.05));
   c.add(box(0.94, 0.34, 0.11, PALETTE.glass, 0, 1.32, 1.06));
@@ -318,8 +394,8 @@ function tuktuk(color) {
   c.add(box(0.92, 0.14, 0.56, '#8B5E34', 0, 0.78, 0.28));
   c.add(box(1.02, 0.14, 0.58, '#8B5E34', 0, 0.78, -0.44));
   for (const sx of [-0.63, 0.63]) {
-    c.add(cyl(0.032, 0.032, 1.04, 8, '#D6DCE8', sx, 1.12, 0.42));
-    c.add(cyl(0.032, 0.032, 1.04, 8, '#D6DCE8', sx, 1.12, -0.28));
+    c.add(cyl(0.032, 0.032, 1.04, 6, '#D6DCE8', sx, 1.12, 0.42));
+    c.add(cyl(0.032, 0.032, 1.04, 6, '#D6DCE8', sx, 1.12, -0.28));
     c.add(cyl(0.025, 0.025, 0.72, 6, '#D6DCE8', sx, 1.02, 0.07, { rx: Math.PI / 2 }));
   }
   // 后脚踏杠 + 双尾灯 + 前防撞杠 & 挡泥板
@@ -329,7 +405,7 @@ function tuktuk(color) {
   c.add(box(0.42, 0.14, 0.34, color, 0, 0.56, 1.24, { rx: 0.18 }));
   c.add(box(0.96, 0.08, 0.12, '#D6DCE8', 0, 0.46, 1.26));
   // 标志性独眼大灯
-  const light = sph(0.14, 10, 8, PALETTE.cream, 0, 0.88, 1.18, {
+  const light = sph(0.14, 8, 5, PALETTE.cream, 0, 0.88, 1.18, {
     emissive: PALETTE.yellow,
     emissiveIntensity: 0.7,
     shadow: false,
@@ -355,12 +431,13 @@ function pickup(color) {
   // 主底盘 + 引擎盖 + 驾驶室
   c.add(box(1.86, 0.48, 4.38, color, 0, 0.76, 0));
   c.add(box(1.9, 0.1, 4.24, PALETTE.cream, 0, 0.84, 0)); // 车身奶油饰带
-  c.add(box(1.74, 0.86, 1.44, color, 0, 1.34, 0.94));
-  c.add(box(1.68, 0.14, 1.5, PALETTE.cream, 0, 1.82, 0.94));
+  c.add(coachwork(1.74, 0.86, 1.44, color, 0, 1.34, 0.94, 0.9, 0.92));
+  c.add(coachwork(1.68, 0.14, 1.5, LIVERY.ivory, 0, 1.82, 0.94));
   // 车窗（前挡 + 双侧窗 + 后视镜）
   c.add(box(1.56, 0.48, 0.08, PALETTE.glass, 0, 1.46, 1.66));
-  c.add(box(0.08, 0.48, 1.08, PALETTE.glass, -0.87, 1.46, 0.94));
-  c.add(box(0.08, 0.48, 1.08, PALETTE.glass, 0.87, 1.46, 0.94));
+  for (const side of [-1, 1]) {
+    c.add(box(0.04, 0.48, 1.08, LIVERY.glass, side * 0.822, 1.46, 0.94, { rz: side * 0.1 }));
+  }
   for (const sx of [-0.98, 0.98]) {
     c.add(box(0.14, 0.16, 0.1, '#2B2D42', sx, 1.32, 1.44));
   }
@@ -376,6 +453,15 @@ function pickup(color) {
   }
   c.add(box(1.82, 0.48, 0.1, color, 0, 1.18, -2.1));
   c.add(box(1.84, 0.08, 0.12, PALETTE.cream, 0, 1.44, -2.1));
+  c.add(box(1.62, 0.32, 0.025, LIVERY.peacock, 0, 1.18, -2.151));
+  addTailFlower(c, 0, 1.18, -2.166, 0.78, 0.23);
+  for (const sx of [-0.63, 0.63]) {
+    c.add(box(0.16, 0.13, 0.035, LIVERY.marigold, sx, 1.18, -2.154, { rz: Math.PI / 4 }));
+  }
+  for (const sx of [-0.94, 0.94]) {
+    c.add(box(0.025, 0.2, 1.95, LIVERY.peacock, sx, 1.19, -0.96));
+    c.add(box(0.032, 0.072, 1.36, LIVERY.marigold, sx, 1.20, -0.96));
+  }
   // 金属防滚架 + 顶射灯架
   c.add(cyl(0.048, 0.048, 0.8, 8, '#D6DCE8', -0.62, 1.62, 0.26));
   c.add(cyl(0.048, 0.048, 0.8, 8, '#D6DCE8', 0.62, 1.62, 0.26));
@@ -389,7 +475,7 @@ function pickup(color) {
   c.add(box(0.28, 0.16, 0.08, '#E63946', -0.7, 0.88, -2.18));
   c.add(box(0.28, 0.16, 0.08, '#E63946', 0.7, 0.88, -2.18));
   // 双圆前大灯
-  const lightL = sph(0.13, 10, 8, PALETTE.cream, -0.68, 0.86, 2.2, {
+  const lightL = sph(0.13, 8, 5, PALETTE.cream, -0.68, 0.86, 2.2, {
     emissive: PALETTE.yellow,
     emissiveIntensity: 0.6,
     shadow: false,
@@ -567,11 +653,46 @@ export function characterGeometries() {
 }
 
 /** 赛道合批基础图形预制件（小轿车细节、大巴细节、神牛、水果摊、纸箱、钞票、涡轮罐、时钟） */
+// 车流轮毂只烘焙朝车外的两层圆盘。内侧由底盘挡住，节省的面数留给车窗与彩绘。
+function trafficWheels(radius, width, axle, wheelbase) {
+  return [-1, 1].flatMap(sx => [-wheelbase, wheelbase].flatMap(z => [
+    { geo: new THREE.CylinderGeometry(radius, radius, width, 10, 1, true), color: '#272C3B',
+      pos: [sx * axle, radius, z], rot: [0, 0, Math.PI / 2] },
+    { geo: new THREE.CircleGeometry(radius, 10), color: '#272C3B',
+      pos: [sx * (axle + width / 2), radius, z], rot: [0, sx * Math.PI / 2, 0] },
+    { geo: new THREE.CircleGeometry(radius * 0.61, 8), color: LIVERY.ivory,
+      pos: [sx * (axle + width / 2 + 0.004), radius, z], rot: [0, sx * Math.PI / 2, 0] },
+  ]));
+}
+
+// 织毯顺着牛背垂向两侧，驾车时可从后方看见拱起的彩边与两角。
+function saddleCloth(depth) {
+  const vertices = [];
+  const indices = [];
+  const back = [[-0.585, 0.87], [-0.556, 1.17], [-0.34, 1.36], [0, 1.425],
+    [0.34, 1.36], [0.556, 1.17], [0.585, 0.87]];
+  for (const [x, y] of back) vertices.push(x, y, -depth / 2, x, y, depth / 2);
+  for (let i = 0; i < back.length - 1; i++) {
+    const a = i * 2;
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function trackPrefabGeometries() {
   const sedanDetail = mergeColoredParts([
     // 车窗与顶棚
-    { geo: new THREE.BoxGeometry(1.66, 0.5, 1.92), color: '#8AC4DC', pos: [0, 1.18, -0.06] },
-    { geo: new THREE.BoxGeometry(1.58, 0.08, 1.82), color: '#FFF7E6', pos: [0, 1.44, -0.06] },
+    { geo: coachworkGeometry(1.73, 0.52, 2.23, 0.80, 0.68), color: LIVERY.glass, pos: [0, 1.18, -0.06] },
+    { geo: coachworkGeometry(1.44, 0.08, 1.58), color: LIVERY.ivory, pos: [0, 1.44, -0.06] },
+    ...[-1, 1].flatMap(sx => [
+      { geo: new THREE.BoxGeometry(0.034, 0.5, 0.12), color: LIVERY.indigo, pos: [sx * 0.783, 1.19, -0.12], rot: [0, 0, sx * 0.32] },
+      { geo: new THREE.PlaneGeometry(3.36, 0.11), color: LIVERY.ivory, pos: [sx * 0.953, 0.79, 0], rot: [0, sx * Math.PI / 2, 0] },
+      { geo: new THREE.BoxGeometry(0.16, 0.23, 0.055), color: LIVERY.vermilion, pos: [sx * 0.85, 0.79, -2.075] },
+    ]),
     // 前后保险杠与格栅
     { geo: new THREE.BoxGeometry(1.94, 0.18, 0.22), color: '#393E52', pos: [0, 0.44, 2.08] },
     { geo: new THREE.BoxGeometry(1.94, 0.18, 0.22), color: '#393E52', pos: [0, 0.44, -2.08] },
@@ -579,21 +700,33 @@ export function trackPrefabGeometries() {
     { geo: new THREE.BoxGeometry(0.32, 0.16, 0.08), color: '#FFF4C2', pos: [-0.66, 0.72, 2.1] },
     { geo: new THREE.BoxGeometry(0.32, 0.16, 0.08), color: '#FFF4C2', pos: [0.66, 0.72, 2.1] },
     // 四轮 + 轮毂
-    ...[-1, 1].flatMap((sx) =>
-      [-1, 1].flatMap((sz) => [
-        { geo: new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), color: '#242736', pos: [sx * 0.88, 0.32, sz * 1.3], rot: [0, 0, Math.PI / 2] },
-        { geo: new THREE.CylinderGeometry(0.16, 0.16, 0.2, 8), color: '#DDE3EE', pos: [sx * 0.88, 0.32, sz * 1.3], rot: [0, 0, Math.PI / 2] },
-      ]),
-    ),
+    ...trafficWheels(0.32, 0.18, 0.88, 1.3),
   ]);
 
   const busDetail = mergeColoredParts([
     // 车窗环带 & 奶油顶
-    { geo: new THREE.BoxGeometry(2.56, 0.62, 7.8), color: '#7FB4CF', pos: [0, 1.98, 0.1] },
+    { geo: new THREE.BoxGeometry(2.56, 0.74, 7.95), color: LIVERY.indigo, pos: [0, 1.93, 0.05] },
+    ...[-1, 1].flatMap(sx => [
+      ...[-2.94, -1.47, 0, 1.47, 2.94].map(z => ({
+        geo: new THREE.PlaneGeometry(1.27, 0.54), color: LIVERY.glass,
+        pos: [sx * 1.284, 1.95, z], rot: [0, sx * Math.PI / 2, 0],
+      })),
+      { geo: new THREE.PlaneGeometry(8.55, 0.24), color: LIVERY.peacock, pos: [sx * 1.255, 1.16, 0], rot: [0, sx * Math.PI / 2, 0] },
+      { geo: new THREE.PlaneGeometry(8.55, 0.072), color: LIVERY.marigold, pos: [sx * 1.258, 1.33, 0], rot: [0, sx * Math.PI / 2, 0] },
+    ]),
     { geo: new THREE.BoxGeometry(2.46, 0.12, 9.2), color: '#FFF7E6', pos: [0, 2.58, 0] },
-    // 车顶空调箱
-    { geo: new THREE.BoxGeometry(1.4, 0.24, 1.8), color: '#D6DCE8', pos: [0, 2.74, 1.2] },
-    { geo: new THREE.BoxGeometry(1.4, 0.24, 1.8), color: '#D6DCE8', pos: [0, 2.74, -1.6] },
+    // 车顶成对的绑带行李卷
+    { geo: coachworkGeometry(1.55, 0.24, 1.7), color: LIVERY.peacock, pos: [0, 2.74, 1.2] },
+    { geo: coachworkGeometry(1.55, 0.24, 1.7), color: '#AF653C', pos: [0, 2.74, -1.6] },
+    ...[1.2, -1.6].map(z => ({
+      geo: new THREE.BoxGeometry(0.16, 0.25, 1.65), color: LIVERY.ivory, pos: [0.25, 2.74, z],
+    })),
+    { geo: new THREE.PlaneGeometry(2.16, 0.78), color: LIVERY.indigo, pos: [0, 1.94, -4.706], rot: [0, Math.PI, 0] },
+    ...[-0.49, 0.49].map(x => ({
+      geo: new THREE.PlaneGeometry(0.88, 0.56), color: LIVERY.glass, pos: [x, 1.96, -4.712], rot: [0, Math.PI, 0],
+    })),
+    { geo: new THREE.PlaneGeometry(2.29, 0.40), color: LIVERY.peacock, pos: [0, 1.24, -4.708], rot: [0, Math.PI, 0] },
+    ...lotusParts(0, 1.24, -4.722, 0.94, 0.30),
     // 前挡风玻璃 + 双大灯 + 保险杠 + 双尾灯
     { geo: new THREE.BoxGeometry(2.26, 0.9, 0.1), color: '#7FB4CF', pos: [0, 1.85, 4.74] },
     { geo: new THREE.BoxGeometry(2.56, 0.24, 0.24), color: '#393E52', pos: [0, 0.44, 4.74] },
@@ -603,34 +736,31 @@ export function trackPrefabGeometries() {
     { geo: new THREE.BoxGeometry(0.34, 0.22, 0.1), color: '#E63946', pos: [-0.9, 0.9, -4.75] },
     { geo: new THREE.BoxGeometry(0.34, 0.22, 0.1), color: '#E63946', pos: [0.9, 0.9, -4.75] },
     // 四大车轮 + 轮毂
-    ...[-1, 1].flatMap((sx) =>
-      [-1, 1].flatMap((sz) => [
-        { geo: new THREE.CylinderGeometry(0.44, 0.44, 0.24, 10), color: '#242736', pos: [sx * 1.12, 0.44, sz * 3.1], rot: [0, 0, Math.PI / 2] },
-        { geo: new THREE.CylinderGeometry(0.22, 0.22, 0.26, 8), color: '#DDE3EE', pos: [sx * 1.12, 0.44, sz * 3.1], rot: [0, 0, Math.PI / 2] },
-      ]),
-    ),
+    ...trafficWheels(0.44, 0.24, 1.12, 3.1),
   ]);
 
   // 软萌基础图形神牛（圆润躯干 + 驼峰 + 豆豆眼粉鼻 + 弯角 + 橘色花环 + 金铃铛，1 Draw Call）
   const sacredCow = mergeColoredParts([
     // 躯干与肩峰
-    { geo: new THREE.BoxGeometry(1.18, 0.78, 1.88), color: '#F7F3E7', pos: [0, 0.98, -0.05] },
-    { geo: new THREE.SphereGeometry(0.36, 9, 7), color: '#EFE9D8', pos: [0, 1.44, 0.42], scale: [0.95, 0.75, 1.1] },
-    // 奶牛斑点
-    { geo: new THREE.BoxGeometry(1.21, 0.34, 0.54), color: '#DFD6C3', pos: [0, 1.08, -0.45] },
+    { geo: new THREE.SphereGeometry(1, 10, 6), color: '#F7F3E7', pos: [0, 0.98, -0.05], scale: [0.61, 0.44, 0.98] },
+    { geo: new THREE.SphereGeometry(0.36, 8, 5), color: '#EEE1C7', pos: [0, 1.43, 0.42], scale: [0.95, 0.75, 1.1] },
+    { geo: saddleCloth(0.6), color: LIVERY.peacock, pos: [0, 0, -0.32] },
+    { geo: saddleCloth(0.11), color: LIVERY.marigold, pos: [0, 0.006, -0.54], scale: [1.009, 1, 1] },
+    { geo: saddleCloth(0.16), color: LIVERY.rose, pos: [0, 0.006, -0.31], scale: [1.009, 1, 1] },
     // 脑袋 + 粉红鼻吻 + 豆豆眼 + 大耳朵
-    { geo: new THREE.BoxGeometry(0.56, 0.52, 0.64), color: '#F7F3E7', pos: [0, 1.32, 1.06], rot: [0.1, 0, 0] },
-    { geo: new THREE.BoxGeometry(0.46, 0.24, 0.22), color: '#F4A6A6', pos: [0, 1.18, 1.38] },
-    { geo: new THREE.SphereGeometry(0.055, 7, 5), color: '#1E2235', pos: [-0.21, 1.4, 1.33] },
-    { geo: new THREE.SphereGeometry(0.055, 7, 5), color: '#1E2235', pos: [0.21, 1.4, 1.33] },
+    { geo: coachworkGeometry(0.58, 0.52, 0.64, 0.94, 0.88), color: '#F7F3E7', pos: [0, 1.32, 1.06], rot: [0.1, 0, 0] },
+    { geo: coachworkGeometry(0.46, 0.22, 0.22), color: '#D58B87', pos: [0, 1.18, 1.38] },
+    ...[-1, 1].map(sx => ({ geo: new THREE.SphereGeometry(0.055, 6, 4), color: '#1E2235', pos: [sx * 0.225, 1.4, 1.33] })),
     { geo: new THREE.BoxGeometry(0.26, 0.12, 0.14), color: '#EFE5D1', pos: [-0.36, 1.46, 0.98], rot: [0, 0, 0.3] },
     { geo: new THREE.BoxGeometry(0.26, 0.12, 0.14), color: '#EFE5D1', pos: [0.36, 1.46, 0.98], rot: [0, 0, -0.3] },
     // 弯牛角
-    { geo: new THREE.ConeGeometry(0.075, 0.36, 6), color: '#D9C08B', pos: [-0.24, 1.72, 1.1], rot: [0.28, 0, 0.48] },
-    { geo: new THREE.ConeGeometry(0.075, 0.36, 6), color: '#D9C08B', pos: [0.24, 1.72, 1.1], rot: [0.28, 0, -0.48] },
+    ...[-1, 1].flatMap(sx => [
+      { geo: new THREE.CylinderGeometry(0.064, 0.092, 0.25, 6), color: LIVERY.marigold, pos: [sx * 0.296, 1.64, 1.08], rot: [0.18, 0, -sx * 0.83] },
+      { geo: new THREE.ConeGeometry(0.065, 0.22, 6), color: LIVERY.indigo, pos: [sx * 0.402, 1.81, 1.10], rot: [0.10, 0, -sx * 0.18] },
+    ]),
     // 万寿菊花环 + 金色颈铃
-    { geo: new THREE.TorusGeometry(0.38, 0.095, 6, 12), color: '#FF7B24', pos: [0, 1.18, 0.84], rot: [Math.PI / 2 - 0.35, 0, 0] },
-    { geo: new THREE.SphereGeometry(0.1, 8, 6), color: '#FFC94A', pos: [0, 0.84, 0.98] },
+    { geo: new THREE.TorusGeometry(0.38, 0.095, 4, 10), color: '#FF7B24', pos: [0, 1.18, 0.84], rot: [0.32, 0, 0] },
+    { geo: new THREE.CylinderGeometry(0.059, 0.115, 0.15, 6), color: '#FFC94A', pos: [0, 0.79, 0.98] },
     // 四条腿 + 黑蹄 + 尾巴
     ...[-1, 1].flatMap((sx) =>
       [-1, 1].flatMap((sz) => [
@@ -639,13 +769,16 @@ export function trackPrefabGeometries() {
       ]),
     ),
     { geo: new THREE.CylinderGeometry(0.035, 0.025, 0.58, 6), color: '#EFE9D8', pos: [0, 0.88, -1.06], rot: [0.32, 0, 0] },
-    { geo: new THREE.SphereGeometry(0.075, 6, 5), color: '#5D4037', pos: [0, 0.58, -1.16] },
+    { geo: new THREE.OctahedronGeometry(0.08), color: '#5D4037', pos: [0, 0.58, -1.16], scale: [1, 1.4, 1] },
   ]);
 
   // 水果摊主体（木桌 + 四腿 + 撑杆 + 西瓜/香蕉/芒果，1 Draw Call）
   const fruitStallBase = mergeColoredParts([
     { geo: new THREE.BoxGeometry(1.52, 0.14, 0.96), color: '#A37041', pos: [0, 0.78, 0] },
     { geo: new THREE.BoxGeometry(1.42, 0.46, 0.84), color: '#8B5E34', pos: [0, 0.48, 0] },
+    { geo: new THREE.BoxGeometry(1.48, 0.26, 0.87), color: LIVERY.peacock, pos: [0, 0.55, 0] },
+    { geo: new THREE.BoxGeometry(1.50, 0.055, 0.89), color: LIVERY.marigold, pos: [0, 0.62, 0] },
+    ...lotusParts(0, 0.51, -0.442, 0.51, 0.15),
     ...[-0.64, 0.64].flatMap((sx) =>
       [-0.36, 0.36].map((sz) => ({
         geo: new THREE.BoxGeometry(0.1, 0.76, 0.1),
@@ -654,11 +787,11 @@ export function trackPrefabGeometries() {
       })),
     ),
     { geo: new THREE.CylinderGeometry(0.045, 0.045, 1.85, 6), color: '#393E52', pos: [0, 0.95, 0] },
-    { geo: new THREE.SphereGeometry(0.22, 8, 6), color: '#2F9E44', pos: [-0.36, 0.98, 0.18] },
-    { geo: new THREE.SphereGeometry(0.22, 8, 6), color: '#37B24D', pos: [0.3, 0.98, 0.2] },
+    { geo: new THREE.IcosahedronGeometry(0.23), color: '#29844D', pos: [-0.38, 0.98, 0.18], scale: [1.22, 1, 0.87] },
+    { geo: new THREE.IcosahedronGeometry(0.22), color: '#75B640', pos: [0.28, 0.98, 0.2], scale: [1.12, 1, 0.9] },
     { geo: new THREE.BoxGeometry(0.36, 0.12, 0.22), color: '#F1C40F', pos: [0.02, 0.92, -0.16], rot: [0, 0.25, 0] },
-    { geo: new THREE.SphereGeometry(0.15, 7, 5), color: '#F4A261', pos: [-0.28, 0.95, -0.2] },
-    { geo: new THREE.SphereGeometry(0.15, 7, 5), color: '#FF922B', pos: [0.36, 0.95, -0.14] },
+    { geo: new THREE.IcosahedronGeometry(0.15), color: '#F6A340', pos: [-0.28, 0.95, -0.22], scale: [1.12, 1, 0.85] },
+    { geo: new THREE.IcosahedronGeometry(0.15), color: '#E35D33', pos: [0.4, 0.95, -0.2], scale: [1.18, 1, 0.85] },
   ]);
 
   // 纸箱堆（双层错位纸箱 + 封箱胶带，1 Draw Call）

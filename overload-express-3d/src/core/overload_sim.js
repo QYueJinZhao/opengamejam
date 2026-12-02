@@ -22,8 +22,9 @@ export const OFFSET_LIMITS = { x: 0.56, yMin: -0.18, yMax: 0.45, z: 0.56 };
 export const BODY_SEP_XZ = 0.30; // 同层乘客最小水平中心间距（米），防止穿模重叠
 export const BODY_SEP_Y = 0.42; // 叠层乘客最小垂直间距（米）
 const CENTRIFUGAL_THRESHOLD = 12; // m/s²，低于此值不消耗抓握
-const FLAG_GRIP = 55; // 抓握低于此值进入“人肉旗帜”警告态
-const REGEN = 4; // 正常恢复 /s
+const GRACE_TIME = 0.75;
+const CHAIN_DELAY = 0.12;
+const REGEN = 22;
 const DUCK_TURBO_REGEN = 25;
 
 const ZONE_PRIORITY_FRONT = { front: 3, roof: 2.6, shoulder: 2.6, rear: 2.2, inside: 0.5 };
@@ -36,7 +37,10 @@ export class OverloadSim {
     this.occupied = new Set();
     this.placements = new Map(); // slotId -> { pose, yaw, offset, archetype }
     this.grip = new Map();
-    this.gripState = new Map(); // 'normal' | 'flag'
+    this.gripState = new Map(); // normal | flag | grace
+    this.grace = new Map();
+    this.pendingChain = new Map();
+    this.straightTime = 0;
     this.suspension = 0; // 避震压缩量（米）
     this.suspensionTarget = 0;
     this.roll = 0; // 弧度，绕 Z（正值车身顶部向左）
@@ -60,6 +64,9 @@ export class OverloadSim {
   setPhysicsActive(active) {
     this.physicsActive = !!active;
     if (!this.physicsActive) {
+      this.grace.clear();
+      this.pendingChain.clear();
+      this.straightTime = 0;
       this.latAccel = 0;
       this.accel = 0;
       this.lateralDrift = 0;
@@ -578,6 +585,8 @@ export class OverloadSim {
   /** 站台安全下客（不触发甩飞事件，同时级联卸下依赖该支撑位的子乘客） */
   unloadSlot(slotId) {
     if (!this.occupied.has(slotId)) return [];
+    this.grace.delete(slotId);
+    this.pendingChain.delete(slotId);
     this.occupied.delete(slotId);
     this.placements.delete(slotId);
     this.grip.delete(slotId);
@@ -746,6 +755,8 @@ export class OverloadSim {
     this.placements.clear();
     this.grip.clear();
     this.gripState.clear();
+    this.grace.clear();
+    this.pendingChain.clear();
     this._updateDerived();
     return out;
   }
@@ -772,7 +783,7 @@ export class OverloadSim {
     if (!s || !this.occupied.has(slotId)) return 0;
     const pl = this.getPlacement(slotId);
     if (s.zone !== 'left' && s.zone !== 'right' && s.layer < 2 && pl.pose !== 'stand') return 0;
-    return clamp(1 - this.gripOf(slotId) / FLAG_GRIP, 0, 1);
+    return clamp(1 - this.gripOf(slotId) / (this.slotMetrics(s).gripMax * 0.5), 0, 1);
   }
 
   /** 剩余可载客挂点（外挂优先） */
@@ -850,6 +861,7 @@ export class OverloadSim {
   tryConsumeBungeeShield(reason) {
     if (this.bungeeShield > 0) {
       this.bungeeShield -= 1;
+      this.grace.clear();
       for (const id of this.occupied) {
         const m = this.slotMetrics(id);
         this.grip.set(id, m.gripMax);
@@ -861,6 +873,36 @@ export class OverloadSim {
     return false;
   }
 
+  _setGrip(id, grip, max, reason) {
+    this.grip.set(id, clamp(grip, 0, max));
+    const state = grip < max * 0.5 ? 'flag' : 'normal';
+    if (state === 'flag' && this.stateOf(id) === 'normal') {
+      this.events.push({ type: 'grip_danger', slotId: id, reason, state });
+    }
+    this.gripState.set(id, state);
+  }
+
+  rescueGrip(id, reason) {
+    if (!this.grace.delete(id) || this.pendingChain.has(id)) return false;
+    const max = this.slotMetrics(id).gripMax;
+    this._setGrip(id, max * 0.35, max, reason);
+    this.events.push({ type: 'grip_rescue', slotId: id, reason });
+    return true;
+  }
+
+  restoreGrip(id, fraction) {
+    if (!this.occupied.has(id) || this.grace.has(id) || this.pendingChain.has(id)) return;
+    const max = this.slotMetrics(id).gripMax;
+    this._setGrip(id, this.gripOf(id) + max * fraction, max, 'steady');
+  }
+
+  advanceChains(dt) {
+    for (const [id, chain] of [...this.pendingChain]) {
+      chain.remaining -= dt;
+      if (chain.remaining <= 1e-9) this.detach(id, 'chain', chain);
+    }
+  }
+
   /** 每帧推进动力学。非模拟态（站台摆位 / 非模拟模式）下车体保持水平静止、不耗抓握不甩人 */
   update(dt, input = {}) {
     const { vehicle } = this;
@@ -868,7 +910,6 @@ export class OverloadSim {
     const turbo = !!input.turbo;
     const bungee = !!input.bungee;
     const balloon = !!input.balloon;
-    const gripRegen = REGEN * (input.gripRegenMult ?? 1);
     this.ducking = ducking;
     this.turbo = turbo;
     this.bungee = bungee;
@@ -886,7 +927,7 @@ export class OverloadSim {
     }
 
     this.accel = input.accel ?? 0;
-    this.latAccel = lerp(this.latAccel, input.latAccel ?? 0, clamp(dt * 9, 0, 1));
+    this.latAccel = input.latAccel ?? 0;
     this._updateDerived();
 
     // 避震弹簧（临界阻尼近似）
@@ -919,17 +960,41 @@ export class OverloadSim {
     this.wheelie = lerp(this.wheelie, this.wheelieTarget, clamp(dt * 5, 0, 1));
 
     // 抓握
-    const latAbs = Math.abs(this.latAccel);
+    this.advanceChains(dt);
+    const gripLat = input.gripLatAccel ?? this.latAccel;
+    const latAbs = Math.abs(gripLat);
     const stress = Math.max(0, latAbs - CENTRIFUGAL_THRESHOLD) * (balloon ? 0.45 : 1);
-    const turnDir = Math.sign(this.latAccel); // +1 = 向右转
+    const turnDir = Math.sign(gripLat); // +1 = 向右转
+    const hazard = input.hazard ?? (stress > 0 ? 'centrifugal' : '');
+    const steady = input.steady ?? (stress === 0);
+    const previousSteady = this.straightTime;
+    this.straightTime = steady ? this.straightTime + dt : 0;
+    const healingTime = steady ? Math.max(0, this.straightTime - Math.max(0.35, previousSteady)) : 0;
+    const regen = REGEN * (input.gripRegenMult ?? 1) * healingTime;
     const locked = ducking || turbo || bungee;
     for (const id of [...this.occupied]) {
+      if (this.pendingChain.has(id)) continue;
       const m = this.slotMetrics(id);
       const s = m.slot;
+      if (s.tier === 1) continue;
       let grip = this.grip.get(id) ?? m.gripMax;
+      const grace = this.grace.get(id);
+      if (grace) {
+        const action = ducking ? 'duck' : input.rescueAction ?? (steady ? 'center' : '');
+        if (action) {
+          this.rescueGrip(id, action);
+        } else if (turbo || bungee || !hazard) {
+          // 外力消退或道具接住乘客，保留低抓握；只有主动救车才发奖金。
+          this.grace.delete(id);
+          this._setGrip(id, Math.max(1, grip), m.gripMax, 'steady');
+        } else {
+          grace.remaining -= dt;
+          if (grace.remaining <= 1e-9) this.detach(id, grace.reason, { side: grace.side });
+        }
+        continue;
+      }
       if (locked) {
-        grip = Math.min(m.gripMax, grip + DUCK_TURBO_REGEN * dt);
-        this.gripState.set(id, 'normal');
+        grip += DUCK_TURBO_REGEN * dt;
       } else if (stress > 0.01) {
         const outward =
           s.zone === 'left'
@@ -937,23 +1002,19 @@ export class OverloadSim {
             : s.zone === 'right'
               ? turnDir < 0
               : s.layer >= 2 || s.tier >= 3 || m.pose === 'stand';
-        if (outward) grip -= stress * m.centrifugalFactor * 9 * dt;
-        else grip += gripRegen * 0.5 * dt;
-      } else if (grip < m.gripMax) {
-        grip = Math.min(m.gripMax, grip + gripRegen * dt);
-        if (grip > FLAG_GRIP + 15) this.gripState.set(id, 'normal');
+        if (outward) {
+          const damage = stress * m.centrifugalFactor * 6;
+          grip = hazard ? grip - damage * dt : Math.max(1, grip - Math.min(damage, m.gripMax * 0.24) * dt);
+        }
+      } else {
+        grip += regen;
       }
-      if (
-        (s.tier === 3 || s.layer >= 2 || s.zone === 'roof' || s.zone === 'shoulder' || m.pose === 'stand') &&
-        grip < FLAG_GRIP
-      ) {
-        this.gripState.set(id, 'flag');
+      this._setGrip(id, grip, m.gripMax, hazard || 'turn');
+      if (grip <= 0 && hazard) {
+        this.grace.set(id, { remaining: GRACE_TIME, side: -turnDir, reason: hazard });
+        this.gripState.set(id, 'grace');
+        this.events.push({ type: 'grip_danger', slotId: id, state: 'grace', reason: hazard, remaining: GRACE_TIME });
       }
-      if (grip <= 0) {
-        this.detach(id, 'centrifugal', { side: s.zone === 'left' ? -1 : s.zone === 'right' ? 1 : turnDir });
-        continue;
-      }
-      this.grip.set(id, Math.min(m.gripMax, grip));
     }
     this._updateDerived();
   }
@@ -965,18 +1026,18 @@ export class OverloadSim {
     const detachCount = severity >= 18 ? Math.min(3, maxCount + 1) : maxCount;
     for (const id of [...this.occupied]) {
       const m = this.slotMetrics(id);
-      if (m.slot.tier === 2 || m.slot.tier === 3 || m.pose === 'stand') {
+      if (m.slot.tier > 1 && !this.grace.has(id)) {
         const loss = ((severity - 6) * 0.6 * (0.5 + m.centrifugalFactor)) / m.rearResist;
-        this.grip.set(id, Math.max(0.01, this.gripOf(id) - loss));
+        this._setGrip(id, Math.max(1, this.gripOf(id) - Math.max(0, loss)), m.gripMax, 'forward');
       }
     }
     const candidates = [...this.occupied]
       .map((id) => this.slotMetrics(id))
-      .filter((m) => (m.slot.tier >= 2 || m.pose === 'stand') && (ZONE_PRIORITY_FRONT[m.slot.zone] ?? 0) >= 0.5)
+      .filter((m) => (m.slot.tier > 1 || severity >= 18) && (ZONE_PRIORITY_FRONT[m.slot.zone] || m.pose === 'stand'))
       .sort((a, b) => {
-        const pa = (ZONE_PRIORITY_FRONT[a.slot.zone] ?? 0.5) * 40 / a.rearResist + (100 - this.gripOf(a.slot.id));
-        const pb = (ZONE_PRIORITY_FRONT[b.slot.zone] ?? 0.5) * 40 / b.rearResist + (100 - this.gripOf(b.slot.id));
-        return pb - pa;
+        const priority = (m) => (ZONE_PRIORITY_FRONT[m.slot.zone] ?? 0) * 40 / m.rearResist
+          + (m.pose === 'stand' ? 50 : 0) + (1 - this.gripOf(m.slot.id) / m.gripMax) * 30 + m.comZ * 8;
+        return Number(a.slot.tier === 1) - Number(b.slot.tier === 1) || priority(b) - priority(a);
       });
     const detached = [];
     for (let i = 0; i < Math.min(detachCount, candidates.length); i += 1) {
@@ -1004,19 +1065,22 @@ export class OverloadSim {
     }
     for (const id of this.occupied) {
       const s = this.slotMap.get(id);
-      if (s.zone === side) this.grip.set(id, Math.max(0.01, this.gripOf(id) - severity));
+      if (s.zone === side && !this.grace.has(id)) {
+        this._setGrip(id, Math.max(1, this.gripOf(id) - severity), this.slotMetrics(id).gripMax, 'side');
+      }
     }
     return detached;
   }
 
   /** 颠簸/重落地：车尾悬空位、站立姿态与骑肩第 2 层优先弹飞（按住 S 或绑绳可稳住） */
-  applyVerticalImpact(speed, ducking = this.ducking) {
+  applyVerticalImpact(speed, ducking = this.ducking, source = 'ramp') {
     if (!this.physicsActive || ducking || this.bungee) return [];
     const severity = Math.max(0, speed) * (this.balloon ? 0.5 : 1);
+    const heavy = source !== 'flat' && severity >= 4;
     const detached = [];
     const candidates = [...this.occupied]
       .map((id) => this.slotMetrics(id))
-      .filter((m) => (ZONE_PRIORITY_VERTICAL[m.slot.zone] ?? 0) >= 2 || m.pose === 'stand')
+      .filter((m) => m.slot.tier > 1 && !this.pendingChain.has(m.slot.id))
       .sort((a, b) => {
         const pa =
           ((ZONE_PRIORITY_VERTICAL[a.slot.zone] ?? 1.6) * 40) / a.verticalResist + (100 - this.gripOf(a.slot.id));
@@ -1024,17 +1088,15 @@ export class OverloadSim {
           ((ZONE_PRIORITY_VERTICAL[b.slot.zone] ?? 1.6) * 40) / b.verticalResist + (100 - this.gripOf(b.slot.id));
         return pb - pa;
       });
-    const limit = severity >= 7 ? 2 : severity >= 4 ? 1 : 0;
-    for (let i = 0; i < Math.min(limit, candidates.length); i += 1) {
-      const m = candidates[i];
-      if (severity >= 7 || m.pose === 'stand' || this.gripOf(m.slot.id) < 80) {
-        detached.push(...this.detach(m.slot.id, 'vertical', { up: true, severity }));
-      }
-    }
-    for (const id of this.occupied) {
-      const m = this.slotMetrics(id);
-      if ((ZONE_PRIORITY_VERTICAL[m.slot.zone] ?? 0) >= 2 || m.pose === 'stand') {
-        this.grip.set(id, Math.max(0.01, this.gripOf(id) - (severity * 2.4) / m.verticalResist));
+    const limit = severity >= 7 ? 2 : 1;
+    for (const m of candidates) {
+      const id = m.slot.id;
+      const grip = this.gripOf(id);
+      if (heavy && detached.length < limit && (m.pose === 'stand' || grip <= m.gripMax * 0.35)) {
+        detached.push(...this.detach(id, 'vertical', { up: true, severity }));
+      } else if (!this.grace.has(id) && !this.pendingChain.has(id)) {
+        const loss = heavy ? severity * 3.8 / m.verticalResist : Math.min(10, severity * 1.2 / m.verticalResist);
+        this._setGrip(id, Math.max(1, grip - loss), m.gripMax, 'vertical');
       }
     }
     return detached;
@@ -1047,7 +1109,7 @@ export class OverloadSim {
     const reduce = this.ducking ? DUCK_HEIGHT_REDUCTION : 0;
     const hits = [...this.occupied]
       .map((id) => this.slotMetrics(id))
-      .filter((m) => m.height - reduce > barBottom)
+      .filter((m) => m.slot.tier > 1 && m.height - reduce > barBottom)
       .sort((a, b) => b.height - a.height);
     for (const m of hits) {
       detached.push(...this.detach(m.slot.id, 'height', { up: true, sweep: true }));
@@ -1056,17 +1118,17 @@ export class OverloadSim {
   }
 
   /** 神牛硬撞：甩飞前排与车顶 2~3 人 */
-  applyCowHit() {
+  applyCowHit(speed = 0) {
     if (!this.physicsActive) return [];
     if (this.tryConsumeBungeeShield('cow')) return [];
     const detached = [];
     const candidates = [...this.occupied]
       .map((id) => this.slotMetrics(id))
-      .filter((m) => m.slot.tier >= 2 || m.pose === 'stand')
+      .filter((m) => m.slot.tier > 1 || speed >= 14)
       .sort((a, b) => {
-        const pa = (ZONE_PRIORITY_FRONT[a.slot.zone] ?? 0) / a.rearResist + a.slot.layer;
-        const pb = (ZONE_PRIORITY_FRONT[b.slot.zone] ?? 0) / b.rearResist + b.slot.layer;
-        return pb - pa;
+        const priority = (m) => (ZONE_PRIORITY_FRONT[m.slot.zone] ?? 0) / m.rearResist
+          + (m.pose === 'stand' ? 1.5 : 0) + m.comZ * 0.4;
+        return Number(a.slot.tier === 1) - Number(b.slot.tier === 1) || priority(b) - priority(a);
       });
     for (let i = 0; i < Math.min(3, candidates.length); i += 1) {
       detached.push(...this.detach(candidates[i].slot.id, 'cow', { forward: true, heavy: true }));
@@ -1075,13 +1137,16 @@ export class OverloadSim {
   }
 
   /**
-   * 脱手核心：移除挂点并递归判定链式连带（抱住/骑在支撑者身上的后续乘客被拔萝卜带走）
-   * @returns 本次连带掉落的全部事件
+   * 移除直接受力的乘客，支撑位上的乘客先惊呼，再按延时脱落。
+   * @returns 本帧已经脱落的事件
    */
   detach(slotId, reason = 'manual', opts = {}) {
-    if (!this.occupied.has(slotId)) return [];
+    if (!this.occupied.has(slotId) || (this.pendingChain.has(slotId) && reason !== 'chain')) return [];
     const s = this.slotMap.get(slotId);
     const placement = this.getPlacement(slotId);
+    const localPos = this.slotLocalPos(slotId);
+    this.grace.delete(slotId);
+    this.pendingChain.delete(slotId);
     this.occupied.delete(slotId);
     this.placements.delete(slotId);
     const gripAtFall = this.grip.get(slotId) ?? 0;
@@ -1094,23 +1159,22 @@ export class OverloadSim {
       placement,
       reason,
       gripAtFall,
-      localPos: s.localPos,
+      localPos,
       impulse: this._impulseFor(reason, s, opts),
-      chain: false,
+      chain: reason === 'chain',
+      parentSlotId: opts.parentSlotId,
     };
     this.events.push(event);
-    const out = [event];
-
     const children = this.vehicle.slots.filter(
       (c) => c.parentSlotId === slotId && this.occupied.has(c.id),
     );
     for (const c of children) {
-      const chainEvents = this.detach(c.id, 'chain', { ...opts, parentOf: slotId });
-      for (const e of chainEvents) e.chain = true;
-      out.push(...chainEvents);
+      this.grace.delete(c.id);
+      this.pendingChain.set(c.id, { remaining: CHAIN_DELAY, parentSlotId: slotId, side: opts.side });
+      this.events.push({ type: 'chain_warning', slotId: c.id, parentSlotId: slotId, delay: CHAIN_DELAY });
     }
     this._updateDerived();
-    return out;
+    return [event];
   }
 
   _impulseFor(reason, s, opts) {
@@ -1137,6 +1201,7 @@ export class OverloadSim {
         base.y = 3.0;
         break;
       case 'centrifugal':
+      case 'slip':
         base.x = (opts.side ?? 1) * 3.4;
         base.y = 2.2;
         break;

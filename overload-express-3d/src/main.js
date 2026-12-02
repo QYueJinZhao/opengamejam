@@ -28,6 +28,16 @@ import {
 
 const STEP = 1 / 60;
 const ZONE_KEYS = { 1: 'market', 2: 'spice', 3: 'coast' };
+const FALL_LABELS = {
+  centrifugal: '🌀 急甩尾甩飞',
+  slip: '🍌 打滑甩飞',
+  side: '💥 侧面刮飞',
+  forward: '💥 追尾甩飞',
+  height: '📏 超高撞限高',
+  vertical: '🪨 重落地弹飞',
+  cow: '🐄 神牛顶飞',
+  chain: '🪂 底座掉了带飞',
+};
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -47,9 +57,9 @@ class App {
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 460);
     this.rig = new CameraRig(this.camera);
     this.vehicleView = new VehicleView(this.scene);
-    this.crowd = new CrowdRenderer(this.scene);
+    this.crowd = new CrowdRenderer(this.scene, this.camera);
     this.street = new StreetPool(this.scene);
-    this.trackView = new TrackView(this.scene);
+    this.trackView = new TrackView(this.scene, this.camera);
     this.effects = new Effects(this.scene);
 
     this.profile = profile ?? loadProfile(window.localStorage);
@@ -474,6 +484,16 @@ class App {
       },
       onResults: (result) => this.handleResults(result),
       onDetach: (ev) => this.handleDetach(ev),
+      onGripDanger: () => {
+        this.passengerScream();
+        this.hudTimer = 0;
+      },
+      onGripRescue: ({ coins }) => {
+        this.hudTimer = 0;
+        this.sound.closeDuckChime();
+        this.hud.showStuntBanner(`🫶 惊险捞回！+${coins}`, 'stunt');
+      },
+      onChainWarning: () => this.passengerScream(),
       onImpact: (ev) => this.handleImpact(ev),
       onPickup: (ev) => this.handlePickup(ev),
       onNearMiss: (ev) => {
@@ -514,7 +534,7 @@ class App {
       onLand: (ev) => {
         this.effects.dust(this.session?.x ?? 0, 0.12, (this.session?.z ?? 0) - 0.6);
         this.rig.landingJolt(ev.speed ?? 4);
-        if ((ev.dropped ?? 0) > 0) this.hud.float(`落地 -${ev.dropped}`, 'bad');
+        this.crowd.land(ev.speed ?? 4);
       },
     };
   }
@@ -1115,7 +1135,14 @@ class App {
     return true;
   }
 
+  passengerScream() {
+    if (this.t - this.lastScream <= 0.28) return;
+    this.sound.scream();
+    this.lastScream = this.t;
+  }
+
   handleDetach(ev) {
+    this.hudTimer = 0;
     const p = ev.vehicle ?? { x: 0, y: 0, z: 0 };
     const lp = ev.localPos ?? [0, 1, 0];
     const identity = ev.identity ?? this._makeIdentity(7000 + this.tumble.length, this.tumble.length);
@@ -1145,11 +1172,8 @@ class App {
     if (accessory) {
       this.effects.flyingAccessory(accessory, x, y + 1.1, z, imp.x * 0.8, imp.y + 0.8, imp.z + 1);
     }
-    if (this.t - this.lastScream > 0.28) {
-      this.sound.scream();
-      this.lastScream = this.t;
-    }
-    this.hud.float(`甩飞 -1`, 'bad');
+    this.passengerScream();
+    this.hud.float(`${FALL_LABELS[ev.reason] ?? '乘客掉落'} −1`, 'bad');
   }
 
   spawnRunners(data) {
@@ -1312,6 +1336,7 @@ class App {
     if (!this._ready) {
       this._ready = true;
       window.__GAME_READY__ = true;
+      performance.mark('oe3d-first-frame');
     }
   }
 
@@ -1357,8 +1382,11 @@ class App {
       const def = getVehicle(this.selectedVehicle);
       const cam = this.camera;
       const a = this.menuT * 0.22;
-      cam.position.set(Math.sin(a) * 1.1 - 3.1, 2.35 + Math.sin(a * 0.7) * 0.14, -4.3 + Math.cos(a) * 0.65);
-      cam.lookAt(0.55, 1.05, 3.0);
+      const aimHeight = def.baseHeight * 0.8;
+      const distance = Math.max(4.6, def.length * 1.35, (def.length + 0.5) / cam.aspect);
+      const angle = 0.72 + Math.sin(a) * 0.2;
+      cam.position.set(-distance * Math.sin(angle), aimHeight + distance * 0.32, -distance * Math.cos(angle));
+      cam.lookAt(0, aimHeight, 0);
       if (Math.abs(cam.fov - 54) > 0.05) {
         cam.fov += (54 - cam.fov) * Math.min(1, dt * 4);
         cam.updateProjectionMatrix();
@@ -1412,7 +1440,7 @@ class App {
     } else {
       this.rig.update(dt, this._cameraPose(pose));
     }
-    this.street.update(pose.z);
+    this.street.update(pose.z, this.camera);
     if (s.shake > 0.01) this.rig.shake(s.shake * 0.55);
     this.followSun(pose.x, pose.z);
 
@@ -1468,6 +1496,8 @@ class App {
     item.scale = 1;
     item.duck = 0;
     item.flag = 0;
+    item.riding = false;
+    item.gripState = 'normal';
     item.leanDir = 1;
     item.reach = 0;
     item.lean = 1;
@@ -1567,6 +1597,8 @@ class App {
       item.scale = (0.94 + ((id.id ?? 0) % 5) * 0.02) * (1 + popBoost);
       item.duck = s.sim.ducking ? 0.9 : 0;
       item.flag = s.sim.flagAmount(slot.id);
+      item.riding = s.state === STATE.DRIVING;
+      item.gripState = item.riding ? s.sim.stateOf(slot.id) : 'normal';
       item.leanDir = slot.zone === 'left' ? 1 : -1;
       item.reach = slot.zone === 'left' ? reachL : slot.zone === 'right' ? reachR : 0;
       item.lean = slot.zone === 'left' ? -1 : 1;
@@ -1797,6 +1829,7 @@ function dismissBootSplash() {
   const splash = document.getElementById('boot-splash');
   if (!splash) return;
   splash.classList.add('done');
+  performance.mark('oe3d-controls-ready');
   setTimeout(() => splash.remove(), 350);
 }
 

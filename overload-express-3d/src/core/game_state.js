@@ -81,8 +81,12 @@ export class GameSession {
     this.vy = 0;
     this.speed = 0;
     this.prevSpeed = 0;
-    this.prevVx = 0;
-    this.steer = 0;
+    this.lastHardSteer = 0;
+    this.wasHardSteering = false;
+    this.hardSteerAge = 0;
+    this.hardTurnTime = 0;
+    this.whipTime = 0;
+    this.flightSource = 'flat';
     this.grounded = true;
     this.jumpHeld = false;
     this.jumpBufferTimer = 0; // 140ms 跳跃输入缓冲，落地前提前按跳不吃键
@@ -485,6 +489,14 @@ export class GameSession {
     this.vx = 0;
     this.vy = 0;
     this.speed = 4;
+    this.lastHardSteer = 0;
+    this.wasHardSteering = false;
+    this.hardSteerAge = 0;
+    this.hardTurnTime = 0;
+    this.whipTime = 0;
+    this.flightSource = 'flat';
+    this.duckHeld = false;
+    this.jumpHeld = false;
     this.turboTimer = 0;
     this.spicyTimer = 0;
     this.curryHeat = 0;
@@ -612,6 +624,13 @@ export class GameSession {
   update(dt, input = {}) {
     if (this.state === STATE.RESULTS) return;
     dt = clamp(dt, 0, 0.05);
+    // 冲线即冻结计时，等已经失去支撑的乘客甩出，再按真实落座人数结算。
+    if (this.state === STATE.DRIVING && this.z >= this.track.length && this.sim.pendingChain.size) {
+      this.sim.advanceChains(dt);
+      this._processSimEvents();
+      if (!this.sim.pendingChain.size) this._arrive();
+      return;
+    }
 
     // 仅在实际驾驶中推进总计时器（站台摆位、冲线顿帧拍照、弹射回站均冻结计时，不惩罚欣赏高光）
     if (this.state === STATE.DRIVING) {
@@ -713,21 +732,68 @@ export class GameSession {
     return true;
   }
 
+  _steeringLoad(dt, steer, previousVx, slipCorrected) {
+    const direction = Math.sign(steer);
+    const hard = Math.abs(steer) >= 0.7;
+    const moving = Math.abs(this.vx) > 0.4;
+    const atWall = Math.abs(this.x) >= this.track.roadHalfWidth - 0.15 - 1e-6 && !moving;
+    this.whipTime = Math.max(0, this.whipTime - dt);
+    this.hardSteerAge += dt;
+    const onset = hard && (!this.wasHardSteering || direction !== this.lastHardSteer);
+    if (onset) {
+      if (direction === -this.lastHardSteer && this.hardSteerAge <= 0.55 + TIMER_EPSILON
+          && direction * previousVx < -0.4 && !atWall) this.whipTime = 0.55;
+      this.lastHardSteer = direction;
+      this.hardSteerAge = 0;
+    }
+    this.wasHardSteering = hard;
+    if (!hard || atWall) this.whipTime = 0;
+    this.hardTurnTime = hard && moving && !onset && this.vx * steer > 0 ? this.hardTurnTime + dt : 0;
+    const power = clamp(this.speed / 16, 0, 1.6);
+    const sustained = this.hardTurnTime > 1.2 && this.loadRatio >= 0.75 && this.speed >= 13;
+    const slipping = this.slipTimer > 0 && !atWall;
+    const hardLoad = this.whipTime > 0 || sustained;
+    const hazard = slipping ? 'slip' : (hardLoad ? 'centrifugal' : '');
+    const snap = (this.vx - previousVx) / Math.max(dt, 0.001);
+    let lateral = 0;
+    if (moving && !atWall) {
+      lateral = clamp(snap * 0.65, -22, 22) + steer * power * 5;
+      if (sustained) lateral += direction * 30 * power;
+      if (this.whipTime > 0) lateral += direction * 52 * power * this.whipTime / 0.55;
+      if (slipping) lateral += this.slipDir * 43;
+    }
+    const centered = Math.abs(steer) < 0.1;
+    const correcting = !hard && steer * previousVx < -0.1;
+    const rescueAction = slipCorrected || (!slipping && correcting) ? 'countersteer'
+      : centered && !slipping ? 'center' : '';
+    return {
+      latAccel: lateral,
+      gripLatAccel: centered && !slipping ? 0 : lateral,
+      hazard,
+      steady: !slipping && (centered || atWall),
+      rescueAction,
+    };
+  }
+
   _updateDriving(dt, input) {
     const perks = this._formationPerks();
     const effLoad = this.balloonTimer > 0 ? this.loadRatio * 0.45 : this.loadRatio;
     const steerInput = clamp(input.steer ?? 0, -1, 1);
     const maxLat = 7.2 * (1 - 0.22 * effLoad);
-    const response = 10 - 5 * effLoad;
+    const response = 13 - 4 * effLoad;
     const targetVx = steerInput * maxLat;
-    this.vx += (targetVx - this.vx) * clamp(dt * response, 0, 1);
+    const previousVx = this.vx;
+    this.vx += (targetVx - this.vx) * (1 - Math.exp(-dt * response));
+    this.duckHeld = !!input.duck;
+    const slipCorrected = this.slipTimer > 0 && steerInput * this.slipDir < -0.15;
+    if (this.duckHeld || slipCorrected || this.bungeeTimer > 0) this.slipTimer = 0;
 
     // 严重左右偏心时的轻度跑偏感
     if (Math.abs(steerInput) < 0.05 && this.speed > 5 && this.sim.lateralDrift !== 0) {
       this.vx += this.sim.lateralDrift * 0.65 * dt;
     }
     // 香蕉皮打滑甩尾（按住 S 或绑绳可抵消）
-    if (this.slipTimer > 0 && !this.duckHeld && this.bungeeTimer <= 0) {
+    if (this.slipTimer > 0) {
       this.vx += this.slipDir * 10.5 * dt;
     }
 
@@ -749,6 +815,7 @@ export class GameSession {
       const massFactor = Math.pow(this.vehicle.emptyMass / this.sim.totalMass, 0.35);
       const balloonBoost = this.balloonTimer > 0 ? 1.38 : 1;
       this.vy = this.vehicle.jumpVelocity * massFactor * balloonBoost * perks.jumpMult;
+      this.flightSource = 'flat';
       this.grounded = false;
       this.jumpBufferTimer = 0;
       this.emit('onJump', { speed: this.vy, balloon: this.balloonTimer > 0 });
@@ -765,15 +832,14 @@ export class GameSession {
         this.vy = 0;
         this.grounded = true;
         if (landingSpeed > 3) {
-          const dropped = this.sim.applyVerticalImpact(landingSpeed, this.duckHeld);
+          const dropped = this.sim.applyVerticalImpact(landingSpeed, this.duckHeld, this.flightSource);
+          if (this.sim.physicsActive) this.sim.suspension += Math.min(0.13, landingSpeed * 0.015);
           this.shake = Math.max(this.shake, clamp(landingSpeed / 12, 0.15, 0.8));
           this.emit('onLand', { speed: landingSpeed, dropped: dropped.length });
           this._addCurryHeat(0.38);
         }
       }
     }
-
-    this.duckHeld = !!input.duck;
 
     // 速度
     const prevSpeed = this.speed;
@@ -785,16 +851,9 @@ export class GameSession {
 
     this.z += this.speed * dt;
 
-    const snapLat = (this.vx - this.prevVx) / Math.max(dt, 0.001);
-    const activeMove = Math.abs(this.vx) > 0.35 ? 1 : 0.78;
-    const speedScale = Math.pow(Math.max(0, this.speed) / 16, 1.4);
-    const carveLat = steerInput * 16.5 * speedScale * activeMove;
-    const slipLat = this.slipTimer > 0 ? this.slipDir * 19 : 0;
-    const latAccel = snapLat * 0.55 + carveLat + slipLat;
-    this.prevVx = this.vx;
     this.sim.update(dt, {
       accel: (this.speed - prevSpeed) / Math.max(dt, 0.001),
-      latAccel,
+      ...this._steeringLoad(dt, steerInput, previousVx, slipCorrected),
       ducking: this.duckHeld,
       turbo: this.turboTimer > 0,
       bungee: this.bungeeTimer > 0,
@@ -803,12 +862,12 @@ export class GameSession {
     });
     const humanTower = this.synergies.find((s) => s.id === 'human_tower');
     if (humanTower?.slots.every((id) => this.sim.occupied.has(id))) {
-      this._restoreSlotGrip(humanTower.slots[1], 0.18 * dt);
+      this.sim.restoreGrip(humanTower.slots[1], 0.18 * dt);
     }
 
     const vipBodyguard = this.synergies.find((s) => s.id === 'vip_bodyguard');
     if (vipBodyguard?.slots.every((id) => this.sim.occupied.has(id))) {
-      this._restoreSlotGrip(vipBodyguard.slots[1], 0.22 * dt);
+      this.sim.restoreGrip(vipBodyguard.slots[1], 0.22 * dt);
     }
 
     // 按键同帧立即刷新碰撞包络，消除 S 压低缩身 1 帧输入延迟
@@ -851,7 +910,10 @@ export class GameSession {
     }
     this._updateWarning();
 
-    if (this.z >= this.track.length) this._arrive();
+    if (this.z >= this.track.length) {
+      this.z = this.track.length;
+      if (!this.sim.pendingChain.size) this._arrive();
+    }
   }
 
   _magnetRadius() {
@@ -864,7 +926,15 @@ export class GameSession {
     const magnetRadius = this._magnetRadius();
     for (const e of this.track.entities) {
       if (e.active === false) continue;
-      if (e.type === 'car_slow' || e.type === 'bus') {
+      if (e.type === 'cow' && e.hornMotion) {
+        const hop = e.hornMotion;
+        hop.elapsed = Math.min(0.42, hop.elapsed + dt);
+        const t = hop.elapsed / 0.42;
+        const easing = t * t * (3 - 2 * t);
+        e.x = hop.from + (hop.to - hop.from) * easing;
+        e.hornHop = Math.min(1, hop.height * (1 - t) + 4 * t * (1 - t));
+        if (t === 1) delete e.hornMotion;
+      } else if (e.type === 'car_slow' || e.type === 'bus') {
         e.z += e.speed * dt;
       } else if (e.type === 'car_lane_change') {
         e.z += e.speed * dt;
@@ -921,14 +991,13 @@ export class GameSession {
     }
   }
 
-  _restoreSlotGrip(id, fraction) {
-    if (!this.sim.occupied.has(id)) return;
-    const m = this.sim.slotMetrics(id);
-    if (!m) return;
-    const cur = this.sim.gripOf(id);
-    const next = Math.min(m.gripMax, cur + m.gripMax * fraction);
-    this.sim.grip.set(id, next);
-    if (next > 50) this.sim.gripState.set(id, 'normal');
+  _startCowHop(cow, distance) {
+    const edge = this.track.roadHalfWidth - 0.9;
+    const dir = cow.x >= this.x ? 1 : -1;
+    cow.hornHopDir = dir;
+    cow.hornHop ??= 0;
+    cow.hornMotion = { from: cow.x, to: clamp(cow.x + dir * distance, -edge, edge), elapsed: 0, height: cow.hornHop };
+    cow.state = 'startled';
   }
 
   triggerManualHorn() {
@@ -942,8 +1011,8 @@ export class GameSession {
 
     this.manualHornCd = 4.5;
     this.manualHornFlash = 0.65;
+    this.hornWaveTimer = 0.75;
     this.shake = Math.max(this.shake, 0.2);
-    const edge = this.track.roadHalfWidth - 0.9;
     let cowsNudged = 0;
     let pedsCleared = 0;
     let carsTaunted = 0;
@@ -952,9 +1021,7 @@ export class GameSession {
       const dz = e.z - this.z;
       if (dz < -1 || dz > 26) continue;
       if (e.type === 'cow') {
-        const dir = e.x >= this.x ? 1 : -1;
-        e.x = clamp(e.x + dir * 1.35, -edge, edge);
-        e.state = 'startled';
+        this._startCowHop(e, 1.35);
         cowsNudged += 1;
       } else if (
         (e.type === 'pedestrian' || e.type === 'crosser') &&
@@ -973,8 +1040,10 @@ export class GameSession {
     const discoPulse = this._hasArchetype('disco');
     if (discoPulse) {
       for (const id of this.sim.occupied) {
-        this._restoreSlotGrip(id, 0.25);
+        if (this.sim.rescueGrip(id, 'disco')) this.slipTimer = 0;
+        else this.sim.restoreGrip(id, 0.25);
       }
+      this._processSimEvents();
       if (cowsNudged > 0 || carsTaunted > 0) this.coins += 15;
     }
     if (cowsNudged > 0 || carsTaunted > 0 || discoPulse) this.tripLog.hornEvents += 1;
@@ -1003,9 +1072,7 @@ export class GameSession {
         e.x = clamp(e.x + dir * 2.1, -edge, edge);
         cleared += 1;
       } else if (e.type === 'cow') {
-        const dir = e.x >= this.x ? 1 : -1;
-        e.x = clamp(e.x + dir * 2.3, -edge, edge);
-        e.state = 'startled';
+        this._startCowHop(e, 2.3);
         cleared += 1;
       } else if (e.type === 'fruit_stall' || e.type === 'cardboard') {
         e.active = false;
@@ -1100,18 +1167,19 @@ export class GameSession {
         }
         case 'cow': {
           e.hitOnce = true;
+          const dropped = this.sim.applyCowHit(this.speed);
           this.speed = Math.min(this.speed, 3.2);
           this.z = Math.max(0, this.z - 1.2);
-          const dropped = this.sim.applyCowHit();
           this.shake = Math.max(this.shake, 1);
           this.emit('onImpact', { kind: 'cow', dropped: dropped.length, x: e.x, z: e.z });
           break;
         }
         case 'bump': {
           e.hitOnce = true;
+          this.flightSource = 'flat';
           this.vy = Math.max(this.vy, 2.2);
           this.grounded = false;
-          const dropped = this.sim.applyVerticalImpact(3.2, this.duckHeld);
+          const dropped = this.sim.applyVerticalImpact(clamp(this.speed * 0.55, 4, 11), this.duckHeld, 'bump');
           this.shake = Math.max(this.shake, 0.35);
           this.emit('onImpact', { kind: 'bump', dropped: dropped.length, z: this.z });
           this._addCurryHeat(0.38);
@@ -1119,6 +1187,7 @@ export class GameSession {
         }
         case 'ramp': {
           e.hitOnce = true;
+          this.flightSource = 'ramp';
           const massFactor = Math.pow(this.vehicle.emptyMass / this.sim.totalMass, 0.35);
           const balloonBoost = this.balloonTimer > 0 ? 1.25 : 1;
           this.vy = 7.2 * massFactor * balloonBoost * this._formationPerks().jumpMult;
@@ -1134,7 +1203,7 @@ export class GameSession {
         }
         case 'slip': {
           e.hitOnce = true;
-          this.slipTimer = 0.65;
+          this.slipTimer = this.duckHeld || this.bungeeTimer > 0 ? 0 : 1.65;
           this.slipDir = hit.side ?? (e.id % 2 ? 1 : -1);
           this.shake = Math.max(this.shake, 0.32);
           this.emit('onImpact', { kind: 'slip', side: this.slipDir, dropped: 0, x: e.x, z: e.z });
@@ -1246,12 +1315,23 @@ export class GameSession {
         this.emit('onBungeeSave', { reason: ev.reason, x: this.x, z: this.z });
         continue;
       }
+      if (ev.type === 'grip_danger' || ev.type === 'chain_warning') {
+        this.emit(ev.type === 'grip_danger' ? 'onGripDanger' : 'onChainWarning', { ...ev, x: this.x, z: this.z });
+        continue;
+      }
+      if (ev.type === 'grip_rescue') {
+        this.coins += 15;
+        this.tripLog.events.push({ type: 'grip_rescue', slotId: ev.slotId, reason: ev.reason });
+        this.emit('onGripRescue', { ...ev, coins: 15, x: this.x, z: this.z });
+        continue;
+      }
+      if (ev.type !== 'detach') continue;
       const identity = this.riders.get(ev.slotId);
       const archetypeId = identity?.archetype ?? ev.placement?.archetype ?? 'normal';
       this.riders.delete(ev.slotId);
       this.dropped += 1;
       this.droppedThisTrip += 1;
-      this.tripLog.events.push({ type: 'drop', archetypeId });
+      this.tripLog.events.push({ type: 'drop', archetypeId, slotId: ev.slotId, reason: ev.reason });
       this.tiltStuntTimer = 0;
       this.emit('onDetach', {
         ...ev,
@@ -1524,6 +1604,7 @@ export class GameSession {
       manualHornCd: this.manualHornCd,
       manualHornFlash: this.manualHornFlash,
       maxFlag,
+      gripGrace: this.sim.grace.size > 0,
       warning: this.warning,
       x: this.x,
       z: this.z,

@@ -1,7 +1,8 @@
 // 乘客表现层：纯基础图形潮玩关节小人 + InstancedMesh 合批（躯干/球头/豆豆眼腮红/发/四肢/圆手/鞋/5类合批挂件）。
 // 支持坐姿/抱挂/趴伏/站立/欢呼/奔跑/按压缩身/人肉旗帜/甩飞翻滚的实时程序化关节动画，0 外部 GLB 模型。
 import * as THREE from 'three';
-import { characterGeometries, OUT_THEMES, SKIN_TONES, HAIR_TONES, vertexColorMat } from './asset_loader.js';
+import { characterGeometries, mergeColoredParts, OUT_THEMES, SKIN_TONES, HAIR_TONES, vertexColorMat } from './asset_loader.js';
+import { updateCameraFrustum } from './scene.js';
 
 const MAX = 80;
 const MAX_LIMBS = MAX * 2;
@@ -9,6 +10,7 @@ const ARM_LEN = 0.31;
 const LEG_LEN = 0.43;
 const HIP_Y = 0.78;
 const NECK_Y = 0.56;
+const LANDING_TIME = 0.48;
 
 const _m = Array.from({ length: 24 }, () => new THREE.Matrix4());
 const _q = new THREE.Quaternion();
@@ -16,6 +18,9 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3(1, 1, 1);
 const _p = new THREE.Vector3();
 const _c = new THREE.Color();
+const _shirt = new THREE.Color();
+const _pants = new THREE.Color();
+const _warningRed = new THREE.Color('#FF3327');
 
 function trs(target, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   _e.set(rx, ry, rz);
@@ -36,8 +41,11 @@ function partOf(mesh, idx, matrix, color) {
 }
 
 export class CrowdRenderer {
-  constructor(scene) {
+  constructor(scene, camera = null) {
     this.scene = scene;
+    this.camera = camera;
+    this.frustum = new THREE.Frustum();
+    this.riderBounds = new THREE.Sphere();
     const geo = characterGeometries();
     this.group = new THREE.Group();
     this.group.name = 'crowd';
@@ -68,6 +76,10 @@ export class CrowdRenderer {
     };
 
     const vcMat = vertexColorMat();
+    const gripMark = mergeColoredParts([
+      { geo: new THREE.CylinderGeometry(0.082, 0.037, 0.25, 6), pos: [0, 0.18, 0] },
+      { geo: new THREE.OctahedronGeometry(0.063), pos: [0, -0.035, 0] },
+    ]);
     this.m = {
       torso: inst(geo.torso),
       head: inst(geo.head),
@@ -85,7 +97,9 @@ export class CrowdRenderer {
       curryPot: inst(geo.curryPot, { material: vcMat, perInstanceColor: false }),
       discoAfro: inst(geo.discoAfro, { material: vcMat, perInstanceColor: false }),
       gymBand: inst(geo.gymBand, { material: vcMat, perInstanceColor: false }),
+      gripMark: inst(gripMark, { material: new THREE.MeshBasicMaterial({ toneMapped: false }) }),
     };
+    this.m.gripMark.name = 'rider_grip_warning';
 
     const blobGeo = new THREE.CircleGeometry(0.34, 10);
     this.blob = new THREE.InstancedMesh(
@@ -98,6 +112,13 @@ export class CrowdRenderer {
     this.blob.count = 0;
     this.group.add(this.blob);
     this.time = 0;
+    this.landingAge = LANDING_TIME;
+    this.landingStrength = 0;
+  }
+
+  land(speed) {
+    this.landingAge = 0;
+    this.landingStrength = THREE.MathUtils.clamp(speed / 7, 0, 1.25);
   }
 
   /**
@@ -105,13 +126,15 @@ export class CrowdRenderer {
    *   matrix: Matrix4 根变换（脚底/坐点，含朝向与载具变换）,
    *   pose: 'sit'|'cling'|'prone'|'roof'|'stand'|'cheer'|'idle'|'run'|'tumble',
    *   identity: {outfit, skin, id, accessory, vip, archetype},
-   *   duck: 0~1, flag: 0~1, leanDir: -1|1,
+   *   riding: bool, gripState: 'normal'|'flag'|'grace', duck: 0~1, flag: 0~1, leanDir: -1|1,
    *   reach: 0~1, lean: 外挂伸手方向 -1|1,
    *   phase, scale, tumble: 0~1, groundShadow: bool
    * }]
    */
   update(items, dt) {
     this.time += dt;
+    this.landingAge = Math.min(LANDING_TIME, this.landingAge + dt);
+    if (this.camera) updateCameraFrustum(this.camera, this.frustum);
     const counts = {
       torso: 0,
       head: 0,
@@ -129,12 +152,20 @@ export class CrowdRenderer {
       curryPot: 0,
       discoAfro: 0,
       gymBand: 0,
+      gripMark: 0,
       blob: 0,
     };
     const m = this.m;
 
     for (const item of items) {
       const root = item.matrix;
+      const scale = item.scale ?? 1;
+      if (this.camera) {
+        // 根位置到额顶警告、横飘手脚、挂件均包含在同一个保守包围球内。
+        this.riderBounds.center.set(0, 0.65 * scale, 0).applyMatrix4(root);
+        this.riderBounds.radius = 2.25 * scale * root.getMaxScaleOnAxis();
+        if (!this.frustum.intersectsSphere(this.riderBounds)) continue;
+      }
       const pose = item.pose ?? 'idle';
       const id = item.identity ?? {};
       const arch = id.archetype ?? 'normal';
@@ -143,15 +174,22 @@ export class CrowdRenderer {
       const disco = arch === 'disco';
       const rich = arch === 'rich';
       const outfit = OUT_THEMES[Math.abs((id.outfit ?? 0) | 0) % OUT_THEMES.length] ?? OUT_THEMES[0];
-      const shirt = rich ? '#F4C430' : outfit.shirt;
-      const pants = rich ? '#1D3557' : outfit.pants;
+      let shirt = rich ? '#F4C430' : outfit.shirt;
+      let pants = rich ? '#1D3557' : outfit.pants;
       const skin = SKIN_TONES[Math.abs((id.skin ?? 0) | 0) % SKIN_TONES.length] ?? SKIN_TONES[0];
       const hair = HAIR_TONES[Math.abs((id.id ?? 0) | 0) % HAIR_TONES.length] ?? HAIR_TONES[0];
       const phase = item.phase ?? (id.id ?? 0) * 0.7;
-      const scale = item.scale ?? 1;
       const t = this.time + phase;
       const duck = item.duck ?? 0;
       const flag = item.flag ?? 0;
+      const critical = item.riding && item.gripState === 'grace';
+      const warning = critical || (item.riding && item.gripState === 'flag');
+      const tremor = critical ? Math.sin(t * 54) : 0;
+      if (critical) {
+        const pulse = 0.55 + tremor * 0.42;
+        shirt = _shirt.set(shirt).lerp(_warningRed, pulse);
+        pants = _pants.set(pants).lerp(_warningRed, pulse * 0.8);
+      }
 
       let hipsY = HIP_Y;
       let torsoPitch = 0.04 + Math.sin(t * 1.8) * 0.025;
@@ -221,17 +259,29 @@ export class CrowdRenderer {
         legBase += duck * 0.12;
       }
 
+      let squash = 0;
+      if (item.riding && this.landingAge < LANDING_TIME) {
+        const delay = Math.abs((id.id ?? 0) % 4) * 0.009;
+        const progress = Math.max(0, (this.landingAge - delay) / (LANDING_TIME - delay));
+        squash = Math.sin(progress * Math.PI * 3) * Math.exp(-progress * 2.25)
+          * this.landingStrength * (1 - duck * 0.48);
+        hipsY -= (pose === 'stand' ? 0.24 : 0.095) * squash;
+        torsoPitch += 0.32 * squash;
+        legBase -= 0.52 * squash;
+        armBase -= 0.27 * squash;
+      }
+
       const leanDir = item.leanDir ?? (item.identity?.zone === 'left' ? 1 : -1);
-      const lean = flag * 0.85 * leanDir + (disco ? Math.sin(t * 9) * 0.08 : 0);
+      const lean = flag * 0.85 * leanDir + tremor * 0.075 + (disco ? Math.sin(t * 9) * 0.08 : 0);
       let kick = 0;
       if (flag > 0.05) {
         kick = Math.sin(t * 19) * 0.78 * flag;
         torsoPitch += Math.sin(t * 8) * 0.05 * flag;
       }
 
-      const widthScale = acrobat ? scale * 0.9 : scale;
-      const heightScale = acrobat ? scale * 1.06 : scale;
-      const body = _m[0].multiplyMatrices(root, trs(_m[1], 0, 0, 0, 0, 0, lean, widthScale, heightScale, widthScale));
+      const widthScale = (acrobat ? scale * 0.9 : scale) * (1 + squash * 0.05);
+      const heightScale = (acrobat ? scale * 1.06 : scale) * (1 - squash * 0.13);
+      const body = _m[0].multiplyMatrices(root, trs(_m[1], tremor * 0.045, 0, 0, 0, 0, lean, widthScale, heightScale, widthScale));
       const hips = _m[2].multiplyMatrices(body, trs(_m[3], 0, hipsY, 0));
       const torsoF = _m[4].multiplyMatrices(hips, trs(_m[5], 0, 0, 0, torsoPitch));
 
@@ -245,6 +295,14 @@ export class CrowdRenderer {
         .multiplyMatrices(torsoF, trs(_m[9], 0, NECK_Y, 0.01, headPitch, headYaw, 0))
         .multiply(trs(_m[10], 0, 0.12, 0.02));
       if (partOf(m.head, counts.head, headM, skin)) counts.head += 1;
+      if (warning) {
+        // 取抖动后的世界头位，标志始终朝上，避开咖喱锅和爆炸头。
+        const headPos = _p.setFromMatrixPosition(headM);
+        const lift = arch === 'curry' ? 0.68 : disco ? 0.57 : 0.43;
+        const wobble = Math.sin(t * (critical ? 54 : 21));
+        const signM = trs(_m[19], headPos.x + wobble * 0.035, headPos.y + lift, headPos.z, 0, 0, wobble * 0.16);
+        if (partOf(m.gripMark, counts.gripMark, signM, critical ? '#FF3426' : '#FF6A24')) counts.gripMark += 1;
+      }
       if (partOf(m.face, counts.face, headM)) counts.face += 1;
       if (disco) {
         if (partOf(m.discoAfro, counts.discoAfro, headM)) counts.discoAfro += 1;
@@ -264,6 +322,13 @@ export class CrowdRenderer {
         const swingAmt = pose === 'run' || pose === 'tumble' || pose === 'idle' ? 1 : 0;
         let ax = armBase + armSwing * sideSign * swingAmt;
         let az = armSpread * sideSign + (pose === 'stand' ? Math.sin(t * 4.5) * 0.2 : 0);
+        if (item.riding && flag > 0.05) {
+          if (sideSign === leanDir) {
+            az += sideSign * flag * (1.1 + Math.sin(t * 14) * 0.25);
+          } else {
+            ax += (-2.35 - ax) * flag;
+          }
+        }
         if (sideSign < 0 && item.reach > 0) {
           az += item.reach * 1.25 * (item.lean ?? -1);
           ax += -item.reach * 0.9;

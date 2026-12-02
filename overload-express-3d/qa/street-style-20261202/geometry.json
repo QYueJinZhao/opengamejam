@@ -1,0 +1,34 @@
+{
+  "vehicles": {
+    "escooter": {
+      "meshes": 5,
+      "wheels": 2,
+      "triangles": 872
+    },
+    "moto": {
+      "meshes": 5,
+      "wheels": 2,
+      "triangles": 928
+    },
+    "tuktuk": {
+      "meshes": 5,
+      "wheels": 3,
+      "triangles": 962
+    },
+    "truck": {
+      "meshes": 7,
+      "wheels": 4,
+      "triangles": 1214
+    }
+  },
+  "props": {
+    "sedanDetail": 308,
+    "busDetail": 382,
+    "sacredCow": 656,
+    "fruitStallBase": 218,
+    "cardboardStack": 48,
+    "bill": 24,
+    "turboCan": 112,
+    "timeClock": 240
+  }
+}

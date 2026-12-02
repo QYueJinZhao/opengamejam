@@ -15,6 +15,8 @@ export class Input {
     this.stationMode = false;
     this.onSpecial = {};
     this._onKeyDown = (e) => {
+      if (e.defaultPrevented) return;
+      if ((e.code === 'Enter' || e.code === 'Space') && e.target?.closest?.('button')) return;
       if (e.repeat) {
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
         return;

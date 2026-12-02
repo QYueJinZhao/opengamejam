@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import puppeteer from 'puppeteer-core';
-import { editBoardingRoom, openBoardingRoom, verifyDriverRig } from './boarding_room_flow.mjs';
+import { verifyBoardingTrip } from './boarding_room_flow.mjs';
 
 const [entry, commit, release] = process.argv.slice(2);
 assert.match(commit ?? '', /^[a-f0-9]{40}$/);
@@ -68,19 +68,8 @@ for (const [name, executablePath] of browsers) {
     assert.equal(await page.evaluate(() => isSecureContext), true);
     assert.equal(await page.evaluate(() => window.__OE3D__.loadingStats().mode), 'procedural-primitives');
 
-    await openBoardingRoom(page);
-    const formation = await editBoardingRoom(page, {
-      capture: evidence ? () => page.screenshot({ path: join(evidence, `public-${release}-${name}-boarding.png`) }) : undefined,
-    });
-    const depart = '#screen-station [data-action="depart"]:not([disabled])';
-    await page.waitForSelector(depart, { visible: true });
-    await page.click(depart);
-    await page.waitForFunction(() => {
-      const session = window.__OE3D__?.state().session;
-      return session?.state === 'driving' && session.z > 2;
-    }, { timeout: 10000 });
-    assert.deepEqual(await page.evaluate(() => window.__OE3D__.app.session.sim.exportLayout()), formation);
-    await verifyDriverRig(page);
+    await verifyBoardingTrip(page, evidence ?
+      () => page.screenshot({ path: join(evidence, `public-${release}-${name}-boarding.png`) }) : undefined);
     assert.deepEqual(errors, []);
     if (evidence) await page.screenshot({ path: join(evidence, `public-${release}-${name}.png`) });
     console.log(`Public browser verified: ${name}, ${version.release}, boarding controls and driving formation`);

@@ -1,0 +1,227 @@
+[
+  {
+    "name": "bundle < 1MB with zero GLB/WASM assets",
+    "ok": true,
+    "detail": "782.3 KB (assets\\index-B7Y9NDbQ.css, assets\\index-W-vh6JQf.js, assets\\vendor-three-C-IsKPkG.js, index.html)"
+  },
+  {
+    "name": "game boots (__GAME_READY__)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "interactive first frame < 800ms with 0 GLB/WASM fetches",
+    "ok": true,
+    "detail": "372 ms, binaryReqs=0"
+  },
+  {
+    "name": "title screen visible",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pure procedural boot renders merged geometric vehicle without GLB/Draco",
+    "ok": true,
+    "detail": "{\"splashDone\":true,\"mode\":\"procedural-primitives\",\"glbCount\":0,\"dracoUsed\":false,\"wheels\":2,\"vehFaces\":480,\"hasBodyChassis\":true}"
+  },
+  {
+    "name": "showcase vehicle visible at 1280×720",
+    "ok": true,
+    "detail": "{\"x\":640.0000000000001,\"y\":359.99999999999994,\"width\":1280,\"height\":720,\"covered\":false}"
+  },
+  {
+    "name": "stage 1 renders articulated geometric commuters & track prefabs instantaneously",
+    "ok": true,
+    "detail": "{\"headCount\":5,\"faceCount\":5,\"handCount\":10,\"prefabs\":8}"
+  },
+  {
+    "name": "station controls reachable within 30% height at 1280×720",
+    "ok": true,
+    "detail": "{\"width\":1280,\"height\":720,\"panelHeight\":80,\"panelTop\":632,\"reachable\":true,\"drawerClosed\":true,\"noOverflow\":true}"
+  },
+  {
+    "name": "station controls reachable within 30% height at 640×360",
+    "ok": true,
+    "detail": "{\"width\":640,\"height\":360,\"panelHeight\":74,\"panelTop\":278,\"reachable\":true,\"drawerClosed\":true,\"noOverflow\":true}"
+  },
+  {
+    "name": "station drawer applies alignment and closes in small embed",
+    "ok": true,
+    "detail": "alignment=grid"
+  },
+  {
+    "name": "station supports brush pose/yaw, surface placement, 5 non-overlapping alignments, and keeps physics off until driving",
+    "ok": true,
+    "detail": "{\"emptyLoad\":0,\"stationPhysicsOff\":true,\"ok1\":true,\"brushPlacement\":{\"pose\":\"stand\",\"yaw\":3.141592653589793,\"offset\":[0,0,0],\"archetype\":\"gymbro\"},\"nudged\":true,\"offsetAfterNudge\":[0.16,0.12,0.08],\"poseChanged\":true,\"yawRotated\":true,\"ok2\":true,\"swapped\":true,\"surfacePlaced\":true,\"alignOverlaps\":[0,0,0,0,0],\"stillStaticInStation\":true,\"load\":3}"
+  },
+  {
+    "name": "drawer moves a selected passenger and Escape returns to station",
+    "ok": true,
+    "detail": "x 0 -> 0.08"
+  },
+  {
+    "name": "v3.3 station wobble preview animates without enabling physics",
+    "ok": true,
+    "detail": "{\"verdict\":\"稳如老狗！这配重能端着咖喱跑全程！\",\"physicsOff\":true,\"wobbleBtn\":true,\"quipText\":\"稳如老狗！这配重能端着咖喱跑全程！\"}"
+  },
+  {
+    "name": "depart engages physics & driving",
+    "ok": true,
+    "detail": "state=driving z=6.2 speed=9.7 load=5 physicsActive=true"
+  },
+  {
+    "name": "draw calls <= 80",
+    "ok": true,
+    "detail": "calls=49"
+  },
+  {
+    "name": "triangles <= 80k",
+    "ok": true,
+    "detail": "tris=25214"
+  },
+  {
+    "name": "v3.3 active manual comedy horn fires with cooldown",
+    "ok": true,
+    "detail": "{\"firstOk\":true,\"secondBlocked\":true,\"hornBtnExists\":true,\"cd\":4.5}"
+  },
+  {
+    "name": "steering moves laterally",
+    "ok": true,
+    "detail": "x=3.35"
+  },
+  {
+    "name": "duck virtual button",
+    "ok": true,
+    "detail": "{\"ducking\":true,\"virtual\":true,\"lastInput\":{\"steer\":0,\"jump\":false,\"duck\":true},\"state\":\"driving\"}"
+  },
+  {
+    "name": "pause freezes run",
+    "ok": true,
+    "detail": "z 20.73 -> 20.73"
+  },
+  {
+    "name": "arrival triggers freeze-frame Polaroid & downloadable viral tabloid poster PNG",
+    "ok": true,
+    "detail": "{\"state\":\"unloading\",\"photos\":1,\"headline\":\"这活不白整，街坊悬赏当场兑现！\",\"posterOk\":true}"
+  },
+  {
+    "name": "results & profile progress + v3.3 challenge link share",
+    "ok": true,
+    "detail": "maxCompleted=1 coins=311 share={\"hasBtn\":true,\"hasQuery\":true,\"hasText\":true}"
+  },
+  {
+    "name": "level 2 unlocked & station",
+    "ok": true,
+    "detail": "level2 state=station"
+  },
+  {
+    "name": "multi-trip return & reload",
+    "ok": true,
+    "detail": "remaining 5 -> 3, return empty load=0/5"
+  },
+  {
+    "name": "endless timer drains, arrival heals",
+    "ok": true,
+    "detail": "time 60.0 -> 58.8 -> 79.3 (station 79.3, trips=1)"
+  },
+  {
+    "name": "pickup 18 riders within budget",
+    "ok": true,
+    "detail": "{\"load\":18,\"capacity\":18,\"state\":\"driving\",\"calls\":64,\"triangles\":55046,\"geometries\":121,\"textures\":2}"
+  },
+  {
+    "name": "18-rider driving cadence and peak geometry over 120 frames",
+    "ok": true,
+    "detail": "{\"renderer\":\"ANGLE (Intel, Intel(R) Graphics (0x00007D67) Direct3D11 vs_5_0 ps_5_0, D3D11)\",\"minLoad\":18,\"calls\":70,\"triangles\":60006,\"fps\":60.012002400480085,\"p95Ms\":16.799999999999272}"
+  },
+  {
+    "name": "holding the guardrail keeps all 18 riders",
+    "ok": true,
+    "detail": "{\"load\":18,\"dropped\":0,\"x\":7.05,\"bound\":7.05,\"vx\":0,\"latAccel\":0}"
+  },
+  {
+    "name": "warning marker and rescue award on duck",
+    "ok": true,
+    "detail": "{\"marked\":1,\"prompt\":\"抓不住啦！按住 S 或「压低」救人\",\"aboard\":true,\"reward\":15,\"savedText\":\"🫶 惊险捞回！+15\",\"lossText\":\"🍌 打滑甩尾!\"}"
+  },
+  {
+    "name": "ignoring warning shows the cause of the fall",
+    "ok": true,
+    "detail": "{\"marked\":1,\"prompt\":\"抓不住啦！按住 S 或「压低」救人\",\"aboard\":false,\"reward\":0,\"savedText\":\"\",\"lossText\":\"🍌 打滑甩尾!🍌 打滑甩飞 −1\"}"
+  },
+  {
+    "name": "non-simulated mode keeps formation static during hard turns",
+    "ok": true,
+    "detail": "{\"physicsMode\":\"static\",\"physicsActive\":false,\"load\":18,\"dropped\":0,\"roll\":0}"
+  },
+  {
+    "name": "S18 combined effects stay within budget along the course",
+    "ok": true,
+    "detail": "{\"samples\":114,\"calls\":78,\"triangles\":68514,\"peakAt\":330,\"marks\":18,\"waves\":2}"
+  },
+  {
+    "name": "flat jump keeps rider and shows compression, rebound and textured chase view",
+    "ok": true,
+    "detail": "{\"jumped\":true,\"triggered\":true,\"load\":1,\"low\":2.0973937303782773,\"rebound\":2.3498518343075645,\"settled\":2.268166653724281,\"textured\":true,\"cameraHeight\":2.57,\"distance\":6.231909333333333}"
+  },
+  {
+    "name": "10 rounds memory stable",
+    "ok": true,
+    "detail": "heap 9.0 -> 9.6 MB (Δ0.6), geo 52->76, tex 2->2, roundsOk=true"
+  },
+  {
+    "name": "shop purchase & equip once",
+    "ok": true,
+    "detail": "coins 2958 -> 2838 -> 2838, owned=classic,indian"
+  },
+  {
+    "name": "return to level select",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "showcase vehicle visible at 390×844",
+    "ok": true,
+    "detail": "{\"x\":195.00000000000006,\"y\":421.99999999999994,\"width\":390,\"height\":844,\"covered\":false}"
+  },
+  {
+    "name": "station controls reachable within 30% height at 390×844",
+    "ok": true,
+    "detail": "{\"width\":390,\"height\":844,\"panelHeight\":116,\"panelTop\":720,\"reachable\":true,\"drawerClosed\":true,\"noOverflow\":true}"
+  },
+  {
+    "name": "station controls reachable within 30% height at 844×390",
+    "ok": true,
+    "detail": "{\"width\":844,\"height\":390,\"panelHeight\":74,\"panelTop\":308,\"reachable\":true,\"drawerClosed\":true,\"noOverflow\":true}"
+  },
+  {
+    "name": "mobile portrait touch layout",
+    "ok": true,
+    "detail": "{\"touchClass\":true,\"display\":\"flex\",\"btnW\":60,\"hornReachable\":true,\"barRight\":383,\"loadText\":\"5\",\"overflow\":true,\"state\":\"driving\"}"
+  },
+  {
+    "name": "S1 played from title through the finish using only player controls",
+    "ok": true,
+    "detail": "[{\"state\":\"results\",\"delivered\":5,\"remaining\":0,\"elapsed\":20.266666666666797,\"laneChanges\":7}]"
+  },
+  {
+    "name": "procedural tuktuk front wheel steers/spins with custom paint",
+    "ok": true,
+    "detail": "{\"hasChassis\":true,\"wheels\":true,\"spun\":true,\"steered\":true,\"repaint\":true}"
+  },
+  {
+    "name": "horn emits two rings as the visible cow hops with its collider",
+    "ok": true,
+    "detail": "{\"from\":2.9436502549797297,\"startX\":2.9436502549797297,\"midX\":3.570472412414132,\"renderX\":3.570472478866577,\"renderY\":0.5388208627700806,\"cowCount\":1,\"nudged\":1,\"waves\":2}"
+  },
+  {
+    "name": "zero GLB/WASM requests throughout full session",
+    "ok": true,
+    "detail": "count=0"
+  },
+  {
+    "name": "no console errors",
+    "ok": true,
+    "detail": ""
+  }
+]

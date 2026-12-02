@@ -40,7 +40,6 @@ function passBeside(session, obstacle) {
   session.x = obstacle.x + (passOnLeft ? -clearance : clearance);
   session.z = obstacle.z - (obstacle.l + session.vehicle.length) / 2 - 0.1;
   session.vx = 0;
-  session.prevVx = 0;
   session.track.entities = [obstacle];
 
   for (let i = 0; i < 60 && !obstacle.nearMissDone; i += 1) session.update(DT);
@@ -340,7 +339,9 @@ test('v3.3 主动喜剧喇叭：站台拦截、行驶中震偏神牛/吓退行�
   assert.equal(first.pedsCleared, 1);
   assert.equal(first.carsTaunted, 1);
   assert.equal(first.discoPulse, true);
-  assert.ok(cow.x > 1.0 && cow.state === 'startled', '神牛应被按喇叭震偏让道');
+  assert.equal(cow.x, 0.4, '神牛应从碰撞体当前位置启动侧跳');
+  assert.equal(cow.state, 'startled');
+  assert.equal(session.hornWaveTimer, 0.75);
   assert.equal(ped.state, 'flee', '横穿行人应被喇叭吓退');
   assert.ok(session.sim.gripOf('slot_t3_left_01') >= startGrip + 10, `迪斯科鸣笛应恢复抓握 +25% (实际 ${session.sim.gripOf('slot_t3_left_01')})`);
   assert.ok(stunts.includes('horn_cow'));
@@ -350,7 +351,13 @@ test('v3.3 主动喜剧喇叭：站台拦截、行驶中震偏神牛/吓退行�
   assert.equal(cdHit.ok, false);
   assert.equal(cdHit.reason, 'cooldown');
 
-  advance(session, 90); // 4.5s
+  advance(session, 3);
+  assert.ok(cow.x > 0.4 && cow.x < 1.75 && cow.hornHop > 0);
+  assert.equal(cow.hornHopDir, 1);
+  advance(session, 6);
+  assert.equal(cow.x, 1.75);
+  assert.equal(cow.hornHop, 0);
+  advance(session, 81); // 共 4.5s
   assert.equal(session.manualHornCd, 0);
   assert.equal(session.triggerManualHorn().ok, true, '冷却 4.5s 后可再次鸣笛');
 });

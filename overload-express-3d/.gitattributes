@@ -1,1 +1,4 @@
 *.glb binary
+# Preserve the original Windows QA bytes used for SHA-256 receipts.
+qa/v3.4-20261202/** -text whitespace=trailing-space,space-before-tab,cr-at-eol
+qa/street-style-20261202/** -text whitespace=trailing-space,space-before-tab,cr-at-eol
