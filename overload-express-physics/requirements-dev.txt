@@ -1,0 +1,2 @@
+# Optional browser acceptance tooling; production and npm test do not use it.
+playwright==1.64.1

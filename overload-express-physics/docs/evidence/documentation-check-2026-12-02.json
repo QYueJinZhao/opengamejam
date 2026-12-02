@@ -1,0 +1,102 @@
+{
+  "sourceCommit": "6e5418ff87dc56ff7331b4f10b8495ce8fb92bf2",
+  "verificationKind": "documentation-only",
+  "checkedAtUTC": "2026-12-01T21:23:39.860025+00:00",
+  "checks": {
+    "runtimeFingerprintsUnchanged": 13,
+    "markdownFiles": 13,
+    "localLinks": 83,
+    "codeFences": 28,
+    "catalogVerified": {
+      "gridFields": 4,
+      "parts": 5,
+      "partSpecificFields": 10,
+      "presets": 3,
+      "blocks": 7,
+      "tracks": 4
+    },
+    "profileFunctions": 4,
+    "profileSamples": 1770,
+    "modelExample": "Z 1",
+    "configurationExampleExit": 0,
+    "powershellSyntax": {
+      "errors": [],
+      "blocks": 8
+    },
+    "documentedCLIHelp": [
+      "deploy/deploy.py",
+      "http.server"
+    ],
+    "verifiedImages": 2,
+    "gitDiffCheckExit": 0,
+    "documentationBytes": 73327
+  },
+  "errors": [],
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 4004,
+      "sha256": "a20032b44d57dc8ed2aba0f0ace5762c9071359eaaee172b898cda0e00ebd314"
+    },
+    {
+      "path": "AGENTS.md",
+      "bytes": 1453,
+      "sha256": "11d050f48a8ebcfc62463f7ce86669e9b6b10a72b4f503dd772076db28e3deae"
+    },
+    {
+      "path": "docs/architecture.md",
+      "bytes": 8151,
+      "sha256": "261280bcd10a756f12d68546449f99280f5ae3610c6bde0393efe0c25ac85759"
+    },
+    {
+      "path": "docs/configuration.md",
+      "bytes": 7320,
+      "sha256": "4674a359ab8f4001f03367e9725a25bc0e71d0aa984a2978061a563240663c4f"
+    },
+    {
+      "path": "docs/deployment.md",
+      "bytes": 6358,
+      "sha256": "01d80a4ea97e8e9d67f865e3cff0657f0a8a901e02b3cd2e0a7f5b864144c28a"
+    },
+    {
+      "path": "docs/development.md",
+      "bytes": 5572,
+      "sha256": "7f8720eff348bd20182d4c40bface9a1c4070277ef188ff973f20eb43c8909bb"
+    },
+    {
+      "path": "docs/gameplay.md",
+      "bytes": 6018,
+      "sha256": "d99a67750f192c64640990bec70c3efd852451ea0f03520108001400c45dd380"
+    },
+    {
+      "path": "docs/index.md",
+      "bytes": 3171,
+      "sha256": "1c35db27f4f8789798c654f32b45f8f4da96c208b3c6c20ff0d6030f32337033"
+    },
+    {
+      "path": "docs/levels.md",
+      "bytes": 5318,
+      "sha256": "be54d08421d9095190436aa94345d71a83eb3e9a5f27336556d9cb3cc99c5bfc"
+    },
+    {
+      "path": "docs/maintenance.md",
+      "bytes": 5070,
+      "sha256": "963314329f0c9c9d4ac7097ba711db089d4cfea887ed4a1d0e29776634d9d249"
+    },
+    {
+      "path": "docs/physics.md",
+      "bytes": 8487,
+      "sha256": "abafa1f0359b6dd323fedc080a40e12f71ce1613d3ff7dd9c2db27232baa7dcd"
+    },
+    {
+      "path": "docs/presentation.md",
+      "bytes": 6635,
+      "sha256": "d90852c02480e26dd5f66c03fd2c6760559e11a5b001434d872d193e018ad36c"
+    },
+    {
+      "path": "docs/testing.md",
+      "bytes": 5770,
+      "sha256": "6852afdabfe4507feb411a453befb5b344e5d392d0146e42ffde2aeecf1aa2c0"
+    }
+  ]
+}

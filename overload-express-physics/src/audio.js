@@ -1,91 +1,77 @@
-// Lightweight procedural WebAudio synth: real wheel-RPM engine hum, rocket roar & material impacts.
-export class SoundFX {
-  constructor() {
-    this.ctx = null;
-    this.muted = false;
-    this.engOsc = null;
-    this.engGain = null;
-    this.rocketNoise = null;
-    this.rocketGain = null;
-    this.lastImpactAt = 0;
-  }
+import { GAME_CONFIG } from './config.js';
 
+export class SoundFX {
+  constructor({ config = GAME_CONFIG, environment = globalThis } = {}) {
+    this.tuning = config.audio; this.blocks = config.blocks; this.environment = environment;
+    this.ctx = null; this.muted = false; this.engOsc = null; this.engGain = null;
+    this.rocketNoise = null; this.rocketGain = null; this.lastImpactAt = 0;
+  }
   unlock() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return;
     }
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    this.ctx = new AC();
+    const AudioContext = this.environment.AudioContext || this.environment.webkitAudioContext;
+    if (!AudioContext) return;
+    this.ctx = new AudioContext();
+    const engine = this.tuning.engine, rocket = this.tuning.rocket;
+    const oscillator = this.ctx.createOscillator();
+    oscillator.type = engine.wave; oscillator.frequency.value = engine.initialFrequency;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = engine.filterType; filter.frequency.value = engine.initialFilter;
+    const gain = this.ctx.createGain(); gain.gain.value = 0;
+    oscillator.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination); oscillator.start();
+    this.engOsc = oscillator; this.engFilter = filter; this.engGain = gain;
 
-    // Continuous engine sawtooth -> lowpass -> gain
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.value = 55;
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 260;
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
-    osc.connect(lp); lp.connect(gain); gain.connect(this.ctx.destination);
-    osc.start();
-    this.engOsc = osc; this.engFilter = lp; this.engGain = gain;
-
-    // Continuous rocket noise -> bandpass -> gain
-    const buf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
+    const buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * rocket.noiseSeconds, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buf; noise.loop = true;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.6;
-    const rGain = this.ctx.createGain();
-    rGain.gain.value = 0;
-    noise.connect(bp); bp.connect(rGain); rGain.connect(this.ctx.destination);
-    noise.start();
-    this.rocketGain = rGain;
+    const noise = this.ctx.createBufferSource(); noise.buffer = buffer; noise.loop = true;
+    const band = this.ctx.createBiquadFilter();
+    band.type = rocket.filterType; band.frequency.value = rocket.filterFrequency; band.Q.value = rocket.filterQ;
+    const rocketGain = this.ctx.createGain(); rocketGain.gain.value = 0;
+    noise.connect(band); band.connect(rocketGain); rocketGain.connect(this.ctx.destination); noise.start();
+    this.rocketNoise = noise; this.rocketGain = rocketGain;
   }
-
   updateContinuous(running, wheelRpm, enginePitch, hasEngine, rocketFiring) {
     if (!this.ctx || !this.engGain) return;
-    const now = this.ctx.currentTime;
-    const engVol = !this.muted && running && hasEngine ? 0.045 + Math.min(0.055, wheelRpm * 0.09) : 0;
-    const freq = (46 + wheelRpm * 135) * enginePitch;
-    this.engOsc.frequency.setTargetAtTime(freq, now, 0.04);
-    this.engFilter.frequency.setTargetAtTime(220 + wheelRpm * 520, now, 0.05);
-    this.engGain.gain.setTargetAtTime(engVol, now, 0.05);
-    this.rocketGain.gain.setTargetAtTime(!this.muted && running && rocketFiring ? 0.14 : 0, now, 0.03);
+    const now = this.ctx.currentTime, engine = this.tuning.engine, rocket = this.tuning.rocket;
+    const volume = !this.muted && running && hasEngine ? engine.baseVolume + Math.min(engine.maxAddedVolume, wheelRpm * engine.rpmVolume) : 0;
+    this.engOsc.frequency.setTargetAtTime((engine.baseFrequency + wheelRpm * engine.rpmFrequency) * enginePitch, now, engine.frequencySmooth);
+    this.engFilter.frequency.setTargetAtTime(engine.filterBase + wheelRpm * engine.filterRpm, now, engine.filterSmooth);
+    this.engGain.gain.setTargetAtTime(volume, now, engine.volumeSmooth);
+    this.rocketGain.gain.setTargetAtTime(!this.muted && running && rocketFiring ? rocket.volume : 0, now, rocket.volumeSmooth);
   }
-
-  tone(freq, dur = 0.09, type = 'triangle', vol = 0.12, endFreq = freq * 0.6) {
-    if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, now);
-    o.frequency.exponentialRampToValueAtTime(Math.max(25, endFreq), now + dur);
-    g.gain.setValueAtTime(vol, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    o.connect(g); g.connect(this.ctx.destination);
-    o.start(now); o.stop(now + dur + 0.01);
+  tone(frequency, duration = this.tuning.tone.duration, wave = this.tuning.tone.wave, volume = this.tuning.tone.volume, endFrequency = frequency * this.tuning.tone.endScale) {
+    if (this.muted || !this.ctx || volume <= 0) return;
+    const now = this.ctx.currentTime, tuning = this.tuning.tone;
+    const oscillator = this.ctx.createOscillator(), gain = this.ctx.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(tuning.minFrequency, endFrequency), now + duration);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(tuning.endVolume, now + duration);
+    oscillator.connect(gain); gain.connect(this.ctx.destination);
+    oscillator.start(now); oscillator.stop(now + duration + tuning.stopTail);
   }
-
-  impact(strength = 4, kind = 'frame') {
+  impact(strength = this.tuning.impact.defaultStrength, kind = 'frame') {
     if (this.muted || !this.ctx) return;
-    const now = performance.now();
-    if (now - this.lastImpactAt < 55) return;
+    const now = this.environment.performance.now(), tuning = this.tuning.impact;
+    if (now - this.lastImpactAt < tuning.intervalMs) return;
     this.lastImpactAt = now;
-    const vol = Math.min(0.16, 0.03 + strength * 0.014);
-    if (kind === 'fridge') this.tone(240, 0.12, 'square', vol, 95);
-    else if (kind === 'ball') this.tone(180, 0.11, 'sine', vol, 260);
-    else if (kind === 'cake') this.tone(320, 0.14, 'sawtooth', vol, 85);
-    else this.tone(135, 0.08, 'triangle', vol, 55);
+    const volume = Math.min(tuning.maxVolume, tuning.baseVolume + strength * tuning.strengthVolume);
+    if (Object.prototype.hasOwnProperty.call(this.blocks, kind)) {
+      const sound = this.tuning.blockImpact;
+      this.tone(sound.frequency, sound.duration, sound.wave, volume * sound.volume, sound.endFrequency);
+      this.tone(sound.clickFrequency, sound.clickDuration, sound.clickWave, volume * sound.clickVolume, sound.clickEndFrequency);
+    } else this.tone(tuning.frequency, tuning.duration, tuning.wave, volume, tuning.endFrequency);
   }
-
-  weldSnap() { this.tone(520, 0.13, 'sawtooth', 0.16, 120); }
-  crateSmash() { this.tone(210, 0.11, 'square', 0.14, 70); }
-  place() { this.tone(420, 0.06, 'sine', 0.09, 580); }
-  chime() { this.tone(587, 0.16, 'triangle', 0.13, 880); }
+  playEffect(name) {
+    const sound = this.tuning.effects[name];
+    this.tone(sound.frequency, sound.duration, sound.wave, sound.volume, sound.endFrequency);
+  }
+  weldSnap() { this.playEffect('weldSnap'); }
+  crateSmash() { this.playEffect('crateSmash'); }
+  place() { this.playEffect('place'); }
+  chime() { this.playEffect('chime'); }
 }

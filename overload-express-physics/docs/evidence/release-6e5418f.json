@@ -1,0 +1,83 @@
+{
+  "sourceCommit": "6e5418ff87dc56ff7331b4f10b8495ce8fb92bf2",
+  "releaseId": "physics-20261201T204928Z-6e5418ff87dc",
+  "publicUrl": "http://82.157.43.206/overload-express-physics/",
+  "verifiedAtUTC": "2026-12-01T20:53:44.866574+00:00",
+  "verifiedAtAsiaShanghai": "2026-12-02T04:53:44.866574+08:00",
+  "artifacts": [
+    {
+      "file": "index.html",
+      "bytes": 704,
+      "status": 200,
+      "sha256": "7e47be234408c5b915753a1652f2a5baaa4e9d29991289fed48ad0f9af017ca3"
+    },
+    {
+      "file": "game.bundle.js",
+      "bytes": 133715,
+      "status": 200,
+      "sha256": "2dd7f838d61030e5c3bd59f582dac2e9017c59139e2e5a856e161fa15e51095b"
+    }
+  ],
+  "runtimeSourceFingerprints": {
+    "build.mjs": "b8b1859ff755844d2e9754875a1a07dcc54d0310f92fd7a89712ba3ccc6d45e8",
+    "index.html": "2599121138ca11f1f3eeac1e1c63d6dc60adfbbf48abff588b2222408ffa0b06",
+    "package.json": "ef5f6821d64fa10b486e1f65733c59f79593ce8520d6559dafd2a60acefb6283",
+    "package-lock.json": "e3dc020a10cb1eea1206e7b8571f6f7ff86f6097e54527cc95109c994e8d921f",
+    "src/audio.js": "f383b18dcc132420d4ae46fac1307bbc7a8c795f7f85c3857313ef996681ea31",
+    "src/config.js": "5101d522b6381dcd128deb6e4505d9cb20fe1ae5e2eeb8c0ee9fd4442a2bec65",
+    "src/main.js": "a551d6257ded1990a97e22216d60c90cd7632908a751f318b5f1330125cc3fba",
+    "src/physics_world.js": "bceb76e6c143bf39fd138727bd9a5aafa54987441ee264d4421ada6f78bc34e5",
+    "src/renderer.js": "91121a021ca79659888dfc28e45a41eced5fb6170905cf78f6de1e38fa3f0d92",
+    "tests/deploy_readiness.py": "537f39c36dd899c59149a6136ca5e06a9785e2d079e9a78a0f20fba24e99d3de",
+    "tests/physics.test.mjs": "9ade08f53e900e2d5e69eddbec8259190aba031b027c2120a0c1371771fc954f",
+    "deploy/deploy.py": "88febe2b87866a7385b40147ad49582b8dde6a67912598a69d4f3881a8ac323d",
+    "deploy/remote-deploy.json": "59a62217dda69a9bb1e4a44dfd9a9d0371f69b869930c716de69ef8bd1ee2122"
+  },
+  "verification": {
+    "physicsTests": 7,
+    "deploymentTests": 2,
+    "browserChecks": [
+      "compiled Tetromino UI boots and blocks departure below the cargo quota",
+      "R rotates the current compound preview by a quarter turn and Q reverses it",
+      "Hold works from both keyboard and the visible slot without losing the current shape",
+      "three compound cargo bodies enable departure and only two bindings are available",
+      "cargo-loaded driving advances and releasing S emits the real spring rebound feedback",
+      "retry restores the departed queue and Hold; clearing cargo prevents old inventory returning",
+      "editing the articulated rig clears old bindings and refunds capacity for two new ones",
+      "all four track entries render and the last rocket rig responds to Shift with valid audio",
+      "touch places three queued blocks and departs after meeting the quota"
+    ],
+    "browserPageErrors": [],
+    "browserExternalRequests": [],
+    "ownedServerClosed": true,
+    "springPop": true,
+    "audio": {
+      "states": [
+        "running"
+      ],
+      "engine": true,
+      "rocket": true,
+      "finite": true
+    }
+  },
+  "images": [
+    {
+      "path": "assets/cargo-packing.png",
+      "sha256": "f1236e2e6a170fc838a177cefb25f67b41eaea4fdc444f15078c30306d2fac72",
+      "bytes": 73876,
+      "sourceImage": "packed-and-tethered.png"
+    },
+    {
+      "path": "assets/vehicle-editor.png",
+      "sha256": "fce64fc40471f13b5119376cabd892a07760a7e6e869da6306acdfc408bf38f2",
+      "bytes": 81856,
+      "sourceImage": "hinged-builder.png"
+    }
+  ],
+  "scopeNotes": [
+    "Historical evidence for source commit 6e5418f; not a new run for documentation edits",
+    "Browser automation ran in a task-local script and is not a repository test entry",
+    "No complete natural-play clear of every track or full touch-only driving is claimed",
+    "Audio routing was inspected; subjective listening was not assessed"
+  ]
+}

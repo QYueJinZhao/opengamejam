@@ -1,0 +1,855 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_WITH_SCOPE_LIMITS",
+  "checkedAtUTC": "2026-12-01T22:53:07.055640+00:00",
+  "task": "overload-express-physics 分类配置与对象组合重构，基于当前四关设计文档验收",
+  "project": "C:\\Users\\ASUS\\.codex\\worktrees\\poki-landing-control\\opengamejam\\overload-express-physics",
+  "baseCommit": "6e5418ff87dc56ff7331b4f10b8495ce8fb92bf2",
+  "branch": "codex/overload-express-physics",
+  "workingTreeModified": true,
+  "committedThisTask": false,
+  "pushedThisTask": false,
+  "productionPublished": false,
+  "authority": [
+    "docs/gameplay.md",
+    "docs/physics.md",
+    "docs/levels.md",
+    "docs/presentation.md",
+    "docs/testing.md"
+  ],
+  "baseline": {
+    "description": "已包含七项修复和项目文档的任务开始工作树，不是原始 HEAD 的未修复模型",
+    "protectedSnapshot": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\baseline",
+    "originalFiles": {
+      "src/audio.js": "5a818778320146bec61a92dab513c2bd82ca2dfd68a49f39b39981dfa780216d",
+      "src/config.js": "463ebd6559c5945063c540f8404108e12532423dcfb558bd77a8e8bd4541b541",
+      "src/main.js": "7a5d1ea88906ec558fbf11dfa7b521a099537ee6ec826bedf3404a106a7fd91b",
+      "src/physics_world.js": "11d91f97e879f103ebccc5b6cef44a4654097340685575725d9f4c966b96cce8",
+      "src/renderer.js": "b66e3287beb7b3d15b42af95cfbdd87769f628479a4628a8f178f8f29f7df97f",
+      "tests/deploy_readiness.py": "537f39c36dd899c59149a6136ca5e06a9785e2d079e9a78a0f20fba24e99d3de",
+      "tests/physics.test.mjs": "646069d10df9aac76e1d5f688fcd6c58baf17fb7005d7e2ce784164875dc5ded",
+      "docs/architecture.md": "c64baa63b370d8cfb9113acc155cb9e7ef70e1a6532a092b0b7ff59cb48c4eb1",
+      "docs/configuration.md": "f4dc2b18d78f338a21976c9e8ff6ef3abfa0ba085c969e55dce7b49133f8a163",
+      "docs/deployment.md": "01d80a4ea97e8e9d67f865e3cff0657f0a8a901e02b3cd2e0a7f5b864144c28a",
+      "docs/development.md": "075edebac8fbcaeaccfd5b6ed4557f7ab6fe434b81b2870af8ea019bde997aa2",
+      "docs/gameplay.md": "501739bd137030dc56b7341bc9dae91cd49ce31bbae92277fbb81c84bf2ba77e",
+      "docs/index.md": "cb92d765c21c8be0368e5df8ff9bd875742852f6fa1777fa716caf320ec18727",
+      "docs/levels.md": "6ddca55587c1a2b53658bee2ffe7741677c601197cc1dce91b26bc9afbe5f6c4",
+      "docs/maintenance.md": "a51ca234ba5de31d1a8f35a6cd60ec39c617a6a71c40a36bd9c58787aaa1fdc1",
+      "docs/physics.md": "31b32cce5096e6500ac30fd52c8beb9013ba45014d80a3ae4877f60c8c699be8",
+      "docs/presentation.md": "2c84c170b2fa336243e67c0167af38e5b40fcbd2dfebea48bdae96488e6fe298",
+      "docs/testing.md": "663a9b5e577973b9c2185f365f867de98f055dde96180eefe0ce33d5c9278258",
+      "docs/assets/blocked-placement.png": "4b327a354bfe3ebcf4b266f3b94db4aa1467873e59b67a1d199414db68388e34",
+      "docs/assets/cargo-packing.png": "f1236e2e6a170fc838a177cefb25f67b41eaea4fdc444f15078c30306d2fac72",
+      "docs/assets/charge-indicator.png": "3502818d43e9af9c749b79d2fc198476c01bd1be4dd276973c11c6fd6a090030",
+      "docs/assets/vehicle-editor.png": "fce64fc40471f13b5119376cabd892a07760a7e6e869da6306acdfc408bf38f2",
+      "docs/evidence/documentation-check-2026-12-02.json": "01890121db3b6f5ac530a3dd0564d2211b31ba87d4a6357b18db83b7fe14472a",
+      "docs/evidence/release-6e5418f.json": "7caa8915b85b7f6affdeb1135255f5f689f2f1424eb35ac9ba9e59727e7787d5",
+      "docs/evidence/seven-fixes-2026-12-02.json": "4eb266a836551c7a0e5363d0a22b50ece2e7c4cdf88a1b98077cbd4a304da8a7",
+      "README.md": "e18c2d70ef776a3329130555cbff56435b7047b044192059e698122a57abcfb0",
+      "AGENTS.md": "11d050f48a8ebcfc62463f7ce86669e9b6b10a72b4f503dd772076db28e3deae",
+      "package.json": "ef5f6821d64fa10b486e1f65733c59f79593ce8520d6559dafd2a60acefb6283",
+      "package-lock.json": "e3dc020a10cb1eea1206e7b8571f6f7ff86f6097e54527cc95109c994e8d921f",
+      "build.mjs": "b8b1859ff755844d2e9754875a1a07dcc54d0310f92fd7a89712ba3ccc6d45e8"
+    },
+    "snapshotFiles": 26,
+    "baselineModel": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\baseline-world.mjs",
+      "bytes": 284429,
+      "sha256": "cf8c39471fbc6f5333dee0d222d0a47b4d0ffa5a33f49f5e7ec5ffb2e85c07c4"
+    },
+    "governanceRollback": {
+      "type": "GOVERNANCE_ROLLBACK",
+      "prior": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\baseline\\AGENTS.md",
+      "sha256": "11d050f48a8ebcfc62463f7ce86669e9b6b10a72b4f503dd772076db28e3deae",
+      "exactDiff": {
+        "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\AGENTS.refactor.diff",
+        "bytes": 3126,
+        "sha256": "0ea02b1ab258a9d3cec1ea6630bb907d9a1ad8b3a9c2dd3abf6a0dc396f366b0"
+      }
+    }
+  },
+  "implemented": {
+    "configuration": [
+      "分类 ES modules 和兼容配置出口",
+      "GAME_CONFIG 深只读",
+      "createGameConfig 独立覆盖",
+      "普通对象递归合并/数组整体替换",
+      "有限数/关键范围/引用/稀疏数组/plain-data 校验",
+      "显示、音频和按键配置由实际消费者使用"
+    ],
+    "objects": [
+      "PhysicsWorld/Renderer 门面",
+      "Terrain/VehicleAssembly/CargoHold/RunSession 组合",
+      "BodyFactory 刚体工厂",
+      "CargoInventory/ElasticTether/ContactTracker 独立状态",
+      "DeliveryRules 与 rulesFactory 扩展入口",
+      "GameApplication/InputController/FeedbackPresenter",
+      "CameraRig/SceneRenderer/HudRenderer/EffectLayer"
+    ],
+    "preserved": "5 零件、3 预设、7 方块、4 关及默认有效物理行为",
+    "staticSlabRestitution": "旧构造参数 0.05 被 Matter static 重置为 0；现在显式配置为 0 并在初始化后应用，覆盖值实际生效",
+    "runtimeSourceFileCount": 32,
+    "newRuntimeDependencies": false
+  },
+  "verification": {
+    "npmTest": {
+      "command": "npm test",
+      "exitCode": 0,
+      "node": {
+        "passed": 40,
+        "failed": 0,
+        "skipped": 0
+      },
+      "pythonDeploy": {
+        "passed": 2,
+        "failed": 0
+      },
+      "log": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\verified-test.log"
+    },
+    "build": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "totalBytes": 172322,
+      "sizeBudgetBytes": 358400,
+      "files": {
+        "game.bundle.js": {
+          "bytes": 171618,
+          "sha256": "4741648b428d63562289f44f67dd62902b74990c0d87d2ae17bb723d7bea51eb"
+        },
+        "index.html": {
+          "bytes": 704,
+          "sha256": "7e47be234408c5b915753a1652f2a5baaa4e9d29991289fed48ad0f9af017ca3"
+        }
+      },
+      "productionFixtureExcluded": true,
+      "formatOnlyFollowup": "audio.js/main.js/renderer.js 删除文件尾空行后重建，两个制品 SHA-256 与浏览器已验收候选完全一致"
+    },
+    "browser": {
+      "command": "npm run test:browser -- --out <task>/browser-verified",
+      "exitCode": 0,
+      "reportPath": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\browser-verified\\result.json",
+      "reportFingerprint": {
+        "bytes": 2799,
+        "sha256": "b2a959576c7bf5fc32a7dbbe7899ddb174dfa1153f73b11b0b20e01f73b6f28f"
+      },
+      "result": {
+        "checks": [
+          "keyboard Hold and clockwise/counterclockwise rotation update the visible compound",
+          "overlapping frame placement is red, rejected, and cannot unlock departure",
+          "safe compound loading departs, S fills the visible gauge, release shows rebound, running CoM stays faint",
+          "retry restores the visible Hold and next block after a Hold-modified departure",
+          "editing the articulated frame refunds and reuses both visible tether allowances",
+          "all four entries render; engine and rocket audio routes remain running and finite",
+          "seven Tetromino collision sounds render audible finite short transients and decay to silence",
+          "zero-valued audio configuration produces exact silence",
+          "injected keys, labels, wheel geometry, HUD drawing/hitboxes and application stop/restart work together",
+          "touch safely places three separated blocks and departs"
+        ],
+        "errors": [],
+        "externalRequests": [],
+        "ownedServerClosed": true,
+        "browserAudio": {
+          "states": [
+            "running"
+          ],
+          "finite": true,
+          "engine": true,
+          "rocket": true
+        },
+        "offlineImpacts": [
+          {
+            "kind": "I",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "O",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "T",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "L",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "J",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "S",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "Z",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "frame",
+            "peak": 0.10172328352928162,
+            "rms": 0.019082849546331725,
+            "tail": 0
+          }
+        ],
+        "mutedImpactPeak": 0,
+        "artifacts": {
+          "game.bundle.js": {
+            "bytes": 171618,
+            "sha256": "4741648b428d63562289f44f67dd62902b74990c0d87d2ae17bb723d7bea51eb"
+          },
+          "index.html": {
+            "bytes": 704,
+            "sha256": "7e47be234408c5b915753a1652f2a5baaa4e9d29991289fed48ad0f9af017ca3"
+          }
+        },
+        "images": [
+          {
+            "path": "blocked-placement.png",
+            "bytes": 72303,
+            "sha256": "da70793ad51f91feaa01d5f28394042360d65aa0cd1f67ce1adcdab93d3fa2ef"
+          },
+          {
+            "path": "charge-indicator.png",
+            "bytes": 65085,
+            "sha256": "6036381a35f03198a08bc6ec2066c73942bdc88e65752223bb67b7ff3c700c05"
+          }
+        ]
+      },
+      "images": [
+        {
+          "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\browser-verified\\images\\blocked-placement.png",
+          "bytes": 72303,
+          "sha256": "da70793ad51f91feaa01d5f28394042360d65aa0cd1f67ce1adcdab93d3fa2ef",
+          "viewedAtOriginalSize": true
+        },
+        {
+          "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\browser-verified\\images\\charge-indicator.png",
+          "bytes": 65085,
+          "sha256": "6036381a35f03198a08bc6ec2066c73942bdc88e65752223bb67b7ff3c700c05",
+          "viewedAtOriginalSize": true
+        }
+      ],
+      "ownership": {
+        "pid": 40704,
+        "origin": "http://127.0.0.1:54578",
+        "processExited": true,
+        "serviceClosed": true
+      }
+    },
+    "differential": {
+      "command": "node <task>/compare-worlds.mjs",
+      "exitCode": 0,
+      "result": {
+        "passed": true,
+        "tracks": [
+          {
+            "track": 1,
+            "frames": 240,
+            "retry": true,
+            "clear": true
+          },
+          {
+            "track": 2,
+            "frames": 240,
+            "retry": true,
+            "clear": true
+          },
+          {
+            "track": 3,
+            "frames": 240,
+            "retry": true,
+            "clear": true
+          },
+          {
+            "track": 4,
+            "frames": 240,
+            "retry": true,
+            "clear": true
+          }
+        ],
+        "numericComparisons": 4209,
+        "maxAbsoluteDifference": 0,
+        "tolerance": 1e-08
+      },
+      "script": {
+        "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\compare-worlds.mjs",
+        "bytes": 2836,
+        "sha256": "d2e43a254b13a667b7feba862cbbffe6b6eeeaf57776e0348345908608988099"
+      }
+    },
+    "documentation": {
+      "command": "python <task>/audit-docs.py <project>",
+      "exitCode": 0,
+      "checks": {
+        "protectedBaselineSnapshots": 26,
+        "noNewRuntimeDependencies": true,
+        "markdownFiles": 14,
+        "localLinks": 143,
+        "codeFences": 32,
+        "catalogVerified": {
+          "gridFields": 4,
+          "parts": 5,
+          "partSpecificFields": 10,
+          "presets": 3,
+          "blocks": 7,
+          "tracks": 4
+        },
+        "profileFunctions": 4,
+        "profileSamples": 1770,
+        "nodeExamples": [
+          "Z 1",
+          "0"
+        ],
+        "configurationExampleExit": 0,
+        "powershellSyntax": {
+          "errors": [],
+          "blocks": 11
+        },
+        "documentedCLIHelp": [
+          "deploy/deploy.py",
+          "http.server"
+        ],
+        "verifiedImages": 2,
+        "productionFixtureExcluded": true,
+        "runtimeSourceFiles": 32,
+        "productionFiles": [
+          "game.bundle.js",
+          "index.html"
+        ],
+        "gitDiffCheckExit": 0,
+        "documentationBytes": 93741
+      },
+      "errors": [],
+      "report": {
+        "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\documentation-audit.json",
+        "bytes": 3298,
+        "sha256": "0862d8a8a0c741e38347d7b0f3e148a3c1cc0e2021ad00c594952842844c7aeb"
+      }
+    }
+  },
+  "independentReview": {
+    "mode": "单个只读 reviewer，两个单文件委派顺序执行；无实现子 Agent",
+    "requests": 2,
+    "completed": 2,
+    "timedOut": 0,
+    "findings": 4,
+    "resolved": 4,
+    "rejected": 0,
+    "reviewedVersions": [
+      {
+        "path": "src/config/validation.js",
+        "lines": 142,
+        "sha256": "65257bb39fec02a4e8966becb93cd6254258c91f43babb5f3574622883f266c3"
+      },
+      {
+        "path": "src/app/game_application.js",
+        "lines": 141,
+        "sha256": "ff4a92de15b1f4280e653105606044553e05b3c940d9fafc2092918554ad55a1"
+      }
+    ],
+    "resolutions": [
+      {
+        "priority": "P2",
+        "finding": "稀疏数组跳过逐项校验",
+        "fix": "在克隆和校验阶段逐个自有索引检查，红到绿回归"
+      },
+      {
+        "priority": "P2",
+        "finding": "保留 class/浅冻结对象导致调用方被冻结或可变数据共享",
+        "fix": "拒绝非 plain 数据，克隆后冻结自己的对象，红到绿回归"
+      },
+      {
+        "priority": "P2",
+        "finding": "帧内 stop 后旧帧重新打开连续声音",
+        "fix": "每个可重入端口返回后检查 generation，红到绿回归"
+      },
+      {
+        "priority": "P2",
+        "finding": "帧内 stop/start 产生双 RAF 链",
+        "fix": "启动代次及旧帧失效，红到绿回归"
+      }
+    ],
+    "secondPassPerformed": false,
+    "finalFixVerification": "主 Agent 复现与回归测试；未把原审核 SHA 声称为最终版审核"
+  },
+  "runtimeSourceFingerprints": {
+    "src/app/feedback_presenter.js": {
+      "bytes": 1349,
+      "sha256": "6663b6e5b33cb8d93741c8370d1da051dfb04d1517696b99a87d65f2da999b01"
+    },
+    "src/app/game_application.js": {
+      "bytes": 7625,
+      "sha256": "518c8cfbc9d5fe89c2240904ebe73f92d2a90763569547dc23b01dfef946c94e"
+    },
+    "src/app/input_controller.js": {
+      "bytes": 2012,
+      "sha256": "de13f088ef76becb736bd95583558936ce7bb8d532cfdf3285404e3bd9dfeb44"
+    },
+    "src/audio.js": {
+      "bytes": 4936,
+      "sha256": "2d230f30f23bc1c2b386b47f8861c5890ae0464916b9095791d6df569315cbd7"
+    },
+    "src/config/audio.js": {
+      "bytes": 1400,
+      "sha256": "9e2c8899fab091352544a3dd524da02d0d65e85e78518b255df58e0a3c87750a"
+    },
+    "src/config/catalog.js": {
+      "bytes": 2671,
+      "sha256": "709dd426fe9b6337acbb4afbd33a046c416b76be68fb859759f3d868239b1224"
+    },
+    "src/config/controls.js": {
+      "bytes": 451,
+      "sha256": "7694f009aaa0a53975078ac3855ef0e4f73b927453b2fc6fe10bacbc6f4f8460"
+    },
+    "src/config/index.js": {
+      "bytes": 1225,
+      "sha256": "ecdd35b0d5b7d9e47eb4f8958b7c3a3fa7d7f541f6711e9cca293ed830597c50"
+    },
+    "src/config/physics.js": {
+      "bytes": 3259,
+      "sha256": "1c155736ae2a7ccf78d4347fe7598b457b885c1b66d3166bb0f53dd0efdd5567"
+    },
+    "src/config/presentation.js": {
+      "bytes": 5035,
+      "sha256": "0ebe4008ff93041891c9f3197a67dc2e2fda67411cb26d062ee08c207aa49faf"
+    },
+    "src/config/presets.js": {
+      "bytes": 1401,
+      "sha256": "53889e5c99642938f06f49b6f6383a38f0cb2017b0baa4605d1dd37092530390"
+    },
+    "src/config/tracks.js": {
+      "bytes": 2773,
+      "sha256": "6933a87d2bdfe3ec85d29307c2322cad0cafb1b6c6a37d551f691af118d7d27e"
+    },
+    "src/config/validation.js": {
+      "bytes": 11013,
+      "sha256": "2bf842cca66c26448b307f6f9e118dd42e4ed7b2e125c0f4f7ca62649c26b6dd"
+    },
+    "src/config.js": {
+      "bytes": 125,
+      "sha256": "28971ce7354ddb87794dd7d76e448f30a1efe48059ed92877794ce6c14249f41"
+    },
+    "src/core/event_queue.js": {
+      "bytes": 222,
+      "sha256": "40e42ee5925ba3d9c7941b83e806aad91b948224b557e2638911c29611c9773b"
+    },
+    "src/core/key_bindings.js": {
+      "bytes": 413,
+      "sha256": "29de9aa7dbd5ae7659592aaba5ec01b979c757d9c4abe35d1652c4fb51993cfd"
+    },
+    "src/game/cargo_inventory.js": {
+      "bytes": 1175,
+      "sha256": "94f73e1033dfa578838f2c75524b877f44e4c6ff53e32afba726e48732f7a3bd"
+    },
+    "src/game/delivery_rules.js": {
+      "bytes": 1301,
+      "sha256": "4b57e07379cec5a69f5f74c4fa924ecbd6737b36f611750a0cfbd9c449bd5e83"
+    },
+    "src/game/run_session.js": {
+      "bytes": 4795,
+      "sha256": "eb5ab86c740ab3763b200a1234958b64a449998f64bc649f05bc0edad282ecbe"
+    },
+    "src/main.js": {
+      "bytes": 174,
+      "sha256": "d1751288d4e3b637bb3b694e6f0c30fa5f6e06ace9949f8e16dcfd0c60d56c0b"
+    },
+    "src/physics/body_factory.js": {
+      "bytes": 3649,
+      "sha256": "1c503890dae5ccc59a5a929fe6752fe8251453bda9782bb411977e4ef41cfe18"
+    },
+    "src/physics/cargo_hold.js": {
+      "bytes": 3802,
+      "sha256": "daa8fb42ad99f1b086f30dd7db4b8b11c94d36869042eda9a17b2e8cf78f0948"
+    },
+    "src/physics/contact_tracker.js": {
+      "bytes": 2746,
+      "sha256": "69b48974e210f45540dec96579d62bf51d74acf9b77b374cb0fb3a9cfd2193ef"
+    },
+    "src/physics/elastic_tether.js": {
+      "bytes": 1147,
+      "sha256": "7ccc90eff02960c95de17d869c4aec17505dbc0e515537269adf165ac4eae0ce"
+    },
+    "src/physics/terrain.js": {
+      "bytes": 7074,
+      "sha256": "2a55bf0a37d529f7685ff89a6e017d850019ef1648a1689e93d755e4149bf3fa"
+    },
+    "src/physics/vehicle.js": {
+      "bytes": 11512,
+      "sha256": "f16ba8cca39e372ff4b5514e78891fdeafa1fb708f8594f768359169ffac23e7"
+    },
+    "src/physics_world.js": {
+      "bytes": 9180,
+      "sha256": "586f059273cba67836a7c71dc357bcc117796d4a89ecb754c385882ef4fa1798"
+    },
+    "src/renderer.js": {
+      "bytes": 2442,
+      "sha256": "45a9df25ca9c5e29c9fef91300de5e2180025e4fa020e5c7f334f79d559bf4cc"
+    },
+    "src/view/camera.js": {
+      "bytes": 1297,
+      "sha256": "963f3feef05b751f2484891979f7348284c8b6044d55850b4f3865b643f49e2d"
+    },
+    "src/view/effect_layer.js": {
+      "bytes": 1945,
+      "sha256": "f06735ea201a3d087949efe3dfdff41603757c9ee917de07bc36dd9124106e06"
+    },
+    "src/view/hud_renderer.js": {
+      "bytes": 10840,
+      "sha256": "d73ce9dd7ddccd03f5731a832e9e1d8d3120b2c5b0767eae70ef58a62b9c8c3d"
+    },
+    "src/view/scene_renderer.js": {
+      "bytes": 21148,
+      "sha256": "377c3eaa85f9b10f7b5e8f0e6110b1fe69d380d14d86833c5b82e5760ad35c6a"
+    }
+  },
+  "testBuildToolFingerprints": {
+    "package.json": {
+      "bytes": 433,
+      "sha256": "925cc92bd533039630453324b23f7d11d3dc6a2f8a703f4437455fa3fdc460a3"
+    },
+    "package-lock.json": {
+      "bytes": 14289,
+      "sha256": "e3dc020a10cb1eea1206e7b8571f6f7ff86f6097e54527cc95109c994e8d921f"
+    },
+    "build.mjs": {
+      "bytes": 756,
+      "sha256": "b8b1859ff755844d2e9754875a1a07dcc54d0310f92fd7a89712ba3ccc6d45e8"
+    },
+    "index.html": {
+      "bytes": 715,
+      "sha256": "2599121138ca11f1f3eeac1e1c63d6dc60adfbbf48abff588b2222408ffa0b06"
+    },
+    "requirements-dev.txt": {
+      "bytes": 97,
+      "sha256": "75821638f43f1a2f42b09cc499feccb262b0bc2c07be7f4333c9e6fcaa0b573e"
+    },
+    "tests/application.test.mjs": {
+      "bytes": 4378,
+      "sha256": "901291e39020ec42afe89e0e0dc7c850811d514919459521193f168848bfede0"
+    },
+    "tests/config.test.mjs": {
+      "bytes": 4718,
+      "sha256": "66d52623fe7c594837425aa9194e8db00574798bcece2c49362abf2834b238db"
+    },
+    "tests/contracts.test.mjs": {
+      "bytes": 5522,
+      "sha256": "cff9870860e9e277af534e2c6ff742c68c5062082ab95873c07dfa53d381ebdd"
+    },
+    "tests/input.test.mjs": {
+      "bytes": 2064,
+      "sha256": "8cfc815b3b8480cfb5c276f621e7968561b9df39cc67ae70e73bd5153d9091ba"
+    },
+    "tests/physics.test.mjs": {
+      "bytes": 10677,
+      "sha256": "646069d10df9aac76e1d5f688fcd6c58baf17fb7005d7e2ce784164875dc5ded"
+    },
+    "tests/deploy_readiness.py": {
+      "bytes": 3565,
+      "sha256": "537f39c36dd899c59149a6136ca5e06a9785e2d079e9a78a0f20fba24e99d3de"
+    },
+    "scripts/browser_fixture.mjs": {
+      "bytes": 580,
+      "sha256": "daa59202e5f6993b1c64445e7ff17726832470eef34fbbdc78ec4739464a173f"
+    },
+    "scripts/browser_acceptance.py": {
+      "bytes": 14270,
+      "sha256": "69a63e91c8caa040418c0f8ae6f798ec0ba0b36ebbef56aa75b53f9ccc0873b9"
+    },
+    "deploy/deploy.py": {
+      "bytes": 11993,
+      "sha256": "88febe2b87866a7385b40147ad49582b8dde6a67912598a69d4f3881a8ac323d"
+    }
+  },
+  "documentationFingerprints": {
+    "README.md": {
+      "bytes": 4756,
+      "sha256": "d1897c118398d2627e491956395021b7815bfdbc729d9505d164df947ac29efc"
+    },
+    "AGENTS.md": {
+      "bytes": 1617,
+      "sha256": "c47f27cf9158e877d647ae5169b88cec85672ec7af4f0ca63803aa36be98e146"
+    },
+    "docs/architecture.md": {
+      "bytes": 10462,
+      "sha256": "1911cba290bb4dec03940dadb1b3968195ed901b2f22f707085e7ed2c3947fac"
+    },
+    "docs/configuration.md": {
+      "bytes": 11937,
+      "sha256": "e8a2f920c5abf1a474fc6a41d886ea699cf274c3c4d0d3c88c8a104a81d52b5f"
+    },
+    "docs/deployment.md": {
+      "bytes": 6352,
+      "sha256": "ddd2918666dcae36d0396bafb3d96bc0dbcf314fcb820141002b6e4f96ab7c99"
+    },
+    "docs/development.md": {
+      "bytes": 5630,
+      "sha256": "eb991c696b49d997f4be8e509bb69f96939d81b7c2b2b93054eb7eaa8fd55bc8"
+    },
+    "docs/gameplay.md": {
+      "bytes": 6961,
+      "sha256": "e7c06ede050e7c324358a7cc15a28ed54bcdb9fcb93fdfb11f52c4d4b39b1b23"
+    },
+    "docs/index.md": {
+      "bytes": 3677,
+      "sha256": "8cad6d41b2d0571a373e23c93ed8d7206f1d0ae8d569778d3932a5b519c7dc93"
+    },
+    "docs/levels.md": {
+      "bytes": 5445,
+      "sha256": "6ddca55587c1a2b53658bee2ffe7741677c601197cc1dce91b26bc9afbe5f6c4"
+    },
+    "docs/maintenance.md": {
+      "bytes": 6295,
+      "sha256": "d6a2981f76bbb821ef8c3512b47b5659d7d64c04955199938f36732266dc5fc7"
+    },
+    "docs/physics.md": {
+      "bytes": 10227,
+      "sha256": "66b23eb695a18d57c30023f31111682c40ea447e0c7f7b90ccce1be7811dc1ee"
+    },
+    "docs/presentation.md": {
+      "bytes": 8551,
+      "sha256": "4cabc4a6b8fc1d9b2b1c7d168142347cf9bf306e11123c5513b567c5d79d05e6"
+    },
+    "docs/refactoring.md": {
+      "bytes": 5637,
+      "sha256": "490c2c2213167374559020627c18991f0ae1118970422c2b4a9dccf9f4f3d3d2"
+    },
+    "docs/testing.md": {
+      "bytes": 6192,
+      "sha256": "b71653e1a0ef08ccc237e9715f39616172d10a0969403cce64943f42e03a7ea7"
+    }
+  },
+  "rawLogs": {
+    "verified-test.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\verified-test.log",
+      "bytes": 4091,
+      "sha256": "aa3e5a9d4a91be543c04b47c04f58dac37c492e8395bee2022315a80994e923a"
+    },
+    "verified-build.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\verified-build.log",
+      "bytes": 203,
+      "sha256": "973680ca3c4fd53a3eec805cb5a782f6e692582c8dd7453e17545d0ebb280cc3"
+    },
+    "format-build.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\format-build.log",
+      "bytes": 203,
+      "sha256": "973680ca3c4fd53a3eec805cb5a782f6e692582c8dd7453e17545d0ebb280cc3"
+    },
+    "verified-browser.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\verified-browser.log",
+      "bytes": 2550,
+      "sha256": "dbe88b8068beb05ef1d66aba18785008af67f479cdf43f98732b06ec59dee3f8"
+    },
+    "verified-parity.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\verified-parity.log",
+      "bytes": 301,
+      "sha256": "daaf58b83d2b8f2a1330540fa592e1c30610d6148f971ba3528c2141f4aa85f2"
+    },
+    "documentation-audit-verified.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\documentation-audit-verified.log",
+      "bytes": 777,
+      "sha256": "889f271339ea9c2215901d72657a3c27ec778f78a082377a713b67f0f34bcf2a"
+    },
+    "review-config-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\review-config-red.log",
+      "bytes": 2050,
+      "sha256": "0e17635f6f71d13fa4408e82111be7d082b191403b2a78fdf0c4403457e3118f"
+    },
+    "review-config-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\review-config-green.log",
+      "bytes": 848,
+      "sha256": "bc23ef829aa3d6a6e226ac919063d58bf3f70c00c02241a907394fda968b5513"
+    },
+    "review-app-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\review-app-red.log",
+      "bytes": 2137,
+      "sha256": "8d36842269666c0c8f0cb7618dc891e42bd67fa936f7c7d94a9e5df92083bb61"
+    },
+    "review-app-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\review-app-green.log",
+      "bytes": 799,
+      "sha256": "5702a9882f92b38a039c4a6cde73fc6ce6154770bb33bae19124f3dbb02c4d32"
+    },
+    "slab-config-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\slab-config-red.log",
+      "bytes": 2455,
+      "sha256": "8f40b547e2488107e9b47a15165fb5089e13007e17fdbe82cbce42b67f3e5864"
+    },
+    "slab-config-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\slab-config-green.log",
+      "bytes": 1011,
+      "sha256": "2f353ef9732e09cfa836ae021689f3a6f19f2504854b2e780dd350b37a636f57"
+    },
+    "review-config-rules.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\review-config-rules.log",
+      "bytes": 3430,
+      "sha256": "f83487593c11a9e1272ef148703d9b17b504abdadcf02126ce80ab65bd6613fe"
+    },
+    "review-app-rules.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m\\review-app-rules.log",
+      "bytes": 3433,
+      "sha256": "743e450659361b44bd3fe2c2750667fd61b1fb0510f58da17b9299cfe79dc6b4"
+    }
+  },
+  "limitations": [
+    "差分是四关各 240 步有限场景，不证明四关完整自然通关或星级稳定可达",
+    "正常和特殊冲线有真实模型规则用例，但部分以直接放置/平移构造情境",
+    "触点投放与发车通过，未提供完整触控驾驶/竖屏验收",
+    "音频仅验证手势解锁、有限信号、峰值、包络和零值静音，未作主观试听",
+    "仍为每个绘制帧一个固定物理步，未验证不同刷新率等速",
+    "未作长时间压测和完整浏览器矩阵",
+    "配置为编译期 ES modules；profile 函数引用保留，不复制其闭包状态"
+  ],
+  "evidenceRetention": {
+    "taskDirectory": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-refactor-brrbgi7m",
+    "rawOriginalsPreserved": true,
+    "historicalEvidenceAndFourImagesUnchanged": true,
+    "newCandidateCopiesInRepository": 0,
+    "ownedProcessesStopped": true,
+    "retainedTaskBytes": 3354108,
+    "budgetBytes": 10485760
+  },
+  "formattingBeforeCommit": {
+    "atUTC": "2026-12-02T02:36:23.052664+00:00",
+    "changes": [
+      {
+        "path": "docs/testing.md",
+        "beforeSha256": "bc9d0fda199c7855825bc281ed9e16af9f282d45dda84d431eea7bb66e00757e",
+        "afterSha256": "b71653e1a0ef08ccc237e9715f39616172d10a0969403cce64943f42e03a7ea7",
+        "removedBytes": 2
+      },
+      {
+        "path": "scripts/browser_acceptance.py",
+        "beforeSha256": "38fe02b6319562106d78fa35d52dd49d07494f97bf0aaede34e7521652025fee",
+        "afterSha256": "69a63e91c8caa040418c0f8ae6f798ec0ba0b36ebbef56aa75b53f9ccc0873b9",
+        "removedBytes": 3
+      },
+      {
+        "path": "src/config/audio.js",
+        "beforeSha256": "26909ef4100c1a8a89374e4423f685e9ab4a83f412a8ce0ad857599bc31fa4e2",
+        "afterSha256": "9e2c8899fab091352544a3dd524da02d0d65e85e78518b255df58e0a3c87750a",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/config/controls.js",
+        "beforeSha256": "e504231bd234bbfa396c8300046c4a84bdc670327af5d73f5664ebf0ed04a24b",
+        "afterSha256": "7694f009aaa0a53975078ac3855ef0e4f73b927453b2fc6fe10bacbc6f4f8460",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/config/index.js",
+        "beforeSha256": "9d253ceab576fb63070f35732354c6aa3943ac2e190d12d0eafd7668b21b7ad7",
+        "afterSha256": "ecdd35b0d5b7d9e47eb4f8958b7c3a3fa7d7f541f6711e9cca293ed830597c50",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/config/physics.js",
+        "beforeSha256": "b665db4767432a566f72c5468ba539d01282f3c165b01d4de98969e881caf4e8",
+        "afterSha256": "1c155736ae2a7ccf78d4347fe7598b457b885c1b66d3166bb0f53dd0efdd5567",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/config/presentation.js",
+        "beforeSha256": "8f1ff35bc8a412cb0013d5bc814fabc3dfd02ab3dc1e0103f63f15d7a905797d",
+        "afterSha256": "0ebe4008ff93041891c9f3197a67dc2e2fda67411cb26d062ee08c207aa49faf",
+        "removedBytes": 3
+      },
+      {
+        "path": "src/config/validation.js",
+        "beforeSha256": "16c08f662905813b807d644c10dbdb9ed3711c402ccf5b016efe96609f335d7c",
+        "afterSha256": "2bf842cca66c26448b307f6f9e118dd42e4ed7b2e125c0f4f7ca62649c26b6dd",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/core/event_queue.js",
+        "beforeSha256": "5853700f5116c66febb9a8cb79763b89cd6b1b6ec19dd4dac4ed1c080bd349a9",
+        "afterSha256": "40e42ee5925ba3d9c7941b83e806aad91b948224b557e2638911c29611c9773b",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/game/cargo_inventory.js",
+        "beforeSha256": "f2cb6b05a6f942c42b4e47f5b898a7ed83fd99784354e6232fe6d4dd8018740a",
+        "afterSha256": "94f73e1033dfa578838f2c75524b877f44e4c6ff53e32afba726e48732f7a3bd",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/game/delivery_rules.js",
+        "beforeSha256": "67d86b45796c50449befa49b5d02c1c1e497d89f059995767facea74a9441878",
+        "afterSha256": "4b57e07379cec5a69f5f74c4fa924ecbd6737b36f611750a0cfbd9c449bd5e83",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/physics/body_factory.js",
+        "beforeSha256": "3d83a344e0549f6f1abaeae2ac5abe2945304aff9d08dbb85d4f5660f8bc0f6d",
+        "afterSha256": "1c503890dae5ccc59a5a929fe6752fe8251453bda9782bb411977e4ef41cfe18",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/physics/cargo_hold.js",
+        "beforeSha256": "6502ec32c093ee8a6e59751abece4c8a1b2f4b2c2022be4f5fb2715c826f6238",
+        "afterSha256": "daa8fb42ad99f1b086f30dd7db4b8b11c94d36869042eda9a17b2e8cf78f0948",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/physics/contact_tracker.js",
+        "beforeSha256": "72b268fe788425ca42552c0ddea29ffb7ff97eb6dd9f17126507de799f0da732",
+        "afterSha256": "69b48974e210f45540dec96579d62bf51d74acf9b77b374cb0fb3a9cfd2193ef",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/physics/elastic_tether.js",
+        "beforeSha256": "e2dd2cfedbd0ffa980c71c2bd84b0c90301a4e884d9a586953690e8efcb45db7",
+        "afterSha256": "7ccc90eff02960c95de17d869c4aec17505dbc0e515537269adf165ac4eae0ce",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/view/camera.js",
+        "beforeSha256": "1533ff77331150918dbc5be72c9088644871f181a142bd22955f8d8a2b9509da",
+        "afterSha256": "963f3feef05b751f2484891979f7348284c8b6044d55850b4f3865b643f49e2d",
+        "removedBytes": 1
+      },
+      {
+        "path": "src/view/effect_layer.js",
+        "beforeSha256": "44acd4993039ffbeaa5284cc53d4ac2b0ee8947782df0a6090093cea367b5173",
+        "afterSha256": "f06735ea201a3d087949efe3dfdff41603757c9ee917de07bc36dd9124106e06",
+        "removedBytes": 1
+      },
+      {
+        "path": "tests/application.test.mjs",
+        "beforeSha256": "e1f5fb7b359f023169a8ffc01400b53bf6142e2a458f763da3cf0fe5c7ff609e",
+        "afterSha256": "901291e39020ec42afe89e0e0dc7c850811d514919459521193f168848bfede0",
+        "removedBytes": 1
+      },
+      {
+        "path": "tests/config.test.mjs",
+        "beforeSha256": "146d9cd4cc0f7f2b806236111c168e4dd918645a1b2cb80b79fe7844c3cd7ab8",
+        "afterSha256": "66d52623fe7c594837425aa9194e8db00574798bcece2c49362abf2834b238db",
+        "removedBytes": 1
+      },
+      {
+        "path": "tests/contracts.test.mjs",
+        "beforeSha256": "2746bfac9dfd06662a17e0b69a33c5b1e70577eaebadc6162674c295244da2a8",
+        "afterSha256": "cff9870860e9e277af534e2c6ff742c68c5062082ab95873c07dfa53d381ebdd",
+        "removedBytes": 1
+      }
+    ],
+    "scope": "只删除文件尾多余空行，无代码或文档内容变化；发布 prepare 将重新运行完整测试和构建",
+    "originalReceipt": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-publish-u000q1cc\\prior-refactor-acceptance.json",
+    "originalReceiptSha256": "af68486b9e3afb0d296be7b8bbadfc5a5b3095fe742536b62f7e490014cb495c"
+  }
+}

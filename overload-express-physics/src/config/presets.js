@@ -1,0 +1,48 @@
+export const PRESETS = [
+  {
+    id: 'starter',
+    name: '基础小车',
+    cells: [
+      { c: 1, r: 2, partId: 'frame' },
+      { c: 2, r: 2, partId: 'frame' },
+      { c: 3, r: 2, partId: 'frame' },
+      { c: 4, r: 2, partId: 'engine' },
+      { c: 1, r: 1, partId: 'frame' },
+      { c: 4, r: 1, partId: 'frame' },
+      { c: 1, r: 3, partId: 'wheel' },
+      { c: 4, r: 3, partId: 'wheel' },
+    ],
+  },
+  {
+    id: 'articulated',
+    name: '双节拖挂',
+    cells: [
+      { c: 0, r: 2, partId: 'frame' },
+      { c: 1, r: 2, partId: 'frame' },
+      { c: 2, r: 2, partId: 'hinge' },
+      { c: 3, r: 2, partId: 'frame' },
+      { c: 4, r: 2, partId: 'engine' },
+      { c: 5, r: 2, partId: 'frame' },
+      { c: 0, r: 1, partId: 'frame' },
+      { c: 5, r: 1, partId: 'frame' },
+      { c: 0, r: 3, partId: 'wheel' },
+      { c: 3, r: 3, partId: 'wheel' },
+      { c: 5, r: 3, partId: 'wheel' },
+    ],
+  },
+  {
+    id: 'rocket_rig',
+    name: '火箭越野',
+    cells: [
+      { c: 0, r: 2, partId: 'rocket' },
+      { c: 1, r: 2, partId: 'frame' },
+      { c: 2, r: 2, partId: 'frame' },
+      { c: 3, r: 2, partId: 'engine' },
+      { c: 4, r: 2, partId: 'frame' },
+      { c: 1, r: 1, partId: 'frame' },
+      { c: 4, r: 1, partId: 'frame' },
+      { c: 1, r: 3, partId: 'wheel' },
+      { c: 4, r: 3, partId: 'wheel' },
+    ],
+  },
+];

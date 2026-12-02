@@ -1,0 +1,304 @@
+{
+  "verifiedAtUTC": "2026-12-01T21:44:56.463575+00:00",
+  "sourceBaseCommit": "6e5418ff87dc56ff7331b4f10b8495ce8fb92bf2",
+  "workingTreeModified": true,
+  "productionPublished": false,
+  "sourceFingerprints": {
+    "build.mjs": "b8b1859ff755844d2e9754875a1a07dcc54d0310f92fd7a89712ba3ccc6d45e8",
+    "index.html": "2599121138ca11f1f3eeac1e1c63d6dc60adfbbf48abff588b2222408ffa0b06",
+    "package.json": "ef5f6821d64fa10b486e1f65733c59f79593ce8520d6559dafd2a60acefb6283",
+    "package-lock.json": "e3dc020a10cb1eea1206e7b8571f6f7ff86f6097e54527cc95109c994e8d921f",
+    "src/audio.js": "5a818778320146bec61a92dab513c2bd82ca2dfd68a49f39b39981dfa780216d",
+    "src/config.js": "463ebd6559c5945063c540f8404108e12532423dcfb558bd77a8e8bd4541b541",
+    "src/main.js": "7a5d1ea88906ec558fbf11dfa7b521a099537ee6ec826bedf3404a106a7fd91b",
+    "src/physics_world.js": "11d91f97e879f103ebccc5b6cef44a4654097340685575725d9f4c966b96cce8",
+    "src/renderer.js": "b66e3287beb7b3d15b42af95cfbdd87769f628479a4628a8f178f8f29f7df97f",
+    "tests/deploy_readiness.py": "537f39c36dd899c59149a6136ca5e06a9785e2d079e9a78a0f20fba24e99d3de",
+    "tests/physics.test.mjs": "646069d10df9aac76e1d5f688fcd6c58baf17fb7005d7e2ce784164875dc5ded",
+    "deploy/deploy.py": "88febe2b87866a7385b40147ad49582b8dde6a67912598a69d4f3881a8ac323d",
+    "deploy/remote-deploy.json": "59a62217dda69a9bb1e4a44dfd9a9d0371f69b869930c716de69ef8bd1ee2122"
+  },
+  "items": [
+    {
+      "id": 1,
+      "item": "改车绑绳额度",
+      "status": "已有修复，保留并复验退款/重绑回归"
+    },
+    {
+      "id": 2,
+      "item": "投放重叠",
+      "status": "逐个查询真实复合子块；红色禁放，库存不变；预览和落点统一"
+    },
+    {
+      "id": 3,
+      "item": "平地倒扣",
+      "status": "有实体支撑且主体姿态基本不变连续2秒判败；离地/移动/恢复即重置"
+    },
+    {
+      "id": 4,
+      "item": "Hold后重来",
+      "status": "已有队列/Hold快照修复，保留回归并加强三块投放夹具"
+    },
+    {
+      "id": 5,
+      "item": "跷跷板限位",
+      "status": "25度外弹簧/阻尼软止挡，保留回正与弹性越限"
+    },
+    {
+      "id": 6,
+      "item": "蓄力反馈",
+      "status": "72x10世界像素进度条、百分比、绿色回弹、0.28透明度行车重心"
+    },
+    {
+      "id": 7,
+      "item": "旧货物代码与音色",
+      "status": "移除奶油事件、绘制、状态过滤与旧材质音色；积木使用短triangle+sine碰撞声"
+    }
+  ],
+  "commands": [
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "physicsTests": 14,
+      "deploymentTests": 2
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "bytes": 136588
+    },
+    {
+      "command": "Chromium local browser checks",
+      "exitCode": 0,
+      "checks": 6
+    },
+    {
+      "command": "git diff --check -- .",
+      "exitCode": 0
+    }
+  ],
+  "browser": {
+    "checks": [
+      "overlapping frame placement is red, rejected, and cannot unlock departure",
+      "safe compound loading departs, S fills the visible gauge, release shows rebound, running CoM stays faint",
+      "editing the articulated frame refunds and reuses both visible tether allowances",
+      "all four entries render; engine and rocket audio routes remain running and finite",
+      "seven Tetromino collision sounds render audible finite short transients and decay to silence",
+      "touch safely places three separated blocks and departs"
+    ],
+    "errors": [],
+    "externalRequests": [],
+    "ownedServerClosed": true,
+    "browserAudio": {
+      "states": [
+        "running"
+      ],
+      "finite": true,
+      "engine": true,
+      "rocket": true
+    },
+    "offlineImpacts": [
+      {
+        "kind": "I",
+        "peak": 0.05989808961749077,
+        "rms": 0.00949296841490026,
+        "tail": 0
+      },
+      {
+        "kind": "O",
+        "peak": 0.05989808961749077,
+        "rms": 0.00949296841490026,
+        "tail": 0
+      },
+      {
+        "kind": "T",
+        "peak": 0.05989808961749077,
+        "rms": 0.00949296841490026,
+        "tail": 0
+      },
+      {
+        "kind": "L",
+        "peak": 0.05989808961749077,
+        "rms": 0.00949296841490026,
+        "tail": 0
+      },
+      {
+        "kind": "J",
+        "peak": 0.05989808961749077,
+        "rms": 0.00949296841490026,
+        "tail": 0
+      },
+      {
+        "kind": "S",
+        "peak": 0.05989808961749077,
+        "rms": 0.00949296841490026,
+        "tail": 0
+      },
+      {
+        "kind": "Z",
+        "peak": 0.05989808961749077,
+        "rms": 0.00949296841490026,
+        "tail": 0
+      },
+      {
+        "kind": "frame",
+        "peak": 0.10172328352928162,
+        "rms": 0.019082849546331725,
+        "tail": 0
+      }
+    ],
+    "artifacts": {
+      "game.bundle.js": {
+        "bytes": 135884,
+        "sha256": "f396a980b9ccb3b360be15e13a9e2f5f6f9f9f3567aeff9510074ff0e2fd386a"
+      },
+      "index.html": {
+        "bytes": 704,
+        "sha256": "7e47be234408c5b915753a1652f2a5baaa4e9d29991289fed48ad0f9af017ca3"
+      }
+    },
+    "images": [
+      {
+        "path": "blocked-placement.png",
+        "bytes": 72409,
+        "sha256": "4b327a354bfe3ebcf4b266f3b94db4aa1467873e59b67a1d199414db68388e34"
+      },
+      {
+        "path": "charge-indicator.png",
+        "bytes": 62019,
+        "sha256": "3502818d43e9af9c749b79d2fc198476c01bd1be4dd276973c11c6fd6a090030"
+      }
+    ]
+  },
+  "documentation": {
+    "checks": {
+      "runtimeFingerprintsUnchanged": 13,
+      "markdownFiles": 13,
+      "localLinks": 88,
+      "codeFences": 28,
+      "catalogVerified": {
+        "gridFields": 4,
+        "parts": 5,
+        "partSpecificFields": 10,
+        "presets": 3,
+        "blocks": 7,
+        "tracks": 4
+      },
+      "profileFunctions": 4,
+      "profileSamples": 1770,
+      "modelExample": "Z 1",
+      "configurationExampleExit": 0,
+      "powershellSyntax": {
+        "errors": [],
+        "blocks": 8
+      },
+      "documentedCLIHelp": [
+        "deploy/deploy.py",
+        "http.server"
+      ],
+      "verifiedImages": 2,
+      "gitDiffCheckExit": 0,
+      "documentationBytes": 80631
+    },
+    "physicsTuningFields": 9,
+    "blockAudioTuningFields": 8,
+    "files": [
+      {
+        "path": "README.md",
+        "bytes": 4336,
+        "sha256": "e18c2d70ef776a3329130555cbff56435b7047b044192059e698122a57abcfb0"
+      },
+      {
+        "path": "AGENTS.md",
+        "bytes": 1453,
+        "sha256": "11d050f48a8ebcfc62463f7ce86669e9b6b10a72b4f503dd772076db28e3deae"
+      },
+      {
+        "path": "docs/architecture.md",
+        "bytes": 8589,
+        "sha256": "c64baa63b370d8cfb9113acc155cb9e7ef70e1a6532a092b0b7ff59cb48c4eb1"
+      },
+      {
+        "path": "docs/configuration.md",
+        "bytes": 8567,
+        "sha256": "f4dc2b18d78f338a21976c9e8ff6ef3abfa0ba085c969e55dce7b49133f8a163"
+      },
+      {
+        "path": "docs/deployment.md",
+        "bytes": 6358,
+        "sha256": "01d80a4ea97e8e9d67f865e3cff0657f0a8a901e02b3cd2e0a7f5b864144c28a"
+      },
+      {
+        "path": "docs/development.md",
+        "bytes": 5573,
+        "sha256": "075edebac8fbcaeaccfd5b6ed4557f7ab6fe434b81b2870af8ea019bde997aa2"
+      },
+      {
+        "path": "docs/gameplay.md",
+        "bytes": 6959,
+        "sha256": "501739bd137030dc56b7341bc9dae91cd49ce31bbae92277fbb81c84bf2ba77e"
+      },
+      {
+        "path": "docs/index.md",
+        "bytes": 3369,
+        "sha256": "cb92d765c21c8be0368e5df8ff9bd875742852f6fa1777fa716caf320ec18727"
+      },
+      {
+        "path": "docs/levels.md",
+        "bytes": 5445,
+        "sha256": "6ddca55587c1a2b53658bee2ffe7741677c601197cc1dce91b26bc9afbe5f6c4"
+      },
+      {
+        "path": "docs/maintenance.md",
+        "bytes": 5604,
+        "sha256": "a51ca234ba5de31d1a8f35a6cd60ec39c617a6a71c40a36bd9c58787aaa1fdc1"
+      },
+      {
+        "path": "docs/physics.md",
+        "bytes": 9788,
+        "sha256": "31b32cce5096e6500ac30fd52c8beb9013ba45014d80a3ae4877f60c8c699be8"
+      },
+      {
+        "path": "docs/presentation.md",
+        "bytes": 7191,
+        "sha256": "2c84c170b2fa336243e67c0167af38e5b40fcbd2dfebea48bdae96488e6fe298"
+      },
+      {
+        "path": "docs/testing.md",
+        "bytes": 7399,
+        "sha256": "663a9b5e577973b9c2185f365f867de98f055dde96180eefe0ce33d5c9278258"
+      }
+    ]
+  },
+  "review": {
+    "files": [
+      "src/physics_world.js"
+    ],
+    "linesReviewed": 896,
+    "reviewedSHA256": "c6ff0c03b2ca54cf7fa1163c9404a19e48d032b2486b2219fc0fe72be6728a1f",
+    "rulesSHA256": "f621ec3f87ae79cf2bc5c4eac5bf7d2923e6826f38bf4568a01cbcd612de3a46",
+    "delegated": 1,
+    "completed": 1,
+    "timedOut": 0,
+    "rejectedFindings": 0,
+    "confirmedFindings": 1,
+    "resolvedFindings": 1,
+    "secondPass": false,
+    "resolved": "L块中部凹口被Query查询侧parent凸包误挡；先复现红测，再改为逐子块Query并通过原角/90度夹具。",
+    "scope": "单文件原版只读审核；修正由主Agent独立复现、实施和复验。其他反馈文件由主Agent审核。",
+    "criterion": "倒扣卡死按整车主体位置和圆均值角度判断；单个铰链内部活动不等同于整车可恢复运动。"
+  },
+  "visualInspection": {
+    "images": [
+      "blocked-placement.png",
+      "charge-indicator.png"
+    ],
+    "result": "已查看最终截图：红色虚影覆盖重叠落点，蓄力条位于车身右侧且未挡主车体。"
+  },
+  "scopeLimits": [
+    "未做四关完整自然通关或全触控驾驶验收",
+    "声音验证为真实离线渲染与路由/包络检查，未作主观试听验收",
+    "固定每绘制帧推进1/60秒的旧主循环边界仍存在"
+  ],
+  "rawEvidenceTask": "physics-seven-fixes-xxbi4q7m"
+}

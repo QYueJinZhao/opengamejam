@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test tests/physics.test.mjs && python -m unittest discover -s tests -p deploy_*.py",
-    "dev": "npx serve . -l 4173"
+    "test": "node --test && python -m unittest discover -s tests -p deploy_*.py",
+    "dev": "npx serve . -l 4173",
+    "test:browser": "python scripts/browser_acceptance.py"
   },
   "dependencies": {
     "matter-js": "^0.20.0"
