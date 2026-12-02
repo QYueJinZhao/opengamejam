@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import puppeteer from 'puppeteer-core';
 
 const [entry, commit, release] = process.argv.slice(2);
@@ -18,6 +20,30 @@ const browsers = [
 assert.ok(browsers.length, 'Public release verification needs an installed Chrome or Edge');
 const evidence = process.env.OE3D_QA_DIR;
 if (evidence) await mkdir(evidence, { recursive: true });
+const run = promisify(execFile);
+
+async function closeBrowser(browser, name) {
+  const child = browser.process();
+  let timer;
+  try {
+    const closed = await Promise.race([
+      browser.close().then(() => true, () => false),
+      new Promise(resolve => { timer = setTimeout(resolve, 5000, false); }),
+    ]);
+    if (closed) return;
+    browser.disconnect();
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
+      try {
+        await run('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { timeout: 5000 });
+      } catch (error) {
+        if (child.exitCode === null && child.signalCode === null) throw error;
+      }
+    }
+    console.log(`Closed the owned ${name} QA instance after the shutdown deadline`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 for (const [name, executablePath] of browsers) {
   const browser = await puppeteer.launch({ executablePath, headless: true, timeout: 20000 });
@@ -54,6 +80,6 @@ for (const [name, executablePath] of browsers) {
     if (evidence) await page.screenshot({ path: join(evidence, `public-${release}-${name}.png`) });
     console.log(`Public browser verified: ${name}, ${version.release}, first level started and driving`);
   } finally {
-    await browser.close();
+    await closeBrowser(browser, name);
   }
 }

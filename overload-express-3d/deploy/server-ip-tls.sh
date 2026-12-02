@@ -51,7 +51,7 @@ wait_for_ip_certificate() {
 }
 
 if [[ $action == renew ]]; then
-    run_certbot renew --cert-name "$project-ip" --required-profile shortlived --quiet
+    run_certbot renew --cert-name "$project-ip" --required-profile shortlived --no-random-sleep-on-renew --quiet
     validate_ip_certificate
     expected=$(openssl x509 -in "$lineage/cert.pem" -noout -fingerprint -sha256)
     if [[ $(served_certificate -noservername) != "$expected" ]]; then
@@ -148,7 +148,7 @@ if [[ ! -f "$lineage/cert.pem" ]]; then
     run_certbot "${issuance[@]}" --dry-run
     run_certbot "${issuance[@]}"
 elif ! validate_ip_certificate; then
-    run_certbot renew --cert-name "$project-ip" --required-profile shortlived
+    run_certbot renew --cert-name "$project-ip" --required-profile shortlived --no-random-sleep-on-renew
 fi
 validate_ip_certificate
 
