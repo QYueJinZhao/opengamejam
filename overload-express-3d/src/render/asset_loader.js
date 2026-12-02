@@ -182,7 +182,7 @@ function makeVehicleGroup() {
   const group = new THREE.Group();
   const chassis = new THREE.Group();
   group.add(chassis);
-  return { group, chassis, wheels: [], handlebar: null, headlightMesh: null, paintColor: null };
+  return { group, chassis, wheels: [], handlebar: null, gripHalfWidth: 0, headlightMesh: null, paintColor: null };
 }
 
 /** 1. 城市小电驴（复古踏板玩具造型） */
@@ -202,7 +202,7 @@ function escooter(color) {
   c.add(box(0.52, 0.3, 0.74, color, 0, 0.62, -0.44));
   c.add(box(0.56, 0.08, 0.66, PALETTE.cream, 0, 0.62, -0.44)); // 车身奶油腰线
   // 棕色复古皮座 + 绑带
-  c.add(box(0.48, 0.14, 0.64, '#8B5E34', 0, 0.82, -0.34));
+  c.add(box(0.48, 0.14, 0.9, '#8B5E34', 0, 0.82, -0.26));
   c.add(box(0.5, 0.04, 0.1, '#5D3C20', 0, 0.9, -0.34));
   // 后货架与尾灯
   c.add(box(0.44, 0.06, 0.34, '#D6DCE8', 0, 0.72, -0.88));
@@ -212,6 +212,7 @@ function escooter(color) {
   // 可转向车把（仪表盘 + 双握把 + 双圆后视镜）
   v.handlebar = new THREE.Group();
   v.handlebar.position.set(0, 1.08, 0.64);
+  v.gripHalfWidth = 0.3;
   v.handlebar.add(cyl(0.032, 0.032, 0.68, 8, '#3B4256', 0, 0, 0, { rz: Math.PI / 2 }));
   v.handlebar.add(cyl(0.042, 0.042, 0.16, 8, '#2B2D42', -0.3, 0, 0, { rz: Math.PI / 2 }));
   v.handlebar.add(cyl(0.042, 0.042, 0.16, 8, '#2B2D42', 0.3, 0, 0, { rz: Math.PI / 2 }));
@@ -252,11 +253,11 @@ function moto(color) {
   c.add(box(0.38, 0.06, 0.42, '#9AA3B5', 0, 0.5, 0.06));
   // 车架与肌肉油箱 + 亮黄赛道条纹
   c.add(box(0.24, 0.16, 1.38, '#2B2D42', 0, 0.68, -0.04));
-  c.add(box(0.44, 0.28, 0.6, color, 0, 0.9, 0.38));
-  c.add(box(0.46, 0.07, 0.54, PALETTE.yellow, 0, 0.92, 0.38));
-  c.add(cyl(0.06, 0.06, 0.04, 8, '#D6DCE8', 0, 1.05, 0.42)); // 油箱盖
+  c.add(box(0.44, 0.28, 0.43, color, 0, 0.9, 0.61));
+  c.add(box(0.46, 0.07, 0.39, PALETTE.yellow, 0, 0.94, 0.61));
+  c.add(cyl(0.06, 0.06, 0.04, 8, '#D6DCE8', 0, 1.05, 0.56)); // 油箱盖
   // 超长坐垫 + 尾架 + 侧护杠
-  c.add(box(0.38, 0.13, 1.16, '#5B3A24', 0, 0.87, -0.32));
+  c.add(box(0.38, 0.13, 1.34, '#5B3A24', 0, 0.87, -0.24));
   c.add(box(0.5, 0.06, 0.44, '#D0D6E2', 0, 0.76, -0.94));
   c.add(box(0.24, 0.09, 0.08, '#E63946', 0, 0.82, -1.04)); // 尾灯
   // 双前叉减震管 + 前挡泥板
@@ -267,6 +268,7 @@ function moto(color) {
   // 可转向车把
   v.handlebar = new THREE.Group();
   v.handlebar.position.set(0, 1.08, 0.76);
+  v.gripHalfWidth = 0.32;
   v.handlebar.add(cyl(0.028, 0.028, 0.74, 8, '#2B2D42', 0, 0, 0, { rz: Math.PI / 2 }));
   v.handlebar.add(cyl(0.04, 0.04, 0.16, 8, '#E63946', -0.32, 0, 0, { rz: Math.PI / 2 }));
   v.handlebar.add(cyl(0.04, 0.04, 0.16, 8, '#E63946', 0.32, 0, 0, { rz: Math.PI / 2 }));
@@ -305,17 +307,27 @@ function tuktuk(color) {
   // 下车身 + 奶油装饰条 + 绿顶软棚
   c.add(box(1.32, 0.48, 1.98, color, 0, 0.6, -0.14));
   c.add(box(1.36, 0.1, 1.92, '#2ECC71', 0, 0.72, -0.14));
-  c.add(box(1.18, 0.76, 0.82, color, 0, 0.96, 0.66));
-  c.add(box(1.22, 0.66, 0.76, '#F8F1DC', 0, 1.02, -0.68));
+  c.add(box(1.18, 0.45, 0.49, color, 0, 0.86, 0.92));
+  c.add(box(1.22, 0.33, 0.09, '#F8F1DC', 0, 0.97, -1.03));
   // 标志性绿色波浪顶棚 + 行李架
   c.add(box(1.38, 0.14, 1.84, '#27AE60', 0, 1.62, -0.1));
   c.add(box(1.32, 0.07, 1.72, '#2ECC71', 0, 1.7, -0.1));
   c.add(box(1.22, 0.06, 1.46, PALETTE.cream, 0, 1.76, -0.1));
-  // 前挡风玻璃框 + 玻璃 + 雨刷
-  c.add(box(1.06, 0.44, 0.09, '#2B2D42', 0, 1.32, 1.05));
-  c.add(box(0.94, 0.34, 0.11, PALETTE.glass, 0, 1.32, 1.06));
+  // 车窗框留出视野，司机坐在前排独立座垫后面。
+  c.add(box(1.08, 0.07, 0.09, '#2B2D42', 0, 1.52, 1.05));
+  for (const sx of [-0.51, 0.51]) c.add(box(0.08, 0.5, 0.09, '#2B2D42', sx, 1.29, 1.05));
+  c.add(box(0.48, 0.1, 0.3, '#5B3A24', 0, 0.81, 0.56));
+  v.handlebar = new THREE.Group();
+  v.handlebar.position.set(0, 1.13, 0.84);
+  v.gripHalfWidth = 0.24;
+  v.handlebar.add(cyl(0.025, 0.025, 0.56, 8, '#D6DCE8', 0, 0, 0, { rz: Math.PI / 2 }));
+  for (const sx of [-0.24, 0.24]) {
+    v.handlebar.add(cyl(0.037, 0.037, 0.12, 8, '#2B2D42', sx, 0, 0, { rz: Math.PI / 2 }));
+  }
+  mergeStaticChildren(v.handlebar, false);
+  c.add(v.handlebar);
   // 座椅长凳 + 镀铬扶手柱（乘客外挂握点）
-  c.add(box(0.92, 0.14, 0.56, '#8B5E34', 0, 0.78, 0.28));
+  c.add(box(0.92, 0.14, 0.46, '#8B5E34', 0, 0.78, 0.12));
   c.add(box(1.02, 0.14, 0.58, '#8B5E34', 0, 0.78, -0.44));
   for (const sx of [-0.63, 0.63]) {
     c.add(cyl(0.032, 0.032, 1.04, 8, '#D6DCE8', sx, 1.12, 0.42));
@@ -355,12 +367,26 @@ function pickup(color) {
   // 主底盘 + 引擎盖 + 驾驶室
   c.add(box(1.86, 0.48, 4.38, color, 0, 0.76, 0));
   c.add(box(1.9, 0.1, 4.24, PALETTE.cream, 0, 0.84, 0)); // 车身奶油饰带
-  c.add(box(1.74, 0.86, 1.44, color, 0, 1.34, 0.94));
+  c.add(box(1.74, 0.27, 0.92, color, 0, 1.08, 1.72));
   c.add(box(1.68, 0.14, 1.5, PALETTE.cream, 0, 1.82, 0.94));
-  // 车窗（前挡 + 双侧窗 + 后视镜）
-  c.add(box(1.56, 0.48, 0.08, PALETTE.glass, 0, 1.46, 1.66));
-  c.add(box(0.08, 0.48, 1.08, PALETTE.glass, -0.87, 1.46, 0.94));
-  c.add(box(0.08, 0.48, 1.08, PALETTE.glass, 0.87, 1.46, 0.94));
+  // 开放式驾驶室，保留车门、车窗框、座椅与右置方向盘。
+  c.add(box(1.65, 0.15, 0.22, '#3B4256', 0, 1.23, 1.35));
+  for (const sx of [-0.8, 0.8]) {
+    c.add(box(0.12, 0.33, 1.36, color, sx, 1.14, 0.88));
+    c.add(box(0.09, 0.57, 0.09, '#546176', sx, 1.52, 1.52));
+    c.add(box(0.09, 0.57, 0.09, '#546176', sx, 1.52, 0.24));
+  }
+  for (const sx of [-0.4, 0.36]) {
+    c.add(box(0.5, 0.1, 0.37, '#8B5E34', sx, 0.99, 0.84));
+    c.add(box(0.5, 0.27, 0.1, '#8B5E34', sx, 1.13, 0.66));
+  }
+  v.handlebar = new THREE.Group();
+  v.handlebar.position.set(-0.4, 1.36, 1.2);
+  v.gripHalfWidth = 0.15;
+  const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 6, 12), mat('#2B2D42'));
+  v.handlebar.add(steeringWheel, box(0.3, 0.04, 0.045, '#2B2D42', 0, 0, 0));
+  mergeStaticChildren(v.handlebar, false);
+  c.add(v.handlebar);
   for (const sx of [-0.98, 0.98]) {
     c.add(box(0.14, 0.16, 0.1, '#2B2D42', sx, 1.32, 1.44));
   }

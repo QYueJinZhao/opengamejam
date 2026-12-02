@@ -11,7 +11,6 @@ export const POSES = {
     id: 'sit',
     label: '坐姿',
     short: '坐',
-    heightDelta: 0,
     widthDelta: 0,
     comYDelta: 0,
     gripMult: 1.0,
@@ -26,7 +25,6 @@ export const POSES = {
     id: 'prone',
     label: '趴伏',
     short: '趴',
-    heightDelta: -0.52,
     widthDelta: -0.12,
     comYDelta: -0.35,
     gripMult: 1.08,
@@ -41,7 +39,6 @@ export const POSES = {
     id: 'cling',
     label: '抱挂',
     short: '抱',
-    heightDelta: -0.12,
     widthDelta: 0.06,
     comYDelta: -0.08,
     gripMult: 1.2,
@@ -56,7 +53,6 @@ export const POSES = {
     id: 'stand',
     label: '站立',
     short: '站',
-    heightDelta: 0.48,
     widthDelta: 0,
     comYDelta: 0.42,
     gripMult: 0.72,
@@ -75,9 +71,9 @@ const HALF_PI = Math.PI / 2;
 
 export const FACINGS = [
   { id: 'front', label: '朝前', short: '前', yaw: 0 },
-  { id: 'right', label: '朝右', short: '右', yaw: HALF_PI },
+  { id: 'right', label: '朝右', short: '右', yaw: -HALF_PI },
   { id: 'back', label: '朝后', short: '后', yaw: Math.PI },
-  { id: 'left', label: '朝左', short: '左', yaw: -HALF_PI },
+  { id: 'left', label: '朝左', short: '左', yaw: HALF_PI },
 ];
 
 export const ALIGN_MODES = [
@@ -136,6 +132,11 @@ export function allowedPosesForSlot(slot) {
   return ['cling', 'sit', 'stand'];
 }
 
+// 车头朝 +Z，追车视角向右对应 -X。旧的 left/right 挂点 ID 仍按世界轴保存。
+export function vehicleSideName(x) {
+  return x < 0 ? '右' : '左';
+}
+
 export function zoneLabel(zone) {
   return (
     {
@@ -143,8 +144,8 @@ export function zoneLabel(zone) {
       front: '车头位',
       roof: '车顶位',
       shoulder: '2层骑肩',
-      left: '左侧外挂',
-      right: '右侧外挂',
+      left: `${vehicleSideName(-1)}侧外挂`,
+      right: `${vehicleSideName(1)}侧外挂`,
       rear: '车尾位',
     }[zone] ?? zone
   );
@@ -160,10 +161,9 @@ export function zoneLabel(zone) {
  * @property {string|null} parentSlotId 链式依赖的支撑挂点
  * @property {[number,number,number]} localPos 车身局部坐标（坐姿基准点/脚踩点）
  * @property {number} widthExpand   该位坐人后向对应侧外扩的碰撞半径
- * @property {number} heightLevel   该位坐人后的有效头顶高度
  * @property {number} gripMax       最大抓握耐久
  * @property {number} centrifugalFactor 离心力敏感系数
- * @property {number} faceYaw       乘客朝向（0=车头 +Z，±π/2=侧坐面向车内）
+ * @property {number} faceYaw       乘客朝向（0=车头 +Z，+π/2 朝车左）
  */
 
 const S = (id, tier, zone, layer, basePose, localPos, opts = {}) => ({
@@ -175,115 +175,114 @@ const S = (id, tier, zone, layer, basePose, localPos, opts = {}) => ({
   parentSlotId: opts.parent ?? null,
   localPos,
   widthExpand: opts.widthExpand ?? 0,
-  heightLevel: opts.height ?? 1.8,
   gripMax: opts.grip ?? 100,
   centrifugalFactor: opts.cf ?? 0.3,
   faceYaw: opts.faceYaw ?? 0,
 });
 
 const ESCOOTER_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.78, -0.3], { height: 1.8, grip: 100, cf: 0.08 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.86, -0.38], { grip: 100, cf: 0.08 }),
   S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.8, -0.62], {
-    height: 1.85, grip: 78, cf: 0.35, parent: 'slot_t1_01',
+    grip: 78, cf: 0.35, parent: 'slot_t1_01',
   }),
-  S('slot_t2_front_01', 2, 'front', 1, 'anim_sit', [0, 0.7, 0.52], { height: 1.72, grip: 70, cf: 0.45 }),
+  S('slot_t2_front_01', 2, 'front', 1, 'anim_sit', [0, 0.7, 0.52], { grip: 70, cf: 0.45 }),
   S('slot_t3_front_01', 3, 'front', 1, 'anim_cling', [0, 0.58, 0.94], {
-    height: 1.75, widthExpand: 0.15, grip: 55, cf: 1.0, faceYaw: Math.PI,
+    widthExpand: 0.15, grip: 55, cf: 1.0, faceYaw: Math.PI,
   }),
   S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.5, -1.02], {
-    height: 1.55, grip: 50, cf: 1.2, parent: 'slot_t1_01',
+    grip: 50, cf: 1.2, parent: 'slot_t1_01',
   }),
 ];
 
 const MOTO_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.82, 0.05], { height: 1.85, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 0.82, -0.35], { height: 1.85, grip: 100, cf: 0.1 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.91, 0.015], { grip: 100, cf: 0.08 }),
+  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 0.82, -0.35], { grip: 100, cf: 0.1 }),
   S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.84, -0.68], {
-    height: 1.9, grip: 78, cf: 0.4, parent: 'slot_t1_02',
+    grip: 78, cf: 0.4, parent: 'slot_t1_02',
   }),
-  S('slot_t2_front_01', 2, 'front', 1, 'anim_cling', [0, 0.86, 0.62], { height: 1.7, grip: 65, cf: 0.7 }),
+  S('slot_t2_front_01', 2, 'front', 1, 'anim_cling', [0, 0.86, 0.62], { grip: 65, cf: 0.7 }),
   S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [0, 1.6, -0.35], {
-    height: 2.55, grip: 75, cf: 0.9, parent: 'slot_t1_02',
+    grip: 75, cf: 0.9, parent: 'slot_t1_02',
   }),
   S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-0.5, 0.52, 0], {
-    height: 1.65, widthExpand: 0.42, grip: 50, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t1_01',
+    widthExpand: 0.42, grip: 50, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t1_01',
   }),
   S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [0.5, 0.52, 0], {
-    height: 1.65, widthExpand: 0.42, grip: 50, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t1_01',
+    widthExpand: 0.42, grip: 50, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t1_01',
   }),
   S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.78, -1.02], {
-    height: 1.62, grip: 45, cf: 1.25, parent: 'slot_t1_02',
+    grip: 45, cf: 1.25, parent: 'slot_t1_02',
   }),
 ];
 
 const TUKTUK_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.32, 0.62, 0.28], { height: 1.75, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.32, 0.62, 0.28], { height: 1.75, grip: 100, cf: 0.08 }),
-  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.32, 0.62, -0.38], { height: 1.75, grip: 100, cf: 0.1 }),
-  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [0.32, 0.62, -0.38], { height: 1.75, grip: 100, cf: 0.1 }),
-  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.3, 1.66, 0.18], { height: 2.0, grip: 76, cf: 0.8 }),
-  S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.3, 1.66, 0.18], { height: 2.0, grip: 76, cf: 0.8 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.32, 0.81, 0.12], { grip: 100, cf: 0.08 }),
+  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.32, 0.81, 0.12], { grip: 100, cf: 0.08 }),
+  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.32, 0.81, -0.44], { grip: 100, cf: 0.1 }),
+  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [0.32, 0.81, -0.44], { grip: 100, cf: 0.1 }),
+  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.3, 1.66, 0.18], { grip: 76, cf: 0.8 }),
+  S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.3, 1.66, 0.18], { grip: 76, cf: 0.8 }),
   S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [-0.3, 2.12, 0.18], {
-    height: 2.55, grip: 70, cf: 1.0, parent: 'slot_t2_roof_01',
+    grip: 70, cf: 1.0, parent: 'slot_t2_roof_01',
   }),
   S('slot_t2_shoulder_02', 2, 'shoulder', 2, 'anim_sit', [0.3, 2.12, 0.18], {
-    height: 2.55, grip: 70, cf: 1.0, parent: 'slot_t2_roof_02',
+    grip: 70, cf: 1.0, parent: 'slot_t2_roof_02',
   }),
   S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-0.68, 0.55, 0.42], {
-    height: 1.65, widthExpand: 0.44, grip: 50, cf: 1.3, faceYaw: HALF_PI,
+    widthExpand: 0.44, grip: 50, cf: 1.3, faceYaw: HALF_PI,
   }),
   S('slot_t3_left_02', 3, 'left', 1, 'anim_cling', [-0.68, 0.55, -0.28], {
-    height: 1.65, widthExpand: 0.44, grip: 46, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t3_left_01',
+    widthExpand: 0.44, grip: 46, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t3_left_01',
   }),
   S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [0.68, 0.55, 0.42], {
-    height: 1.65, widthExpand: 0.44, grip: 50, cf: 1.3, faceYaw: -HALF_PI,
+    widthExpand: 0.44, grip: 50, cf: 1.3, faceYaw: -HALF_PI,
   }),
   S('slot_t3_right_02', 3, 'right', 1, 'anim_cling', [0.68, 0.55, -0.28], {
-    height: 1.65, widthExpand: 0.44, grip: 46, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t3_right_01',
+    widthExpand: 0.44, grip: 46, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t3_right_01',
   }),
   S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.58, -1.28], {
-    height: 1.6, grip: 44, cf: 1.25, faceYaw: Math.PI,
+    grip: 44, cf: 1.25, faceYaw: Math.PI,
   }),
 ];
 
 const TRUCK_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.36, 0.95, 0.9], { height: 1.95, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.36, 0.95, 0.9], { height: 1.95, grip: 100, cf: 0.08 }),
-  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.66, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
-  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [-0.22, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
-  S('slot_t1_05', 1, 'inside', 1, 'anim_sit', [0.22, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
-  S('slot_t1_06', 1, 'inside', 1, 'anim_sit', [0.66, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0.36, 1.02, 0.84], { grip: 100, cf: 0.08 }),
+  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 1.06, -0.79], { grip: 100, cf: 0.08 }),
+  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.66, 0.86, -0.42], { grip: 100, cf: 0.1 }),
+  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [-0.22, 0.86, -0.42], { grip: 100, cf: 0.1 }),
+  S('slot_t1_05', 1, 'inside', 1, 'anim_sit', [0.22, 0.86, -0.42], { grip: 100, cf: 0.1 }),
+  S('slot_t1_06', 1, 'inside', 1, 'anim_sit', [0.66, 0.86, -0.42], { grip: 100, cf: 0.1 }),
   S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_cling', [-0.58, 0.86, -1.12], {
-    height: 2.45, grip: 74, cf: 0.7, parent: 'slot_t1_03',
+    grip: 74, cf: 0.7, parent: 'slot_t1_03',
   }),
   S('slot_t2_squeeze_02', 2, 'rear', 1, 'anim_cling', [0, 0.86, -1.12], {
-    height: 2.45, grip: 74, cf: 0.7, parent: 'slot_t1_04',
+    grip: 74, cf: 0.7, parent: 'slot_t1_04',
   }),
   S('slot_t2_squeeze_03', 2, 'rear', 1, 'anim_cling', [0.58, 0.86, -1.12], {
-    height: 2.45, grip: 74, cf: 0.7, parent: 'slot_t1_05',
+    grip: 74, cf: 0.7, parent: 'slot_t1_05',
   }),
-  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.35, 1.8, 0.88], { height: 2.05, grip: 72, cf: 0.85 }),
-  S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.35, 1.8, 0.88], { height: 2.05, grip: 72, cf: 0.85 }),
+  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.35, 1.8, 0.88], { grip: 72, cf: 0.85 }),
+  S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.35, 1.8, 0.88], { grip: 72, cf: 0.85 }),
   S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [0.35, 2.28, 0.88], {
-    height: 2.72, grip: 68, cf: 1.05, parent: 'slot_t2_roof_02',
+    grip: 68, cf: 1.05, parent: 'slot_t2_roof_02',
   }),
   S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-1.0, 0.74, 0.2], {
-    height: 1.7, widthExpand: 0.46, grip: 50, cf: 1.3, faceYaw: HALF_PI,
+    widthExpand: 0.46, grip: 50, cf: 1.3, faceYaw: HALF_PI,
   }),
   S('slot_t3_left_02', 3, 'left', 1, 'anim_cling', [-1.0, 0.74, -0.8], {
-    height: 1.7, widthExpand: 0.46, grip: 46, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t3_left_01',
+    widthExpand: 0.46, grip: 46, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t3_left_01',
   }),
   S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [1.0, 0.74, 0.2], {
-    height: 1.7, widthExpand: 0.46, grip: 50, cf: 1.3, faceYaw: -HALF_PI,
+    widthExpand: 0.46, grip: 50, cf: 1.3, faceYaw: -HALF_PI,
   }),
   S('slot_t3_right_02', 3, 'right', 1, 'anim_cling', [1.0, 0.74, -0.8], {
-    height: 1.7, widthExpand: 0.46, grip: 46, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t3_right_01',
+    widthExpand: 0.46, grip: 46, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t3_right_01',
   }),
   S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [-0.35, 0.72, -1.88], {
-    height: 1.65, grip: 44, cf: 1.25, faceYaw: Math.PI,
+    grip: 44, cf: 1.25, faceYaw: Math.PI,
   }),
   S('slot_t3_rear_02', 3, 'rear', 1, 'anim_cling', [0.35, 0.72, -1.88], {
-    height: 1.65, grip: 44, cf: 1.25, faceYaw: Math.PI,
+    grip: 44, cf: 1.25, faceYaw: Math.PI,
   }),
 ];
 
@@ -305,6 +304,7 @@ export const VEHICLES = {
     baseHeight: 1.15,
     length: 1.9,
     wheelCount: 2,
+    driver: { seat: [0, 0.89, -0.02], scale: 0.89 },
     slots: ESCOOTER_SLOTS,
   },
   moto: {
@@ -324,6 +324,7 @@ export const VEHICLES = {
     baseHeight: 1.2,
     length: 2.2,
     wheelCount: 2,
+    driver: { seat: [0, 0.93, 0.35], scale: 0.89 },
     slots: MOTO_SLOTS,
   },
   tuktuk: {
@@ -340,9 +341,10 @@ export const VEHICLES = {
     wheelieBias: 0.45,
     maxCompress: 0.2,
     baseHalfWidth: 0.74,
-    baseHeight: 1.62,
+    baseHeight: 1.79,
     length: 2.6,
     wheelCount: 3,
+    driver: { seat: [0, 0.85, 0.56], scale: 0.76 },
     slots: TUKTUK_SLOTS,
   },
   truck: {
@@ -359,9 +361,10 @@ export const VEHICLES = {
     wheelieBias: 0.2,
     maxCompress: 0.18,
     baseHalfWidth: 1.02,
-    baseHeight: 1.72,
+    baseHeight: 2.05,
     length: 4.6,
     wheelCount: 4,
+    driver: { seat: [-0.4, 1.03, 0.84], scale: 0.84 },
     slots: TRUCK_SLOTS,
   },
 };

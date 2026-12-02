@@ -6,7 +6,7 @@ import { statSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
-import { editBoardingRoom, openBoardingRoom } from './boarding_room_flow.mjs';
+import { editBoardingRoom, openBoardingRoom, verifyDriverRig } from './boarding_room_flow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const QA_DIR = resolve(process.env.OE3D_QA_DIR || join(ROOT, 'tests'));
@@ -177,6 +177,7 @@ try {
   );
 
   await openBoardingRoom(page);
+  await page.screenshot({ path: join(QA_DIR, 'driver_station.png') });
   await editBoardingRoom(page, {
     capture: () => page.screenshot({ path: join(QA_DIR, 'boarding_desktop.png') }),
   });
@@ -255,7 +256,7 @@ try {
       manualPlacement.brushPlacement.pose === 'stand' &&
       Math.abs(manualPlacement.brushPlacement.yaw - Math.PI) < 0.05 &&
       manualPlacement.nudged &&
-      manualPlacement.offsetAfterNudge[0] > 0.1 &&
+      manualPlacement.offsetAfterNudge[0] - manualPlacement.brushPlacement.offset[0] > 0.06 &&
       manualPlacement.poseChanged &&
       manualPlacement.yawRotated &&
       manualPlacement.ok2 &&
@@ -295,7 +296,7 @@ try {
   await new Promise((r) => setTimeout(r, 700));
   await page.evaluate(() => window.__OE3D__.steerButton('right', false));
   const steered = await page.evaluate(() => window.__OE3D__.state().session.x);
-  check('steering moves laterally', steered > 0.4, `x=${steered.toFixed(2)}`);
+  check('steering right moves to the right in the chase view', steered < -0.4, `x=${steered.toFixed(2)}`);
 
   await page.evaluate(() => window.__OE3D__.setVirtual('duck', true));
   const duckWait = await waitFor(
@@ -437,7 +438,7 @@ try {
     `time ${endless0.timeLeft.toFixed(1)} -> ${endless1.toFixed(1)} -> ${endlessArrive.toFixed(1)} (station ${endless2.timeLeft.toFixed(1)}, trips=${endless2.trips})`,
   );
 
-  // 18 人满挂皮卡：按需加载皮卡 GLB 并满足绘制预算（M3 满载同屏验证）
+  // 18 人满挂皮卡：司机留在驾驶位，同时检查绘制预算。
   await page.evaluate(async () => {
     window.__OE3D__.app.profile.maxCompleted = 18;
     await window.__OE3D__.startLevel(18, 'truck');
@@ -446,6 +447,8 @@ try {
     () => page.evaluate(() => window.__OE3D__.state().session?.state === 'station'),
     6000,
   );
+  await verifyDriverRig(page);
+  await page.screenshot({ path: join(QA_DIR, 'driver_pickup.png') });
   await page.evaluate(() => {
     window.__OE3D__.setLoad(99);
     window.__OE3D__.depart();
@@ -470,42 +473,70 @@ try {
     JSON.stringify(pickupRun),
   );
 
-  // 满挂高速急变道：外挂乘客应实际甩飞（M1 手感闭环）
-  const turnStart = await page.evaluate(() => {
+  // 清空这一段的障碍，用实际按键隔离转向外摆。
+  await page.evaluate(() => {
     const hooks = window.__OE3D__;
     const session = hooks.app.session;
+    session.track.entities = [];
     const reportDetach = session.listeners.onDetach;
-    hooks.centrifugalDetach = false;
+    hooks.turnDetach = null;
     session.listeners.onDetach = (event) => {
-      if (event.reason === 'centrifugal') hooks.centrifugalDetach = true;
+      if (event.reason === 'centrifugal' && !hooks.turnDetach) {
+        hooks.turnDetach = { warning: event.warningSeconds, impulse: event.impulse, identity: event.identity?.id };
+      }
       reportDetach(event);
     };
-    hooks.steerButton('right', true);
-    return session.elapsed;
   });
-  await waitFor(() => page.evaluate((start) => {
-    const hooks = window.__OE3D__;
-    return hooks.centrifugalDetach || hooks.app.session.elapsed >= start + 3.6;
-  }, turnStart), 9000);
-  await page.evaluate(() => window.__OE3D__.steerButton('right', false));
+  const stageTurn = () => page.evaluate(() => {
+    const session = window.__OE3D__.app.session;
+    session.x = session.track.roadHalfWidth - 0.38;
+    session.vx = 0;
+  });
+  const seesLeftWarning = () => page.waitForFunction(() => {
+    const banner = document.querySelector('.warning-banner.on');
+    return banner?.textContent.includes('左侧外摆') && window.__OE3D__.app.items.some((item) => item.flag > 0.25);
+  }, { timeout: 8000 });
+  await page.waitForFunction(() => window.__OE3D__.app.session.speed >= 17, { timeout: 10000 });
+  await stageTurn();
+  await page.keyboard.down('d');
+  await seesLeftWarning();
+  await page.keyboard.up('d');
+  const releasedAt = await page.evaluate(() => window.__OE3D__.app.session.elapsed);
+  await page.waitForFunction((elapsed) => window.__OE3D__.app.session.elapsed >= elapsed + 0.8,
+    { timeout: 7000 }, releasedAt);
+  check('easing off after a visible warning keeps all 18 aboard', await page.evaluate(() => {
+    const { session } = window.__OE3D__.app;
+    return session.dropped === 0 && session.sim.count === 18 && session.getHud().gripWarning === null;
+  }));
+
+  await stageTurn();
+  await page.keyboard.down('d');
+  await seesLeftWarning();
+  await page.screenshot({ path: join(QA_DIR, 'grip_warning.png') });
+  await page.waitForFunction(() => window.__OE3D__.turnDetach !== null, { timeout: 7000 });
+  await page.keyboard.up('d');
   const detachRun = await page.evaluate(() => {
-    const s = window.__OE3D__.app.session;
-    const grips = s.vehicle.slots.map((slot) => s.sim.gripOf(slot.id)).filter((g) => g > 0 && g < 100);
+    const { app, turnDetach } = window.__OE3D__;
+    const s = app.session;
+    const start = app.vehicleView.root.position.clone();
+    const projectedDrop = start.clone();
+    projectedDrop.x += turnDetach.impulse.x;
     return {
       load: s.sim.count,
       dropped: s.dropped,
-      centrifugal: window.__OE3D__.centrifugalDetach,
-      speed: s.speed,
-      x: s.x,
-      bound: s.track.roadHalfWidth - 0.15,
-      minGrip: grips.length ? Math.min(...grips) : null,
+      event: turnDetach,
+      tumble: app.tumble.some((item) => item.identity.id === turnDetach.identity && item.vx > 0),
+      screenLeft: projectedDrop.project(app.camera).x < start.project(app.camera).x,
+      causeOnScreen: document.querySelector('.floaters')?.textContent.includes('左侧外摆脱手'),
     };
   });
   await page.screenshot({ path: join(QA_DIR, 'smoke_detach.png') });
+  await verifyDriverRig(page);
   check(
-    'hard turn sheds hangers',
-    detachRun.load < 18 && detachRun.dropped > 0 && detachRun.centrifugal,
-    `load=${detachRun.load} dropped=${detachRun.dropped} x=${detachRun.x.toFixed(1)}/${detachRun.bound.toFixed(1)} speed=${detachRun.speed.toFixed(1)} minGrip=${detachRun.minGrip ?? 'n/a'}`,
+    'hard turn shows warning then sheds the exposed rider with a matching cue',
+    detachRun.load < 18 && detachRun.dropped > 0 && detachRun.event?.warning >= 0.38
+      && detachRun.screenLeft && detachRun.tumble && detachRun.causeOnScreen,
+    JSON.stringify(detachRun),
   );
 
   // 非模拟模式实机验证：同样满挂高速急转弯，车身保持水平且 0 掉落
@@ -666,10 +697,10 @@ try {
   );
   await mobile.close();
 
-  await page.evaluate(async () => {
-    await window.__OE3D__.startLevel(1, 'escooter');
-    window.__OE3D__.setLoad(0);
-  });
+  await page.evaluate(() => window.__OE3D__.startLevel(4, 'moto'));
+  await verifyDriverRig(page);
+  await page.screenshot({ path: join(QA_DIR, 'driver_moto.png') });
+  await page.evaluate(() => window.__OE3D__.startLevel(1, 'escooter'));
   await page.waitForFunction(() => window.__OE3D__.app.crowd.m.head.count > 0);
   await page.screenshot({ path: join(QA_DIR, 'model_ground_queue.png') });
 
@@ -694,6 +725,9 @@ try {
     Object.values(modelMotion).every(Boolean),
     JSON.stringify(modelMotion),
   );
+  await verifyDriverRig(page);
+  await page.screenshot({ path: join(QA_DIR, 'driver_tuktuk.png') });
+  check('fixed driver seats and hand grips verified on all four vehicles', true);
   const cowVisible = await page.evaluate(() => {
     const app = window.__OE3D__.app;
     app.setLoad(99);

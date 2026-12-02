@@ -3,12 +3,42 @@ import assert from 'node:assert/strict';
 const ROOM = '#screen-station';
 const FRONT_SLOT = 'slot_t2_front_01';
 
+export async function verifyDriverRig(page) {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const rig = await page.evaluate(() => {
+    const { items, vehicleView, crowd } = window.__OE3D__.app;
+    const drivers = items.filter((item) => item.pose === 'driver');
+    const [driver] = drivers;
+    if (!driver) return { drivers: 0 };
+    const hands = driver.driverHands.map((grip, index) => {
+      const matrix = new driver.matrix.constructor();
+      crowd.m.hand.getMatrixAt(index, matrix);
+      return grip.clone().setFromMatrixPosition(matrix).distanceTo(grip);
+    });
+    const expected = vehicleView.driverHands[0].clone().set(...vehicleView.vehicleDef.driver.seat)
+      .applyMatrix4(vehicleView.getChassisMatrix());
+    return {
+      drivers: drivers.length,
+      hands,
+      fixedSeat: expected.distanceTo(expected.clone().setFromMatrixPosition(driver.matrix)),
+    };
+  });
+  assert.equal(rig.drivers, 1, '装车和驾驶使用同一个固定司机');
+  assert.ok(rig.fixedSeat < 0.0001 && rig.hands.every((hand) => hand < 0.005), `坐位或握把错位 ${JSON.stringify(rig)}`);
+}
+
 export async function openBoardingRoom(page, touch = false) {
   const activate = (selector) => touch ? page.tap(selector) : page.click(selector);
   await activate('[data-action="play"]');
   await activate('[data-action="start-level"][data-id="1"]');
   await page.waitForSelector(ROOM, { visible: true });
   await page.waitForFunction(() => window.__OE3D__.app.vehicleView.stationGroup?.visible);
+  await verifyDriverRig(page);
+  assert.equal(await page.$eval(`${ROOM} [data-action="depart"]`, (button) => button.disabled), true);
+  if (!touch) {
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => window.__OE3D__.state().session.state), 'station');
+  }
 }
 
 export async function editBoardingRoom(page, { touch = false, capture } = {}) {
@@ -73,10 +103,10 @@ export async function editBoardingRoom(page, { touch = false, capture } = {}) {
   await action('set-pose', 'prone');
   await action('set-yaw', String(Math.PI));
   const beforeNudge = (await layout())[0].offset;
-  const nudge = `${ROOM} [data-action="nudge"][data-dx="0.08"]`;
+  const nudge = `${ROOM} [data-action="nudge"][aria-label="右移"]`;
   if (touch) await page.tap(nudge);
   else await page.click(nudge);
-  assert.ok((await layout())[0].offset[0] > beforeNudge[0], '右移按钮应更新车体局部坐标');
+  assert.ok((await layout())[0].offset[0] < beforeNudge[0], '右移按钮应沿朝前驾驶时的右侧移动');
   const edited = (await layout())[0];
   await action('load-plus');
   assert.equal((await layout()).length, 2);

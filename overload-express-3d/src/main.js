@@ -11,7 +11,8 @@ import { Hud } from './ui/hud.js';
 import { Input } from './ui/input.js';
 import { GameSession, STATE } from './core/game_state.js';
 import { getLevel, ENDLESS } from './core/levels.js';
-import { getVehicle } from './core/vehicles.js';
+import { defaultPoseForSlot, getVehicle, vehicleSideName } from './core/vehicles.js';
+import { RIDER_SCALE } from './core/rider_pose.js';
 import { generateTrack } from './core/track_gen.js';
 import {
   loadProfile,
@@ -35,6 +36,14 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _lm = new THREE.Matrix4();
+const _yawMatrix = new THREE.Matrix4();
+const DRIVER_IDENTITY = { id: 0, outfit: 0, skin: 2, accessory: 'cap' };
+const DROP_LABELS = {
+  forward: '重追尾向前甩出',
+  vertical: '重落地弹离座位',
+  height: '碰到限高障碍',
+  cow: '重撞神牛',
+};
 
 class App {
   constructor(profile) {
@@ -446,6 +455,7 @@ class App {
       },
       onResults: (result) => this.handleResults(result),
       onDetach: (ev) => this.handleDetach(ev),
+      onDrop: (ev) => this.handleDrop(ev),
       onImpact: (ev) => this.handleImpact(ev),
       onPickup: (ev) => this.handlePickup(ev),
       onNearMiss: (ev) => {
@@ -464,7 +474,6 @@ class App {
       onLand: (ev) => {
         this.effects.dust(this.session?.x ?? 0, 0.12, (this.session?.z ?? 0) - 0.6);
         this.rig.landingJolt(ev.speed ?? 4);
-        if ((ev.dropped ?? 0) > 0) this.hud.float(`落地 -${ev.dropped}`, 'bad');
       },
     };
   }
@@ -628,8 +637,8 @@ class App {
   }
 
   _brushOffsetForSlot(slot) {
-    if (this.placeBrush.posBias === 'left') return [-0.24, 0, 0];
-    if (this.placeBrush.posBias === 'right') return [0.24, 0, 0];
+    if (this.placeBrush.posBias === 'left') return [0.24, 0, 0];
+    if (this.placeBrush.posBias === 'right') return [-0.24, 0, 0];
     if (this.placeBrush.posBias === 'center' && slot) return [-slot.localPos[0], 0, 0];
     return [0, 0, 0];
   }
@@ -669,8 +678,8 @@ class App {
 
   _biasedSurface(localPos) {
     const biased = [...localPos];
-    if (this.placeBrush.posBias === 'left') biased[0] -= 0.24;
-    else if (this.placeBrush.posBias === 'right') biased[0] += 0.24;
+    if (this.placeBrush.posBias === 'left') biased[0] += 0.24;
+    else if (this.placeBrush.posBias === 'right') biased[0] -= 0.24;
     else if (this.placeBrush.posBias === 'center') biased[0] = 0;
     return biased;
   }
@@ -994,37 +1003,53 @@ class App {
     const p = ev.vehicle ?? { x: 0, y: 0, z: 0 };
     const lp = ev.localPos ?? [0, 1, 0];
     const identity = ev.identity ?? this._makeIdentity(7000 + this.tumble.length, this.tumble.length);
-    const x = p.x + lp[0];
-    const y = p.y + Math.max(0.35, lp[1]);
-    const z = p.z + lp[2];
+    const chassis = this.vehicleView.getChassisMatrix();
+    const root = this.vehicleView.root.position;
+    const mounted = _p.set(...lp);
+    if (chassis) mounted.applyMatrix4(chassis).sub(root);
+    const x = p.x + mounted.x;
+    const y = Math.max(0.1, p.y + mounted.y);
+    const z = p.z + mounted.z;
     const imp = ev.impulse ?? { x: 0, y: 2, z: 0 };
     this.tumble.push({
       identity,
       x,
       y,
       z,
-      vx: imp.x + (Math.random() - 0.5) * 0.8,
+      vx: imp.x,
       vy: imp.y,
-      vz: imp.z + (ev.speed ?? 0) * 0.32,
-      rx: 0,
-      ry: 0,
-      rz: 0,
-      sx: (Math.random() - 0.5) * 9,
-      sy: (Math.random() - 0.5) * 6,
-      sz: (Math.random() - 0.5) * 9,
+      vz: imp.z + (ev.speed ?? 0),
+      rx: this.vehicleView.model?.chassis.rotation.x ?? 0,
+      ry: ev.placement?.yaw ?? 0,
+      rz: (this.vehicleView.model?.chassis.rotation.z ?? 0) + (ev.outwardLean ?? 0),
+      sx: imp.z >= 0 ? -4.8 : 4.6,
+      sy: imp.x * 0.55,
+      sz: -imp.x * 1.8,
+      launchPose: ev.placement?.pose ?? 'sit',
+      launchDucked: this.session?.sim.ducking ?? false,
+      zone: ev.slot?.zone,
       life: 1.6,
       ground: y < 0.9,
     });
     if (this.tumble.length > 14) this.tumble.shift();
     const accessory = this._accessoryFor(identity);
     if (accessory) {
-      this.effects.flyingAccessory(accessory, x, y + 1.1, z, imp.x * 0.8, imp.y + 0.8, imp.z + 1);
+      this.effects.flyingAccessory(accessory, x, y + 0.72, z, imp.x * 0.8, imp.y + 0.8, (ev.speed ?? 0) + imp.z);
     }
     if (this.t - this.lastScream > 0.28) {
       this.sound.scream();
       this.lastScream = this.t;
     }
-    this.hud.float(`甩飞 -1`, 'bad');
+  }
+
+  handleDrop({ cause, side, count, chained }) {
+    const direction = vehicleSideName(side);
+    const label = cause === 'centrifugal' ? `${direction}侧外摆脱手`
+      : cause === 'side' ? `${direction}侧刮碰`
+        : cause === 'slip' ? '打滑甩尾脱手'
+          : DROP_LABELS[cause] ?? '乘客掉落';
+    this.hud.reportDrop(label, count, chained);
+    this.hudTimer = 0;
   }
 
   spawnRunners(data) {
@@ -1058,7 +1083,6 @@ class App {
       this.hud.toast('小心行人！', true);
     } else if (ev.kind === 'height') {
       this.sound.crash('sweep');
-      this.hud.toast(`限高扫落 ${ev.dropped} 人`, true);
     } else if (ev.kind === 'bump') {
       this.effects.dust(x, 0.12, z);
       this.sound.crash('bump');
@@ -1070,9 +1094,9 @@ class App {
       this.effects.burst(x, 0.8, z, 'dust');
       this.sound.crash(ev.kind);
     }
-    if ((ev.dropped ?? 0) > 0) this.hud.flash();
     // 重撞（神牛 / 大巴追尾 / 限高扫落）触发 45ms 模拟短顿帧，粒子与渲染不停帧，0.6s 冷却防连卡
-    const heavy = ev.kind === 'cow' || (ev.kind === 'rear' && (ev.severity ?? 1) >= 2) || (ev.kind === 'height' && (ev.dropped ?? 0) > 0);
+    const heavy = ev.kind === 'cow' || (ev.kind === 'rear' && ev.severity >= 2 && ev.strength >= 0.7)
+      || (ev.kind === 'height' && (ev.dropped ?? 0) > 0);
     if (heavy && this.hitstopCooldown <= 0) {
       this.hitstopTimer = 0.045;
       this.hitstopCooldown = 0.6;
@@ -1320,7 +1344,11 @@ class App {
     item.scale = 1;
     item.duck = 0;
     item.flag = 0;
-    item.leanDir = 1;
+    item.zone = null;
+    item.driverHands = null;
+    item.driverSteer = 0;
+    item.launchPose = null;
+    item.launchDucked = false;
     item.reach = 0;
     item.lean = 1;
     item.tumble = 0;
@@ -1329,8 +1357,8 @@ class App {
     return item;
   }
 
-  _composeInto(m, x, y, z, rx, ry, rz, scale = 1) {
-    _e.set(rx, ry, rz);
+  _composeInto(m, x, y, z, rx, ry, rz, scale = 1, order = 'XYZ') {
+    _e.set(rx, ry, rz, order);
     _q.setFromEuler(_e);
     _p.set(x, y, z);
     _s.set(scale, scale, scale);
@@ -1344,11 +1372,22 @@ class App {
     return identity.accessory;
   }
 
+  _appendDriver(vehicle, chassis, steer = 0) {
+    const item = this._poolItem();
+    item.matrix.copy(chassis).multiply(_lm.makeTranslation(...vehicle.driver.seat));
+    item.pose = 'driver';
+    item.identity = DRIVER_IDENTITY;
+    item.scale = vehicle.driver.scale;
+    item.driverSteer = steer;
+    item.driverHands = this.vehicleView.getDriverHands();
+  }
+
   _buildTitleShowcase(def) {
     this.items.length = 0;
     this.poolIdx = 0;
     const chassis = this.vehicleView.getChassisMatrix();
     if (!chassis) return this.items;
+    this._appendDriver(def, chassis);
     for (let i = 0; i < def.slots.length; i += 1) {
       const slot = def.slots[i];
       const id = this._makeIdentity(100 + i, i, 5);
@@ -1360,12 +1399,11 @@ class App {
       );
       const item = this._poolItem();
       item.matrix.copy(chassis).multiply(_lm);
-      item.pose = slot.basePose === 'anim_sit' ? 'sit' : slot.zone === 'roof' ? 'roof' : 'cling';
+      item.pose = defaultPoseForSlot(slot);
+      item.zone = slot.zone;
       item.identity = { ...id, accessory: this._accessoryFor(id) };
       item.phase = i * 0.45;
-      item.scale = 0.94 + (i % 5) * 0.02;
-      item.flag = slot.tier === 3 ? 0.18 + Math.sin(this.menuT * 2 + i) * 0.08 : 0;
-      item.leanDir = slot.zone === 'left' ? 1 : -1;
+      item.scale = RIDER_SCALE;
       item.groundShadow = false;
     }
     return this.items;
@@ -1379,6 +1417,7 @@ class App {
 
     // 骑乘乘客
     const chassis = this.vehicleView.getChassisMatrix();
+    if (chassis) this._appendDriver(s.vehicle, chassis, pose.steer);
     const riders = s.getRiders();
     let reachL = 0;
     let reachR = 0;
@@ -1403,23 +1442,22 @@ class App {
       const anchor = this.vehicleView.getSlotAnchor(slot);
       const yaw = placement?.yaw ?? anchor.faceYaw ?? 0;
       const [ox, oy, oz] = placement?.offset ?? [0, 0, 0];
-      _lm.compose(
-        _p.set(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz),
-        _q.setFromEuler(_e.set(0, yaw, 0)),
-        _s.set(1, 1, 1),
-      );
+      const risk = s.sim.gripWarning(slot.id);
+      const outwardLean = risk ? -risk.side * risk.amount * 0.76 : 0;
+      _lm.makeRotationZ(outwardLean).multiply(_yawMatrix.makeRotationY(yaw));
+      _lm.setPosition(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz);
       const item = this._poolItem();
       item.matrix.copy(chassis).multiply(_lm);
-      const basePose = placement?.pose ?? (slot.basePose === 'anim_sit' ? 'sit' : 'cling');
+      const basePose = placement?.pose ?? defaultPoseForSlot(slot);
       item.pose = isPhotoPose && (basePose === 'sit' || basePose === 'cling') ? 'cheer' : basePose;
       item.identity = { ...id, accessory: this._accessoryFor(id) };
       item.phase = (id.id ?? 0) * 0.37;
+      item.zone = slot.zone;
       const popRem = this.slotPop.get(slot.id) ?? 0;
       const popBoost = popRem > 0 ? Math.sin((1 - popRem / 0.22) * Math.PI) * 0.22 : 0;
-      item.scale = (0.94 + ((id.id ?? 0) % 5) * 0.02) * (1 + popBoost);
-      item.duck = s.sim.ducking ? 0.9 : 0;
-      item.flag = s.sim.flagAmount(slot.id);
-      item.leanDir = slot.zone === 'left' ? 1 : -1;
+      item.scale = RIDER_SCALE * (1 + popBoost);
+      item.duck = s.state === STATE.DRIVING && s.sim.ducking ? 1 : 0;
+      item.flag = risk?.amount ?? 0;
       item.reach = slot.zone === 'left' ? reachL : slot.zone === 'right' ? reachR : 0;
       item.lean = slot.zone === 'left' ? -1 : 1;
       item.groundShadow = false;
@@ -1509,11 +1547,15 @@ class App {
         t.ground = false;
       }
       const item = this._poolItem();
-      this._composeInto(item.matrix, t.x, t.y, t.z, t.rx, t.ry, t.rz);
+      this._composeInto(item.matrix, t.x, t.y, t.z, t.rx, t.ry, t.rz, 1, 'XZY');
       item.pose = 'tumble';
+      item.zone = t.zone;
+      item.launchPose = t.launchPose;
+      item.launchDucked = t.launchDucked;
       item.identity = { ...t.identity, accessory: null };
-      item.phase = (t.identity?.id ?? 0) * 0.3;
-      item.tumble = clamp(1 - t.life / 1.6, 0.1, 1);
+      item.phase = (t.identity?.id ?? 0) * 0.37;
+      item.scale = RIDER_SCALE;
+      item.tumble = clamp(1 - t.life / 1.6, 0, 1);
       item.groundShadow = t.ground;
     }
 

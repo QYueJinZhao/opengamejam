@@ -3,7 +3,8 @@
 
 import { PASSENGER_MASS, POSES } from './vehicles.js';
 import { OverloadSim } from './overload_sim.js';
-import { computeEnvelope, collideEntity, collectEntity, nearMissCheck } from './collision.js';
+import { computeEnvelope, collideEntity, collectEntity, isHeightBarrier, nearMissCheck,
+  ridersTouchingBar, ridersTouchingSide } from './collision.js';
 import { generateTrack } from './track_gen.js';
 import { gradeFor, tripSpeed } from './levels.js';
 
@@ -61,7 +62,6 @@ export class GameSession {
     this.vy = 0;
     this.speed = 0;
     this.prevSpeed = 0;
-    this.prevVx = 0;
     this.steer = 0;
     this.grounded = true;
     this.jumpHeld = false;
@@ -524,6 +524,9 @@ export class GameSession {
   }
 
   _updateDriving(dt, input) {
+    this.duckHeld = !!input.duck;
+    const xBeforeSteer = this.x;
+    const previousZ = this.z;
     const effLoad = this.balloonTimer > 0 ? this.loadRatio * 0.45 : this.loadRatio;
     const steerInput = clamp(input.steer ?? 0, -1, 1);
     const maxLat = 7.2 * (1 - 0.22 * effLoad);
@@ -536,7 +539,8 @@ export class GameSession {
       this.vx += this.sim.lateralDrift * 0.65 * dt;
     }
     // 香蕉皮打滑甩尾（按住 S 或绑绳可抵消）
-    if (this.slipTimer > 0 && !this.duckHeld && this.bungeeTimer <= 0) {
+    const slipping = this.slipTimer > 0 && !this.duckHeld && this.bungeeTimer <= 0;
+    if (slipping) {
       this.vx += this.slipDir * 10.5 * dt;
     }
 
@@ -581,8 +585,6 @@ export class GameSession {
       }
     }
 
-    this.duckHeld = !!input.duck;
-
     // 速度
     const prevSpeed = this.speed;
     const targetSpeed = this._effectiveTargetSpeed();
@@ -593,13 +595,11 @@ export class GameSession {
 
     this.z += this.speed * dt;
 
-    const snapLat = (this.vx - this.prevVx) / Math.max(dt, 0.001);
-    const activeMove = Math.abs(this.vx) > 0.35 ? 1 : 0.78;
+    const lateralSpeed = (this.x - xBeforeSteer) / Math.max(dt, 0.001);
     const speedScale = Math.pow(Math.max(0, this.speed) / 16, 1.4);
-    const carveLat = steerInput * 16.5 * speedScale * activeMove;
-    const slipLat = this.slipTimer > 0 ? this.slipDir * 19 : 0;
-    const latAccel = snapLat * 0.55 + carveLat + slipLat;
-    this.prevVx = this.vx;
+    const steerDirection = slipping ? this.slipDir : steerInput;
+    const activeMove = clamp(lateralSpeed * Math.sign(steerDirection) / (maxLat * 0.7), 0, 1);
+    const latAccel = steerDirection * (slipping ? 28 : 19 * speedScale) * activeMove;
     this.sim.update(dt, {
       accel: (this.speed - prevSpeed) / Math.max(dt, 0.001),
       latAccel,
@@ -607,12 +607,13 @@ export class GameSession {
       turbo: this.turboTimer > 0,
       bungee: this.bungeeTimer > 0,
       balloon: this.balloonTimer > 0,
+      slipping,
     });
     // 按键同帧立即刷新碰撞包络，消除 S 压低缩身 1 帧输入延迟
     this.envelope = computeEnvelope(this.vehicle, this.sim);
 
     this._stepEntities(dt);
-    this._processCollisions();
+    this._processCollisions(previousZ);
     this._processPickups();
     this._processNearMisses();
     this._processSimEvents();
@@ -710,62 +711,58 @@ export class GameSession {
     this.emit('onPickup', { type: 'super_horn', cleared, x: origin.x, z: origin.z });
   }
 
-  _processCollisions() {
+  _processHeightBarrier(e, pose, previousZ) {
+    if (!this.sim.physicsActive || Math.abs(e.z - pose.z) > this.vehicle.length / 2 + 1.8) return;
+    const contacts = ridersTouchingBar(pose, previousZ, this.sim, e);
+    const dropped = this.sim.applyHeightSweep(e.clearance ?? 2.25, contacts);
+    if (dropped.length) {
+      this.speed *= 0.68;
+      this.shake = Math.max(this.shake, 0.9);
+      this.emit('onImpact', { kind: 'height', dropped: dropped.length, x: pose.x, z: e.z, barType: e.type });
+      return;
+    }
+    if (this.sim.ducking && !e.duckBonusDone && ridersTouchingBar(pose, previousZ, this.sim, e, false).length) {
+      e.duckBonusDone = true;
+      this.coins += 25;
+      this.nearMissTimer = Math.max(this.nearMissTimer, 0.55);
+      this.emit('onCloseDuck', { bonus: 25, x: pose.x, z: e.z });
+    }
+  }
+
+  _processCollisions(previousZ = this.z) {
     const pose = { x: this.x, z: this.z, speed: this.speed, length: this.vehicle.length, y: this.y, vy: this.vy };
     for (const e of this.track.entities) {
       if (e.active === false || e.hitOnce) continue;
       if (e.kind === 'pickup') continue;
       if (Math.abs(e.z - this.z) > 45) continue;
-      const hit = collideEntity(pose, this.envelope, e);
-      if (!hit) {
-        // 惊险钻杆奖励：阵型原车高超过限高，但按住 S 贴头皮钻过晾衣绳/限高杆
-        if (
-          (e.type === 'height_bar' || e.type === 'clothesline') &&
-          !e.duckBonusDone &&
-          this.sim.ducking &&
-          Math.abs(this.z - e.z) <= this.vehicle.length / 2 + 0.35
-        ) {
-          const clearance = e.clearance ?? 2.25;
-          if (this.sim.topHeight > clearance + 0.01 && this.envelope.height <= clearance + 0.001) {
-            e.duckBonusDone = true;
-            this.coins += 25;
-            this.nearMissTimer = Math.max(this.nearMissTimer, 0.55);
-            this.emit('onCloseDuck', { bonus: 25, x: this.x, z: this.z });
-          }
-        }
+      if (isHeightBarrier(e)) {
+        this._processHeightBarrier(e, pose, previousZ);
         continue;
       }
+      const hit = collideEntity(pose, this.envelope, e);
+      if (!hit) continue;
       switch (hit.kind) {
-        case 'height': {
-          e.hitOnce = true;
-          const dropped = this.sim.applyHeightSweep(hit.barBottom);
-          this.speed *= 0.68;
-          this.shake = Math.max(this.shake, 0.9);
-          this.emit('onImpact', {
-            kind: 'height',
-            dropped: dropped.length,
-            z: this.z,
-            barType: e.type,
-            swept: dropped.length > 0,
-          });
-          break;
-        }
         case 'rear': {
-          e.active = false;
-          const rel = 8 + (hit.relative ?? 0) * 0.8;
-          this.speed *= hit.severity >= 2 ? 0.3 : 0.48;
+          e.hitOnce = true;
+          const rel = (hit.relative ?? 0) * (hit.severity >= 2 ? 1.2 : 1);
+          const strength = clamp(rel / 16, 0, 1);
+          this.speed *= lerp(0.88, hit.severity >= 2 ? 0.3 : 0.48, strength);
           const count = hit.severity >= 2 ? 2 : 1;
           const dropped = this.sim.applyRearImpact(rel, count);
-          this.shake = Math.max(this.shake, 0.85);
-          this.emit('onImpact', { kind: 'rear', severity: hit.severity, dropped: dropped.length, x: e.x, z: e.z });
+          this.shake = Math.max(this.shake, 0.18 + strength * 0.67);
+          this.emit('onImpact', { kind: 'rear', severity: hit.severity, strength, dropped: dropped.length, x: e.x, z: e.z });
           break;
         }
         case 'side': {
-          e.active = false;
-          this.speed *= 0.8;
+          e.hitOnce = true;
           const maxCount = hit.severity >= 2 ? Infinity : 2;
-          const dropped = this.sim.applySideImpact(hit.side, maxCount, hit.severity >= 2 ? 18 : 10);
-          this.shake = Math.max(this.shake, 0.6);
+          const contacts = ridersTouchingSide(pose, this.sim, e, hit.side);
+          const impact = (hit.relative * 0.85 + Math.abs(this.vx) * 1.25 + (hit.severity >= 2 ? 2 : 0))
+            * clamp(hit.overlap / 0.32, 0.25, 1);
+          const strength = clamp(impact / 18, 0, 1);
+          this.speed *= lerp(0.96, 0.8, strength);
+          const dropped = this.sim.applySideImpact(hit.side, maxCount, impact, contacts);
+          this.shake = Math.max(this.shake, 0.16 + strength * 0.44);
           this.emit('onImpact', { kind: 'side', side: hit.side, dropped: dropped.length, x: e.x, z: e.z });
           break;
         }
@@ -775,8 +772,8 @@ export class GameSession {
           this.speed *= truck ? 0.95 : 0.86;
           let dropped = [];
           if (!truck) {
-            const sideNum = e.side ?? (e.x < 0 ? -1 : 1);
-            dropped = this.sim.applySideImpact(sideNum < 0 ? 'left' : 'right', 1, 8);
+            const side = e.x < pose.x ? 'left' : 'right';
+            dropped = this.sim.applySideImpact(side, 1, 8, ridersTouchingSide(pose, this.sim, e, side));
           }
           this.shake = Math.max(this.shake, 0.4);
           this.emit('onImpact', { kind: 'smash', type: e.type, x: e.x, z: e.z, dropped: dropped.length });
@@ -786,15 +783,16 @@ export class GameSession {
           e.hitOnce = true;
           e.state = 'flee';
           this.speed *= 0.82;
-          const dropped = this.sim.applySideImpact(hit.side, 1, 8);
+          const dropped = this.sim.applySideImpact(hit.side, 1, 8, ridersTouchingSide(pose, this.sim, e, hit.side));
           this.emit('onImpact', { kind: 'pedestrian', side: hit.side, dropped: dropped.length, x: e.x, z: e.z });
           break;
         }
         case 'cow': {
           e.hitOnce = true;
+          const approach = this.speed;
           this.speed = Math.min(this.speed, 3.2);
           this.z = Math.max(0, this.z - 1.2);
-          const dropped = this.sim.applyCowHit();
+          const dropped = this.sim.applyCowHit(approach);
           this.shake = Math.max(this.shake, 1);
           this.emit('onImpact', { kind: 'cow', dropped: dropped.length, x: e.x, z: e.z });
           break;
@@ -921,6 +919,7 @@ export class GameSession {
 
   _processSimEvents() {
     const events = this.sim.drainEvents();
+    const drops = new Map();
     for (const ev of events) {
       if (ev.type === 'bungee_save') {
         this.bungeeTimer = Math.min(this.bungeeTimer, 0.35);
@@ -931,6 +930,12 @@ export class GameSession {
       this.riders.delete(ev.slotId);
       this.dropped += 1;
       this.droppedThisTrip += 1;
+      const side = Math.sign(ev.impulse.x);
+      const key = `${ev.cause}:${side}`;
+      const group = drops.get(key) ?? { cause: ev.cause, side, count: 0, chained: 0 };
+      group.count += 1;
+      if (ev.chain) group.chained += 1;
+      drops.set(key, group);
       this.emit('onDetach', {
         ...ev,
         identity,
@@ -938,17 +943,18 @@ export class GameSession {
         speed: this.speed,
       });
     }
+    for (const group of drops.values()) this.emit('onDrop', group);
   }
 
   _updateWarning() {
     let best = null;
     let bestDist = 40;
     for (const e of this.track.entities) {
-      if (e.active === false) continue;
+      if (e.active === false || e.hitOnce) continue;
       const d = e.z - this.z;
       if (d < 0 || d > bestDist) continue;
       let kind = null;
-      if (e.type === 'height_bar' || e.type === 'clothesline') kind = 'LOW_BAR';
+      if (isHeightBarrier(e) && this.sim.physicsActive && this.envelope.height + this.y - this.sim.suspension > (e.clearance ?? 2.25)) kind = 'LOW_BAR';
       else if (e.type === 'cow') kind = 'COW';
       else if (e.type === 'car_lane_change' && e.state === 'warn') kind = 'LANE_CHANGE';
       else if (e.type === 'crosser' || e.type === 'pedestrian') kind = 'CROSSING';
@@ -959,6 +965,8 @@ export class GameSession {
         best = { kind, z: e.z, type: e.type };
       }
     }
+    const impactSpeed = this.vy < 0 ? Math.sqrt(this.vy * this.vy + 2 * GRAVITY * Math.max(0, this.y)) : 0;
+    if (this.sim.physicsActive && this.sim.hasLandingRisk(impactSpeed)) best = { kind: 'HARD_LANDING' };
     this.warning = best;
   }
 
@@ -1133,9 +1141,13 @@ export class GameSession {
   /** 输出 HUD 所需快照 */
   getHud() {
     let maxFlag = 0;
+    let gripWarning = null;
     for (const id of this.sim.occupied) {
-      const f = this.sim.flagAmount(id);
-      if (f > maxFlag) maxFlag = f;
+      const risk = this.sim.gripWarning(id);
+      if (risk && risk.amount > maxFlag) {
+        maxFlag = risk.amount;
+        gripWarning = risk;
+      }
     }
     return {
       state: this.state,
@@ -1167,6 +1179,7 @@ export class GameSession {
       overlaps: this.sim.findOverlaps().length,
       diagnostics: this.sim.getDiagnostics(this.level.features),
       maxFlag,
+      gripWarning,
       warning: this.warning,
       x: this.x,
       z: this.z,

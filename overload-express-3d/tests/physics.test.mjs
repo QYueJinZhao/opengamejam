@@ -7,7 +7,7 @@ import {
   vehicleCapacity,
   tierCapacity,
 } from '../src/core/vehicles.js';
-import { OverloadSim, DUCK_HEIGHT_REDUCTION } from '../src/core/overload_sim.js';
+import { OverloadSim } from '../src/core/overload_sim.js';
 import { computeEnvelope } from '../src/core/collision.js';
 import { getLevel } from '../src/core/levels.js';
 import { GameSession, STATE } from '../src/core/game_state.js';
@@ -48,6 +48,25 @@ test('四档载具挂点容量与 GDD 表格一致', () => {
     assert.equal(tierCapacity(v, 2), t2, `${id} T2`);
     assert.equal(tierCapacity(v, 3), t3, `${id} T3`);
     assert.equal(t1 + t2 + t3, total);
+  }
+});
+
+test('四种驾驶位固定保留，司机不占客位，独自就位无法发车', () => {
+  for (const [id, level] of Object.entries({ escooter: 1, moto: 4, tuktuk: 7, truck: 18 })) {
+    const vehicle = getVehicle(id);
+    const session = new GameSession({ level: getLevel(level), vehicle });
+    assert.equal(session.loadCount, 0);
+    assert.equal(session.depart(), false);
+    const sim = fullSim(vehicle);
+    assert.equal(sim.count, vehicleCapacity(vehicle));
+    for (const mode of ['free', 'grid', 'center', 'symmetry', 'compact']) {
+      sim.applyAlignment(mode);
+      for (const slot of sim.occupiedSlots()) {
+        const [x, y, z] = sim.slotLocalPos(slot.id);
+        const [dx, dy, dz] = vehicle.driver.seat;
+        assert.ok(Math.abs(y - dy) >= 0.42 || Math.hypot(x - dx, z - dz) >= 0.2999, `${id} ${mode} ${slot.id}`);
+      }
+    }
   }
 });
 
@@ -114,6 +133,83 @@ test('急变道离心力先耗外挂抓握并触发脱手，安全座不受影�
   for (const id of t1Ids) assert.ok(sim.isOccupied(id), 'T1 安全座不应被离心甩飞');
 });
 
+test('车辆贴住路边且横移停止时，继续按方向不会甩人', () => {
+  const session = makeSession(18, 'truck', 18);
+  session.track.entities = [];
+  session.x = session.track.roadHalfWidth - 0.15;
+  session.speed = 22;
+  for (let i = 0; i < 140; i += 1) session.update(DT, { steer: 1 });
+  assert.equal(session.dropped, 0);
+  assert.equal(session.loadCount, 18);
+});
+
+test('外摆达到可见预警后才脱手，松方向可保住乘客', () => {
+  const id = 'slot_t3_left_01';
+  const prepare = () => {
+    const sim = new OverloadSim(getVehicle('tuktuk'));
+    sim.loadSlot(id);
+    return sim;
+  };
+  const rescued = prepare();
+  stepSim(rescued, 0.25, { latAccel: 45 });
+  assert.ok(rescued.isOccupied(id));
+  assert.ok(rescued.flagAmount(id) > 0);
+  stepSim(rescued, 0.7, { latAccel: 0 });
+  assert.ok(rescued.isOccupied(id));
+  assert.equal(rescued.flagAmount(id), 0);
+
+  const reckless = prepare();
+  let warned = 0;
+  while (reckless.isOccupied(id) && warned < 1.8) {
+    reckless.update(DT, { latAccel: 45 });
+    if (reckless.flagAmount(id) > 0) warned += DT;
+    if (reckless.latAccel > 40 && warned === 0) break;
+  }
+  assert.ok(warned >= 0.34, `可见预警必须先于脱手，实际 ${warned}s`);
+  assert.equal(reckless.isOccupied(id), false);
+  assert.ok(reckless.drainEvents()[0].impulse.x < 0, '右打方向时左挂向左脱手');
+});
+
+test('常规起跳落地保住上车乘客', () => {
+  const session = new GameSession({ level: getLevel(1), vehicle: getVehicle('escooter') });
+  session.placeSlot('slot_t2_front_01', { pose: 'stand' });
+  session.depart();
+  session.track.entities = [];
+  for (let i = 0; i < 90; i += 1) session.update(DT, { jump: i === 0 });
+  assert.equal(session.grounded, true);
+  assert.equal(session.dropped, 0);
+});
+
+test('骑手脱手的起点使用当前微调后的挂点位置', () => {
+  const sim = new OverloadSim(getVehicle('tuktuk'));
+  const id = 'slot_t2_roof_01';
+  sim.loadSlot(id, { offset: [0.13, 0.09, -0.22] });
+  const position = sim.slotLocalPos(id);
+  assert.deepEqual(sim.detach(id, 'height')[0].localPos, position);
+});
+
+test('轻微车速差与侧擦有冲击但不直接甩人', () => {
+  const sim = fullSim(getVehicle('truck'));
+  assert.equal(sim.applyRearImpact(6, 2).length, 0);
+  assert.equal(sim.applySideImpact('right', 2, 6).length, 0);
+  assert.equal(sim.count, 18);
+});
+
+test('限高横杆等到碰到高位乘客才扫落', () => {
+  const session = new GameSession({ level: getLevel(18), vehicle: getVehicle('truck') });
+  session.placeSlot('slot_t2_roof_02', { pose: 'stand' });
+  session.depart();
+  session.track.entities = [
+    { id: 999, type: 'height_bar', z: 30, clearance: 2.25, l: 0.2, w: 14, active: true },
+  ];
+  session.z = 28;
+  session.speed = 10;
+  session.update(DT, {});
+  assert.equal(session.dropped, 0, '车头先到，后方乘客还未触杆');
+  for (let i = 0; i < 20; i += 1) session.update(DT, {});
+  assert.equal(session.dropped, 1, '高位乘客实际经过杆面时掉落');
+});
+
 test('支撑位掉落必触发子挂点链式判定', () => {
   const v = getVehicle('tuktuk');
   const sim = fullSim(v);
@@ -123,6 +219,9 @@ test('支撑位掉落必触发子挂点链式判定', () => {
   const chained = events.filter((e) => e.slotId === 'slot_t2_shoulder_01');
   assert.equal(chained.length, 1);
   assert.equal(chained[0].chain, true);
+  assert.equal(chained[0].cause, 'side');
+  assert.equal(chained[0].parentSlotId, 'slot_t2_roof_01');
+  assert.ok(chained[0].impulse.x < 0, '子乘客沿实际支撑脱手方向被带走');
 });
 
 test('涡轮冲刺与 S 压低都锁定抓握、不掉人', () => {
@@ -136,15 +235,16 @@ test('涡轮冲刺与 S 压低都锁定抓握、不掉人', () => {
   assert.equal(duckSim.count, vehicleCapacity(v), '压低期间全员锁定');
 });
 
-test('按住 S：有效车高降低 0.65m、横向收窄 30%', () => {
+test('按住 S 按骑乘姿态降低净空，车体宽度和高度仍保留', () => {
   const v = getVehicle('tuktuk');
   const sim = fullSim(v);
   const normal = computeEnvelope(v, sim);
   stepSim(sim, 0.2, { latAccel: 0, ducking: true });
   const ducked = computeEnvelope(v, sim);
-  assert.ok(Math.abs(ducked.height - (normal.height - DUCK_HEIGHT_REDUCTION)) < 0.02);
-  assert.ok(Math.abs(ducked.halfWidthLeft - normal.halfWidthLeft * 0.7) < 1e-6);
-  assert.ok(Math.abs(ducked.halfWidthRight - normal.halfWidthRight * 0.7) < 1e-6);
+  assert.ok(ducked.height <= 2.25 && normal.height - ducked.height > 0.5);
+  assert.ok(ducked.height >= v.baseHeight);
+  assert.equal(ducked.halfWidthLeft, Math.max(v.baseHalfWidth, normal.halfWidthLeft * 0.7));
+  assert.equal(ducked.halfWidthRight, Math.max(v.baseHalfWidth, normal.halfWidthRight * 0.7));
 });
 
 test('侧刮只掉擦碰侧外挂，另一侧保持', () => {
@@ -400,7 +500,7 @@ test('位置微调与挂点换位/互换：3D 偏移联动重心与车高，换�
   const comX0 = session.sim.com.x;
 
   // 精细微调位置：向右 +0.24m、抬高 +0.24m
-  session.nudgeSlotOffset('slot_t1_01', 0.24, 0.24, 0.16);
+  session.nudgeSlotOffset('slot_t1_01', 0.24, 0.24, -0.16);
   assert.ok(session.sim.topHeight > h0 + 0.2, '抬高位置偏移应增大有效车高');
   assert.ok(session.sim.com.x > comX0 + 0.2, '右移位置偏移应同步右移重心');
 

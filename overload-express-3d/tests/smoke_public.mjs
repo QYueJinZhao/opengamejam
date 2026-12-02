@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import puppeteer from 'puppeteer-core';
-import { editBoardingRoom, openBoardingRoom } from './boarding_room_flow.mjs';
+import { editBoardingRoom, openBoardingRoom, verifyDriverRig } from './boarding_room_flow.mjs';
 
 const [entry, commit, release] = process.argv.slice(2);
 assert.match(commit ?? '', /^[a-f0-9]{40}$/);
@@ -80,6 +80,7 @@ for (const [name, executablePath] of browsers) {
       return session?.state === 'driving' && session.z > 2;
     }, { timeout: 10000 });
     assert.deepEqual(await page.evaluate(() => window.__OE3D__.app.session.sim.exportLayout()), formation);
+    await verifyDriverRig(page);
     assert.deepEqual(errors, []);
     if (evidence) await page.screenshot({ path: join(evidence, `public-${release}-${name}.png`) });
     console.log(`Public browser verified: ${name}, ${version.release}, boarding controls and driving formation`);

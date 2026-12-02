@@ -2,13 +2,13 @@
 // 支持坐姿/抱挂/趴伏/站立/欢呼/奔跑/按压缩身/人肉旗帜/甩飞翻滚的实时程序化关节动画，0 外部 GLB 模型。
 import * as THREE from 'three';
 import { characterGeometries, OUT_THEMES, SKIN_TONES, HAIR_TONES, vertexColorMat } from './asset_loader.js';
+import { RIDER_NECK_Y, riderStance } from '../core/rider_pose.js';
 
 const MAX = 80;
 const MAX_LIMBS = MAX * 2;
 const ARM_LEN = 0.31;
 const LEG_LEN = 0.43;
 const HIP_Y = 0.78;
-const NECK_Y = 0.56;
 
 const _m = Array.from({ length: 24 }, () => new THREE.Matrix4());
 const _q = new THREE.Quaternion();
@@ -16,6 +16,9 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3(1, 1, 1);
 const _p = new THREE.Vector3();
 const _c = new THREE.Color();
+const _armAxis = new THREE.Vector3(0, 1, 0);
+const _armDirection = new THREE.Vector3();
+const mix = (start, end, blend) => start + (end - start) * blend;
 
 function trs(target, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   _e.set(rx, ry, rz);
@@ -100,9 +103,9 @@ export class CrowdRenderer {
   /**
    * items: [{
    *   matrix: Matrix4 根变换（脚底/坐点，含朝向与载具变换）,
-   *   pose: 'sit'|'cling'|'prone'|'roof'|'stand'|'cheer'|'idle'|'run'|'tumble',
+   *   pose: 'driver'|'sit'|'cling'|'prone'|'stand'|'cheer'|'idle'|'run'|'tumble',
    *   identity: {outfit, skin, id, accessory, vip},
-   *   duck: 0~1, flag: 0~1, leanDir: -1|1,
+   *   duck, flag: 0~1, zone, driverHands: [Vector3, Vector3],
    *   reach: 0~1, lean: 外挂伸手方向 -1|1,
    *   phase, scale, tumble: 0~1, groundShadow: bool
    * }]
@@ -150,35 +153,14 @@ export class CrowdRenderer {
       let headYaw = 0;
       let armUp = 0;
 
-      if (pose === 'idle') {
+      const mounted = riderStance(pose, item.zone, duck > 0.5);
+      if (mounted) {
+        ({ hipsY, torsoPitch, legBase, armBase, headPitch, armUp } = mounted);
+        if (pose === 'driver') headYaw = (item.driverSteer ?? 0) * 0.12;
+      } else if (pose === 'idle') {
         hipsY = HIP_Y + Math.sin(t * 2.4) * 0.015;
         headYaw = Math.sin(t * 1.1) * 0.22;
         armSwing = Math.sin(t * 1.6) * 0.08;
-      } else if (pose === 'sit') {
-        hipsY = 0.04;
-        torsoPitch = 0.05 + Math.sin(t * 3.2) * 0.02;
-        legBase = -1.28;
-        armBase = -0.88;
-        headPitch = 0.02;
-      } else if (pose === 'cling') {
-        hipsY = 0.36;
-        torsoPitch = 0.12;
-        legBase = -0.45;
-        armBase = -2.35;
-        armUp = 0.12;
-      } else if (pose === 'roof' || pose === 'prone') {
-        hipsY = 0.18;
-        torsoPitch = 1.32;
-        legBase = 1.38;
-        armBase = -2.85;
-        headPitch = -0.78; // 趴伏时抬头往前张望
-      } else if (pose === 'stand') {
-        hipsY = HIP_Y;
-        torsoPitch = 0.06 + Math.sin(t * 4.5) * 0.05;
-        legBase = 0.06;
-        armBase = -0.35;
-        armUp = 1.18;
-        headPitch = -0.06;
       } else if (pose === 'cheer') {
         hipsY = 0.18 + Math.abs(Math.sin(t * 9.5)) * 0.11;
         torsoPitch = -0.06;
@@ -198,25 +180,27 @@ export class CrowdRenderer {
         torsoPitch = 0.2 + Math.sin(t * 7) * 0.28;
         hipsY = HIP_Y * (1 - k * 0.1);
         armBase = -1.25 + Math.sin(t * 11) * 0.65;
+        const launch = riderStance(item.launchPose, item.zone, item.launchDucked);
+        if (launch) {
+          const blend = Math.min(1, k * 9);
+          hipsY = mix(launch.hipsY, hipsY, blend);
+          torsoPitch = mix(launch.torsoPitch, torsoPitch, blend);
+          legBase = mix(launch.legBase, legBase, blend);
+          armBase = mix(launch.armBase, armBase, blend);
+          armUp = mix(launch.armUp, armUp, blend);
+          headPitch = launch.headPitch * (1 - blend);
+          legSwing *= blend;
+          armSwing *= blend;
+        }
       }
 
-      if (duck > 0.01) {
-        torsoPitch += duck * 0.95;
-        headPitch -= duck * 0.18;
-        hipsY -= duck * 0.1;
-        armBase = armBase * (1 - duck) + -2.3 * duck;
-        legBase += duck * 0.12;
-      }
-
-      const leanDir = item.leanDir ?? (item.identity?.zone === 'left' ? 1 : -1);
-      const lean = flag * 0.85 * leanDir;
       let kick = 0;
       if (flag > 0.05) {
         kick = Math.sin(t * 19) * 0.78 * flag;
         torsoPitch += Math.sin(t * 8) * 0.05 * flag;
       }
 
-      const body = _m[0].multiplyMatrices(root, trs(_m[1], 0, 0, 0, 0, 0, lean, scale, scale, scale));
+      const body = _m[0].multiplyMatrices(root, trs(_m[1], 0, 0, 0, 0, 0, 0, scale, scale, scale));
       const hips = _m[2].multiplyMatrices(body, trs(_m[3], 0, hipsY, 0));
       const torsoF = _m[4].multiplyMatrices(hips, trs(_m[5], 0, 0, 0, torsoPitch));
 
@@ -226,7 +210,7 @@ export class CrowdRenderer {
 
       // 球头 + 豆豆眼腮红 + 头发（headM 保留在槽 8，供挂件复用）
       const headM = _m[8]
-        .multiplyMatrices(torsoF, trs(_m[9], 0, NECK_Y, 0.01, headPitch, headYaw, 0))
+        .multiplyMatrices(torsoF, trs(_m[9], 0, RIDER_NECK_Y, 0.01, headPitch, headYaw, 0))
         .multiply(trs(_m[10], 0, 0.12, 0.02));
       if (partOf(m.head, counts.head, headM, skin)) counts.head += 1;
       if (partOf(m.face, counts.face, headM)) counts.face += 1;
@@ -236,6 +220,19 @@ export class CrowdRenderer {
       const shoulderY = 0.52;
       const armSpread = 0.14 + armUp;
       for (const sideSign of [-1, 1]) {
+        const shoulder = _m[12].multiplyMatrices(torsoF, trs(_m[13], sideSign * 0.21, shoulderY, 0));
+        const grip = item.driverHands?.[sideSign < 0 ? 0 : 1];
+        if (grip) {
+          _p.setFromMatrixPosition(shoulder);
+          _armDirection.subVectors(_p, grip);
+          const length = Math.max(0.03, _armDirection.length());
+          _q.setFromUnitVectors(_armAxis, _armDirection.normalize());
+          const armM = _m[16].compose(_p.lerp(grip, 0.5), _q, _s.set(scale, length / ARM_LEN, scale));
+          if (partOf(m.arm, counts.arm, armM, outfit.shirt)) counts.arm += 1;
+          const handM = _m[16].compose(grip, _q, _s.setScalar(scale));
+          if (partOf(m.hand, counts.hand, handM, skin)) counts.hand += 1;
+          continue;
+        }
         const swingAmt = pose === 'run' || pose === 'tumble' || pose === 'idle' ? 1 : 0;
         let ax = armBase + armSwing * sideSign * swingAmt;
         let az = armSpread * sideSign + (pose === 'stand' ? Math.sin(t * 4.5) * 0.2 : 0);
@@ -243,7 +240,6 @@ export class CrowdRenderer {
           az += item.reach * 1.25 * (item.lean ?? -1);
           ax += -item.reach * 0.9;
         }
-        const shoulder = _m[12].multiplyMatrices(torsoF, trs(_m[13], sideSign * 0.21, shoulderY, 0));
         const armRot = _m[14].multiplyMatrices(shoulder, trs(_m[15], 0, 0, 0, ax, 0, az));
         const armM = _m[16].multiplyMatrices(armRot, trs(_m[17], 0, -ARM_LEN / 2, 0));
         if (partOf(m.arm, counts.arm, armM, outfit.shirt)) counts.arm += 1;

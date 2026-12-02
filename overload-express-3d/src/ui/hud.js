@@ -9,6 +9,7 @@ import {
   POSE_IDS,
   FACINGS,
   ALIGN_MODES,
+  vehicleSideName,
   allowedPosesForSlot,
   facingInfo,
   normalizeYaw,
@@ -31,13 +32,13 @@ const fmt = (t) => {
 };
 
 const WARN_TEXT = {
-  LOW_BAR: '限高！按住 S 全员压低',
+  LOW_BAR: '前方限高 · 按住压低',
   COW: '神牛挡道！绕开或用气球/喇叭',
   LANE_CHANGE: '前车打灯，准备变道',
   CROSSING: '行人横穿！注意让行',
   RAMP: '前方坡道，准备起跳',
   SLIP: '香蕉皮油渍！注意防滑',
-  GRIP_RISK: '外挂快甩飞！回正或按住 S 抓稳',
+  HARD_LANDING: '即将重落地 · 按住压低抓稳',
 };
 
 const PAINTS_UI = COSMETICS.paints;
@@ -55,6 +56,7 @@ export class Hud {
     this.current = null;
     this.speedOn = false;
     this.warningKey = null;
+    this.dropCue = null;
     this._muted = false;
 
     root.innerHTML = `
@@ -405,6 +407,8 @@ export class Hud {
     this.hud.hidden = false;
     document.body.classList.remove('in-station');
     this.current = 'driving';
+    this.dropCue?.el.remove();
+    this.dropCue = null;
   }
 
   showLevels(profile, selectedVehicle) {
@@ -620,8 +624,8 @@ export class Hud {
             <div class="ctrl-grp"><span class="ctrl-lbl">方向</span>${yawBtns}</div>
             <div class="ctrl-grp">
               <span class="ctrl-lbl">位置</span>
-              <button class="chip-btn" data-action="nudge" data-dx="-0.08" aria-label="左移" title="左移 A">←</button>
-              <button class="chip-btn" data-action="nudge" data-dx="0.08" aria-label="右移" title="右移 D">→</button>
+              <button class="chip-btn" data-action="nudge" data-dx="0.08" aria-label="左移" title="左移 A">←</button>
+              <button class="chip-btn" data-action="nudge" data-dx="-0.08" aria-label="右移" title="右移 D">→</button>
               <button class="chip-btn" data-action="nudge" data-dz="0.08" aria-label="前移" title="前移 W">前</button>
               <button class="chip-btn" data-action="nudge" data-dz="-0.08" aria-label="后移" title="后移 S">后</button>
               <button class="chip-btn" data-action="nudge" data-dy="0.06" aria-label="抬高" title="抬高 Q">↑</button>
@@ -674,7 +678,7 @@ export class Hud {
     panel.innerHTML = `
       <div class="station-col">
         <div class="station-title">${hud.endless ? 'ENDLESS' : `S${level.id}`} · ${level.name}</div>
-        <div class="station-sub">${ZONES.find((z) => z.id === level.zone)?.name ?? ''} · ${vehicle.name} · 待送 <b>${hud.passengersRemaining}</b> 人</div>
+        <div class="station-sub">${vehicle.name} · 司机已就位 · 待送 <b>${hud.passengersRemaining}</b> 人</div>
         <div class="load-row">
           <button class="round-btn" data-action="load-minus" ${hud.load <= 0 ? 'disabled' : ''}>−</button>
           <div class="load-count">${hud.load}<small> / ${hud.capacity}</small></div>
@@ -704,7 +708,7 @@ export class Hud {
         ${editorHtml}
       </div>
       <div class="depart-col">
-        <button class="btn green big" data-action="depart" ${canDepart ? '' : 'disabled'}>${canDepart ? `送 ${hud.load} 人发车！` : '请先放人'}</button>
+        <button class="btn green big" data-action="depart" ${canDepart ? '' : 'disabled'}>${canDepart ? `送 ${hud.load} 人发车！` : '请先上客'}</button>
         <button class="btn" data-action="quit">返回选关</button>
       </div>`;
     this._show('station');
@@ -767,11 +771,21 @@ export class Hud {
       this.refs.tickA.style.left = `${(hud.targets.A / max) * 100}%`;
     }
 
-    const warn = hud.state === 'driving' ? hud.warning?.kind ?? (hud.maxFlag > 0.35 ? 'GRIP_RISK' : null) : null;
+    const grip = hud.state === 'driving' ? hud.gripWarning : null;
+    let warn = null;
+    if (hud.state === 'driving') {
+      if (hud.warning?.kind === 'HARD_LANDING') warn = WARN_TEXT.HARD_LANDING;
+      else if (grip) {
+        const side = vehicleSideName(grip.side);
+        warn = `${side}侧外摆 · ${grip.reason === 'slip' ? '按住压低抓稳' : '松方向或按住压低'}`;
+      } else {
+        warn = WARN_TEXT[hud.warning?.kind] ?? null;
+      }
+    }
     if (warn !== this.warningKey) {
       this.warningKey = warn;
       if (warn) {
-        this.refs.warning.textContent = WARN_TEXT[warn] ?? warn;
+        this.refs.warning.textContent = warn;
         this.refs.warning.classList.add('on');
       } else {
         this.refs.warning.classList.remove('on');
@@ -875,7 +889,21 @@ export class Hud {
     el.className = `floater ${cls}`;
     el.textContent = text;
     this.refs.floaters.appendChild(el);
-    setTimeout(() => el.remove(), 1000);
+    setTimeout(() => el.remove(), cls === 'drop' ? 1400 : 1000);
+    return el;
+  }
+
+  reportDrop(label, count, chained) {
+    const now = performance.now();
+    const previous = this.dropCue;
+    if (previous?.label === label && now - previous.time < 550) {
+      count += previous.count;
+      chained += previous.chained;
+    }
+    previous?.el.remove();
+    const chain = chained ? `（含连带 ${chained} 人）` : '';
+    const el = this.float(`${label} · 掉 ${count} 人${chain}`, 'drop');
+    this.dropCue = { label, count, chained, time: now, el };
   }
 
   flash() {

@@ -253,13 +253,13 @@ export class TrackView {
       if (wood) {
         const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, half * 2, 5), mat('#B08968'));
         rope.rotation.z = Math.PI / 2;
-        rope.position.set(0, clearance + 0.35, 0);
+        rope.position.set(0, clearance + 0.028, 0);
         group.add(rope);
         const clothColors = ['#E76F51', '#2A9D8F', '#E9C46A', '#F4A261', '#6D9DC5', '#B5838D'];
         for (let i = 0; i < 6; i += 1) {
           const x = -half + 0.6 + i * ((half * 2 - 1.2) / 5);
           const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.06), mat(clothColors[i % clothColors.length]));
-          cloth.position.set(x, clearance + 0.05, 0);
+          cloth.position.set(x, clearance + 0.3, 0);
           cloth.userData.phase = i * 0.9;
           group.add(cloth);
           cloths.push(cloth);
@@ -276,7 +276,7 @@ export class TrackView {
             new THREE.BoxGeometry((half * 2) / 7, 0.2, 0.2),
             mat(i % 2 ? PALETTE.curbWhite : PALETTE.curbRed),
           );
-          seg.position.set(-half + (i + 0.5) * ((half * 2) / 7), clearance + 0.32, 0);
+          seg.position.set(-half + (i + 0.5) * ((half * 2) / 7), clearance + 0.1, 0);
           group.add(seg);
         }
         const sign = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 0.12), mat(PALETTE.yellow, { emissive: PALETTE.yellow, emissiveIntensity: 0.25 }));

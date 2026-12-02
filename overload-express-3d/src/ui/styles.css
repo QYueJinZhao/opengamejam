@@ -782,6 +782,21 @@ body {
 .floater.bad {
   color: var(--red);
 }
+.floater.drop {
+  max-width: min(86vw, 340px);
+  padding: 5px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: clamp(12px, 1.25vw, 16px);
+  text-shadow: none;
+  animation: dropCue 1.4s ease-out forwards;
+}
+@keyframes dropCue {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
 @keyframes floatUp {
   0% { transform: translateY(10px) scale(0.7); opacity: 0; }
   20% { opacity: 1; transform: translateY(0) scale(1.1); }
