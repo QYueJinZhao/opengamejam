@@ -8,6 +8,7 @@ import { CargoHold } from './physics/cargo_hold.js';
 import { ContactTracker } from './physics/contact_tracker.js';
 import { DeliveryRules } from './game/delivery_rules.js';
 import { RunSession } from './game/run_session.js';
+import { VehicleTuning } from './game/vehicle_tuning.js';
 const { Engine } = Matter;
 export const GROUND_BASE_Y = GAME_CONFIG.physics.groundBaseY;
 
@@ -17,6 +18,7 @@ export class PhysicsWorld {
     this.config = options.config ? createGameConfig(options.config) : GAME_CONFIG;
     this.rulesFactory = options.rulesFactory || ((rules, track) => new DeliveryRules(rules, track));
     this.trackIndex = trackIndex; this.presetIndex = presetIndex; this.blueprint = new Map();
+    this.partOrientations = new Map(); this.vehicleTuning = new VehicleTuning(this.config.tuning);
     this.savedCargo = []; this.savedQueueState = null; this.eventQueue = new EventQueue();
     this.factory = new BodyFactory(this.config);
     this.loadPreset(presetIndex, false); this.load(trackIndex, false);
@@ -63,7 +65,10 @@ export class PhysicsWorld {
     const presets = this.config.presets;
     this.presetIndex = ((index % presets.length) + presets.length) % presets.length;
     this.blueprint.clear();
-    for (const { c, r, partId } of presets[this.presetIndex].cells) this.blueprint.set(c + ',' + r, partId);
+    this.partOrientations.clear(); this.vehicleTuning.reset();
+    for (const { c, r, partId, angle = 0 } of presets[this.presetIndex].cells) {
+      this.blueprint.set(c + ',' + r, partId); this.partOrientations.set(c + ',' + r, angle);
+    }
     if (rebuild) this.load(this.trackIndex, false);
   }
   load(index = this.trackIndex, restoreCargo = false) {
@@ -76,7 +81,7 @@ export class PhysicsWorld {
     this.engine = Engine.create({ ...settings, gravity: { ...settings.gravity } });
     this.world = this.engine.world;
     this.terrain = new Terrain(this.world, this.track, this.config);
-    this.vehicle = new VehicleAssembly(this.world, this.blueprint, this.terrain, this.factory, this.config, this.eventQueue);
+    this.vehicle = new VehicleAssembly(this.world, this.blueprint, this.terrain, this.factory, this.config, this.eventQueue, this.vehicleTuning, this.partOrientations);
     this.cargo = new CargoHold(this.world, this.terrain, this.factory, this.config, this.eventQueue, this.track);
     this.rules = this.rulesFactory(this.config.rules, this.track);
     this.session = new RunSession(this.track, this.config, this.rules, this.eventQueue);
@@ -85,14 +90,18 @@ export class PhysicsWorld {
   }
   cellWorldPos(c, r) { return this.vehicle.cellWorldPos(c, r); }
   worldToCell(x, y) { return this.vehicle.worldToCell(x, y); }
-  setGridPart(c, r, id) {
+  setGridPart(c, r, id, orientation = 0) {
     const grid = this.config.grid;
     if (this.phase !== 'building' || c < 0 || c >= grid.cols || r < 0 || r >= grid.rows) return false;
     const key = c + ',' + r;
-    if (!id) { if (!this.blueprint.has(key)) return false; this.blueprint.delete(key); }
-    else { if (!this.config.parts[id]) return false; this.blueprint.set(key, id); }
+    if (!id) { if (!this.blueprint.has(key)) return false; this.blueprint.delete(key); this.partOrientations.delete(key); }
+    else {
+      if (!this.config.parts[id] || !Number.isFinite(orientation)) return false;
+      if (this.config.parts[id].kind === 'rocket' && !this.config.vehicle.rocketDirections.some(direction => direction.angle === orientation)) return false;
+      this.blueprint.set(key, id); this.partOrientations.set(key, this.config.parts[id].kind === 'rocket' ? orientation : 0);
+    }
     this.vehicle.dispose(); this.cargo.resetTethers();
-    this.vehicle = new VehicleAssembly(this.world, this.blueprint, this.terrain, this.factory, this.config, this.eventQueue);
+    this.vehicle = new VehicleAssembly(this.world, this.blueprint, this.terrain, this.factory, this.config, this.eventQueue, this.vehicleTuning, this.partOrientations);
     this.contacts.setVehicle(this.vehicle);
     return true;
   }
@@ -101,6 +110,25 @@ export class PhysicsWorld {
   onIce(x) { return this.terrain.onIce(x); }
   vehicleCenter() { return this.vehicle.center(); }
   engineStats() { return this.vehicle.engineStats(this.phase); }
+  setVehicleTuning(key, value) {
+    if (this.phase !== 'building' || !this.vehicleTuning.set(key, value)) return false;
+    this.vehicle.applyTuning(); return true;
+  }
+  resetVehicleTuning() {
+    if (this.phase !== 'building') return false;
+    this.vehicleTuning.reset(); this.vehicle.applyTuning(); return true;
+  }
+  vehicleMetrics() { return this.vehicle.metrics(this.cargoBodies); }
+  tuningValues(key) { return this.vehicle.tuningValues(key); }
+  setRocketDirection(c, r, angle) {
+    const key = c + ',' + r;
+    if (this.phase !== 'building' || this.config.parts[this.blueprint.get(key)]?.kind !== 'rocket' ||
+      !this.config.vehicle.rocketDirections.some(direction => direction.angle === angle)) return false;
+    this.partOrientations.set(key, angle);
+    const body = this.partBodies.find(body => body.gridPos.c === c && body.gridPos.r === r);
+    if (body) body.mountAngle = angle;
+    return true;
+  }
   rocketFuelRatio() { return this.vehicle.rocketFuelRatio(); }
   currentBlockId() { return this.cargo.inventory.current(); }
   nextBlockIds(count = 2) { return this.cargo.inventory.next(count); }
@@ -128,16 +156,8 @@ export class PhysicsWorld {
   computeScore() { return this.rules.score(this.aboardBlocks(), this.vehicleCenter(), this.cratesSmashed, this.flips); }
   triggerCrash() { this.session.triggerCrash(this.vehicle); }
   computeCoM() {
-    let mx = 0, my = 0, total = 0;
-    for (const b of this.partBodies) {
-      const m = b.partMeta.density * this.config.grid.cell * this.config.grid.cell;
-      mx += b.position.x * m; my += b.position.y * m; total += m;
-    }
-    for (const c of this.cargoBodies) {
-      mx += c.position.x * c.mass; my += c.position.y * c.mass; total += c.mass;
-    }
-    if (!total) return { x: this.config.grid.originX, y: this.config.physics.groundBaseY - this.config.vehicle.fallbackCenterOffsetY, totalMass: 0 };
-    return { x: mx / total, y: my / total, totalMass: total };
+    const metrics = this.vehicleMetrics();
+    return { x: metrics.x, y: metrics.y, totalMass: metrics.mass };
   }
 
   step(dt = this.config.timing.fixedStep, controls = {}) {
@@ -150,6 +170,7 @@ export class PhysicsWorld {
     } else if (this.phase === 'crashed') this.session.updateWrecked(fixedDt, this.cargo);
     else if (this.phase === 'arrived') this.vehicle.brakeAtArrival();
     this.terrain.update();
+    this.vehicle.applyPassiveForces();
     Engine.update(this.engine, fixedDt * this.config.physics.millisecondsPerSecond);
   }
   drainEvents() { return this.eventQueue.drain(); }

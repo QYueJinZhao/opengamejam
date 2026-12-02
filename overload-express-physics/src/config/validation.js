@@ -64,6 +64,9 @@ export function validateGameConfig(config) {
   positive(config.vehicle.drive.distanceFalloff, 'vehicle.drive.distanceFalloff');
   positive(config.rules.heightScore.step, 'rules.heightScore.step'); positive(config.rules.flingMeterScale, 'rules.flingMeterScale');
   positive(config.terrain.sampleStep, 'terrain.sampleStep');
+  positive(config.cargo.snap.radius, 'cargo.snap.radius'); integer(config.cargo.snap.directions, 'cargo.snap.directions');
+  array(config.cargo.snap.nudgeRadii, 'cargo.snap.nudgeRadii');
+  requireValue(config.cargo.snap.nudgeRadii.length > 0 && config.cargo.snap.nudgeRadii.every(value => value > 0), 'cargo.snap.nudgeRadii', 'expected positive search radii');
   const valueAt = path => path.split('.').reduce((value, key) => value[key], config);
   for (const path of [
     'timing.fixedStep', 'timing.maxRenderDelta', 'physics.millisecondsPerSecond',
@@ -101,17 +104,33 @@ export function validateGameConfig(config) {
   }
   for (const [id, part] of Object.entries(config.parts)) {
     const path = 'parts.' + id;
+    if (part.materialId) requireValue(own(config.materials, part.materialId), path + '.materialId', 'unknown material');
+    if (part.tireId) requireValue(own(config.tires, part.tireId), path + '.tireId', 'unknown tire');
+    const resolved = { ...config.materials[part.materialId], ...config.tires[part.tireId], ...part };
     requireValue(part.id === id, path + '.id', 'must match catalog key');
-    requireValue(['frame', 'hinge', 'wheel', 'engine', 'rocket'].includes(part.kind), path + '.kind', 'unsupported part kind');
-    positive(part.density, path + '.density'); positive(part.weldStrength, path + '.weldStrength');
+    requireValue(['frame', 'hinge', 'wheel', 'engine', 'rocket', 'balloon'].includes(part.kind), path + '.kind', 'unsupported part kind');
+    positive(resolved.density, path + '.density'); positive(resolved.weldStrength ?? resolved.strength, path + '.weldStrength');
     if (part.kind === 'engine') { nonnegative(part.power, path + '.power'); positive(part.pitch, path + '.pitch'); }
     if (part.kind === 'rocket') { nonnegative(part.fuel, path + '.fuel'); nonnegative(part.thrust, path + '.thrust'); }
     if (part.kind === 'wheel') {
-      positive(part.wheelR, path + '.wheelR');
-      requireValue(part.stiffness >= 0 && part.stiffness <= 1, path + '.stiffness', 'expected 0..1');
-      requireValue(part.damping >= 0 && part.damping <= 1, path + '.damping', 'expected 0..1');
+      positive(resolved.wheelR, path + '.wheelR');
+      nonnegative(resolved.grip, path + '.grip'); positive(resolved.maxOmega, path + '.maxOmega');
+      requireValue(resolved.stiffness >= 0 && resolved.stiffness <= 1, path + '.stiffness', 'expected 0..1');
+      requireValue(resolved.damping >= 0 && resolved.damping <= 1, path + '.damping', 'expected 0..1');
     }
+    if (part.kind === 'balloon') { positive(part.radius, path + '.radius'); nonnegative(part.lift, path + '.lift'); }
   }
+  for (const [id, material] of Object.entries(config.materials)) {
+    positive(material.density, 'materials.' + id + '.density'); positive(material.strength, 'materials.' + id + '.strength');
+    nonnegative(material.friction, 'materials.' + id + '.friction');
+    requireValue(material.restitution >= 0 && material.restitution <= 1, 'materials.' + id + '.restitution', 'expected 0..1');
+  }
+  for (const key of config.tuning.order) {
+    const parameter = config.tuning.parameters[key];
+    requireValue(parameter && parameter.min <= parameter.default && parameter.default <= parameter.max, 'tuning.' + key, 'invalid range or default');
+    positive(parameter.step, 'tuning.' + key + '.step');
+  }
+  for (const group of config.partGroups) requireValue(group.parts.every(id => own(config.parts, id)), 'partGroups', 'unknown part');
   for (const [id, block] of Object.entries(config.blocks)) {
     const path = 'blocks.' + id;
     requireValue(block.id === id, path + '.id', 'must match catalog key');

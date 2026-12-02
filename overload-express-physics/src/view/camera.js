@@ -2,6 +2,7 @@ export class CameraRig {
   constructor(config) {
     this.tuning = config.view.camera; this.grid = config.grid; this.groundBaseY = config.physics.groundBaseY;
     this.x = config.grid.originX; this.y = this.groundBaseY - this.tuning.initialOffsetY; this.zoom = this.tuning.initialZoom;
+    this.anchorY = this.tuning.screenAnchorY;
   }
   update(dt, world) {
     const center = world.vehicleCenter(), tuning = this.tuning;
@@ -16,6 +17,6 @@ export class CameraRig {
   }
   screenToWorld(x, y, width, height) {
     return { x: (x - width * this.tuning.screenAnchorX) / this.zoom + this.x,
-      y: (y - height * this.tuning.screenAnchorY) / this.zoom + this.y };
+      y: (y - height * this.anchorY) / this.zoom + this.y };
   }
 }

@@ -1,19 +1,22 @@
+import { PART_ORDER } from './catalog.js';
+
+const ease = value => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
+const envelope = (x, from, to, blend = 160) => ease((x - from) / blend) * ease((to - x) / blend);
+const outsidePlateau = (x, from, to, blend = 180) => x < from ? ease((from - x) / blend) : ease((x - to) / blend);
+
 export const TRACKS = [
   {
     id: 't1',
     name: '第 1 关 · 方块打包',
     sky: ['#BAE6FD', '#FEF3C7'],
     finishX: 3800,
-    allowBuild: false,
-    unlockedParts: ['frame', 'wheel', 'engine'],
+    allowBuild: true,
+    unlockedParts: [...PART_ORDER],
     minQuota: 3,
     maxTethers: 2,
     queue: ['L', 'T', 'I', 'O', 'Z', 'J'],
     presetIndex: 0,
-    profile: (x) => {
-      if (x < 480 || x > 3400) return 0;
-      return -Math.sin((x - 480) / 260) * 38;
-    },
+    profile: (x) => -Math.sin((x - 480) / 260) * 38 * envelope(x, 480, 3400),
     gaps: [],
     iceZones: [],
     seesaws: [],
@@ -27,16 +30,12 @@ export const TRACKS = [
     sky: ['#FDE68A', '#FDBA74'],
     finishX: 4500,
     allowBuild: true,
-    unlockedParts: ['frame', 'hinge', 'wheel', 'engine'],
+    unlockedParts: [...PART_ORDER],
     minQuota: 4,
     maxTethers: 2,
     queue: ['L', 'Z', 'O', 'I', 'T', 'S', 'J'],
     presetIndex: 1,
-    profile: (x) => {
-      if (x < 450 || x > 4100) return 0;
-      if (x >= 1650 && x <= 2350) return 0;
-      return -Math.sin((x - 450) / 220) * 52;
-    },
+    profile: (x) => -Math.sin((x - 450) / 220) * 52 * envelope(x, 450, 4100) * outsidePlateau(x, 1650, 2350),
     gaps: [{ from: 1780, to: 2220 }],
     iceZones: [],
     seesaws: [{ x: 2000, len: 420 }],
@@ -50,16 +49,12 @@ export const TRACKS = [
     sky: ['#E0F2FE', '#93C5FD'],
     finishX: 4800,
     allowBuild: true,
-    unlockedParts: ['frame', 'hinge', 'wheel', 'engine', 'rocket'],
+    unlockedParts: [...PART_ORDER],
     minQuota: 4,
     maxTethers: 2,
     queue: ['T', 'J', 'S', 'I', 'L', 'Z', 'O'],
     presetIndex: 1,
-    profile: (x) => {
-      if (x < 450 || x > 4400) return 0;
-      if (x >= 1550 && x <= 2350) return -20;
-      return -20 - Math.sin((x - 450) / 240) * 48;
-    },
+    profile: (x) => (-20 - Math.sin((x - 450) / 240) * 48 * outsidePlateau(x, 1550, 2350)) * envelope(x, 450, 4400),
     gaps: [{ from: 1680, to: 2220 }],
     iceZones: [{ from: 2600, to: 3500 }],
     seesaws: [],
@@ -74,16 +69,20 @@ export const TRACKS = [
     night: true,
     finishX: 5000,
     allowBuild: true,
-    unlockedParts: ['frame', 'hinge', 'wheel', 'engine', 'rocket'],
+    unlockedParts: [...PART_ORDER],
     minQuota: 4,
     maxTethers: 2,
     queue: ['I', 'O', 'L', 'T', 'Z', 'S', 'J'],
     presetIndex: 2,
     profile: (x) => {
-      if (x < 450 || x > 4600) return 0;
-      if (x >= 2000 && x <= 2300) return -((x - 2000) / 300) * 95;
-      if (x > 2480 && x < 2800) return -25;
-      return -Math.sin((x - 450) / 230) * 52;
+      const wave = -Math.sin((x - 450) / 230) * 52;
+      let height = wave;
+      if (x >= 1800 && x < 2000) height = wave * (1 - ease((x - 1800) / 200));
+      else if (x >= 2000 && x <= 2300) height = -(x - 2000) / 300 * 95;
+      else if (x > 2300 && x < 2480) height = -95 + (x - 2300) / 180 * 70;
+      else if (x >= 2480 && x <= 2800) height = -25;
+      else if (x > 2800 && x < 3000) height = -25 + (wave + 25) * ease((x - 2800) / 200);
+      return height * envelope(x, 450, 4600);
     },
     gaps: [{ from: 2300, to: 2480 }],
     iceZones: [{ from: 3000, to: 3650 }],

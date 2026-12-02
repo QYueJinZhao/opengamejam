@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-const { Events, Vector } = Matter;
+const { Events, Vector, Pair } = Matter;
 const isGround = label => label === 'terrain' || label === 'terrain_ice';
 
 export class ContactTracker {
@@ -7,20 +7,31 @@ export class ContactTracker {
     this.engine = engine; this.vehicle = vehicle; this.events = events;
     this.impactSpeed = config.physics.impactSpeed;
     this.wheelGroundContacts = new Set(); this.cratesSmashed = 0;
+    this.supportPairs = new Map();
     this.onStart = event => this.handleStart(event);
     this.onEnd = event => this.handleEnd(event);
     Events.on(engine, 'collisionStart', this.onStart);
     Events.on(engine, 'collisionEnd', this.onEnd);
   }
-  setVehicle(vehicle) { this.vehicle = vehicle; this.wheelGroundContacts.clear(); }
-  get grounded() { return this.wheelGroundContacts.size > 0; }
+  setVehicle(vehicle) { this.vehicle = vehicle; this.wheelGroundContacts.clear(); this.supportPairs.clear(); }
+  get grounded() { return this.vehicle.wheelEntries.some(entry => !entry.detached && this.wheelGroundContacts.has(entry.wheel.label)); }
+  updateSupport(pair, start) {
+    const a = pair.bodyA.parent || pair.bodyA, b = pair.bodyB.parent || pair.bodyB;
+    const key = pair.id ?? Pair.id(pair.bodyA, pair.bodyB);
+    for (const entry of this.vehicle.wheelEntries) {
+      if ((a !== entry.wheel && b !== entry.wheel) || (!isGround(a.label) && !isGround(b.label))) continue;
+      let contacts = this.supportPairs.get(entry.wheel);
+      if (start) { if (!contacts) { contacts = new Set(); this.supportPairs.set(entry.wheel, contacts); } contacts.add(key); }
+      else contacts?.delete(key);
+      if (contacts?.size) this.wheelGroundContacts.add(entry.wheel.label);
+      else { this.wheelGroundContacts.delete(entry.wheel.label); this.supportPairs.delete(entry.wheel); }
+    }
+  }
   handleStart(event) {
     for (const pair of event.pairs) {
       const a = pair.bodyA.parent || pair.bodyA, b = pair.bodyB.parent || pair.bodyB;
       const speed = Vector.magnitude(Vector.sub(a.velocity, b.velocity));
-      for (const entry of this.vehicle.wheelEntries) {
-        if ((a === entry.wheel || b === entry.wheel) && (isGround(a.label) || isGround(b.label))) this.wheelGroundContacts.add(entry.wheel.label);
-      }
+      this.updateSupport(pair, true);
       let crate = null;
       if (a.label === 'crate') crate = a;
       else if (b.label === 'crate') crate = b;
@@ -41,16 +52,12 @@ export class ContactTracker {
     }
   }
   handleEnd(event) {
-    for (const pair of event.pairs) {
-      const a = pair.bodyA.parent || pair.bodyA, b = pair.bodyB.parent || pair.bodyB;
-      for (const entry of this.vehicle.wheelEntries) {
-        if ((a === entry.wheel || b === entry.wheel) && (isGround(a.label) || isGround(b.label))) this.wheelGroundContacts.delete(entry.wheel.label);
-      }
-    }
+    for (const pair of event.pairs) this.updateSupport(pair, false);
   }
   dispose() {
     Events.off(this.engine, 'collisionStart', this.onStart);
     Events.off(this.engine, 'collisionEnd', this.onEnd);
     this.wheelGroundContacts.clear();
+    this.supportPairs.clear();
   }
 }

@@ -1,8 +1,9 @@
+import { TuningPanel } from './tuning_panel.js';
 import { keyLabel, commandKey } from '../core/key_bindings.js';
 export class HudRenderer {
   constructor(config) {
     this.config = config; this.settings = config.view.hud; this.theme = config.view.theme;
-    this.palette = this.theme.colors; this.hitboxes = [];
+    this.palette = this.theme.colors; this.hitboxes = []; this.tuningPanel = new TuningPanel(config);
   }
   _drawMiniTetro(ctx, meta, cx, cy, sz = this.settings.iconSize) {
     if (!meta) return;
@@ -17,6 +18,18 @@ export class HudRenderer {
       ctx.strokeRect(x, y, sz - 1, sz - 1);
     }
     ctx.restore();
+  }
+  labelColor(fill) {
+    const luminance = color => {
+      if (!/^#[0-9a-f]{6}$/i.test(color)) return null;
+      const [r, g, b] = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16) / 255)
+        .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const background = luminance(fill), dark = luminance(this.theme.ink), light = luminance(this.palette.paper);
+    if ([background, dark, light].some(value => value === null)) return this.theme.ink;
+    const contrast = value => (Math.max(background, value) + 0.05) / (Math.min(background, value) + 0.05);
+    return contrast(dark) >= contrast(light) ? this.theme.ink : this.palette.paper;
   }
   _btn(ctx, id, x, y, w, h, label, fill = this.palette.paper, textCol = this.theme.ink, active = false) {
     ctx.save();
@@ -42,7 +55,7 @@ export class HudRenderer {
     this._btn(ctx, 'next_track', top.trackX, top.y, top.trackWidth, top.height, world.track.name, this.palette.infoSurface, this.theme.ink);
 
     const barW = Math.min(progress.maxWidth, W - progress.reservedWidth);
-    if (barW > progress.minWidth) {
+    if (world.phase !== 'building' && barW > progress.minWidth) {
       const bx = W - barW - progress.right;
       ctx.save();
       ctx.fillStyle = this.palette.road; ctx.strokeStyle = this.theme.ink; ctx.lineWidth = 2.5;
@@ -51,6 +64,18 @@ export class HudRenderer {
       ctx.beginPath(); ctx.roundRect(bx + progress.inset, progress.fillY, Math.max(progress.minFill, (barW - progress.inset * 2) * prog / 100), progress.fillHeight, 5); ctx.fill();
       ctx.restore();
     }
+    if (world.phase === 'building') {
+      const x = top.trackX + top.trackWidth + 8;
+      const width = Math.min(this.settings.build.metricsWidth, W - top.retryRight - x - 16);
+      if (width > 140) {
+        const metrics = world.vehicleMetrics();
+        this._btn(ctx, 'noop', x, top.y, width, top.height, '', this.palette.paper);
+        ctx.save(); ctx.textAlign = 'left'; ctx.fillStyle = this.theme.ink; ctx.font = '800 12px ' + this.theme.font;
+        ctx.fillText('总质量 ' + metrics.mass.toFixed(2), x + 12, top.y + 17);
+        ctx.fillStyle = this.palette.steel; ctx.font = '700 11px ' + this.theme.font;
+        ctx.fillText('起步推重比 ' + metrics.thrustWeightRatio.toFixed(2), x + 12, top.y + 33); ctx.restore();
+      }
+    }
     this._btn(ctx, 'retry', W - top.retryRight, top.y, top.retryWidth, top.height, '↻ 重来', this.palette.dangerSurface, this.palette.dangerDark);
 
     if (world.phase === 'building') {
@@ -58,25 +83,36 @@ export class HudRenderer {
       const inBuild = uiState.tab === 'build' && world.track.allowBuild;
 
       if (inBuild) {
-        const items = world.track.unlockedParts;
-        const bw = dock.partWidth, gap = dock.gap;
-        const totalW = dock.buildBackWidth + gap + items.length * (bw + gap) + dock.buildTailWidth;
-        let curX = Math.max(dock.buildMinX, (W - totalW) / 2);
-        this._btn(ctx, 'tab_cargo', curX, dockY, dock.buildBackWidth, dock.height, '← 放方块', this.palette.info, this.theme.ink);
-        curX += dock.buildBackWidth + gap;
-        items.forEach((id) => {
-          const meta = this.config.parts[id];
-          this._btn(ctx, 'part_' + id, curX, dockY, bw, dock.height, meta.name, meta.color, this.theme.ink, uiState.selectedPart === id);
-          curX += bw + gap;
+        const groups = this.config.partGroups, build = this.settings.build;
+        const group = groups.find(item => item.id === uiState.partGroup) || groups[0];
+        const items = group.parts.filter(id => world.track.unlockedParts.includes(id));
+        const gap = dock.gap, toolbarY = dockY - build.toolbarHeight - build.toolbarGap;
+        const rocket = uiState.selectedPart === 'rocket';
+        const toolbarWidth = build.backWidth + groups.length * build.groupWidth + build.tuningWidth + (rocket ? build.directionWidth : 0) + gap * (groups.length + 1 + (rocket ? 1 : 0));
+        let tx = Math.max(12, (W - toolbarWidth) / 2);
+        this._btn(ctx, 'tab_cargo', tx, toolbarY, build.backWidth, build.toolbarHeight, '← 放方块', this.palette.infoSurface); tx += build.backWidth + gap;
+        for (const item of groups) {
+          this._btn(ctx, 'group_' + item.id, tx, toolbarY, build.groupWidth, build.toolbarHeight, item.label,
+            item.id === group.id ? this.palette.accent : this.palette.paper, this.theme.ink, item.id === group.id);
+          tx += build.groupWidth + gap;
+        }
+        this._btn(ctx, 'toggle_tuning', tx, toolbarY, build.tuningWidth, build.toolbarHeight, '⚙ 调参', this.palette.holdSurface);
+        tx += build.tuningWidth + gap;
+        if (rocket) {
+          const direction = this.config.vehicle.rocketDirections.find(item => item.angle === uiState.rocketOrientation);
+          this._btn(ctx, 'rotate_rocket', tx, toolbarY, build.directionWidth, build.toolbarHeight, direction.label, this.palette.tetherSurface);
+        }
+        const totalW = items.length * (dock.partWidth + gap) + dock.buildDepartWidth;
+        let curX = Math.max(12, (W - totalW) / 2);
+        items.forEach((id, index) => {
+          const meta = world.factory.resolvePart(id);
+          const text = this.labelColor(meta.color);
+          this._btn(ctx, 'part_' + id, curX, dockY, dock.partWidth, dock.height, (index + 1) + ' ' + meta.name, meta.color, text, uiState.selectedPart === id);
+          curX += dock.partWidth + gap;
         });
-        this._btn(ctx, 'depart', curX + 4, dockY, dock.buildDepartWidth, dock.height, '▶ 发车', this.palette.drive, this.palette.paper);
-
-        ctx.save();
-        ctx.fillStyle = this.palette.tipSurface;
-        ctx.beginPath(); ctx.roundRect(W / 2 - 135, 66, 270, 26, 13); ctx.fill();
-        ctx.fillStyle = this.palette.paper; ctx.font = `700 12px ${this.theme.font}`; ctx.textAlign = 'center';
-        ctx.fillText('左键装零件 · 右键拆零件', W / 2, 83);
-        ctx.restore();
+        const ready = world.cargoBodies.length >= quota;
+        this._btn(ctx, 'depart', curX, dockY, dock.buildDepartWidth, dock.height,
+          ready ? '▶ 发车' : '先装 ' + quota + ' 块', ready ? this.palette.drive : this.palette.disabled, this.palette.paper);
       } else {
         // Minimal Tetris Dock: [改车?] [暂存(C)] [当前块] [↻ 旋转] [🪢 绑绳(2)] [清空] [▶ 发车]
         const gap = dock.gap;
@@ -159,6 +195,9 @@ export class HudRenderer {
       ctx.restore();
       this._btn(ctx, 'retry', mx + 22, my + this.settings.result.buttonY, this.settings.result.buttonWidth, this.settings.result.buttonHeight, '↻ 重来 [' + keyLabel(commandKey(this.config.controls, 'departOrRetry')) + ']', this.palette.accent, this.theme.ink);
       this._btn(ctx, 'next_track', mx + 208, my + this.settings.result.buttonY, this.settings.result.buttonWidth, this.settings.result.buttonHeight, '▶ 下一关', this.palette.drive, this.palette.paper);
+    }
+    if (world.phase === 'building' && uiState.tuningOpen) {
+      this.tuningPanel.render(ctx, W, H, world, uiState, this.hitboxes, (...args) => this._btn(ctx, ...args));
     }
   }
 }

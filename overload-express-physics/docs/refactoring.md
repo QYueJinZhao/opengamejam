@@ -1,5 +1,7 @@
 # 结构化重构与文档契约验收
 
+> 历史实施记录：对应6e0cae1之前的结构化重构。五零件/默认值冻结/40项测试是该阶段范围，当前GDD新增需求以[gdd-v1-acceptance.md](gdd-v1-acceptance.md)为准。
+
 本轮目标是将可调参数从实现分离，并以组合对象承担真实职责。执行基线为 `6e5418f` 上已完成七项修复的当前工作树，原文件和指纹已保存在本轮独占任务目录。主 Agent 顺序写入与集成，收尾按 bounded-code-review 做单文件只读审核；不启动实现子 Agent。
 
 设计依据为 [玩法](gameplay.md)、[物理](physics.md)、[关卡](levels.md)、[界面与声音](presentation.md) 和 [测试](testing.md)。它们描述四关四格货物原型，不套用旧版十八关乘客设计。

@@ -5,7 +5,7 @@ import { createGameConfig } from '../src/config.js';
 const config = createGameConfig({
   controls: { drive: ['KeyL'], brake: ['KeyJ'], commands: { KeyF: 'hold', KeyC: null } },
   view: { hud: { top: { quotaWidth: 200, trackX: 240 } } },
-  parts: { wheel: { wheelR: 30 } },
+  tires: { rubber: { wheelR: 30 } },
 });
 const application = new GameApplication({ canvas: document.getElementById('stage'), config });
 window.qaApplication = application;

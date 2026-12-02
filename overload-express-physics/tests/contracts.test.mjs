@@ -23,7 +23,7 @@ test('injected engine power changes driving without changing another world', () 
 
 test('injected geometry, ground material and zero tether budget reach the actual physics entities', () => {
   const config = createGameConfig({
-    parts: { wheel: { wheelR: 30 } },
+    tires: { rubber: { wheelR: 30 } },
     terrain: { slab: { restitution: 0.25 } },
     tracks: [{ ...TRACKS[0], maxTethers: 0 }],
   });

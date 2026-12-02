@@ -1,12 +1,14 @@
 import Matter from 'matter-js';
 const { Body, Constraint, World, Vector } = Matter;
 export class VehicleAssembly {
-  constructor(world, blueprint, terrain, factory, config, events) {
+  constructor(world, blueprint, terrain, factory, config, events, adjustments, orientations) {
     this.world = world; this.blueprint = blueprint; this.terrain = terrain; this.factory = factory;
     this.grid = config.grid; this.parts = config.parts; this.tuning = config.vehicle; this.physics = config.physics; this.events = events;
     this.partBodies = []; this.wheelEntries = []; this.weldLinks = [];
     this.springCharge = 0; this.springRebound = 0; this.rocketFiring = false; this.weldsBroken = 0;
+    this.adjustments = adjustments; this.orientations = orientations;
     this._build();
+    this.applyTuning();
   }
   cellWorldPos(c, r) {
     const startX = this.grid.originX - ((this.grid.cols - 1) * this.grid.cell) * 0.5;
@@ -28,7 +30,7 @@ export class VehicleAssembly {
 
     for (const [key, partId] of this.blueprint.entries()) {
       const [c, r] = key.split(',').map(Number);
-      const part = this.parts[partId];
+      const part = this.factory.resolvePart(partId);
       if (!part) continue;
       if (part.kind === 'wheel') {
         wheelCells.push({ c, r, part });
@@ -36,6 +38,7 @@ export class VehicleAssembly {
       }
       const pos = this.cellWorldPos(c, r);
       const body = this.factory.createPart(partId, c, r, pos, group);
+      body.mountAngle = this.orientations.get(key) || 0;
       cellBodyMap.set(key, body);
       this.partBodies.push(body);
     }
@@ -110,6 +113,70 @@ export class VehicleAssembly {
     const n = list.length;
     return { x: x / n, y: y / n, vx: vx / n, vy: vy / n, angle: Math.atan2(s / n, c / n) };
   }
+  applyTuning() {
+    const materialField = (body, key, value) => {
+      body[key] = value;
+      if (body.isStatic && body._original && key in body._original) body._original[key] = value;
+    };
+    for (const body of this.partBodies) materialField(body, 'restitution', this.adjustments.effective('restitution', body.partMeta.restitution ?? this.tuning.body.restitution));
+    for (const entry of this.wheelEntries) {
+      materialField(entry.wheel, 'friction', entry.part.grip * this.adjustments.value('gripScale'));
+      entry.wheel.frictionStatic = this.tuning.wheel.frictionStatic * this.adjustments.value('gripScale');
+      materialField(entry.wheel, 'restitution', this.adjustments.effective('restitution', entry.part.restitution ?? this.tuning.wheel.restitution));
+      if (entry.constraints[0]) {
+        entry.constraints[0].stiffness = this.adjustments.effective('stiffness', entry.part.stiffness);
+        entry.constraints[0].damping = this.adjustments.effective('damping', entry.part.damping);
+      }
+    }
+  }
+  tuningValues(key) {
+    if (key === 'stiffness' || key === 'damping') return this.wheelEntries.filter(entry => entry.constraints[0]).map(entry => entry.constraints[0][key]);
+    if (key === 'restitution') return [...this.partBodies, ...this.wheelEntries.map(entry => entry.wheel)].map(body => body.restitution);
+    return [];
+  }
+  driveParameters(entry, engines) {
+    let share = 0;
+    for (const engine of engines) {
+      const distance = Vector.magnitude(Vector.sub(entry.wheel.position, engine.position));
+      share += engine.partMeta.power * this.adjustments.value('enginePower') / (1 + (distance / this.tuning.drive.distanceFalloff) ** 2);
+    }
+    return {
+      share: Math.min(this.tuning.drive.maxShare, this.tuning.drive.idleShare + share * this.tuning.drive.powerShare),
+      gain: Math.min(this.tuning.drive.maxGain, this.tuning.drive.baseGain + share * this.tuning.drive.powerGain),
+    };
+  }
+  metrics(cargo = []) {
+    const bodies = [...this.partBodies, ...this.wheelEntries.map(entry => entry.wheel), ...cargo];
+    let mass = 0, x = 0, y = 0;
+    for (const body of bodies) {
+      const value = body.isStatic ? body._original?.mass : body.mass;
+      if (!Number.isFinite(value) || value <= 0) continue;
+      mass += value; x += body.position.x * value; y += body.position.y * value;
+    }
+    const engines = this.engineStats().activeEngines;
+    let thrustX = 0, thrustY = 0;
+    const baseMs = this.physics.millisecondsPerSecond / this.physics.baseFps;
+    if (engines.length && this.engineStats().power > 0) for (const entry of this.wheelEntries) {
+      if (entry.detached || !entry.parent) continue;
+      const motor = this.driveParameters(entry, engines);
+      const inertia = entry.wheel.isStatic ? entry.wheel._original?.inertia : entry.wheel.inertia;
+      thrustX += inertia * entry.part.maxOmega * motor.share * motor.gain / (baseMs ** 2 * entry.part.wheelR);
+    }
+    for (const body of this.partBodies) if (body.partMeta.kind === 'rocket' && body.fuel > 0) {
+      const force = body.partMeta.thrust * this.adjustments.value('rocketThrust');
+      thrustX += Math.cos(body.angle + body.mountAngle) * force;
+      thrustY += Math.sin(body.angle + body.mountAngle) * force;
+    }
+    const weight = mass * Math.hypot(this.physics.engine.gravity.x, this.physics.engine.gravity.y) * this.physics.engine.gravity.scale;
+    const fallback = this.center();
+    return { mass, x: mass ? x / mass : fallback.x, y: mass ? y / mass : fallback.y,
+      thrustWeightRatio: weight > 0 ? Math.hypot(thrustX, thrustY) / weight : 0 };
+  }
+  applyPassiveForces() {
+    for (const body of this.partBodies) if (!body.isStatic && body.partMeta.kind === 'balloon') {
+      Body.applyForce(body, body.position, { x: 0, y: -body.partMeta.lift });
+    }
+  }
   engineStats(phase = 'building') {
     let power = 0, count = 0, pitchSum = 0;
     const center = this.center();
@@ -117,7 +184,7 @@ export class VehicleAssembly {
     for (const b of this.partBodies) {
       if (b.partMeta?.kind !== 'engine') continue;
       if (phase === 'running' && Vector.magnitude(Vector.sub(b.position, center)) > this.tuning.drive.engineRange) continue;
-      power += b.partMeta.power;
+      power += b.partMeta.power * this.adjustments.value('enginePower');
       pitchSum += b.partMeta.pitch;
       activeEngines.push(b);
       count++;
@@ -167,14 +234,10 @@ export class VehicleAssembly {
     if (drive !== 0 && eng.power > 0) {
       for (const w of this.wheelEntries) {
         if (w.detached) continue;
-        let share = 0;
-        for (const e of eng.activeEngines) {
-          const d = Vector.magnitude(Vector.sub(w.wheel.position, e.position));
-          share += e.partMeta.power / (1 + (d / this.tuning.drive.distanceFalloff) ** 2);
-        }
-        w.driveShare = Math.min(this.tuning.drive.maxShare, this.tuning.drive.idleShare + share * this.tuning.drive.powerShare);
+        const motor = this.driveParameters(w, eng.activeEngines);
+        w.driveShare = motor.share;
         const targetOmega = drive * w.part.maxOmega * w.driveShare;
-        const gain = Math.min(this.tuning.drive.maxGain, this.tuning.drive.baseGain + share * this.tuning.drive.powerGain);
+        const gain = motor.gain;
         Body.setAngularVelocity(w.wheel, w.wheel.angularVelocity + (targetOmega - w.wheel.angularVelocity) * gain);
       }
       if (!onGround) {
@@ -191,11 +254,12 @@ export class VehicleAssembly {
     if (rocketOn) {
       for (const b of this.partBodies) {
         if (b.partMeta?.kind !== 'rocket' || b.fuel <= 0) continue;
+        const fraction = Math.min(1, b.fuel / fixedDt);
         b.fuel = Math.max(0, b.fuel - fixedDt);
         this.rocketFiring = true;
         Body.applyForce(b, b.position, {
-          x: Math.cos(b.angle) * b.partMeta.thrust,
-          y: Math.sin(b.angle) * b.partMeta.thrust,
+          x: Math.cos(b.angle + b.mountAngle) * b.partMeta.thrust * this.adjustments.value('rocketThrust') * fraction,
+          y: Math.sin(b.angle + b.mountAngle) * b.partMeta.thrust * this.adjustments.value('rocketThrust') * fraction,
         });
       }
     }

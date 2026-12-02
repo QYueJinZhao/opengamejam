@@ -74,4 +74,5 @@ export class SoundFX {
   crateSmash() { this.playEffect('crateSmash'); }
   place() { this.playEffect('place'); }
   chime() { this.playEffect('chime'); }
+  snap() { this.playEffect('snap'); }
 }

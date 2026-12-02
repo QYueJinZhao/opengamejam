@@ -17,5 +17,6 @@ export const AUDIO_TUNING = {
     crateSmash: { frequency: 210, duration: 0.11, wave: 'square', volume: 0.14, endFrequency: 70 },
     place: { frequency: 420, duration: 0.06, wave: 'sine', volume: 0.09, endFrequency: 580 },
     chime: { frequency: 587, duration: 0.16, wave: 'triangle', volume: 0.13, endFrequency: 880 },
+    snap: { frequency: 640, duration: 0.035, wave: 'sine', volume: 0.025, endFrequency: 800 },
   },
 };

@@ -113,4 +113,4 @@ CLI 目前只有 prepare / publish，没有独立 rollback 子命令。部署脚
 
 ## 记录范围
 
-最近一次已记录发布为源码 `6e5418f`，证据见[测试与验收](testing.md)和[发布记录](evidence/release-6e5418f.json)。本轮重构没有再次发布或重新证明实时线上状态。
+历史示例见[发布记录](evidence/release-6e5418f.json)，仅证明该版本。本轮从干净已提交工作树prepare/publish，输出public-result.json是本次提交、活动版本与公网双哈希回执。

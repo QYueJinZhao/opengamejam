@@ -1,7 +1,8 @@
 import Matter from 'matter-js';
 import { CargoInventory } from '../game/cargo_inventory.js';
 import { ElasticTether } from './elastic_tether.js';
-const { Body, World, Composite, Query, Vector } = Matter;
+import { PlacementSolver } from './placement_solver.js';
+const { World, Vector } = Matter;
 
 export class CargoHold {
   constructor(world, terrain, factory, config, events, track) {
@@ -10,6 +11,7 @@ export class CargoHold {
     this.inventory = new CargoInventory(track.queue || this.config.defaultQueue);
     this.bodies = []; this.tethers = []; this.tethersUsed = 0; this.probe = null;
     this.maxTethers = track.maxTethers ?? this.config.defaultTethers;
+    this.placement = new PlacementSolver(world, factory, config);
   }
   tethersLeft() { return Math.max(0, this.maxTethers - this.tethersUsed); }
   resetTethers() { this.tethers.length = 0; this.tethersUsed = 0; }
@@ -21,14 +23,9 @@ export class CargoHold {
     const id = this.inventory.current();
     if (!id || ![x, y, angle].every(Number.isFinite)) return null;
     y = Math.min(y, this.terrain.groundY(x) - this.config.groundClearance);
-    if (this.probe?.cargoMeta.id !== id) this.probe = this.factory.createCargo(id, x, y, angle);
-    const body = this.probe;
-    if (!body) return null;
-    Body.setPosition(body, { x, y }); Body.setAngle(body, angle);
-    const solids = Composite.allBodies(this.world);
-    // Query decomposes only its targets. Test the real source cells, never its hull.
-    const valid = body.parts.slice(1).every(part => Query.collides(part, solids).length === 0);
-    return { body, x, y, angle, valid };
+    const placement = this.placement.resolve(id, x, y, angle);
+    this.probe = placement.body;
+    return placement;
   }
   spawn(id, x, y, angle = 0) {
     const body = this.factory.createCargo(id, x, y, angle);

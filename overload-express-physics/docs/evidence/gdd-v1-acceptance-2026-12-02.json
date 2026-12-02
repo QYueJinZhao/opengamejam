@@ -1,0 +1,914 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_CORE_GDD",
+  "atUTC": "2026-12-02T04:11:52.451117+00:00",
+  "task": "GDD v1系列开发、验收、提交推送与发布（本文件是开发候选验收，发布另以public-result.json绑定实际提交）",
+  "project": "C:\\Users\\ASUS\\.codex\\worktrees\\poki-landing-control\\opengamejam\\overload-express-physics",
+  "baseCommit": "6e0cae101280cd547ad11d7729f08b8dde424a17",
+  "workingTreeModified": true,
+  "authority": {
+    "version": "v1.1",
+    "userReference": "overload_express_physics_gdd.md v1",
+    "originalPath": "C:/Users/ASUS/.gemini/antigravity/brain/ab847890-a33d-4ec9-b6ad-c9c2c29b567d/overload_express_physics_gdd.md",
+    "frozenOriginal": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\source-gdd.md",
+    "originalSha256": "eb67e99cfe70d0494474ad2bde2015b5ef730835e1093ced22093463e6e056ec",
+    "snapshot": "docs/overload_express_physics_gdd.md",
+    "snapshotSha256": "6e6da91b82021bb6a4a90e8d4551e81f00aba12f70c75c3d7a6c515950b2ba41",
+    "normalization": "仅行尾空白与换行规范化，逐行正文一致；外部原文未修改"
+  },
+  "features": [
+    "4车体材料与4轮胎真实Matter属性",
+    "12项分类造车、顶轮支持、铰链与分布动力",
+    "3方向火箭、实际推力倍率与燃料",
+    "气球真实圆体与持续浮力",
+    "六调参、材质本值/覆盖、恢复默认、真质量/起步推重比",
+    "22px局部网格、1.2px微缝、<18px吸附",
+    "4/8/14/22px八向真实子块避让，红绿状态与轻音",
+    "发车无装载辅助、完整库存/布局/方向/调校重来"
+  ],
+  "additionalPhysicalFixes": [
+    "精确gap裁切，不再整段中点丢弃",
+    "竖直路板端面避免厚度伸入断口",
+    "profile连续过渡消除高度突跳",
+    "每轮多接触对保持接地"
+  ],
+  "verification": {
+    "unitAndDeploy": {
+      "command": "npm test",
+      "exitCode": 0,
+      "nodePassed": 62,
+      "nodeFailed": 0,
+      "nodeSkipped": 0,
+      "pythonPassed": 2
+    },
+    "build": {
+      "command": "npm run build",
+      "exitCode": 0,
+      "totalBytes": 193981,
+      "budgetBytes": 358400,
+      "files": {
+        "game.bundle.js": {
+          "bytes": 193277,
+          "sha256": "893ccc2ac73c741101044ed6af1625d26be5787c086247e89852cdf4b7cf5b84"
+        },
+        "index.html": {
+          "bytes": 704,
+          "sha256": "7e47be234408c5b915753a1652f2a5baaa4e9d29991289fed48ad0f9af017ca3"
+        }
+      },
+      "newRuntimeDependencies": false,
+      "productionFixtureExcluded": true
+    },
+    "browser": {
+      "command": "npm run test:browser -- --out <task>/browser-final",
+      "exitCode": 0,
+      "passed": 15,
+      "result": {
+        "checks": [
+          "keyboard Hold and clockwise/counterclockwise rotation update the visible compound",
+          "overlapping frame placement is red, rejected, and cannot unlock departure",
+          "safe compound loading departs, S fills the visible gauge, release shows rebound, running CoM stays faint",
+          "retry restores the visible Hold and next block after a Hold-modified departure",
+          "editing the articulated frame refunds and reuses both visible tether allowances",
+          "all four entries render; engine and rocket audio routes remain running and finite",
+          "seven Tetromino collision sounds render audible finite short transients and decay to silence",
+          "zero-valued audio configuration produces exact silence",
+          "injected keys, labels, wheel geometry, HUD drawing/hitboxes and application stop/restart work together",
+          "grouped GDD palette installs four actual materials, four mixed tires, directional rocket and visible balloon",
+          "all six real sliders update Matter, pointer capture releases outside the panel, reset restores materials and keyboard focus blocks Space",
+          "each of four routes loads its real preset, accepts its quota, departs, drives and restores its load on retry",
+          "a seeded geometric packing case displays the real green snap outline and plays the quiet snap cue",
+          "844x390 touch editor shows all six 44px slider targets and applies and closes the compact tuning panel",
+          "touch safely places three separated blocks and departs"
+        ],
+        "errors": [],
+        "externalRequests": [],
+        "ownedServerClosed": true,
+        "browserAudio": {
+          "states": [
+            "running"
+          ],
+          "finite": true,
+          "engine": true,
+          "rocket": true
+        },
+        "offlineImpacts": [
+          {
+            "kind": "I",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "O",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "T",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "L",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "J",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "S",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "Z",
+            "peak": 0.05989808961749077,
+            "rms": 0.00949296841490026,
+            "tail": 0
+          },
+          {
+            "kind": "frame",
+            "peak": 0.10172328352928162,
+            "rms": 0.019082849546331725,
+            "tail": 0
+          }
+        ],
+        "mutedImpactPeak": 0,
+        "artifacts": {
+          "game.bundle.js": {
+            "bytes": 193277,
+            "sha256": "893ccc2ac73c741101044ed6af1625d26be5787c086247e89852cdf4b7cf5b84"
+          },
+          "index.html": {
+            "bytes": 704,
+            "sha256": "7e47be234408c5b915753a1652f2a5baaa4e9d29991289fed48ad0f9af017ca3"
+          }
+        },
+        "images": [
+          {
+            "path": "blocked-placement.png",
+            "bytes": 75577,
+            "sha256": "382f0645ce6ece088cad5ac855bef72cf9d7282c482d07f30aafd3796c31ed5d"
+          },
+          {
+            "path": "charge-indicator.png",
+            "bytes": 60978,
+            "sha256": "30515dd68bdee092e679d8d76cc55e9b7b796bb84ea01a7fe42af6af033550cb"
+          },
+          {
+            "path": "gdd-soft-snap.png",
+            "bytes": 64175,
+            "sha256": "cd804c7ffffc5d3a7bc12733f887b1530e4a6a3853e84b04b6bb39f2058ef102"
+          },
+          {
+            "path": "gdd-tuning-desktop.png",
+            "bytes": 112276,
+            "sha256": "82c0f96cc11aefd423fd53c812030843c349d430b8a7f4090f6ec5036bbf9a44"
+          },
+          {
+            "path": "gdd-tuning-touch.png",
+            "bytes": 43832,
+            "sha256": "da4df1c8d1d076c24bab669d50cc456b1b707534242fdd0646413c4232aef139"
+          }
+        ],
+        "sampledRoutes": [
+          {
+            "track": "t2",
+            "phase": "running",
+            "cargo": 4,
+            "drivenPixels": 105.50093228223099
+          },
+          {
+            "track": "t3",
+            "phase": "running",
+            "cargo": 4,
+            "drivenPixels": 94.59564843130732
+          },
+          {
+            "track": "t4",
+            "phase": "running",
+            "cargo": 4,
+            "drivenPixels": 74.99623967036487
+          },
+          {
+            "track": "t1",
+            "phase": "running",
+            "cargo": 3,
+            "drivenPixels": 138.84720319411275
+          }
+        ]
+      },
+      "report": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\browser-final\\result.json",
+      "images": [
+        {
+          "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\browser-final\\images\\blocked-placement.png",
+          "bytes": 75577,
+          "sha256": "382f0645ce6ece088cad5ac855bef72cf9d7282c482d07f30aafd3796c31ed5d",
+          "visuallyReviewed": false
+        },
+        {
+          "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\browser-final\\images\\charge-indicator.png",
+          "bytes": 60978,
+          "sha256": "30515dd68bdee092e679d8d76cc55e9b7b796bb84ea01a7fe42af6af033550cb",
+          "visuallyReviewed": false
+        },
+        {
+          "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\browser-final\\images\\gdd-soft-snap.png",
+          "bytes": 64175,
+          "sha256": "cd804c7ffffc5d3a7bc12733f887b1530e4a6a3853e84b04b6bb39f2058ef102",
+          "visuallyReviewed": true
+        },
+        {
+          "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\browser-final\\images\\gdd-tuning-desktop.png",
+          "bytes": 112276,
+          "sha256": "82c0f96cc11aefd423fd53c812030843c349d430b8a7f4090f6ec5036bbf9a44",
+          "visuallyReviewed": true
+        },
+        {
+          "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\browser-final\\images\\gdd-tuning-touch.png",
+          "bytes": 43832,
+          "sha256": "da4df1c8d1d076c24bab669d50cc456b1b707534242fdd0646413c4232aef139",
+          "visuallyReviewed": true
+        }
+      ]
+    },
+    "naturalRoutes": {
+      "command": "npm run test:routes -- --out <task>/routes-final.json",
+      "exitCode": 0,
+      "result": {
+        "passed": true,
+        "stepSeconds": 0.016666666666666666,
+        "scope": "Legal reference construction and inputs; no post-departure teleports or body-force injection",
+        "routes": [
+          {
+            "track": "t1",
+            "placed": 3,
+            "frames": 527,
+            "phase": "arrived",
+            "x": 3683,
+            "stars": 2,
+            "delivered": 3,
+            "maxX": 3677,
+            "broken": 0,
+            "power": 7.2,
+            "aboard": 3,
+            "plans": [
+              {
+                "id": "L",
+                "angle": 0,
+                "x": 152.5,
+                "y": 328.9
+              },
+              {
+                "id": "T",
+                "angle": 0,
+                "x": 213,
+                "y": 328.9
+              },
+              {
+                "id": "I",
+                "angle": 0,
+                "x": 268,
+                "y": 312.4
+              }
+            ]
+          },
+          {
+            "track": "t2",
+            "placed": 4,
+            "frames": 782,
+            "phase": "arrived",
+            "x": 4385,
+            "stars": 2,
+            "delivered": 4,
+            "maxX": 4379,
+            "broken": 0,
+            "power": 7.2,
+            "aboard": 4,
+            "plans": [
+              {
+                "id": "L",
+                "angle": 0,
+                "x": 152.5,
+                "y": 328.9
+              },
+              {
+                "id": "Z",
+                "angle": 0,
+                "x": 213,
+                "y": 323.4
+              },
+              {
+                "id": "O",
+                "angle": 0,
+                "x": 268,
+                "y": 323.4
+              },
+              {
+                "id": "I",
+                "angle": 0,
+                "x": 158,
+                "y": 290.4
+              }
+            ]
+          },
+          {
+            "track": "t3",
+            "placed": 4,
+            "frames": 711,
+            "phase": "arrived",
+            "x": 4686,
+            "stars": 2,
+            "delivered": 4,
+            "maxX": 4679,
+            "broken": 0,
+            "power": 7.2,
+            "aboard": 4,
+            "plans": [
+              {
+                "id": "T",
+                "angle": 0,
+                "x": 147,
+                "y": 328.9
+              },
+              {
+                "id": "J",
+                "angle": 0,
+                "x": 207.5,
+                "y": 328.9
+              },
+              {
+                "id": "S",
+                "angle": 0,
+                "x": 279,
+                "y": 323.4
+              },
+              {
+                "id": "I",
+                "angle": 0,
+                "x": 158,
+                "y": 290.4
+              }
+            ]
+          },
+          {
+            "track": "t4",
+            "placed": 5,
+            "frames": 1060,
+            "phase": "arrived",
+            "x": 4882,
+            "stars": 3,
+            "delivered": 5,
+            "maxX": 4877,
+            "broken": 0,
+            "power": 7.2,
+            "aboard": 5,
+            "plans": [
+              {
+                "id": "I",
+                "angle": 0,
+                "x": 158,
+                "y": 334.4
+              },
+              {
+                "id": "O",
+                "angle": 0,
+                "x": 224,
+                "y": 323.4
+              },
+              {
+                "id": "L",
+                "angle": 0,
+                "x": 284.5,
+                "y": 328.9
+              },
+              {
+                "id": "T",
+                "angle": 0,
+                "x": 147,
+                "y": 306.9
+              },
+              {
+                "id": "Z",
+                "angle": 0,
+                "x": 257,
+                "y": 301.4
+              }
+            ]
+          }
+        ]
+      },
+      "script": "scripts/route_acceptance.mjs",
+      "inputOnlyAfterDeparture": true
+    },
+    "documentation": {
+      "command": "python <task>/audit-docs.py",
+      "exitCode": 0,
+      "checks": {
+        "markdownFiles": 17,
+        "localLinks": 144,
+        "codeFences": 18,
+        "authorityVersion": "v1.1",
+        "authorityOriginalSha256": "eb67e99cfe70d0494474ad2bde2015b5ef730835e1093ced22093463e6e056ec",
+        "authoritySnapshotSha256": "6e6da91b82021bb6a4a90e8d4551e81f00aba12f70c75c3d7a6c515950b2ba41",
+        "numericTables": {
+          "materials": 4,
+          "tires": 4,
+          "tuning": 6,
+          "tracks": 4
+        },
+        "nodeExamples": [
+          "Z 1",
+          "0"
+        ],
+        "productionFixtureExcluded": true,
+        "verifiedImages": 5,
+        "historicalReceiptsPreserved": [
+          "documentation-check-2026-12-02.json",
+          "refactor-acceptance-2026-12-02.json",
+          "release-6e5418f.json",
+          "seven-fixes-2026-12-02.json"
+        ],
+        "newRuntimeDependencies": false,
+        "gitDiffCheckExit": 0
+      },
+      "errors": []
+    }
+  },
+  "independentReview": {
+    "reviewerCount": 1,
+    "requests": 2,
+    "completed": 2,
+    "timedOut": 0,
+    "confirmedFindings": 0,
+    "secondPass": false,
+    "reviewed": [
+      {
+        "path": "src/physics/placement_solver.js",
+        "sha256": "9a47eb2767a7b50cc095598088a62a756dbd2f97fefff72702b1d6e028fc831a",
+        "lines": 76
+      },
+      {
+        "path": "src/app/tuning_controller.js",
+        "sha256": "51b52367a8688747825804f2d369b3df5d485910a02a90c2f445553e93fb1d4e",
+        "lines": 48
+      }
+    ],
+    "supplementary": [
+      "PlacementSolver 252组几何/角度/候选检查无实际子块重叠或预览世界污染",
+      "TuningController 六参数边界、第二触点、释放及Home/End/Tab/Esc检查"
+    ],
+    "limits": "仅两选定文件；后续Terrain/ContactTracker由主Agent红绿回归和自然运输验收，不声称全项目审查"
+  },
+  "decisions": {
+    "mixedMaterials": "未调项用材质本值；手动绝对值覆盖；reset清覆盖；倍率默认1.00",
+    "thrustWeight": "依据轮体真实惯量与伺服目标/gain推算静止等效力，加火箭矢量后除重量；不把目录power当牛顿",
+    "density": "影响质量/惯量，不引入质量相关假重力",
+    "weldStrength": "GDD strength数字经0.10映射到原型距离应变，再乘breakRatio",
+    "gddTodoStatus": "保留设计源原TODO文字，当前实现/关闭状态以gdd-v1-acceptance.md为准"
+  },
+  "runtimeSourceFingerprints": {
+    "src/app/feedback_presenter.js": {
+      "bytes": 1349,
+      "sha256": "6663b6e5b33cb8d93741c8370d1da051dfb04d1517696b99a87d65f2da999b01"
+    },
+    "src/app/game_application.js": {
+      "bytes": 10626,
+      "sha256": "9e46a03b5edcf2774ee146cf7540d804d173ba60bb4b659220eb2fc25a06117f"
+    },
+    "src/app/input_controller.js": {
+      "bytes": 2389,
+      "sha256": "cb3381042c3680587ca7c5c605c08bbd8163d7c1598ab48084f1c82e53f65968"
+    },
+    "src/app/tuning_controller.js": {
+      "bytes": 2686,
+      "sha256": "51b52367a8688747825804f2d369b3df5d485910a02a90c2f445553e93fb1d4e"
+    },
+    "src/audio.js": {
+      "bytes": 4974,
+      "sha256": "cdc60980c806935f5755e7cbb619c84b19d20cbf6468ab521cc33ffc93437338"
+    },
+    "src/config/audio.js": {
+      "bytes": 1495,
+      "sha256": "db684cf6479b5705a047023def50e3ea4fb7be37c120c054a20f147c007eaf9a"
+    },
+    "src/config/catalog.js": {
+      "bytes": 3693,
+      "sha256": "f422f04ac8370a807cd86edadf4ecfb0ade19859523f50c1e704dce01326a37a"
+    },
+    "src/config/controls.js": {
+      "bytes": 451,
+      "sha256": "7694f009aaa0a53975078ac3855ef0e4f73b927453b2fc6fe10bacbc6f4f8460"
+    },
+    "src/config/index.js": {
+      "bytes": 1451,
+      "sha256": "209fa63d7248e1d98f71905fec30a806353c15a37313e7956cadf3a898edd11b"
+    },
+    "src/config/materials.js": {
+      "bytes": 1299,
+      "sha256": "4464a581bbc41ad161efff3bbf5cd26a4092c222ec4025a5c408328a99e245fe"
+    },
+    "src/config/physics.js": {
+      "bytes": 3521,
+      "sha256": "470f4f3326cb433fd4e0cad7e35c74f3ece618e726d662420eb0f06d6044030d"
+    },
+    "src/config/presentation.js": {
+      "bytes": 5495,
+      "sha256": "c2d987284eb4e2668b2dab32ba802d8871ee300e91dd321362c6bed2e28b8da7"
+    },
+    "src/config/presets.js": {
+      "bytes": 1433,
+      "sha256": "39b10b9a41380eb5a98e55d71ac9013f6a8935f00e6cd1b8f43d6cd11a04176e"
+    },
+    "src/config/tracks.js": {
+      "bytes": 3183,
+      "sha256": "b322525ac9138b171b711b38a72af70d7eaf902186f3dd244a0c127bc26e83f4"
+    },
+    "src/config/tuning.js": {
+      "bytes": 937,
+      "sha256": "413919d61720086f93f20988659c8fd55d11daedd5510156784b76910fc55b87"
+    },
+    "src/config/validation.js": {
+      "bytes": 12808,
+      "sha256": "ccef48be53c01f87e34cb1beced9f35249ade3a2910e521707d20dee5a0a9da2"
+    },
+    "src/config.js": {
+      "bytes": 124,
+      "sha256": "5d6a6d8f136d389b256a92b8454add7906af91870d9459f8979fab83a500746d"
+    },
+    "src/core/event_queue.js": {
+      "bytes": 222,
+      "sha256": "40e42ee5925ba3d9c7941b83e806aad91b948224b557e2638911c29611c9773b"
+    },
+    "src/core/key_bindings.js": {
+      "bytes": 413,
+      "sha256": "29de9aa7dbd5ae7659592aaba5ec01b979c757d9c4abe35d1652c4fb51993cfd"
+    },
+    "src/game/cargo_inventory.js": {
+      "bytes": 1175,
+      "sha256": "94f73e1033dfa578838f2c75524b877f44e4c6ff53e32afba726e48732f7a3bd"
+    },
+    "src/game/delivery_rules.js": {
+      "bytes": 1301,
+      "sha256": "4b57e07379cec5a69f5f74c4fa924ecbd6737b36f611750a0cfbd9c449bd5e83"
+    },
+    "src/game/run_session.js": {
+      "bytes": 4794,
+      "sha256": "4bab5da9843ef48cf791a5433ac08cbf8cfb0796e0323556f43ff575544a4d3d"
+    },
+    "src/game/vehicle_tuning.js": {
+      "bytes": 903,
+      "sha256": "9824507291786374ff74eee2e79ce385f38cb8ee2178449692027aa047f415a6"
+    },
+    "src/main.js": {
+      "bytes": 173,
+      "sha256": "28b0b226b74b0a89ce60bf218c6a7ce3626213f1de6a2b0a7c47da7103235406"
+    },
+    "src/physics/body_factory.js": {
+      "bytes": 4298,
+      "sha256": "e809fe94355100fdb2e5d61d7ead6a5fe6daad58ef2c27b94a65cd8b5c7a7088"
+    },
+    "src/physics/cargo_hold.js": {
+      "bytes": 3524,
+      "sha256": "28d4fa070cfebf8dbafb9ab9c854bf2fff7dc5ddc8b5198ee6e4c49798bbd53b"
+    },
+    "src/physics/contact_tracker.js": {
+      "bytes": 3218,
+      "sha256": "292f55bf2835b001f8f0ae22dd7ade9bb77526a3f784892cf0c415b9ca09be06"
+    },
+    "src/physics/elastic_tether.js": {
+      "bytes": 1147,
+      "sha256": "7ccc90eff02960c95de17d869c4aec17505dbc0e515537269adf165ac4eae0ce"
+    },
+    "src/physics/placement_solver.js": {
+      "bytes": 4354,
+      "sha256": "9a47eb2767a7b50cc095598088a62a756dbd2f97fefff72702b1d6e028fc831a"
+    },
+    "src/physics/terrain.js": {
+      "bytes": 8082,
+      "sha256": "8d446c3d52efebd3288afd4781f5284e1e7a80fe9c556a275ba9053f90728cc0"
+    },
+    "src/physics/vehicle.js": {
+      "bytes": 15444,
+      "sha256": "8ce49a84d1194ee0c8ee415a32b189f67826eec5d9f00a5418c38853ce5d8420"
+    },
+    "src/physics_world.js": {
+      "bytes": 10428,
+      "sha256": "ce4497c9efa89d6704553438e8cf37e0a3ddcb933e0765be1b6591a9073419bb"
+    },
+    "src/renderer.js": {
+      "bytes": 2612,
+      "sha256": "34e6fba1e2d2b42c45a2204a778d02248bc9236074b179801a28d5cef5bfe6ae"
+    },
+    "src/view/camera.js": {
+      "bytes": 1330,
+      "sha256": "d54d5a333ab3760135c5d835758470a6a80a6ae4ef4ee202f6d63a98d278ec35"
+    },
+    "src/view/effect_layer.js": {
+      "bytes": 1945,
+      "sha256": "f06735ea201a3d087949efe3dfdff41603757c9ee917de07bc36dd9124106e06"
+    },
+    "src/view/hud_renderer.js": {
+      "bytes": 13848,
+      "sha256": "05004feabaf7814eb4062b46f8771c0c4f0e3187e124fe906eb79ee76774af19"
+    },
+    "src/view/scene_renderer.js": {
+      "bytes": 22582,
+      "sha256": "3d3a1f4850b487e9af5dac799591ac90a090df1b81b7b285c3cf7a2d6e0e1fc3"
+    },
+    "src/view/tuning_panel.js": {
+      "bytes": 4698,
+      "sha256": "8a1a7760bc0f37580b9481195c93ede1e282401a66d2f38675c282f6979d6f07"
+    }
+  },
+  "testBuildToolFingerprints": {
+    "package.json": {
+      "bytes": 508,
+      "sha256": "47d6e9347b1581d7199d3d8405c896777be750535b8c2d345365ab28cbed278e"
+    },
+    "package-lock.json": {
+      "bytes": 14289,
+      "sha256": "e3dc020a10cb1eea1206e7b8571f6f7ff86f6097e54527cc95109c994e8d921f"
+    },
+    "requirements-dev.txt": {
+      "bytes": 97,
+      "sha256": "75821638f43f1a2f42b09cc499feccb262b0bc2c07be7f4333c9e6fcaa0b573e"
+    },
+    "build.mjs": {
+      "bytes": 756,
+      "sha256": "b8b1859ff755844d2e9754875a1a07dcc54d0310f92fd7a89712ba3ccc6d45e8"
+    },
+    "index.html": {
+      "bytes": 715,
+      "sha256": "2599121138ca11f1f3eeac1e1c63d6dc60adfbbf48abff588b2222408ffa0b06"
+    },
+    "tests/application.test.mjs": {
+      "bytes": 7186,
+      "sha256": "80ebc1b94da65302bff0eed9d1eabf1620b2bba1483b891a1beb297fe53ff55b"
+    },
+    "tests/config.test.mjs": {
+      "bytes": 4718,
+      "sha256": "66d52623fe7c594837425aa9194e8db00574798bcece2c49362abf2834b238db"
+    },
+    "tests/contacts.test.mjs": {
+      "bytes": 898,
+      "sha256": "c6e8f402c440d4270c54cdfa573eceae070adce3e111fc897ecf69bf843b4bbf"
+    },
+    "tests/contracts.test.mjs": {
+      "bytes": 5523,
+      "sha256": "00ddeaf7e1f1b90297936cfeb70dd8982cd84e8f5e58c7d67c9f56e6b02626cc"
+    },
+    "tests/gdd.test.mjs": {
+      "bytes": 7849,
+      "sha256": "80a97add6fe999b4e92388b56f36cf638c795d7b44b498e557e12d985c63fd7c"
+    },
+    "tests/input.test.mjs": {
+      "bytes": 2064,
+      "sha256": "8cfc815b3b8480cfb5c276f621e7968561b9df39cc67ae70e73bd5153d9091ba"
+    },
+    "tests/physics.test.mjs": {
+      "bytes": 10677,
+      "sha256": "646069d10df9aac76e1d5f688fcd6c58baf17fb7005d7e2ce784164875dc5ded"
+    },
+    "tests/placement.test.mjs": {
+      "bytes": 3762,
+      "sha256": "57ce309ac662ffb0378b10fa7b2ad538829865fe9fc1b927a150360a82207855"
+    },
+    "tests/terrain.test.mjs": {
+      "bytes": 1066,
+      "sha256": "274003cb855777b2a8d1000974b6c52a1a66727f2b5c0b5ff50ef2e5001af910"
+    },
+    "tests/deploy_readiness.py": {
+      "bytes": 3565,
+      "sha256": "537f39c36dd899c59149a6136ca5e06a9785e2d079e9a78a0f20fba24e99d3de"
+    },
+    "scripts/browser_fixture.mjs": {
+      "bytes": 581,
+      "sha256": "0869eec7bce26e9882581cb100871c17bb4b8fbc595c7060b2ab8419bcdf6705"
+    },
+    "scripts/route_acceptance.mjs": {
+      "bytes": 4073,
+      "sha256": "98675b78012e6a8736db49e7c1f8e8e693908ac9e30058bd7dfdfcda5c61d5ae"
+    },
+    "scripts/browser_acceptance.py": {
+      "bytes": 22707,
+      "sha256": "97673e5dd3878837e1db9c94b356a28e44c63b55a9228161cc5c91868f893b13"
+    },
+    "deploy/deploy.py": {
+      "bytes": 11993,
+      "sha256": "88febe2b87866a7385b40147ad49582b8dde6a67912598a69d4f3881a8ac323d"
+    }
+  },
+  "documentationFingerprints": {
+    "README.md": {
+      "bytes": 5235,
+      "sha256": "4851f034a0639bd37ef9329377a6474797b0e29168aaa0a6f11d4ef0c00a7d22"
+    },
+    "AGENTS.md": {
+      "bytes": 1824,
+      "sha256": "3a4e5f7f84e66cd793ddea6d4bb7144f46345fbac1efcddb1f97f93406e66004"
+    },
+    "docs/architecture.md": {
+      "bytes": 11463,
+      "sha256": "1ed95208f31f2630ebdb67f64f9c6d0ae00cfb6ff0e64e42c66590f9e020046c"
+    },
+    "docs/configuration.md": {
+      "bytes": 5121,
+      "sha256": "3250aac518fa1403d456e77cd1689662abcadbf9efec0b7c7f51ad39668bcadd"
+    },
+    "docs/deployment.md": {
+      "bytes": 6479,
+      "sha256": "d16db09c60f7fd8c1ad582411bee92c8d30187a69fdd6705a7ca61f5f665c5e9"
+    },
+    "docs/development.md": {
+      "bytes": 6200,
+      "sha256": "58dec40de2221eb081abdb9eb2015c5ec2d70600d47ef03d7f290aa9f40e28ca"
+    },
+    "docs/gameplay.md": {
+      "bytes": 3500,
+      "sha256": "62e1d5c16ac4faf90e6a130dd29c6a34cf3022052fc883f3ce80e0a4a72de274"
+    },
+    "docs/gdd-v1-acceptance.md": {
+      "bytes": 3480,
+      "sha256": "38a873419943e013f75fe96ceb7f4d3d8a82eb61421544a13d56a4647c5d62b2"
+    },
+    "docs/index.md": {
+      "bytes": 3924,
+      "sha256": "fe5333fdd7837d36da119c9c7822ab81d2c307a27cbbb77a012d51a80e3267f7"
+    },
+    "docs/levels.md": {
+      "bytes": 2973,
+      "sha256": "2f524603f0fe00bb519791ee8b5c511abe5a047fc5f80d57927098e0c0b2f81b"
+    },
+    "docs/maintenance.md": {
+      "bytes": 6530,
+      "sha256": "5119911b301906ec5c01e76cb1a2a35cf3730b256ba08182add4ba9a7ba918d4"
+    },
+    "docs/overload_express_physics_gdd.md": {
+      "bytes": 11750,
+      "sha256": "6e6da91b82021bb6a4a90e8d4551e81f00aba12f70c75c3d7a6c515950b2ba41"
+    },
+    "docs/physics.md": {
+      "bytes": 3511,
+      "sha256": "a6b4644b40114bb157f4cea56e28acd7c3c2d73743a2338c80bfce9313c93d3b"
+    },
+    "docs/presentation.md": {
+      "bytes": 9405,
+      "sha256": "ef97fdb6067c12e26f5736313bea28509810d5cf711163df0710bf2c1e37f94e"
+    },
+    "docs/refactoring.md": {
+      "bytes": 5839,
+      "sha256": "d1d6deecc0cb7ee48decc7ec22056d2c1d864388a8e21d0433778c6d6d64358a"
+    },
+    "docs/superpowers/plans/2026-12-02-gdd-v1.md": {
+      "bytes": 6688,
+      "sha256": "9ba0052212b8eacb4f832267935ca448368f355cb9d17d04d9931b89518f059e"
+    },
+    "docs/testing.md": {
+      "bytes": 3596,
+      "sha256": "768cae244877748a608589619f6617539950f9b83dbd3d197de2f6187edd8cba"
+    }
+  },
+  "documentationImageFingerprints": {
+    "docs/assets/gdd-soft-snap.png": {
+      "bytes": 64175,
+      "sha256": "cd804c7ffffc5d3a7bc12733f887b1530e4a6a3853e84b04b6bb39f2058ef102"
+    },
+    "docs/assets/gdd-tuning-desktop.png": {
+      "bytes": 112276,
+      "sha256": "82c0f96cc11aefd423fd53c812030843c349d430b8a7f4090f6ec5036bbf9a44"
+    },
+    "docs/assets/gdd-tuning-touch.png": {
+      "bytes": 43832,
+      "sha256": "da4df1c8d1d076c24bab669d50cc456b1b707534242fdd0646413c4232aef139"
+    }
+  },
+  "rawLogs": {
+    "model-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\model-red.log",
+      "bytes": 9926,
+      "sha256": "44354c1dd7e0bf3ee0983df919077f37c7d62b6065d88471c09233fdd0c572e1"
+    },
+    "model-green-first.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\model-green-first.log",
+      "bytes": 999,
+      "sha256": "c0f46f605a128cb5b874c73ba9e6a30bffe0ff659bc67851859f258302e327d3"
+    },
+    "model-placement-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\model-placement-green.log",
+      "bytes": 1557,
+      "sha256": "890fc24f0545a270cb92c523eeb90e3c537aacb8e81d7332bc4b24bf47550021"
+    },
+    "placement-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\placement-red.log",
+      "bytes": 4405,
+      "sha256": "92205bf5d6ef0524bb39f9982d90c5c3b9f58e03197e5fb9819a8dd562ab24bc"
+    },
+    "ui-controller-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\ui-controller-red.log",
+      "bytes": 4949,
+      "sha256": "2c74dce34c4a474cac15e1d3970b667a91519eaef5a4d2c83db13ed9d1763b87"
+    },
+    "ui-controller-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\ui-controller-green.log",
+      "bytes": 1114,
+      "sha256": "31456134b49a89fd8f0959baabb724f03b10b600a276534440f78d65dfd4f1af"
+    },
+    "gap-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\gap-red.log",
+      "bytes": 1046,
+      "sha256": "73d0fb877aa1e176060b2ce9bd0471ab1b439dd23baad8997acba7bde312cfd9"
+    },
+    "gap-quad-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\gap-quad-green.log",
+      "bytes": 232,
+      "sha256": "a78daab48a3fb9e81b7c3360c280562639e11ce615a8e09bc0f5c6e197247803"
+    },
+    "profile-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\profile-red.log",
+      "bytes": 1253,
+      "sha256": "d4521873fe7035ef287b74dac2e0209e30a48606c9f7bdd476a2e61ccbfc305b"
+    },
+    "profile-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\profile-green.log",
+      "bytes": 328,
+      "sha256": "a24ea957dc5f846c53a014c9af96d863d6b0c8de45ffff0cad8d64d15f51fc0e"
+    },
+    "contacts-red.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\contacts-red.log",
+      "bytes": 1064,
+      "sha256": "1edb2bd26cf552510d52d8ba962b70741ae95d25a4b11751dfed8048dea36125"
+    },
+    "route-fixes-green.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\route-fixes-green.log",
+      "bytes": 420,
+      "sha256": "09ac16d414a41ff83a3c3be5374c7e8178efad1aa55b9d2be250533bd6e3f3f7"
+    },
+    "verified-test.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\verified-test.log",
+      "bytes": 6230,
+      "sha256": "00631b04b0a48011aead64d5f3fb9be37830701f09c3d83c545991ceed8422e5"
+    },
+    "verified-build.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\verified-build.log",
+      "bytes": 203,
+      "sha256": "e9a9aa316dc28fdbd95737b59435491efce3a03348e3c22a6641c63b5a8d2243"
+    },
+    "verified-browser.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\verified-browser.log",
+      "bytes": 3852,
+      "sha256": "757ec4734c21b32cabb1b1fc88b8e2b4d5ceda85800e5068d9fc450917c3aa82"
+    },
+    "routes-final.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\routes-final.log",
+      "bytes": 879,
+      "sha256": "e2fead5274cc3681f1331e7faaf50ca18fa94055464abce260895c7551bbc18e"
+    },
+    "documentation-final.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\documentation-final.log",
+      "bytes": 701,
+      "sha256": "67571d6bee65a5cdc31ccee33aa7c85aee694481d641810b4ef7f352f1f76fbf"
+    },
+    "review-preview.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\review-preview.log",
+      "bytes": 2565,
+      "sha256": "476b559bf3603ef08558bd03f9746753b0f88e183101d4d6d3a87d3dddd31ddd"
+    },
+    "review-placement-rules.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\review-placement-rules.log",
+      "bytes": 3462,
+      "sha256": "a07433b897dbac4c2dbc30a6416460b5c61eb0a13a29b216d4c28d6056c6bf84"
+    },
+    "review-tuning-rules.log": {
+      "path": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv\\review-tuning-rules.log",
+      "bytes": 3459,
+      "sha256": "393bfa670e61dcf5912a0a1828a11facad3791f8e3ba690337e88828d0a08bd8"
+    }
+  },
+  "governanceRollback": {
+    "kind": "GOVERNANCE_ROLLBACK",
+    "priorRole": "git 6e0cae101280cd547ad11d7729f08b8dde424a17:overload-express-physics/AGENTS.md"
+  },
+  "limits": [
+    "参考解证明四关各存在自然解，不证明所有预设/全布阵/随机操作或所有三星解稳定可过",
+    "起步推重比是伺服等效力估计，摩擦由Matter接触求解，不承诺任意冰面零打滑",
+    "没有完整触控驾驶/竖屏、真机、长压测、主观试听、全浏览器矩阵、刷新率独立验收"
+  ],
+  "retention": {
+    "taskDirectory": "C:\\Users\\ASUS\\AppData\\Local\\Temp\\physics-gdd-v1-nbogwahv",
+    "originalScreenshotsPreserved": true,
+    "historicalEvidencePreserved": true,
+    "bytes": 3589882,
+    "budgetBytes": 10485760,
+    "ownedBrowserServiceClosed": true
+  }
+}

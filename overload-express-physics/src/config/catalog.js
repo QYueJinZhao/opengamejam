@@ -32,9 +32,19 @@ export const PARTS = {
     thrust: 0.050, fuel: 4.5, density: 0.0032, friction: 0.82, weldStrength: 14.0,
     color: '#F97316', trim: '#FFEDD5',
   },
+  wood: { id: 'wood', name: '木头', kind: 'frame', materialId: 'wood' },
+  stone: { id: 'stone', name: '石头', kind: 'frame', materialId: 'stone' },
+  iron: { id: 'iron', name: '钢铁', kind: 'frame', materialId: 'iron' },
+  rubber: { id: 'rubber', name: '橡胶', kind: 'frame', materialId: 'rubber' },
+  wheel_wood: { id: 'wheel_wood', name: '木车轮', kind: 'wheel', materialId: 'wood', tireId: 'wood' },
+  wheel_stone: { id: 'wheel_stone', name: '石碾轮', kind: 'wheel', materialId: 'stone', tireId: 'stone' },
+  wheel_rubber: { id: 'wheel_rubber', name: '越野胎', kind: 'wheel', materialId: 'rubber', tireId: 'rubber' },
+  wheel_spiked: { id: 'wheel_spiked', name: '钉刺铁轮', kind: 'wheel', materialId: 'iron', tireId: 'spiked' },
+  balloon: { id: 'balloon', name: '氦气球', kind: 'balloon', materialId: 'rubber', density: 0.00015,
+    radius: 18, lift: 0.018, color: '#FB7185', trim: '#FFE4E6' },
 };
 
-export const PART_ORDER = ['frame', 'hinge', 'wheel', 'engine', 'rocket'];
+export const PART_ORDER = ['wood', 'stone', 'iron', 'rubber', 'wheel_wood', 'wheel_stone', 'wheel_rubber', 'wheel_spiked', 'hinge', 'engine', 'rocket', 'balloon'];
 
 export const TETRO_CELL = 22;
 

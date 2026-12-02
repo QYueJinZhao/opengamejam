@@ -2,18 +2,18 @@
 
 [返回文档导航](index.md)
 
-本页对应七项修复之后的结构化重构。默认参数和玩法保持原值，配置覆盖、对象生命周期与旧碰撞回调释放新增了明确的边界。实施和验收清单见[重构记录](refactoring.md)。
+本页在结构化重构基础上纳入GDD v1.1材料、调校与智能装货。本轮按GDD改变参数和几何，历史重构的默认值冻结不适用于新增需求。实施和验收清单见[重构记录](refactoring.md)。
 
 ## 入口与依赖
 
 ~~~text
 index.html → main.js → GameApplication
-                      ├── InputController → 命令 / 连续输入
+                      ├── InputController → 命令 / 连续输入 / TuningController
                       ├── PhysicsWorld（兼容门面）
                       │   ├── BodyFactory
                       │   ├── Terrain
                       │   ├── VehicleAssembly
-                      │   ├── CargoHold → CargoInventory / ElasticTether
+                      │   ├── CargoHold → CargoInventory / ElasticTether / PlacementSolver
                       │   ├── ContactTracker
                       │   └── RunSession → DeliveryRules
                       ├── Renderer（绘制门面）
@@ -106,10 +106,10 @@ World 的 options.rulesFactory 可提供 `(rulesConfig, track) => DeliveryRules`
 | `load(trackIndex, restoreCargo = false)` | 地图索引循环归一，重新建立引擎与世界 |
 | `cellWorldPos(c, r)` | 网格格心对应的世界坐标 |
 | `worldToCell(x, y)` | 最近格坐标；越界为 null |
-| `setGridPart(c, r, id)` | building 才可用；null 删除；返回是否成功 |
+| `setGridPart(c, r, id, orientation = 0)` | building 才可用；null 删除；返回是否成功 |
 | `groundY(x) / inGap(x) / onIce(x)` | 关卡几何查询 |
 | `vehicleCenter()` | 非轮部件几何平均中心、速度与角度；无部件时回退到轮子或默认点 |
-| `computeCoM()` | 车体估计质量加货物实际质量的可视化重心 |
+| `computeCoM()` | 部件、轮子和货物的真实质量加权重心（static读_original） |
 | `engineStats()` | power、count、pitch、activeEngines |
 | `rocketFuelRatio()` | 剩余燃料比例；没有火箭时为 0 |
 | `currentBlockId() / nextBlockIds(count = 2)` | 当前方块或 null；后续队列切片 |
@@ -151,3 +151,15 @@ World 的 options.rulesFactory 可提供 `(rulesConfig, track) => DeliveryRules`
 | flyingFinish | count、score、stars | 特殊冲线提示和音效 |
 
 新增事件应先定义生产者和字段，再增加消费或测试。`drainEvents` 会清空队列，其他观察者需共享该次返回值，避免二次读取遗漏。
+
+
+## GDD新增接口与所有权
+
+- VehicleTuning持有六项覆盖；World.setVehicleTuning(key,value)、resetVehicleTuning()仅building可用，原地改Matter而不重建。
+- World.vehicleMetrics()返回mass、加权x/y、起步thrustWeightRatio；tuningValues(key)给面板实际材质范围。
+- World.setRocketDirection(c,r,angle)原地改向，partOrientations每格保存；重来保留，loadPreset重置。
+- PlacementSolver只搜索候选，CargoHold保留库存/实体/绳；World负责阶段门控，探针不入世界。
+- TuningController拥有捕获/焦点/模态键盘，TuningPanel只绘制并输出命中区。
+- 接地用每轮接触对集合，一次collisionEnd不清另一面支撑。
+
+默认预设目录用iron/wheel_rubber，frame/wheel只兼容旧调用。新需求见[配置](configuration.md)与[GDD验收](gdd-v1-acceptance.md)，不用旧4209项零差分证明本轮未改变行为。

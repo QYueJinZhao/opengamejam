@@ -24,6 +24,7 @@ export class Renderer {
     const display = this.config.view.canvas, camera = this.config.view.camera;
     const dpr = Math.min(this.environment.devicePixelRatio || 1, display.maxDpr);
     const width = this.canvas.clientWidth || display.fallbackWidth, height = this.canvas.clientHeight || display.fallbackHeight;
+    this.camera.anchorY = world.phase === 'building' && uiState.tab === 'build' && height < camera.compactBuildHeight ? camera.compactBuildAnchorY : camera.screenAnchorY;
     if (this.canvas.width !== Math.round(width * dpr) || this.canvas.height !== Math.round(height * dpr)) {
       this.canvas.width = Math.round(width * dpr); this.canvas.height = Math.round(height * dpr);
     }
@@ -31,7 +32,7 @@ export class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.scene.renderBackground(ctx, width, height, world);
     ctx.save();
-    ctx.translate(width * camera.screenAnchorX, height * camera.screenAnchorY);
+    ctx.translate(width * camera.screenAnchorX, height * this.camera.anchorY);
     ctx.scale(this.zoom, this.zoom); ctx.translate(-this.camX, -this.camY);
     const left = this.camX - (width * camera.cullLeft) / this.zoom - camera.cullPadding;
     const right = this.camX + (width * camera.cullRight) / this.zoom + camera.cullPadding;

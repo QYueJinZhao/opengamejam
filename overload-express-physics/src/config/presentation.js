@@ -57,6 +57,7 @@ export const VIEW_CONFIG = {
     buildOffsetX: 40, speedLookahead: 16, minLookahead: -40, maxLookahead: 200,
     groundOffsetY: 75, bodyOffsetY: 35, followX: 7, followY: 6,
     buildZoom: 1.12, minZoom: 0.74, maxZoom: 1.02, speedZoom: 0.014, followZoom: 4,
+    compactBuildHeight: 520, compactBuildAnchorY: 0.42,
     cullLeft: 0.5, cullRight: 0.8, cullPadding: 180,
   },
   effects: {
@@ -67,7 +68,7 @@ export const VIEW_CONFIG = {
   scene: {
     com: { runningAlpha: 0.28, radius: 11, arm: 16, centerRadius: 3.5, lineWidth: 2.5 },
     charge: { width: 72, height: 10, gapX: 12, offsetY: -24, inset: 2, highAt: 0.75, labelSize: 11, labelGap: 5, border: 1.5 },
-    ghost: { alpha: 0.6, lineWidth: 2.2, dash: [4, 3], invalid: '#EF4444', invalidOutline: '#991B1B' },
+    ghost: { alpha: 0.6, lineWidth: 2.2, dash: [4, 3], valid: '#16A34A', invalid: '#EF4444', invalidOutline: '#991B1B', blinkSpeed: 10 },
     cue: { speed: 5, amplitude: 6, offsetY: 108, size: 16, outline: 4 },
     roadSample: 28, roadOffset: 9, roadWidth: 22, roadStripeWidth: 4, roadEdgeWidth: 3.5,
     roadDash: [28, 22], groundFillDepth: 420, iceSample: 24, iceOffset: 4, iceWidth: 14, iceGlintWidth: 4,
@@ -87,6 +88,9 @@ export const VIEW_CONFIG = {
     button: { radius: 12, shadowY: 3, activeWidth: 3.5, borderWidth: 2.5, labelSize: 13, labelOffsetY: 5 },
     result: { width: 400, height: 220, buttonWidth: 170, buttonHeight: 50, buttonY: 148 },
     drivingTip: { width: 360, height: 28, bottom: 44, textBottom: 25 },
+    build: { toolbarHeight: 44, toolbarGap: 10, backWidth: 96, groupWidth: 72, tuningWidth: 100, directionWidth: 134, metricsWidth: 270 },
+    tuningPanel: { width: 368, compactWidth: 740, compactHeight: 520, padding: 20, margin: 16, columnGap: 28,
+      top: 72, minTop: 64, header: 90, compactHeader: 78, rowHeight: 58, footer: 56, scrim: 'rgba(15,23,42,0.16)' },
   },
   feedback: {
     quota: { offsetY: -90, color: '#FACC15', size: 22 },

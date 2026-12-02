@@ -4,6 +4,7 @@ import { Renderer } from '../renderer.js';
 import { SoundFX } from '../audio.js';
 import { InputController } from './input_controller.js';
 import { FeedbackPresenter } from './feedback_presenter.js';
+import { TuningController } from './tuning_controller.js';
 
 export class GameApplication {
   constructor({ canvas, config = GAME_CONFIG, environment = globalThis, world = null, renderer = null, sound = null }) {
@@ -13,11 +14,15 @@ export class GameApplication {
     this.renderer = renderer || new Renderer(canvas, { config: this.config });
     this.sound = sound || new SoundFX({ config: this.config, environment });
     this.feedback = new FeedbackPresenter(this.renderer, this.sound, this.config);
-    this.uiState = { tab: 'cargo', selectedPart: 'frame', blockAngle: 0, hoverWorld: null };
+    this.uiState = { tab: 'cargo', selectedPart: 'wood', partGroup: 'body', blockAngle: 0, hoverWorld: null,
+      tuningOpen: false, focusedTuning: null, rocketOrientation: 0, lastEditedCell: null };
+    this.tuningEditor = new TuningController(this.world, this.uiState, canvas, this.config.tuning);
+    this.lastSnap = null; this.lastSnapAt = -Infinity;
     this.input = new InputController({
       target: environment, canvas, config: this.config.controls,
       onGesture: () => this.sound.unlock(), onCommand: command => this.handleCommand(command),
       onMove: event => this.updateHover(event), onPointer: event => this.handlePointer(event),
+      onRelease: event => this.releasePointer(event), onKey: event => this.tuningEditor.key(event),
     });
     this.running = false; this.frame = null; this.last = 0; this.generation = 0;
     this.tick = null;
@@ -34,6 +39,7 @@ export class GameApplication {
     this.running = false; this.generation++;
     if (this.frame !== null) this.environment.cancelAnimationFrame(this.frame);
     this.frame = null; this.input.dispose();
+    this.releasePointer();
     this.sound.updateContinuous(false, 0, 1, false, false);
   }
   tryDepart() {
@@ -44,13 +50,24 @@ export class GameApplication {
       return false;
     }
     const departed = world.depart();
+    if (departed) this.tuningEditor.close();
     this.sound.chime();
     return departed;
   }
   rotate(direction = 1, audible = true) {
+    if (this.uiState.tab === 'build' && this.uiState.selectedPart === 'rocket') { this.rotateRocket(direction); return; }
     this.uiState.blockAngle += direction * this.config.controls.rotationStep;
     if (audible) this.sound.place();
   }
+  rotateRocket(direction = 1) {
+    const directions = this.config.vehicle.rocketDirections, ui = this.uiState;
+    const index = directions.findIndex(item => item.angle === ui.rocketOrientation);
+    ui.rocketOrientation = directions[(index + direction + directions.length) % directions.length].angle;
+    if (ui.lastEditedCell) this.world.setRocketDirection(ui.lastEditedCell.c, ui.lastEditedCell.r, ui.rocketOrientation);
+    this.sound.place();
+  }
+  availableParts() { return this.config.partGroups.find(group => group.id === this.uiState.partGroup).parts.filter(id => this.world.track.unlockedParts.includes(id)); }
+  releasePointer(event) { this.tuningEditor.release(event); }
   handleCommand(command) {
     const world = this.world, ui = this.uiState;
     switch (command.id) {
@@ -67,7 +84,7 @@ export class GameApplication {
         break;
       case 'rotateWheel': if (world.phase === 'building' && ui.tab === 'cargo') this.rotate(command.direction, false); break;
       case 'selectPart': {
-        const choices = world.track.unlockedParts;
+        const choices = this.availableParts();
         if (world.phase === 'building' && ui.tab === 'build' && world.track.allowBuild && command.index >= 0 && command.index < choices.length) ui.selectedPart = choices[command.index];
         break;
       }
@@ -79,23 +96,32 @@ export class GameApplication {
   }
   updateHover(event) {
     const point = this.pointerPosition(event);
+    if (this.tuningEditor.move(event, point)) return;
     this.uiState.hoverWorld = this.renderer.screenToWorld(point.x, point.y);
+    if (this.world.phase === 'building' && this.uiState.tab === 'cargo') {
+      const placement = this.world.currentBlockPlacement(this.uiState.hoverWorld.x, this.uiState.hoverWorld.y, this.uiState.blockAngle);
+      const key = placement?.valid && placement.assist === 'snap' ? placement.referenceId + ':' + Math.round(placement.x) + ':' + Math.round(placement.y) : null;
+      const now = this.environment.performance.now();
+      if (key && key !== this.lastSnap && now - this.lastSnapAt >= this.config.cargo.snap.soundIntervalMs) { this.sound.snap(); this.lastSnapAt = now; }
+      this.lastSnap = key;
+    }
   }
   handlePointer(event) {
     const world = this.world, ui = this.uiState, screen = this.pointerPosition(event);
     for (let i = this.renderer.hitboxes.length - 1; i >= 0; i--) {
       const hit = this.renderer.hitboxes[i];
       if (screen.x >= hit.x && screen.x <= hit.x + hit.w && screen.y >= hit.y && screen.y <= hit.y + hit.h) {
+        if (hit.kind === 'slider') { this.tuningEditor.begin(hit, event, screen); return; }
         this.handleButton(hit.id); return;
       }
     }
-    if (world.phase !== 'building') return;
+    if (world.phase !== 'building' || ui.tuningOpen) return;
     const point = this.renderer.screenToWorld(screen.x, screen.y);
     const remove = event.button === this.config.controls.removeButton;
     if (ui.tab === 'build' && world.track.allowBuild) {
       if (!world.track.unlockedParts.includes(ui.selectedPart)) return;
       const cell = world.worldToCell(point.x, point.y);
-      if (cell && world.setGridPart(cell.c, cell.r, remove ? null : ui.selectedPart)) this.sound.place();
+      if (cell && world.setGridPart(cell.c, cell.r, remove ? null : ui.selectedPart, ui.rocketOrientation)) { ui.lastEditedCell = cell; this.sound.place(); }
     } else if (remove) this.rotate();
     else {
       ui.hoverWorld = point;
@@ -108,17 +134,22 @@ export class GameApplication {
     switch (id) {
       case 'noop': return;
       case 'tab_build': if (world.track.allowBuild) ui.tab = 'build'; return;
-      case 'tab_cargo': ui.tab = 'cargo'; return;
+      case 'tab_cargo': ui.tab = 'cargo'; this.tuningEditor.close(); return;
+      case 'toggle_tuning': if (world.phase === 'building' && ui.tab === 'build') { this.releasePointer(); ui.tuningOpen = !ui.tuningOpen; ui.focusedTuning = null; } return;
+      case 'close_tuning': this.tuningEditor.close(); return;
+      case 'reset_tuning': world.resetVehicleTuning(); return;
+      case 'rotate_rocket': if (world.phase === 'building') this.rotateRocket(); return;
       case 'rotate_block': this.rotate(); return;
       case 'hold_block': if (world.holdCurrentBlock()) this.sound.place(); return;
       case 'clear_cargo': world.clearCargo(); this.sound.place(); return;
       case 'depart': this.tryDepart(); return;
       case 'tie_tether': if (world.tieTopUntiedCargo()) this.sound.place(); return;
-      case 'retry': world.load(world.trackIndex, true); return;
+      case 'retry': this.tuningEditor.close(); world.load(world.trackIndex, true); return;
       case 'next_track': {
         const index = (world.trackIndex + 1) % this.config.tracks.length;
         world.loadPreset(this.config.tracks[index].presetIndex || 0, false);
         world.load(index, false);
+        this.tuningEditor.close(); ui.partGroup = 'body'; ui.lastEditedCell = null; ui.rocketOrientation = 0;
         ui.tab = 'cargo'; ui.blockAngle = 0; ui.selectedPart = world.track.unlockedParts[0];
         return;
       }
@@ -126,7 +157,11 @@ export class GameApplication {
         world.loadPreset((world.presetIndex + 1) % this.config.presets.length, true);
         this.sound.place(); return;
     }
-    if (id.startsWith('part_')) ui.selectedPart = id.slice(5);
+    if (id.startsWith('group_') && world.phase === 'building') {
+      const group = this.config.partGroups.find(item => item.id === id.slice(6));
+      if (group) { ui.partGroup = group.id; ui.selectedPart = this.availableParts()[0]; }
+    }
+    if (id.startsWith('part_') && world.phase === 'building' && world.track.unlockedParts.includes(id.slice(5))) ui.selectedPart = id.slice(5);
   }
   isActive(generation) { return this.running && generation === this.generation; }
   loop(now, generation = this.generation) {

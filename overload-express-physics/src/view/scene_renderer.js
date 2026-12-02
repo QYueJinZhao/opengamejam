@@ -37,7 +37,7 @@ export class SceneRenderer {
     const curBlockId = world.currentBlockId();
     if (world.phase === 'building' && uiState.tab === 'cargo' && uiState.hoverWorld && curBlockId) {
       const placement = world.currentBlockPlacement(uiState.hoverWorld.x, uiState.hoverWorld.y, uiState.blockAngle);
-      if (placement) this._drawGhostBlock(ctx, placement);
+      if (placement) this._drawGhostBlock(ctx, placement, world.time);
     }
     // Clean, zero-clutter bobbing drop cue until the player places their first block
     if (world.phase === 'building' && uiState.tab === 'cargo' && world.cargoBodies.length === 0) {
@@ -305,9 +305,14 @@ export class SceneRenderer {
       if (m.kind === 'frame') {
         ctx.fillStyle = m.color; ctx.strokeStyle = this.theme.ink; ctx.lineWidth = 2.6;
         ctx.beginPath(); ctx.roundRect(-half, -half, half * 2, half * 2, 4); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = this.palette.woodGrain; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.moveTo(-half + 5, -half + 5); ctx.lineTo(half - 5, half - 5); ctx.stroke();
-        ctx.fillStyle = this.palette.cream;
+        ctx.strokeStyle = m.materialId === 'rubber' ? m.trim : m.materialId === 'stone' ? this.palette.steel : this.palette.woodGrain; ctx.lineWidth = 2.5;
+        if (m.materialId !== 'iron') {
+          ctx.beginPath(); ctx.moveTo(-half + 5, -half + 5); ctx.lineTo(half - 5, half - 5);
+          if (m.materialId === 'stone') { ctx.lineTo(2, -half + 8); ctx.moveTo(-5, 0); ctx.lineTo(-half + 3, 8); }
+          if (m.materialId === 'rubber') { ctx.moveTo(-half + 6, half - 5); ctx.lineTo(half - 6, -half + 5); }
+          ctx.stroke();
+        }
+        ctx.fillStyle = m.trim;
         for (const sx of [-half + 6, half - 6]) for (const sy of [-half + 6, half - 6]) {
           ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fill();
         }
@@ -324,6 +329,7 @@ export class SceneRenderer {
         ctx.fillStyle = m.trim; ctx.font = `900 10px ${this.theme.font}`; ctx.textAlign = 'center';
         ctx.fillText('V8', 0, 12);
       } else if (m.kind === 'rocket') {
+        ctx.rotate(b.mountAngle);
         // Exhaust flame when firing!
         if (world.rocketFiring && b.fuel > 0) {
           const flare = this.scene.rocketFlame.base + Math.sin(world.time * this.scene.rocketFlame.speed) * this.scene.rocketFlame.amplitude;
@@ -337,6 +343,12 @@ export class SceneRenderer {
         ctx.fillStyle = this.palette.paleAccent; ctx.fillRect(-half + 6, -4, (half * 2 - 12) * (b.fuel / m.fuel), 8);
         ctx.fillStyle = this.theme.ink; ctx.font = `900 9px ${this.theme.font}`; ctx.textAlign = 'center';
         ctx.fillText('▶▶', 0, 3);
+      } else if (m.kind === 'balloon') {
+        ctx.fillStyle = m.color; ctx.strokeStyle = this.theme.ink; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, m.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = m.trim; ctx.beginPath(); ctx.ellipse(-5, -6, 4, 7, 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = this.theme.ink; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, m.radius); ctx.lineTo(0, half + 2); ctx.stroke();
       }
       ctx.restore();
     }
@@ -347,8 +359,14 @@ export class SceneRenderer {
       ctx.save();
       ctx.translate(w.wheel.position.x, w.wheel.position.y);
       ctx.rotate(w.wheel.angle);
-      ctx.fillStyle = this.palette.rubber; ctx.strokeStyle = this.theme.ink; ctx.lineWidth = 3.5;
+      ctx.fillStyle = w.part.tireId === 'wood' ? w.part.color : w.part.tireId === 'stone' ? this.palette.steel : this.palette.rubber;
+      ctx.strokeStyle = this.theme.ink; ctx.lineWidth = 3.5;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (w.part.tireId === 'spiked') {
+        ctx.strokeStyle = w.part.trim; ctx.lineWidth = 3;
+        for (let i = 0; i < 12; i++) { const angle = i * Math.PI / 6;
+          ctx.beginPath(); ctx.moveTo(Math.cos(angle) * (r - 5), Math.sin(angle) * (r - 5)); ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r); ctx.stroke(); }
+      }
       ctx.fillStyle = w.part.color; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, r - 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = this.theme.ink; ctx.lineWidth = 2.5;
@@ -385,12 +403,12 @@ export class SceneRenderer {
       ctx.restore();
     }
   }
-  _drawGhostBlock(ctx, placement) {
+  _drawGhostBlock(ctx, placement, time) {
     const { body, valid } = placement;
     ctx.save();
-    ctx.globalAlpha = this.scene.ghost.alpha;
+    ctx.globalAlpha = this.scene.ghost.alpha * (valid ? 1 : 0.65 + 0.35 * Math.abs(Math.sin(time * this.scene.ghost.blinkSpeed)));
     ctx.fillStyle = valid ? body.cargoMeta.color : this.scene.ghost.invalid;
-    ctx.strokeStyle = valid ? this.palette.paper : this.scene.ghost.invalidOutline;
+    ctx.strokeStyle = valid ? this.scene.ghost.valid : this.scene.ghost.invalidOutline;
     ctx.lineWidth = this.scene.ghost.lineWidth;
     ctx.setLineDash(this.scene.ghost.dash);
     for (const part of body.parts.slice(1)) {

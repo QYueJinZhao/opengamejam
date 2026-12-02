@@ -7,12 +7,13 @@ class KeyEvent extends Event {
 }
 function application() {
   const environment = new EventTarget(), canvas = new EventTarget();
+  canvas.getBoundingClientRect = () => ({left:0,top:0});
   const pending = new Map(); let next = 0;
   environment.performance = { now: () => 0 };
   environment.requestAnimationFrame = callback => { pending.set(++next, callback); return next; };
   environment.cancelAnimationFrame = id => pending.delete(id);
   // Rendering is a port; these tests inspect the real model and native EventTarget.
-  const renderer = { addPop() {}, addSparks() {}, updateFx() {}, render() {} };
+  const renderer = { addPop() {}, addSparks() {}, updateFx() {}, render() {}, hitboxes:[], screenToWorld:(x,y)=>({x,y}) };
   const app = new GameApplication({ canvas, environment, renderer });
   return { app, environment, pending };
 }
@@ -50,19 +51,62 @@ test('application start and stop own frame scheduling and input lifetime', () =>
   assert.equal(app.world.holdBlock, null);
 });
 
-test('application track progression respects each documented tool catalog', () => {
+test('application category and digit selection expose free construction without selecting hidden tools', () => {
   const { app, environment } = application();
   app.input.start();
   app.handleButton('tab_build');
-  assert.equal(app.uiState.tab, 'cargo');
+  assert.equal(app.uiState.tab, 'build');
   app.handleButton('next_track');
   assert.equal(app.world.trackIndex, 1);
   assert.equal(app.world.presetIndex, 1);
   app.handleButton('tab_build');
   environment.dispatchEvent(new KeyEvent('keydown', 'Digit5'));
-  assert.equal(app.uiState.selectedPart, 'frame');
+  assert.equal(app.uiState.selectedPart, 'wood');
   environment.dispatchEvent(new KeyEvent('keydown', 'Digit4'));
-  assert.equal(app.uiState.selectedPart, 'engine');
+  assert.equal(app.uiState.selectedPart, 'rubber');
+  app.handleButton('group_utility');
+  environment.dispatchEvent(new KeyEvent('keydown', 'Digit3'));
+  assert.equal(app.uiState.selectedPart, 'rocket');
+  app.stop();
+});
+
+test('tuning captures a slider pointer and updates real friction without placing cargo',()=>{
+  const {app}=application();app.handleButton('tab_build');app.handleButton('toggle_tuning');
+  assert.equal(app.uiState.tuningOpen,true);
+  app.renderer.hitboxes=[{id:'tune_gripScale',kind:'slider',key:'gripScale',x:10,y:10,w:220,h:44,trackX:20,trackW:200}];
+  app.handlePointer({clientX:120,clientY:30,button:0,pointerId:1});
+  assert.equal(app.world.vehicleTuning.value('gripScale'),1.15);
+  app.updateHover({clientX:220,clientY:30,pointerId:2});
+  assert.equal(app.world.vehicleTuning.value('gripScale'),1.15,'A second touch must not steal the drag');
+  app.updateHover({clientX:220,clientY:30,pointerId:1});
+  assert.equal(app.world.vehicleTuning.value('gripScale'),2);
+  assert.equal(app.world.wheelEntries[0].wheel.friction,app.world.wheelEntries[0].part.grip*2);
+  app.releasePointer({pointerId:1});app.updateHover({clientX:20,clientY:30,pointerId:1});
+  assert.equal(app.world.vehicleTuning.value('gripScale'),2);
+  assert.equal(app.world.queueIndex,0);assert.equal(app.world.cargoBodies.length,0);
+  app.stop();
+});
+
+test('tuning panel owns keyboard focus and Space until Escape closes it',()=>{
+  const {app,environment}=application();
+  const c=app.world.vehicleCenter();for(const dx of [-80,0,80])app.world.dropCurrentBlock(c.x+dx,c.y-120);
+  app.input.start();app.handleButton('tab_build');app.handleButton('toggle_tuning');
+  environment.dispatchEvent(new KeyEvent('keydown','Tab'));
+  environment.dispatchEvent(new KeyEvent('keydown','ArrowRight'));
+  assert.equal(app.world.vehicleTuning.value('gripScale'),1.01);
+  environment.dispatchEvent(new KeyEvent('keydown','Space'));assert.equal(app.world.phase,'building');
+  environment.dispatchEvent(new KeyEvent('keydown','Escape'));assert.equal(app.uiState.tuningOpen,false);
+  environment.dispatchEvent(new KeyEvent('keydown','Space'));assert.equal(app.world.phase,'running');
+  app.stop();
+});
+
+test('rocket direction control edits the selected rocket without rebuilding or refunding tethers',()=>{
+  const {app}=application();app.handleButton('tab_build');app.handleButton('group_utility');app.handleButton('part_rocket');
+  app.world.setGridPart(2,1,'rocket');app.uiState.lastEditedCell={c:2,r:1};
+  const rocket=app.world.partBodies.find(b=>b.gridPos.c===2&&b.gridPos.r===1);
+  app.handleButton('rotate_rocket');
+  assert.equal(rocket.mountAngle,-Math.PI/2);
+  assert.equal(app.world.partBodies.find(b=>b.gridPos.c===2&&b.gridPos.r===1),rocket);
   app.stop();
 });
 

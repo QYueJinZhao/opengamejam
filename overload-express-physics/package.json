@@ -7,7 +7,8 @@
     "build": "node build.mjs",
     "test": "node --test && python -m unittest discover -s tests -p deploy_*.py",
     "dev": "npx serve . -l 4173",
-    "test:browser": "python scripts/browser_acceptance.py"
+    "test:browser": "python scripts/browser_acceptance.py",
+    "test:routes": "node scripts/route_acceptance.mjs"
   },
   "dependencies": {
     "matter-js": "^0.20.0"

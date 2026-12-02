@@ -3,16 +3,25 @@ const { Bodies, Body, Constraint } = Matter;
 
 export class BodyFactory {
   constructor(config) { this.config = config; }
+  resolvePart(id) {
+    const definition = this.config.parts[id];
+    if (!definition) return null;
+    const material = this.config.materials[definition.materialId] || {};
+    const tire = this.config.tires[definition.tireId] || {};
+    return { ...material, ...tire, ...definition, weldStrength: definition.weldStrength ?? material.strength };
+  }
   createPart(partId, c, r, position, group) {
     const { grid, parts, vehicle } = this.config;
-    const part = parts[partId];
+    const part = this.resolvePart(partId);
     const size = grid.cell - vehicle.bodyInset;
-    const body = Bodies.rectangle(position.x, position.y, size, size, {
+    const options = {
       collisionFilter: { group }, density: part.density, friction: part.friction,
       frictionStatic: part.friction * vehicle.frictionStaticScale,
-      restitution: vehicle.body.restitution, frictionAir: vehicle.body.frictionAir,
-      chamfer: { radius: vehicle.body.chamferRadius }, label: 'part_' + partId,
-    });
+      restitution: part.restitution ?? vehicle.body.restitution, frictionAir: vehicle.body.frictionAir,
+      label: 'part_' + partId,
+    };
+    const body = part.kind === 'balloon' ? Bodies.circle(position.x, position.y, part.radius, options)
+      : Bodies.rectangle(position.x, position.y, size, size, { ...options, chamfer: { radius: vehicle.body.chamferRadius } });
     body.partMeta = part; body.gridPos = { c, r }; body.fuel = part.fuel || 0;
     return body;
   }
@@ -20,7 +29,7 @@ export class BodyFactory {
     const tuning = this.config.vehicle.wheel;
     const body = Bodies.circle(position.x, position.y + tuning.yOffset, part.wheelR, {
       collisionFilter: { group }, density: part.density, friction: part.grip,
-      frictionStatic: tuning.frictionStatic, restitution: tuning.restitution,
+      frictionStatic: tuning.frictionStatic, restitution: part.restitution ?? tuning.restitution,
       frictionAir: tuning.frictionAir, label: 'wheel_' + c + '_' + r,
     });
     body.partMeta = part;
@@ -28,7 +37,8 @@ export class BodyFactory {
   }
   createJoint(a, b, horizontal) {
     const cell = this.config.grid.cell, tuning = this.config.vehicle.joints;
-    const strength = Math.min(a.partMeta.weldStrength, b.partMeta.weldStrength);
+    const stretchStrength = meta => meta.weldStrength * (meta.materialId ? tuning.materialStrengthScale : 1);
+    const strength = Math.min(stretchStrength(a.partMeta), stretchStrength(b.partMeta));
     const isHinge = a.partMeta.kind === 'hinge' || b.partMeta.kind === 'hinge';
     if (isHinge) {
       const pin = Constraint.create({ bodyA: a, bodyB: b, stiffness: tuning.hingeStiffness, damping: tuning.hingeDamping, length: cell });

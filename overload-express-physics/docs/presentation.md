@@ -2,7 +2,7 @@
 
 [返回文档导航](index.md)
 
-[Renderer](../src/renderer.js) 是绘制门面，由 CameraRig、SceneRenderer、HudRenderer 和 EffectLayer 分工；[SoundFX](../src/audio.js) 合成声音，[GameApplication](../src/app/game_application.js) 和 FeedbackPresenter 连接输入与反馈。默认画面与上轮修复一致。
+[Renderer](../src/renderer.js) 是绘制门面，由 CameraRig、SceneRenderer、HudRenderer 和 EffectLayer 分工；[SoundFX](../src/audio.js) 合成声音，[GameApplication](../src/app/game_application.js) 和 FeedbackPresenter 连接输入与反馈。已加入GDD材料/轮胎辨识、气球、火箭方向、绿边吸附与六项调参。
 
 ## 资源与页面
 
@@ -29,7 +29,7 @@ worldX = (screenX - W × 0.36) / zoom + camX
 worldY = (screenY - H × 0.64) / zoom + camY
 ~~~
 
-GameApplication 先减去 Canvas 的 boundingClientRect 左上角，再进行逆变换。HUD 命中区域使用 CSS 屏幕坐标，不进入相机变换。DPR 上限为 2，只改变画布像素分辨率，不改变点击坐标或物理世界单位。
+GameApplication 先减去 Canvas 的 boundingClientRect 左上角，再进行逆变换。HUD 命中区域使用 CSS 屏幕坐标，不进入相机变换。短横屏改车anchorY=0.42，其余0.64；逆变换使用同一当前anchor。DPR 上限为 2，只改变画布像素分辨率，不改变点击坐标或物理世界单位。
 
 实际投放的 y 被限制到 `groundY(x) - 36` 以上；预览和落点统一由 World.currentBlockPlacement 处理限高、旋转、质心偏移与逐子块碰撞检查。重叠时虚影使用红色，不消耗当前块。
 
@@ -53,9 +53,9 @@ GameApplication 先减去 Canvas 的 boundingClientRect 左上角，再进行逆
 
 | 区域 | 内容 |
 | --- | --- |
-| 顶栏 | 车上数量 / 保底、关卡切换、进度、重来；按钮高 42，y=14 |
+| 顶栏 | 数量/保底、关卡；编辑时总质量/推重比，行车时进度、重来；高42，y=14 |
 | 装货底栏 | 可选改车、Hold、当前块、旋转、绑带余量、清空、发车；主体高 58，y=H-78 |
-| 改车底栏 | 返回放货、本关零件和发车；上方显示编辑提示 |
+| 改车底栏 | 两行：返回/车体/轮胎/功能/调参/方向；当前分类四项和发车 |
 | 行车底部 | 驾驶与蓄力提示；有燃料时附加 Shift 提示，不是触控驾驶按钮 |
 | 车身右侧 | 蓄力时显示 72×10 世界像素进度条与百分比，较高蓄力变黄，释放回弹变绿；空闲时隐藏 |
 | 结果 | 400×220 居中面板、星数、送达或进度、重来、下一关 |
@@ -64,7 +64,7 @@ GameApplication 先减去 Canvas 的 boundingClientRect 左上角，再进行逆
 
 当前动作 ID 为 noop、next_track、retry、tab_build、tab_cargo、part_<id>、hold_block、rotate_block、tie_tether、clear_cargo、depart。next_preset 仍有处理分支，但当前 HUD 没有入口。
 
-底栏固定像素宽度，尚无完整窄屏、竖屏或安全区布局；按钮没有 DOM 语义、键盘焦点序列和可访问名称。后续布局修改需一起检查命中区域、阅读顺序和阶段准入，不能只改变绘制位置。
+造车分类与双列调参已覆盖1280×720、844×390，仍无完整竖屏或安全区布局；按钮没有 DOM 语义、键盘焦点序列和可访问名称。后续布局修改需一起检查命中区域、阅读顺序和阶段准入，不能只改变绘制位置。
 
 ## 对象与 Renderer 接口
 
@@ -118,3 +118,12 @@ InputController 收到首次 keydown 或 pointerdown 后，由应用调用 unloc
 2. 每个阶段和每关分别查看工具范围、数量准入、信息层级及底栏溢出。
 3. 音频先用手势解锁，确认重来和切关不会重复叠加连续节点，再核对静止、行车、离地、火箭与结果状态。
 4. 试听音量、尖锐度和连续声音疲劳；信号存在或有限数值不足以证明音效品质。
+
+
+## GDD调参与新部件
+
+桌面右侧单列六滑块，短横屏双列；44px目标、实时值/材质范围、恢复默认。Tab/方向/Home/End/Esc及焦点环；打开时Space不发车。pointerup/cancel/lostcapture、blur、关闭、stop释放，第二触点不能偷走拖动。
+
+TuningPanel最后绘制，模态盾拦截底层输入。材质按钮按实际背景亮度选深/浅字。木纹、石裂、金属铆钉、橡胶纹与轮型可辨识；气球对应圆形刚体，火箭箭头/喷口跟随mountAngle。合法虚影绿边，非法缓闪；吸附音由应用进入变化触发，限频120ms。
+
+![GDD调参](assets/gdd-tuning-desktop.png)

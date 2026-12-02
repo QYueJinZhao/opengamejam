@@ -17,28 +17,39 @@ export class Terrain {
     const step = this.tuning.sampleStep;
     const minX = this.tuning.startX;
     const maxX = this.track.finishX + this.tuning.endPadding;
-    for (let x = minX; x < maxX; x += step) {
-      const midX = x + step * 0.5;
-      if (this.inGap(midX)) continue;
-      const y1 = this.groundY(x);
-      const y2 = this.groundY(x + step);
-      const dx = step, dy = y2 - y1;
-      const len = Math.hypot(dx, dy) + this.tuning.slab.overlap;
-      const angle = Math.atan2(dy, dx);
-      const slabH = this.tuning.slab.height;
-      const cx = (x + x + step) * 0.5 - Math.sin(angle) * (slabH * 0.5);
-      const cy = (y1 + y2) * 0.5 + Math.cos(angle) * (slabH * 0.5);
-      const ice = this.onIce(midX);
-      const slab = Bodies.rectangle(cx, cy, len, slabH, {
-        isStatic: true, angle,
-        label: ice ? 'terrain_ice' : 'terrain',
+    for (let sampleX = minX; sampleX < maxX; sampleX += step) {
+      // Split at both exact lips: midpoint rejection used to leave an invisible
+      // 22px hole before the rope bridge (and leave solid road in other gaps).
+      let spans = [[sampleX, Math.min(sampleX + step, maxX)]];
+      for (const gap of this.track.gaps || []) spans = spans.flatMap(([from, to]) => {
+        if (to <= gap.from || from >= gap.to) return [[from, to]];
+        const outside = [];
+        if (from < gap.from) outside.push([from, gap.from]);
+        if (to > gap.to) outside.push([gap.to, to]);
+        return outside;
       });
-      // Matter resets static material properties during creation; preserve the old
-      // effective restitution (0) and apply explicit surface tuning afterwards.
-      slab.restitution = this.tuning.slab.restitution;
-      slab.friction = ice ? this.tuning.ice.friction : this.tuning.slab.friction;
-      slab.frictionStatic = ice ? this.tuning.ice.frictionStatic : this.tuning.slab.frictionStatic;
-      this.terrainBodies.push(slab);
+      for (const [from, to] of spans) {
+        const y1 = this.groundY(from), y2 = this.groundY(to);
+        const dx = to - from, dy = y2 - y1;
+        const slabH = this.tuning.slab.height;
+        const atGapLip = value => (this.track.gaps || []).some(gap => Math.abs(value - gap.from) < 1e-9 || Math.abs(value - gap.to) < 1e-9);
+        const left = from - (atGapLip(from) ? 0 : this.tuning.slab.overlap * 0.5);
+        const right = to + (atGapLip(to) ? 0 : this.tuning.slab.overlap * 0.5);
+        const heightAt = x => y1 + (x - from) * dy / dx;
+        const topLeft = heightAt(left), topRight = heightAt(right);
+        const ice = this.onIce((from + to) * 0.5);
+        // Vertical end faces prevent a thick rotated rectangle from protruding
+        // sideways into the gap below an uphill ramp's visible lip.
+        const vertices = [{ x: left, y: topLeft }, { x: right, y: topRight },
+          { x: right, y: topRight + slabH }, { x: left, y: topLeft + slabH }];
+        const slab = Bodies.fromVertices((left + right) * 0.5, (topLeft + topRight + slabH) * 0.5, vertices,
+          { isStatic: true, label: ice ? 'terrain_ice' : 'terrain' });
+        // Apply explicit properties after Matter's static initialization.
+        slab.restitution = this.tuning.slab.restitution;
+        slab.friction = ice ? this.tuning.ice.friction : this.tuning.slab.friction;
+        slab.frictionStatic = ice ? this.tuning.ice.frictionStatic : this.tuning.slab.frictionStatic;
+        this.terrainBodies.push(slab);
+      }
     }
     World.add(this.world, this.terrainBodies);
 

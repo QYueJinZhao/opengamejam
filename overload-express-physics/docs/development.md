@@ -114,7 +114,7 @@ out 必须是尚不存在的独占目录，重复运行换新目录，避免覆�
 
 | 修改内容 | 首要位置 |
 | --- | --- |
-| 零件、四格、预设、赛道 | config/catalog.js、presets.js、tracks.js |
+| 零件、四格、预设、赛道 | config/materials.js、catalog.js、presets.js、tracks.js |
 | 重力、动力、悬挂、材质、绑带与结算数值 | config/physics.js |
 | UI、相机、色板、声画反馈 | config/presentation.js |
 | 音色和包络 | config/audio.js |
@@ -128,3 +128,10 @@ out 必须是尚不存在的独占目录，重复运行换新目录，避免覆�
 | 发布 | deploy/，按部署文档单独授权执行 |
 
 增加配置字段时要同时给默认值、实际消费者和校验；添加一次可观察的覆盖测试。不要把速度、燃料、库存等实例状态放入配置，也不要为局部几何公式的 0/1/0.5/π 创建无意义的配置项。
+
+
+## GDD v1验收与扩展
+
+npm run test:routes复现四关合法布阵自然运输，--out使用新文件路径保存布局与结果。npm run test:browser覆盖15项，包括真实调参、原生捕获和短横屏触点。具体结论见[测试](testing.md)。
+
+材料改config/materials.js，六调参范围改config/tuning.js；材料本值和玩家实例覆盖分开，不能写回GAME_CONFIG。放置辅助只搜索候选，不给运行中货物加锁定或托举。四关参考解见[关卡](levels.md)，不代表全预设零操作可过。

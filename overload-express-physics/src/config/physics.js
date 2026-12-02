@@ -23,7 +23,7 @@ export const VEHICLE_CONFIG = {
   joints: {
     anchorRatio: 0.36, weldStiffness: 0.92, weldDamping: 0.25,
     centerStiffness: 0.85, centerDamping: 0.22, hingeStiffness: 0.96, hingeDamping: 0.14,
-    breakRatio: 0.55,
+    breakRatio: 0.55, materialStrengthScale: 0.10,
   },
   suspension: {
     chargeRate: 3.8, decayRate: 7, minRelease: 0.18,
@@ -37,6 +37,7 @@ export const VEHICLE_CONFIG = {
   },
   crashWheel: { minSpeedX: 6, speedScale: 1.35, speedY: -6.2 },
   arrivalDamping: 0.90, fallbackCenterOffsetY: 120,
+  rocketDirections: [{ label: '后推 →', angle: 0 }, { label: '下喷 ↑', angle: -Math.PI / 2 }, { label: '反推 ←', angle: Math.PI }],
 };
 
 export const TERRAIN_CONFIG = {
@@ -59,8 +60,9 @@ export const TERRAIN_CONFIG = {
 };
 
 export const CARGO_CONFIG = {
-  seam: 0.6, frictionStaticScale: 1.35, frictionAir: 0.005, groundClearance: 36,
+  seam: 1.2, frictionStaticScale: 1.35, frictionAir: 0.005, groundClearance: 36,
   defaultQueue: ['L', 'T', 'I', 'O', 'Z', 'J'], defaultTethers: 2,
+  snap: { radius: 18, nudgeRadii: [4, 8, 14, 22], directions: 8, soundIntervalMs: 120 },
   tether: { maxDistance: 220, minLength: 24, restScale: 1.02, k: 0.00032, breakOverRatio: 1.15 },
 };
 
