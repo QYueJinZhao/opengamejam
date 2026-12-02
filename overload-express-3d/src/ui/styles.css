@@ -465,7 +465,7 @@ body {
 /* ---------- 装车面板 ---------- */
 #screen-station {
   align-items: flex-end;
-  padding-bottom: max(18px, env(safe-area-inset-bottom));
+  padding-bottom: 18px;
 }
 .station-panel {
   display: flex;
@@ -473,7 +473,6 @@ body {
   align-items: stretch;
   flex-wrap: wrap;
   justify-content: center;
-  max-height: 54dvh;
 }
 .station-col {
   display: flex;
@@ -781,21 +780,6 @@ body {
 }
 .floater.bad {
   color: var(--red);
-}
-.floater.drop {
-  max-width: min(86vw, 340px);
-  padding: 5px 10px;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: clamp(12px, 1.25vw, 16px);
-  text-shadow: none;
-  animation: dropCue 1.4s ease-out forwards;
-}
-@keyframes dropCue {
-  0%, 80% { opacity: 1; }
-  100% { opacity: 0; }
 }
 @keyframes floatUp {
   0% { transform: translateY(10px) scale(0.7); opacity: 0; }
@@ -1314,11 +1298,6 @@ body.in-station #toasts {
   gap: 5px;
   flex-wrap: wrap;
 }
-.align-summary {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-soft);
-}
 .buff-pill.static-mode { background: #dbeafe; color: #1e3a8a; }
 
 #stage-loader {
@@ -1365,49 +1344,8 @@ body.in-station #toasts {
   .hud-card.right { padding: 4px 6px; gap: 4px; }
   .btn.icon { width: 42px; height: 42px; font-size: 17px; }
   .station-col { min-width: 160px; }
-  .station-panel { gap: 12px; }
   .round-btn { width: 52px; height: 52px; }
   .logo { transform: rotate(-1.2deg); }
-}
-
-@media (max-width: 600px) {
-  .station-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 8px;
-  }
-  .station-panel > .station-col:first-child {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 4px 8px;
-    min-width: 0;
-  }
-  .station-panel .station-title { grid-column: 1; font-size: 16px; }
-  .station-panel .station-sub { grid-area: 2 / 1; }
-  .station-panel .load-row { grid-area: 1 / 2 / span 2; gap: 5px; }
-  .station-panel .load-count { font-size: 26px; }
-  .station-panel .load-count small { font-size: 12px; }
-  .station-panel .round-btn { width: 34px; height: 34px; font-size: 21px; }
-  .station-panel .tier-bar,
-  .station-panel .preset-row { grid-column: 1 / -1; }
-  .station-panel .tier-block { width: 10px; height: 12px; }
-  .station-panel > .grow { display: contents; }
-  .station-panel .align-bar { order: 1; }
-  .station-panel .align-summary { flex-basis: 100%; }
-  .station-panel .inspector-box,
-  .station-panel .brush-box { order: 2; padding: 6px; }
-  .station-panel .chip-btn { min-width: 30px; min-height: 32px; }
-  .station-panel .depart-col {
-    order: 3;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .station-panel .depart-col .btn { padding: 8px 12px; font-size: 14px; }
-  .station-panel .diag-row { order: 4; }
-  .station-panel .station-top-row,
-  .station-panel .road-tags { order: 5; }
 }
 
 @media (max-width: 480px) {
@@ -1426,4 +1364,175 @@ body.in-station #toasts {
   .grade-live { font-size: 16px; min-width: 36px; padding: 1px 5px; border-width: 2.5px; }
   .hud-speed { display: none; }
   .btn.icon { width: 38px; height: 38px; font-size: 15px; }
+}
+
+/* ---------- 街头漫画与热搜头版 ---------- */
+#screen-station {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: calc(max(14px, env(safe-area-inset-top)) + 96px);
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+body.in-station #toasts {
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+.station-col.grow { min-width: min(260px, 100%); }
+.station-quip {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  margin-inline-start: max(6px, calc((100% - 1060px) / 2 + 12px));
+  max-width: min(380px, calc(100% - 12px));
+  padding: 6px 12px;
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 2px 3px 0 var(--ink);
+  font-size: 13px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+  transform-origin: 20px bottom;
+  pointer-events: none;
+}
+.station-quip::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 16px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--ink);
+  border-width: 0 3px 3px 0;
+  background: #fff;
+  transform: rotate(45deg);
+}
+.station-quip.on,
+.stunt-banner.on { animation: comicPop 0.3s ease-out; }
+@keyframes comicPop {
+  from { opacity: 0; transform: translateY(5px) scale(0.92); }
+  65% { opacity: 1; transform: translateY(-4px) scale(1.025); }
+  to { opacity: 1; transform: none; }
+}
+
+.comedy-strip,
+.queue-strip {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.dare-chip,
+.formation-pill,
+.q-card {
+  flex: none;
+  padding: 3px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.dare-chip { background: #ffe39b; }
+.dare-chip.done { background: #ccf3ce; color: #205b30; }
+.dare-chip strong { margin-inline-start: 4px; }
+.formation-pill { background: #e0f7ee; }
+.q-card { display: flex; align-items: center; gap: 4px; }
+.q-card.next { background: #fff0bc; border-color: #a85315; }
+.q-icon { font-size: 15px; }
+.q-copy { display: grid; }
+.q-card small { color: var(--ink-soft); font-size: 10px; }
+.q-card.next strong { color: #98380d; }
+
+.driving-top {
+  position: absolute;
+  inset: max(10px, env(safe-area-inset-top)) 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.driving-top .hud-bar,
+.driving-top .warning-banner,
+.driving-top .buff-row { position: static; transform: none; }
+.driving-top .warning-banner,
+.driving-top .buff-row,
+.stunt-banner { max-width: calc(100% - 20px); }
+.driving-top .warning-banner:not(.on) { display: none; }
+.driving-top .warning-banner.on { animation-name: drivingWarningPulse; }
+@keyframes drivingWarningPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.04); }
+}
+.buff-pill.spicy { background: #ff813e; color: #461600; }
+.buff-pill.disco { background: #d8aaff; color: #3a0865; }
+.stunt-banner {
+  padding: 5px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 3px 4px 0 var(--ink);
+  background: var(--gold);
+  font-size: clamp(14px, 2vw, 21px);
+  font-weight: 900;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.stunt-banner.tone-spicy { background: #ff813e; }
+.stunt-banner.tone-disco { background: #d8aaff; }
+
+.polaroid {
+  display: flex;
+  flex-direction: column;
+  width: min(380px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.polaroid-frame { min-height: 64px; }
+.polaroid-head,
+.polaroid-cap,
+.polaroid-actions { flex: none; }
+.polaroid-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 7px;
+  padding-bottom: 5px;
+  border-bottom: 2px solid var(--ink);
+  font-size: 11px;
+  font-weight: 900;
+}
+.polaroid-heat { padding: 2px 6px; background: #b61f2b; color: #fff; }
+.polaroid-headline { font-size: clamp(18px, 3vw, 24px); font-weight: 900; line-height: 1.18; }
+.polaroid-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.polaroid-badges span {
+  padding: 2px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper-2);
+  font-size: 10px;
+  font-weight: 900;
+}
+.polaroid-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+.polaroid-actions .btn { min-width: 0; min-height: 44px; margin: 0; padding-inline: 6px; align-self: stretch; }
+
+@media (max-width: 480px) {
+  .arrival-photo { justify-content: center; padding-inline: 14px; }
+  .polaroid { transform: none; animation: comicPop 0.3s ease-out; }
+}
+@media (pointer: coarse) {
+  .polaroid-actions .btn { min-height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .station-quip.on, .driving-top .warning-banner.on, .stunt-banner.on, .polaroid { animation: none; }
 }

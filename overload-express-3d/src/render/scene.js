@@ -127,8 +127,7 @@ export class CameraRig {
     if (pose.mode === 'station') {
       const widthExtra = Math.max(0, Math.max(pose.halfWidthLeft, pose.halfWidthRight) - 0.7);
       const heightExtra = Math.max(0, pose.height - 2.0);
-      const radius = (4.9 + widthExtra * 1.15 + (pose.vehicleLength ?? 2.2) * 0.42)
-        * (pose.stationFrameScale ?? 1);
+      const radius = 4.9 + widthExtra * 1.15 + (pose.vehicleLength ?? 2.2) * 0.42;
       const orbit = pose.stationOrbit ?? -0.68;
       return {
         x: pose.x + Math.sin(orbit) * radius,

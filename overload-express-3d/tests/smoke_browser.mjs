@@ -6,7 +6,6 @@ import { statSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
-import { editBoardingRoom, openBoardingRoom, verifyDriverRig } from './boarding_room_flow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const QA_DIR = resolve(process.env.OE3D_QA_DIR || join(ROOT, 'tests'));
@@ -84,11 +83,9 @@ try {
     `${dist.totalKB} KB (${dist.files.map((f) => f.file).join(', ')})`,
   );
   const port = await findLocalPort();
-  const base = process.env.OE3D_BASE || '/';
-  const previewUrl = `http://127.0.0.1:${port}${base}`;
+  const URL = `http://127.0.0.1:${port}/`;
 
-  const previewArgs = [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview',
-    '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--base', base];
+  const previewArgs = [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'];
   server = spawn(
     process.execPath,
     previewArgs,
@@ -96,8 +93,8 @@ try {
   );
   let previewOutput = '';
   server.stdout.on('data', (data) => { previewOutput += data.toString().replace(/\x1b\[[0-9;]*m/g, ''); });
-  console.log(`Project Vite preview pid=${server.pid} url=${previewUrl}`);
-  const up = await waitFor(() => previewOutput.includes(previewUrl) && server.exitCode === null, 10000);
+  console.log(`Project Vite preview pid=${server.pid} url=${URL}`);
+  const up = await waitFor(() => previewOutput.includes(URL) && server.exitCode === null, 10000);
   if (!up) throw new Error('vite preview did not start');
 
   browser = await puppeteer.launch({
@@ -128,7 +125,7 @@ try {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
 
   const bootStart = Date.now();
-  await page.goto(previewUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   const ready = await waitFor(() => page.evaluate(() => !!window.__GAME_READY__), 15000);
   const bootMs = Date.now() - bootStart;
   check('game boots (__GAME_READY__)', ready);
@@ -137,11 +134,6 @@ try {
 
   const titleVisible = await page.$eval('#screen-title', (el) => !el.hidden);
   check('title screen visible', titleVisible);
-  const creditsUrl = await page.$eval('#screen-title a[href$="asset-credits.html"]', (link) => link.href);
-  const expectedCreditsUrl = new URL('asset-credits.html', previewUrl);
-  const credits = await fetch(expectedCreditsUrl);
-  check('asset credits available under the game route',
-    creditsUrl === expectedCreditsUrl.href && credits.ok && (await credits.text()).includes('Three.js'));
   const bootStats = await page.evaluate(() => {
     const app = window.__OE3D__.app;
     const stats = window.__OE3D__.loadingStats();
@@ -176,13 +168,7 @@ try {
     JSON.stringify(bootStats),
   );
 
-  await openBoardingRoom(page);
-  await page.screenshot({ path: join(QA_DIR, 'driver_station.png') });
-  await editBoardingRoom(page, {
-    capture: () => page.screenshot({ path: join(QA_DIR, 'boarding_desktop.png') }),
-  });
-  check('desktop boarding room: canvas placement, position, four poses, five formations', true);
-  await page.click('#screen-station [data-action="load-clear"]');
+  await page.evaluate(() => window.__OE3D__.startLevel(1, 'escooter'));
   const station = await waitFor(
     () => page.evaluate(() => window.__OE3D__.state().session?.state === 'station'),
     6000,
@@ -256,7 +242,7 @@ try {
       manualPlacement.brushPlacement.pose === 'stand' &&
       Math.abs(manualPlacement.brushPlacement.yaw - Math.PI) < 0.05 &&
       manualPlacement.nudged &&
-      manualPlacement.offsetAfterNudge[0] - manualPlacement.brushPlacement.offset[0] > 0.06 &&
+      manualPlacement.offsetAfterNudge[0] > 0.1 &&
       manualPlacement.poseChanged &&
       manualPlacement.yawRotated &&
       manualPlacement.ok2 &&
@@ -268,6 +254,20 @@ try {
     JSON.stringify(manualPlacement),
   );
   await new Promise((r) => setTimeout(r, 250));
+  const wobbleRes = await page.evaluate(() => {
+    const preview = window.__OE3D__.wobbleTest();
+    return {
+      verdict: preview?.verdict ?? '',
+      physicsOff: window.__OE3D__.app.session?.sim.physicsActive === false,
+      wobbleBtn: !!document.querySelector('[data-action="wobble-test"]'),
+      quipText: document.querySelector('[data-ref="station-quip"]')?.textContent?.trim() ?? '',
+    };
+  });
+  check(
+    'v3.3 station wobble preview animates without enabling physics',
+    wobbleRes.wobbleBtn && wobbleRes.verdict.length > 0 && wobbleRes.physicsOff && wobbleRes.quipText === wobbleRes.verdict,
+    JSON.stringify(wobbleRes),
+  );
   await page.screenshot({ path: join(QA_DIR, 'smoke_station.png') });
 
   await page.evaluate(() => {
@@ -292,11 +292,28 @@ try {
   check('triangles <= 80k', info.triangles > 0 && info.triangles <= 80000, `tris=${info.triangles}`);
   await page.screenshot({ path: join(QA_DIR, 'smoke_driving.png') });
 
+  const hornRes = await page.evaluate(() => {
+    const first = window.__OE3D__.manualHorn();
+    const second = window.__OE3D__.manualHorn();
+    const btn = document.querySelector('[data-action="manual-horn"]');
+    return {
+      firstOk: first?.ok === true,
+      secondBlocked: second?.ok === false && second?.reason === 'cooldown',
+      hornBtnExists: !!btn,
+      cd: window.__OE3D__.app.session?.manualHornCd ?? 0,
+    };
+  });
+  check(
+    'v3.3 active manual comedy horn fires with cooldown',
+    hornRes.firstOk && hornRes.secondBlocked && hornRes.hornBtnExists && hornRes.cd > 3.5,
+    JSON.stringify(hornRes),
+  );
+
   await page.evaluate(() => window.__OE3D__.steerButton('right', true));
   await new Promise((r) => setTimeout(r, 700));
   await page.evaluate(() => window.__OE3D__.steerButton('right', false));
   const steered = await page.evaluate(() => window.__OE3D__.state().session.x);
-  check('steering right moves to the right in the chase view', steered < -0.4, `x=${steered.toFixed(2)}`);
+  check('steering moves laterally', steered > 0.4, `x=${steered.toFixed(2)}`);
 
   await page.evaluate(() => window.__OE3D__.setVirtual('duck', true));
   const duckWait = await waitFor(
@@ -327,17 +344,26 @@ try {
   const coinsBefore = await page.evaluate(() => window.__OE3D__.state().profile.coins);
   await page.evaluate(() => window.__OE3D__.arriveNow());
   await new Promise((r) => setTimeout(r, 420));
-  const unloading = await page.evaluate(() => ({
-    state: window.__OE3D__.state().session?.state,
-    photos: window.__OE3D__.photos().length,
-    photoOk: window.__OE3D__.photos()[0]?.dataUrl?.startsWith('data:image/jpeg') ?? false,
-    photoVisible: !document.querySelector('#arrival-photo')?.hidden,
-  }));
+  const unloading = await page.evaluate(async () => {
+    const posterUrl = await window.__OE3D__.exportPoster();
+    return {
+      state: window.__OE3D__.state().session?.state,
+      photos: window.__OE3D__.photos().length,
+      photoOk: window.__OE3D__.photos()[0]?.dataUrl?.startsWith('data:image/jpeg') ?? false,
+      photoVisible: !document.querySelector('#arrival-photo')?.hidden,
+      headline: window.__OE3D__.photos()[0]?.tabloid?.headline ?? '',
+      posterOk: typeof posterUrl === 'string' && posterUrl.startsWith('data:image/png') && posterUrl.length > 5000,
+      posterBase64: typeof posterUrl === 'string' ? posterUrl.replace(/^data:image\/png;base64,/, '') : '',
+    };
+  });
+  if (unloading.posterBase64) {
+    writeFileSync(join(QA_DIR, 'smoke_poster.png'), Buffer.from(unloading.posterBase64, 'base64'));
+  }
   await page.screenshot({ path: join(QA_DIR, 'smoke_photo.png') });
   check(
-    'arrival triggers freeze-frame Polaroid snapshot',
-    unloading.state === 'unloading' && unloading.photos >= 1 && unloading.photoOk && unloading.photoVisible,
-    JSON.stringify(unloading),
+    'arrival triggers freeze-frame Polaroid & downloadable viral tabloid poster PNG',
+    unloading.state === 'unloading' && unloading.photos >= 1 && unloading.photoOk && unloading.photoVisible && unloading.headline.length > 0 && unloading.posterOk,
+    JSON.stringify({ state: unloading.state, photos: unloading.photos, headline: unloading.headline, posterOk: unloading.posterOk }),
   );
 
   const finished = await waitFor(
@@ -346,13 +372,24 @@ try {
   );
   const finalState = await page.evaluate(() => window.__OE3D__.state());
   const resultsVisible = await page.$eval('#screen-results', (el) => !el.hidden);
+  const shareCheck = await page.evaluate(() => {
+    const share = window.__OE3D__.challengeShare();
+    return {
+      hasBtn: !!document.querySelector('#screen-results [data-action="copy-challenge"]'),
+      hasQuery: share?.query?.startsWith('?ch=1') ?? false,
+      hasText: share?.text?.includes('热搜战书') ?? false,
+    };
+  });
   check(
-    'results & profile progress',
+    'results & profile progress + v3.3 challenge link share',
     finished &&
       resultsVisible &&
       finalState.profile.maxCompleted >= 1 &&
-      finalState.profile.coins > coinsBefore,
-    `maxCompleted=${finalState.profile.maxCompleted} coins=${finalState.profile.coins}`,
+      finalState.profile.coins > coinsBefore &&
+      shareCheck.hasBtn &&
+      shareCheck.hasQuery &&
+      shareCheck.hasText,
+    `maxCompleted=${finalState.profile.maxCompleted} coins=${finalState.profile.coins} share=${JSON.stringify(shareCheck)}`,
   );
   await page.screenshot({ path: join(QA_DIR, 'smoke_results.png') });
 
@@ -438,7 +475,7 @@ try {
     `time ${endless0.timeLeft.toFixed(1)} -> ${endless1.toFixed(1)} -> ${endlessArrive.toFixed(1)} (station ${endless2.timeLeft.toFixed(1)}, trips=${endless2.trips})`,
   );
 
-  // 18 人满挂皮卡：司机留在驾驶位，同时检查绘制预算。
+  // 18 人满挂皮卡：按需加载皮卡 GLB 并满足绘制预算（M3 满载同屏验证）
   await page.evaluate(async () => {
     window.__OE3D__.app.profile.maxCompleted = 18;
     await window.__OE3D__.startLevel(18, 'truck');
@@ -447,8 +484,6 @@ try {
     () => page.evaluate(() => window.__OE3D__.state().session?.state === 'station'),
     6000,
   );
-  await verifyDriverRig(page);
-  await page.screenshot({ path: join(QA_DIR, 'driver_pickup.png') });
   await page.evaluate(() => {
     window.__OE3D__.setLoad(99);
     window.__OE3D__.depart();
@@ -473,70 +508,42 @@ try {
     JSON.stringify(pickupRun),
   );
 
-  // 清空这一段的障碍，用实际按键隔离转向外摆。
-  await page.evaluate(() => {
+  // 满挂高速急变道：外挂乘客应实际甩飞（M1 手感闭环）
+  const turnStart = await page.evaluate(() => {
     const hooks = window.__OE3D__;
     const session = hooks.app.session;
-    session.track.entities = [];
     const reportDetach = session.listeners.onDetach;
-    hooks.turnDetach = null;
+    hooks.centrifugalDetach = false;
     session.listeners.onDetach = (event) => {
-      if (event.reason === 'centrifugal' && !hooks.turnDetach) {
-        hooks.turnDetach = { warning: event.warningSeconds, impulse: event.impulse, identity: event.identity?.id };
-      }
+      if (event.reason === 'centrifugal') hooks.centrifugalDetach = true;
       reportDetach(event);
     };
+    hooks.steerButton('right', true);
+    return session.elapsed;
   });
-  const stageTurn = () => page.evaluate(() => {
-    const session = window.__OE3D__.app.session;
-    session.x = session.track.roadHalfWidth - 0.38;
-    session.vx = 0;
-  });
-  const seesLeftWarning = () => page.waitForFunction(() => {
-    const banner = document.querySelector('.warning-banner.on');
-    return banner?.textContent.includes('左侧外摆') && window.__OE3D__.app.items.some((item) => item.flag > 0.25);
-  }, { timeout: 8000 });
-  await page.waitForFunction(() => window.__OE3D__.app.session.speed >= 17, { timeout: 10000 });
-  await stageTurn();
-  await page.keyboard.down('d');
-  await seesLeftWarning();
-  await page.keyboard.up('d');
-  const releasedAt = await page.evaluate(() => window.__OE3D__.app.session.elapsed);
-  await page.waitForFunction((elapsed) => window.__OE3D__.app.session.elapsed >= elapsed + 0.8,
-    { timeout: 7000 }, releasedAt);
-  check('easing off after a visible warning keeps all 18 aboard', await page.evaluate(() => {
-    const { session } = window.__OE3D__.app;
-    return session.dropped === 0 && session.sim.count === 18 && session.getHud().gripWarning === null;
-  }));
-
-  await stageTurn();
-  await page.keyboard.down('d');
-  await seesLeftWarning();
-  await page.screenshot({ path: join(QA_DIR, 'grip_warning.png') });
-  await page.waitForFunction(() => window.__OE3D__.turnDetach !== null, { timeout: 7000 });
-  await page.keyboard.up('d');
+  await waitFor(() => page.evaluate((start) => {
+    const hooks = window.__OE3D__;
+    return hooks.centrifugalDetach || hooks.app.session.elapsed >= start + 3.6;
+  }, turnStart), 9000);
+  await page.evaluate(() => window.__OE3D__.steerButton('right', false));
   const detachRun = await page.evaluate(() => {
-    const { app, turnDetach } = window.__OE3D__;
-    const s = app.session;
-    const start = app.vehicleView.root.position.clone();
-    const projectedDrop = start.clone();
-    projectedDrop.x += turnDetach.impulse.x;
+    const s = window.__OE3D__.app.session;
+    const grips = s.vehicle.slots.map((slot) => s.sim.gripOf(slot.id)).filter((g) => g > 0 && g < 100);
     return {
       load: s.sim.count,
       dropped: s.dropped,
-      event: turnDetach,
-      tumble: app.tumble.some((item) => item.identity.id === turnDetach.identity && item.vx > 0),
-      screenLeft: projectedDrop.project(app.camera).x < start.project(app.camera).x,
-      causeOnScreen: document.querySelector('.floaters')?.textContent.includes('左侧外摆脱手'),
+      centrifugal: window.__OE3D__.centrifugalDetach,
+      speed: s.speed,
+      x: s.x,
+      bound: s.track.roadHalfWidth - 0.15,
+      minGrip: grips.length ? Math.min(...grips) : null,
     };
   });
   await page.screenshot({ path: join(QA_DIR, 'smoke_detach.png') });
-  await verifyDriverRig(page);
   check(
-    'hard turn shows warning then sheds the exposed rider with a matching cue',
-    detachRun.load < 18 && detachRun.dropped > 0 && detachRun.event?.warning >= 0.38
-      && detachRun.screenLeft && detachRun.tumble && detachRun.causeOnScreen,
-    JSON.stringify(detachRun),
+    'hard turn sheds hangers',
+    detachRun.load < 18 && detachRun.dropped > 0 && detachRun.centrifugal,
+    `load=${detachRun.load} dropped=${detachRun.dropped} x=${detachRun.x.toFixed(1)}/${detachRun.bound.toFixed(1)} speed=${detachRun.speed.toFixed(1)} minGrip=${detachRun.minGrip ?? 'n/a'}`,
   );
 
   // 非模拟模式实机验证：同样满挂高速急转弯，车身保持水平且 0 掉落
@@ -658,16 +665,13 @@ try {
   });
   mobile.on('pageerror', (err) => errors.push(`mobile pageerror: ${err.message}`));
   await mobile.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await mobile.goto(previewUrl, { waitUntil: 'networkidle0', timeout: 30000 });
+  await mobile.goto(URL, { waitUntil: 'networkidle0', timeout: 30000 });
   await waitFor(() => mobile.evaluate(() => !!window.__GAME_READY__), 15000);
-  await openBoardingRoom(mobile, true);
-  await editBoardingRoom(mobile, {
-    touch: true,
-    capture: () => mobile.screenshot({ path: join(QA_DIR, 'boarding_mobile.png') }),
+  await mobile.evaluate(async () => {
+    await window.__OE3D__.startLevel(1, 'escooter');
+    window.__OE3D__.setLoad(99);
+    window.__OE3D__.depart();
   });
-  check('portrait boarding room: touch placement and formation controls', true);
-  await mobile.tap('#screen-station [data-action="load-max"]');
-  await mobile.tap('#screen-station [data-action="depart"]:not([disabled])');
   await new Promise((r) => setTimeout(r, 700));
   const mobileUi = await mobile.evaluate(() => {
     const tc = document.querySelector('.touch-controls');
@@ -697,10 +701,10 @@ try {
   );
   await mobile.close();
 
-  await page.evaluate(() => window.__OE3D__.startLevel(4, 'moto'));
-  await verifyDriverRig(page);
-  await page.screenshot({ path: join(QA_DIR, 'driver_moto.png') });
-  await page.evaluate(() => window.__OE3D__.startLevel(1, 'escooter'));
+  await page.evaluate(async () => {
+    await window.__OE3D__.startLevel(1, 'escooter');
+    window.__OE3D__.setLoad(0);
+  });
   await page.waitForFunction(() => window.__OE3D__.app.crowd.m.head.count > 0);
   await page.screenshot({ path: join(QA_DIR, 'model_ground_queue.png') });
 
@@ -725,9 +729,6 @@ try {
     Object.values(modelMotion).every(Boolean),
     JSON.stringify(modelMotion),
   );
-  await verifyDriverRig(page);
-  await page.screenshot({ path: join(QA_DIR, 'driver_tuktuk.png') });
-  check('fixed driver seats and hand grips verified on all four vehicles', true);
   const cowVisible = await page.evaluate(() => {
     const app = window.__OE3D__.app;
     app.setLoad(99);

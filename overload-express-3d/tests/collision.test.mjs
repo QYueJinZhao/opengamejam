@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { getVehicle } from '../src/core/vehicles.js';
-import { OverloadSim } from '../src/core/overload_sim.js';
+import { OverloadSim, DUCK_HEIGHT_REDUCTION } from '../src/core/overload_sim.js';
 import {
   computeEnvelope,
   collideEntity,
   collectEntity,
   nearMissCheck,
-  ridersTouchingSide,
 } from '../src/core/collision.js';
 
 function simWith(vehicle, slotIds) {
@@ -40,15 +39,15 @@ test('装上左侧外挂后左侧有效宽度准确外扩，右侧不变', () =>
   assert.ok(env.halfWidthLeft > base.halfWidthLeft || true);
 });
 
-test('按 S 缩身后包络收紧，车体本身维持原尺寸', () => {
+test('按 S 缩身后宽度 70%、高度 -0.65m', () => {
   const v = getVehicle('truck');
   const sim = fullSim(v);
   const normal = computeEnvelope(v, sim);
   sim.update(1 / 60, { ducking: true });
   const ducked = computeEnvelope(v, sim);
-  assert.equal(ducked.halfWidthLeft, Math.max(v.baseHalfWidth, normal.halfWidthLeft * 0.7));
-  assert.equal(ducked.halfWidthRight, Math.max(v.baseHalfWidth, normal.halfWidthRight * 0.7));
-  assert.ok(ducked.height >= v.baseHeight && ducked.height < normal.height);
+  assert.ok(Math.abs(ducked.halfWidthLeft - normal.halfWidthLeft * 0.7) < 1e-9);
+  assert.ok(Math.abs(ducked.halfWidthRight - normal.halfWidthRight * 0.7) < 1e-9);
+  assert.ok(Math.abs(ducked.height - (normal.height - DUCK_HEIGHT_REDUCTION)) < 1e-9);
 });
 
 test('2 层骑肩撞限高杆必被扫落；按住 S 后同一根杆可安全通过', () => {
@@ -92,23 +91,6 @@ test('追尾与侧刮分级判定', () => {
   assert.equal(collideEntity(pose(), env, bus).severity, 2);
 });
 
-test('长车只有实际接触障碍区段的同侧外挂会被刮落', () => {
-  const v = getVehicle('truck');
-  const sim = fullSim(v);
-  const target = { type: 'car_slow', x: 1.24, z: 99.2, l: 0.44, w: 0.45, h: 1.5 };
-  const contacts = ridersTouchingSide(pose({ length: v.length }), sim, target, 'right');
-  assert.deepEqual(contacts, ['slot_t3_right_02']);
-  const drops = sim.applySideImpact('right', Infinity, 18, contacts);
-  assert.deepEqual(drops.map((ev) => ev.slotId), contacts);
-  assert.ok(sim.isOccupied('slot_t3_right_01'));
-});
-
-test('车辆完全跳过障碍顶部时没有车身硬撞', () => {
-  const v = getVehicle('escooter');
-  const env = computeEnvelope(v, fullSim(v));
-  const obstacle = { type: 'cow', x: 0, z: 100, l: 2.3, w: 1.6, h: 1.5 };
-  assert.equal(collideEntity(pose({ y: 1.7 }), env, obstacle), null);
-});
 test('水果摊/纸箱可撞碎，行人只判惊吓碰撞', () => {
   const v = getVehicle('tuktuk');
   const env = computeEnvelope(v, new OverloadSim(v));

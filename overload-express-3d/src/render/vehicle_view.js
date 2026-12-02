@@ -23,7 +23,6 @@ export class VehicleView {
     this.buffFx = null;
     this.wheelSpin = 0;
     this.time = 0;
-    this.driverHands = [new THREE.Vector3(), new THREE.Vector3()];
   }
 
   setVehicle(vehicleDef, colorOverride = null) {
@@ -419,9 +418,7 @@ export class VehicleView {
     chassis.rotation.x = -(pose.wheelie ?? 0) * 0.24 + (pose.accelWheelie ?? 0) * -0.05;
     chassis.rotation.y = 0;
     if (this.model.handlebar) {
-      const steer = pose.steer ?? 0;
-      if (this.vehicleDef.id === 'truck') this.model.handlebar.rotation.z = -steer * 0.62;
-      else this.model.handlebar.rotation.y = steer * 0.2;
+      this.model.handlebar.rotation.y = (pose.steer ?? 0) * 0.2;
     }
     const spinDelta = ((pose.speed ?? 0) / 0.32) * dt;
     this.wheelSpin += spinDelta;
@@ -464,13 +461,6 @@ export class VehicleView {
     if (!this.model) return null;
     this.model.chassis.updateWorldMatrix(true, false);
     return this.model.chassis.matrixWorld;
-  }
-
-  getDriverHands() {
-    const { handlebar, gripHalfWidth } = this.model;
-    handlebar.localToWorld(this.driverHands[0].set(-gripHalfWidth, 0, 0));
-    handlebar.localToWorld(this.driverHands[1].set(gripHalfWidth, 0, 0));
-    return this.driverHands;
   }
 
   getRearWorld(out = _v, offsetY = 0.35) {

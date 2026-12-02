@@ -28,8 +28,8 @@ export class Input {
       else if (e.code === 'KeyE') this.onSpecial.cyclePose?.();
       else if (e.code === 'KeyR') this.onSpecial.rotateOrRetry?.();
       else if (e.code === 'KeyF') this.onSpecial.toggleMoveMode?.();
-      else if (this.stationMode && (e.code === 'KeyA' || e.code === 'ArrowLeft')) this.onSpecial.nudge?.(0.08, 0, 0);
-      else if (this.stationMode && (e.code === 'KeyD' || e.code === 'ArrowRight')) this.onSpecial.nudge?.(-0.08, 0, 0);
+      else if (this.stationMode && (e.code === 'KeyA' || e.code === 'ArrowLeft')) this.onSpecial.nudge?.(-0.08, 0, 0);
+      else if (this.stationMode && (e.code === 'KeyD' || e.code === 'ArrowRight')) this.onSpecial.nudge?.(0.08, 0, 0);
       else if (this.stationMode && e.code === 'KeyW') this.onSpecial.nudge?.(0, 0, 0.08);
       else if (this.stationMode && e.code === 'KeyS') this.onSpecial.nudge?.(0, 0, -0.08);
       else if (this.stationMode && e.code === 'KeyQ') this.onSpecial.nudge?.(0, 0.06, 0);
@@ -121,8 +121,7 @@ export class Input {
       performance.now() < this.jumpPulseUntil;
     const duck =
       this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.virtualDuck || this.swipeDuck;
-    // 将屏幕横向输入转换到追车镜头使用的世界坐标。
-    return { steer: -steer, jump, duck };
+    return { steer, jump, duck };
   }
 
   dispose() {

@@ -10,9 +10,9 @@ import { SoundManager } from './audio/sound.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './ui/input.js';
 import { GameSession, STATE } from './core/game_state.js';
+import { encodeChallengeQuery, parseChallengeQuery, buildChallengeShareText } from './core/comedy_systems.js';
 import { getLevel, ENDLESS } from './core/levels.js';
-import { defaultPoseForSlot, getVehicle, vehicleSideName } from './core/vehicles.js';
-import { RIDER_SCALE } from './core/rider_pose.js';
+import { getVehicle } from './core/vehicles.js';
 import { generateTrack } from './core/track_gen.js';
 import {
   loadProfile,
@@ -36,14 +36,6 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _lm = new THREE.Matrix4();
-const _yawMatrix = new THREE.Matrix4();
-const DRIVER_IDENTITY = { id: 0, outfit: 0, skin: 2, accessory: 'cap' };
-const DROP_LABELS = {
-  forward: '重追尾向前甩出',
-  vertical: '重落地弹离座位',
-  height: '碰到限高障碍',
-  cow: '重撞神牛',
-};
 
 class App {
   constructor(profile) {
@@ -75,8 +67,7 @@ class App {
       },
       horn: () => {
         if (this.session?.state === STATE.DRIVING && !this.paused) {
-          this.sound.ensure();
-          this.sound.horn();
+          this._triggerManualHorn();
         }
       },
       cyclePose: () => {
@@ -141,7 +132,9 @@ class App {
     this.raycaster = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
     this.stationDrag = null;
+    this.wobbleAnim = null;
     this.tripPhotos = [];
+    this.bestPhoto = null;
     this.pendingPhoto = null;
     this.photoCanvas = document.createElement('canvas');
     this.photoCanvas.width = 420;
@@ -153,7 +146,9 @@ class App {
 
     this.previewLevel = getLevel(1);
     this.previewTrack = this._makeTrack(this.previewLevel);
+    this.incomingChallenge = parseChallengeQuery(window.location.search);
     this.enterMenu(false);
+    if (this.incomingChallenge) this.hud.showChallengeBanner(this.incomingChallenge);
     this.hud.setMuted(this.sound.muted);
 
     this._loop = this._loop.bind(this);
@@ -167,6 +162,15 @@ class App {
       onPlay: () => {
         this.hud.showLevels(this.profile, this.selectedVehicle);
       },
+      onAcceptChallenge: async (challenge) => {
+        if (!challenge) return;
+        const level = getLevel(challenge.levelId);
+        const vehicle = getVehicle(challenge.vehicleId);
+        if (await this._launchSession(level, vehicle, false)) {
+          this.hud.showChallengeBanner(null);
+          this.hud.toast(`🔥 已接战书！同车飙 S${level.id}，冲线比比谁人多！`);
+        }
+      },
       onToggleMute: () => this.toggleMute(),
       onStartLevel: (id, vehicleId) => this.startCampaign(id, vehicleId),
       onStartEndless: (vehicleId) => this.startEndless(vehicleId),
@@ -177,6 +181,7 @@ class App {
       onLoadSafe: () => this.loadSafePreset(),
       onLoadLast: () => this.applyLastLayout(),
       onLoadMax: () => this.setLoad(Infinity),
+      onWobbleTest: () => this._runWobbleTest(),
       onCyclePose: () => this.cycleSelectedPose(),
       onSetPose: (pose) => this.setSelectedPose(pose),
       onRotateYaw: () => this.rotateSelectedYaw(),
@@ -191,7 +196,10 @@ class App {
       onSetPhysicsMode: (mode) => this.setPhysicsMode(mode),
       onRemoveSelected: () => this.removeSelectedSlot(),
       onSkipUnload: () => this.skipUnloadNow(),
+      onSavePoster: (photo) => this.hud.downloadPoster(photo),
+      onCopyChallenge: () => this._copyChallengeShare(),
       onDepart: () => this.departNow(),
+      onManualHorn: () => this._triggerManualHorn(),
       onPause: () => this.togglePause(true),
       onResume: () => this.togglePause(false),
       onRestart: () => this.restartCurrent(),
@@ -261,13 +269,14 @@ class App {
 
   enterMenu(showLevels = false) {
     this.session = null;
-    this._updateStationViewport();
     this.mode = 'menu';
     this.paused = false;
     this.endless = false;
     this.level = null;
     this.selectedSlotId = null;
+    this.wobbleAnim = null;
     this.tripPhotos = [];
+    this.bestPhoto = null;
     this.pendingPhoto = null;
     this.input.stationMode = false;
     this.tumble = [];
@@ -344,7 +353,9 @@ class App {
     this.selectedSlotId = null;
     this.moveMode = false;
     this.stationOrbit = -0.68;
+    this.wobbleAnim = null;
     this.tripPhotos = [];
+    this.bestPhoto = null;
     this.pendingPhoto = null;
     this.input.stationMode = true;
     this.queueSeed = typeof level.id === 'number' ? level.id : 77;
@@ -377,18 +388,26 @@ class App {
   }
 
   _listeners() {
+    let lastEquip = '';
     return {
-      onLoad: (d) => {
+      onLoad: (e) => {
         if (!this.session) return;
-        if (this.mode === 'run' && this.session.state === STATE.STATION) this.refreshStation();
-        if (d?.count != null) {
+        if (this.session.state === STATE.STATION) {
+          if (this.mode === 'run') this.refreshStation();
+          const equip = e?.equip ?? e?.quip ?? '';
+          if (equip !== lastEquip) {
+            lastEquip = equip;
+            this.sound.comicPop();
+          }
+        }
+        if (e?.count != null) {
           this.sound.countTick();
-          if (d.count > 0) this.sound.suspensionCreak(d.count / Math.max(1, this.session.capacity));
+          if (e.count > 0) this.sound.suspensionCreak(e.count / Math.max(1, this.session.capacity));
         }
       },
       onDepart: (data) => {
         this.mode = 'run';
-        this._updateStationViewport();
+        this.wobbleAnim = null;
         this.selectedSlotId = null;
         this.moveMode = false;
         this.input.stationMode = false;
@@ -455,7 +474,6 @@ class App {
       },
       onResults: (result) => this.handleResults(result),
       onDetach: (ev) => this.handleDetach(ev),
-      onDrop: (ev) => this.handleDrop(ev),
       onImpact: (ev) => this.handleImpact(ev),
       onPickup: (ev) => this.handlePickup(ev),
       onNearMiss: (ev) => {
@@ -470,10 +488,33 @@ class App {
         this.effects.spark(ev.x, 1.4, ev.z);
         this.hud.float(`惊险钻杆！+${ev.bonus}`, 'turbo');
       },
+      onStunt: (e) => {
+        this.sound.stuntFanfare();
+        if (e.kind === 'cow_bullfighter') this.sound.cowMoo();
+        if (e.kind === 'spicy_eruption') this.sound.spicyTurbo();
+        this.hud.showStuntBanner(`${e.label} +${e.coins}`, e.kind === 'spicy_eruption' ? 'spicy' : 'stunt');
+        this.effects.nearMiss(e.x, 0.9, e.z);
+        this.rig.shake(0.24);
+      },
+      onDareComplete: (dare) => {
+        this.sound.dareComplete();
+        this.hud.showStuntBanner(`🏆 悬赏达成：${dare.title} +${dare.reward}币`, 'dare');
+        this.effects.confetti(this.session.x, this.session.y + 0.4, this.session.z);
+      },
+      onRichTip: (e) => {
+        this.sound.coin();
+        this.hud.float(`💸 +${e.coins}`, 'small');
+        this.effects.spark(e.x, 1.0, e.z);
+      },
+      onRichDrop: (e) => {
+        this.hud.toast('💸 暴发户飞走啦，满地撒币！');
+        this.effects.spark(e.x, 1.2, e.z);
+      },
       onJump: () => this.sound.whoosh(),
       onLand: (ev) => {
         this.effects.dust(this.session?.x ?? 0, 0.12, (this.session?.z ?? 0) - 0.6);
         this.rig.landingJolt(ev.speed ?? 4);
+        if ((ev.dropped ?? 0) > 0) this.hud.float(`落地 -${ev.dropped}`, 'bad');
       },
     };
   }
@@ -506,9 +547,18 @@ class App {
       brush: this.placeBrush,
       moveMode: this.moveMode,
     });
-    this._updateStationViewport();
     const outside = Math.min(10, Math.max(0, hud.passengersRemaining - hud.load));
     this._ensureQueue(outside);
+  }
+
+  _runWobbleTest() {
+    if (this.session?.state !== STATE.STATION) return;
+    const preview = this.session.getWobblePreview();
+    if (this.session.loadCount > 0) this.sound.wobbleCreak();
+    else this.sound.comicPop();
+    this.wobbleAnim = { timer: 1.2, duration: 1.2, ...preview };
+    this.refreshStation();
+    return preview;
   }
 
   _bindStationPointer() {
@@ -542,27 +592,33 @@ class App {
         }
         return;
       }
-      const hit = this._pickStationTarget(e);
-      const s = this.session;
-      let plan = null;
-      if (!this.moveMode && s.sim.count < s.passengersRemaining) {
-        if (hit?.kind === 'slot') {
-          plan = s.sim.planSlot(hit.slotId, this._brushPlacement(hit.slotId));
-        } else if (hit?.kind === 'surface') {
-          plan = s.sim.planAtLocalPos(this._biasedSurface(hit.localPos), this._brushPlacement());
-        }
+      // 悬停车身时显示 3D 落点预览环与预设朝向箭头
+      const rect = this.canvas.getBoundingClientRect();
+      this.ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.ndc, this.camera);
+      const hit = this.vehicleView.pickStationTarget(this.raycaster, this.session.sim);
+      if (hit && (hit.kind === 'surface' || hit.kind === 'slot')) {
+        const previewPos = hit.kind === 'slot'
+          ? this.vehicleView.getSlotAnchor(this.session.sim.slotMap.get(hit.slotId)).localPos
+          : hit.localPos;
+        const previewYaw = this.placeBrush.yaw === 'auto' ? 0 : Number(this.placeBrush.yaw);
+        this.vehicleView.setPlacementPreview(previewPos, previewYaw, true);
+      } else {
+        this.vehicleView.setPlacementPreview(null, 0, false);
       }
-      const preview = plan ? s.sim.slotLocalPos(plan.slot.id, plan.offset) : null;
-      this.vehicleView.setPlacementPreview(preview, plan?.yaw, !!plan);
     });
     const endDrag = (e) => {
       if (!this.stationDrag || this.stationDrag.id !== e.pointerId) return;
       const drag = this.stationDrag;
       this.stationDrag = null;
-      this.vehicleView.setPlacementPreview(null);
       if (this.session?.state !== STATE.STATION) return;
       if (drag.moved) return;
-      const target = this._pickStationTarget(e);
+      const rect = this.canvas.getBoundingClientRect();
+      this.ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.ndc, this.camera);
+      const target = this.vehicleView.pickStationTarget(this.raycaster, this.session.sim);
       if (!target) {
         if (this.selectedSlotId || this.moveMode) {
           this.selectedSlotId = null;
@@ -610,22 +666,10 @@ class App {
       }
     };
     this.canvas.addEventListener('pointerup', endDrag);
-    this.canvas.addEventListener('pointerleave', () => {
-      this.stationDrag = null;
-      this.vehicleView.setPlacementPreview(null);
-    });
     this.canvas.addEventListener('pointercancel', () => {
       this.stationDrag = null;
       this.vehicleView.setPlacementPreview(null, 0, false);
     });
-  }
-
-  _pickStationTarget(event) {
-    const rect = this.canvas.getBoundingClientRect();
-    this.ndc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.ndc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.ndc, this.camera);
-    return this.vehicleView.pickStationTarget(this.raycaster, this.session.sim);
   }
 
   setPlaceBrush({ pose, yaw, posBias } = {}) {
@@ -637,8 +681,8 @@ class App {
   }
 
   _brushOffsetForSlot(slot) {
-    if (this.placeBrush.posBias === 'left') return [0.24, 0, 0];
-    if (this.placeBrush.posBias === 'right') return [-0.24, 0, 0];
+    if (this.placeBrush.posBias === 'left') return [-0.24, 0, 0];
+    if (this.placeBrush.posBias === 'right') return [0.24, 0, 0];
     if (this.placeBrush.posBias === 'center' && slot) return [-slot.localPos[0], 0, 0];
     return [0, 0, 0];
   }
@@ -663,45 +707,27 @@ class App {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return null;
     const res = s.setAlignMode(mode);
-    if (!res) return null;
-    this.vehicleView.setPlacementPreview(null);
-    if (res.blocked) {
-      this.hud.toast('挂点间距不足，已保留原阵型', true);
-      return res;
-    }
-    if (res.adjusted) {
-      for (const slot of s.sim.occupiedSlots()) this.slotPop.set(slot.id, 0.2);
-    }
+    for (const slot of s.sim.occupiedSlots()) this.slotPop.set(slot.id, 0.2);
     this.sound.poseClick();
+    const names = { free: '自由防重叠', grid: '网格对齐', center: '中轴对齐', symmetry: '左右对称', compact: '紧凑排列' };
+    this.hud.toast(`已切换「${names[mode] ?? mode}」（0 重叠）`);
+    this.refreshStation();
     return res;
-  }
-
-  _biasedSurface(localPos) {
-    const biased = [...localPos];
-    if (this.placeBrush.posBias === 'left') biased[0] += 0.24;
-    else if (this.placeBrush.posBias === 'right') biased[0] -= 0.24;
-    else if (this.placeBrush.posBias === 'center') biased[0] = 0;
-    return biased;
-  }
-
-  _brushPlacement(slotId, config = {}) {
-    const sim = this.session.sim;
-    const offset = slotId && this.placeBrush.posBias !== 'click'
-      ? this._brushOffsetForSlot(sim.slotMap.get(slotId))
-      : undefined;
-    return {
-      align: sim.alignMode,
-      ...(this.placeBrush.pose !== 'auto' ? { pose: this.placeBrush.pose } : {}),
-      ...(this.placeBrush.yaw !== 'auto' ? { yaw: this.placeBrush.yaw } : {}),
-      ...(offset ? { offset } : {}),
-      ...config,
-    };
   }
 
   placeAtLocalPos(localPos, config = {}) {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return false;
-    const res = s.placeAtLocalPos(this._biasedSurface(localPos), this._brushPlacement(null, config));
+    const biased = [...localPos];
+    if (this.placeBrush.posBias === 'left') biased[0] -= 0.24;
+    else if (this.placeBrush.posBias === 'right') biased[0] += 0.24;
+    else if (this.placeBrush.posBias === 'center') biased[0] = 0;
+    const resolved = {
+      ...(this.placeBrush.pose !== 'auto' ? { pose: this.placeBrush.pose } : {}),
+      ...(this.placeBrush.yaw !== 'auto' ? { yaw: this.placeBrush.yaw } : {}),
+      ...config,
+    };
+    const res = s.placeAtLocalPos(biased, resolved);
     if (!res.ok) {
       if (res.reason === 'no_passengers') this.hud.toast('站台所有待送乘客已全部上车', true);
       else this.hud.toast('当前载具已无可用空位', true);
@@ -727,7 +753,15 @@ class App {
   placeSlotById(slotId, config = {}) {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return false;
-    const res = s.placeSlot(slotId, this._brushPlacement(slotId, config));
+    const slotDef = s.sim.slotMap.get(slotId);
+    const brushOffset = this.placeBrush.posBias !== 'click' ? this._brushOffsetForSlot(slotDef) : undefined;
+    const resolved = {
+      ...(this.placeBrush.pose !== 'auto' ? { pose: this.placeBrush.pose } : {}),
+      ...(this.placeBrush.yaw !== 'auto' ? { yaw: this.placeBrush.yaw } : {}),
+      ...(brushOffset ? { offset: brushOffset } : {}),
+      ...config,
+    };
+    const res = s.placeSlot(slotId, resolved);
     if (!res.ok) {
       if (res.reason === 'need_parent') this.hud.toast('需先放下方支撑位的乘客', true);
       else if (res.reason === 'parent_pose_blocked') this.hud.toast('支撑位处于趴伏/站立，切回坐姿或抱挂才能背人', true);
@@ -821,7 +855,6 @@ class App {
       if (res.reason === 'need_parent') this.hud.toast('目标位需先有下方支撑乘客', true);
       else if (res.reason === 'self_parent') this.hud.toast('不能移到依赖自己的上方位置', true);
       else if (res.reason === 'parent_pose_blocked') this.hud.toast('下方支撑位姿势不支持背人', true);
-      else if (res.reason === 'overlap') this.hud.toast('目标挂点没有足够的乘客间距', true);
       this.refreshStation();
       return false;
     }
@@ -935,9 +968,8 @@ class App {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return;
     const max = Math.min(s.capacity, s.passengersRemaining);
-    const target = clamp(Math.round(Number.isFinite(n) ? n : max), 0, max);
-    s.setLoadCount(target);
-    if (s.sim.count < target) this.hud.toast('当前阵型没有可用挂点', true);
+    s.setLoadCount(clamp(Math.round(Number.isFinite(n) ? n : max), 0, max));
+    this.refreshStation();
   }
 
   departNow() {
@@ -977,8 +1009,26 @@ class App {
     }
   }
 
+  _triggerManualHorn() {
+    if (this.paused) return;
+    const res = this.session?.triggerManualHorn();
+    if (!res?.ok) return res;
+
+    this.sound.ensure();
+    if (res.discoPulse) this.sound.discoHonk();
+    else this.sound.horn();
+    if (res.cowsNudged > 0) this.sound.cowMoo();
+
+    this.rig.shake(0.28);
+    if (res.discoPulse) this.hud.float('🕺 迪斯科提神！抓握+25%', 'turbo');
+    if (res.cowsNudged > 0) this.hud.float('📣 神牛让道！', 'coin');
+    if (res.pedsCleared > 0) this.hud.float('📣 行人闪避！', 'turbo');
+    return res;
+  }
+
   handleResults(result) {
     this.mode = 'results';
+    this.wobbleAnim = null;
     this.input.stationMode = false;
     this.profile = recordResult(this.profile, result);
     saveProfile(this.profile, window.localStorage);
@@ -986,70 +1036,120 @@ class App {
       result.mode === 'campaign' && result.levelId < 18 && isLevelUnlocked(this.profile, result.levelId + 1)
         ? result.levelId + 1
         : null;
-    const bestPhoto = this.tripPhotos.reduce(
+    this.bestPhoto = this.tripPhotos.reduce(
       (best, cur) =>
         !best || cur.survivors > best.survivors || (cur.survivors === best.survivors && cur.styleCoins >= best.styleCoins)
           ? cur
           : best,
       null,
     );
-    this.hud.showResults(result, this.profile, nextId, bestPhoto);
+    this.hud.showResults(result, this.profile, nextId, this.bestPhoto);
     this.sound.setEngine(false, 0, 0);
     this.sound.grade(result.grade ?? 'SS');
     this.hud.setMuted(this.sound.muted);
+  }
+
+  _buildChallengeShare() {
+    const s = this.session;
+    const result = s?.results;
+    const levelId = result?.levelId ?? this.level?.id ?? 1;
+    if (levelId === ENDLESS.id) return null;
+
+    const photo = this.bestPhoto ?? s?.lastArrival;
+    const { headline, heatScore, heatLabel } = photo?.tabloid ?? {};
+    const vehicleId = result?.vehicleId ?? this.selectedVehicle;
+    const grade = result?.grade ?? s?.liveGrade();
+    const elapsed = result?.elapsed ?? s?.elapsed ?? 0;
+    const delivered = result?.delivered ?? s?.delivered ?? 0;
+    const dropped = result?.dropped ?? s?.dropped ?? 0;
+    const formation = photo?.formation ?? s?.formation;
+    const formationName = typeof formation === 'string' ? formation : formation?.name;
+    const synergies = photo?.synergies ?? s?.synergies;
+    const query = encodeChallengeQuery({ levelId, vehicleId, grade, elapsed, delivered, dropped, formationName, heatScore });
+    const url = `${window.location.origin}${window.location.pathname}${query}`;
+    const text = buildChallengeShareText({ headline, grade, elapsed, delivered, dropped, heatScore, heatLabel, formation, synergies }, url);
+    return { url, text, query };
+  }
+
+  async _copyChallengeShare() {
+    const share = this._buildChallengeShare();
+    if (!share) {
+      this.hud.toast('无尽运送暂不支持战书链接', true);
+      return false;
+    }
+
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(share.text);
+        copied = true;
+      }
+    } catch {
+      // 剪贴板接口拒绝后，继续尝试用文本框复制。
+    }
+    if (!copied) {
+      const previousFocus = document.activeElement;
+      const textarea = document.createElement('textarea');
+      textarea.value = share.text;
+      textarea.readOnly = true;
+      textarea.style.cssText = 'position: fixed; top: 0; left: 0; opacity: 0;';
+      document.body.appendChild(textarea);
+      try {
+        textarea.focus({ preventScroll: true });
+        textarea.select();
+        copied = document.execCommand('copy');
+      } catch {
+        // 浏览器也可能拒绝传统复制命令。
+      } finally {
+        textarea.remove();
+        previousFocus?.focus?.({ preventScroll: true });
+      }
+    }
+    if (!copied) {
+      this.hud.toast('复制失败，请检查浏览器剪贴板权限', true);
+      return false;
+    }
+
+    this.sound.comicPop();
+    this.hud.toast('已复制战书链接！发给好友来 PK 吧 🔥');
+    return true;
   }
 
   handleDetach(ev) {
     const p = ev.vehicle ?? { x: 0, y: 0, z: 0 };
     const lp = ev.localPos ?? [0, 1, 0];
     const identity = ev.identity ?? this._makeIdentity(7000 + this.tumble.length, this.tumble.length);
-    const chassis = this.vehicleView.getChassisMatrix();
-    const root = this.vehicleView.root.position;
-    const mounted = _p.set(...lp);
-    if (chassis) mounted.applyMatrix4(chassis).sub(root);
-    const x = p.x + mounted.x;
-    const y = Math.max(0.1, p.y + mounted.y);
-    const z = p.z + mounted.z;
+    const x = p.x + lp[0];
+    const y = p.y + Math.max(0.35, lp[1]);
+    const z = p.z + lp[2];
     const imp = ev.impulse ?? { x: 0, y: 2, z: 0 };
     this.tumble.push({
       identity,
       x,
       y,
       z,
-      vx: imp.x,
+      vx: imp.x + (Math.random() - 0.5) * 0.8,
       vy: imp.y,
-      vz: imp.z + (ev.speed ?? 0),
-      rx: this.vehicleView.model?.chassis.rotation.x ?? 0,
-      ry: ev.placement?.yaw ?? 0,
-      rz: (this.vehicleView.model?.chassis.rotation.z ?? 0) + (ev.outwardLean ?? 0),
-      sx: imp.z >= 0 ? -4.8 : 4.6,
-      sy: imp.x * 0.55,
-      sz: -imp.x * 1.8,
-      launchPose: ev.placement?.pose ?? 'sit',
-      launchDucked: this.session?.sim.ducking ?? false,
-      zone: ev.slot?.zone,
+      vz: imp.z + (ev.speed ?? 0) * 0.32,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      sx: (Math.random() - 0.5) * 9,
+      sy: (Math.random() - 0.5) * 6,
+      sz: (Math.random() - 0.5) * 9,
       life: 1.6,
       ground: y < 0.9,
     });
     if (this.tumble.length > 14) this.tumble.shift();
     const accessory = this._accessoryFor(identity);
     if (accessory) {
-      this.effects.flyingAccessory(accessory, x, y + 0.72, z, imp.x * 0.8, imp.y + 0.8, (ev.speed ?? 0) + imp.z);
+      this.effects.flyingAccessory(accessory, x, y + 1.1, z, imp.x * 0.8, imp.y + 0.8, imp.z + 1);
     }
     if (this.t - this.lastScream > 0.28) {
       this.sound.scream();
       this.lastScream = this.t;
     }
-  }
-
-  handleDrop({ cause, side, count, chained }) {
-    const direction = vehicleSideName(side);
-    const label = cause === 'centrifugal' ? `${direction}侧外摆脱手`
-      : cause === 'side' ? `${direction}侧刮碰`
-        : cause === 'slip' ? '打滑甩尾脱手'
-          : DROP_LABELS[cause] ?? '乘客掉落';
-    this.hud.reportDrop(label, count, chained);
-    this.hudTimer = 0;
+    this.hud.float(`甩飞 -1`, 'bad');
   }
 
   spawnRunners(data) {
@@ -1083,6 +1183,7 @@ class App {
       this.hud.toast('小心行人！', true);
     } else if (ev.kind === 'height') {
       this.sound.crash('sweep');
+      this.hud.toast(`限高扫落 ${ev.dropped} 人`, true);
     } else if (ev.kind === 'bump') {
       this.effects.dust(x, 0.12, z);
       this.sound.crash('bump');
@@ -1094,9 +1195,9 @@ class App {
       this.effects.burst(x, 0.8, z, 'dust');
       this.sound.crash(ev.kind);
     }
+    if ((ev.dropped ?? 0) > 0) this.hud.flash();
     // 重撞（神牛 / 大巴追尾 / 限高扫落）触发 45ms 模拟短顿帧，粒子与渲染不停帧，0.6s 冷却防连卡
-    const heavy = ev.kind === 'cow' || (ev.kind === 'rear' && ev.severity >= 2 && ev.strength >= 0.7)
-      || (ev.kind === 'height' && (ev.dropped ?? 0) > 0);
+    const heavy = ev.kind === 'cow' || (ev.kind === 'rear' && (ev.severity ?? 1) >= 2) || (ev.kind === 'height' && (ev.dropped ?? 0) > 0);
     if (heavy && this.hitstopCooldown <= 0) {
       this.hitstopTimer = 0.045;
       this.hitstopCooldown = 0.6;
@@ -1168,7 +1269,6 @@ class App {
       height: env.height,
       vehicleLength: s?.vehicle?.length ?? 2.2,
       stationOrbit: this.stationOrbit,
-      stationFrameScale: this.stationFrameScale,
       roadHalfWidth,
       mode,
     };
@@ -1280,7 +1380,25 @@ class App {
       pose.z = lerp(s.track.length, 0, ease);
       pose.speed = 34;
     }
-    this.vehicleView.setPose(pose, dt);
+    let vehiclePose = pose;
+    const wobble = this.wobbleAnim;
+    if (wobble) {
+      wobble.timer = s.state === STATE.STATION ? Math.max(0, wobble.timer - dt) : 0;
+      if (wobble.timer === 0) {
+        this.wobbleAnim = null;
+      } else {
+        const p = 1 - wobble.timer / wobble.duration;
+        const env = Math.sin(p * Math.PI) * Math.exp(-p * 1.4);
+        const osc = Math.sin(p * Math.PI * 5.5);
+        vehiclePose = {
+          ...pose,
+          roll: pose.roll + wobble.targetRoll * (0.65 * env + 0.35 * env * osc),
+          wheelie: pose.wheelie + wobble.targetWheelie * env,
+          suspension: pose.suspension + wobble.targetCompression * env,
+        };
+      }
+    }
+    this.vehicleView.setPose(vehiclePose, dt);
     this.vehicleView.updateStationMarkers(
       s.sim,
       this.selectedSlotId,
@@ -1306,11 +1424,17 @@ class App {
     const items = this._buildCrowd(track, pose, dt);
     this.crowd.update(items, dt);
 
-    // 车尾扬尘与涡轮喷焰
+    // 车尾扬尘与喷焰
     this.dustTimer -= dt;
-    if (this.mode === 'run' && s.state === STATE.DRIVING && !this.paused && s.speed > 7 && this.dustTimer <= 0) {
-      const rear = this.vehicleView.getRearWorld(new THREE.Vector3(), 0.14);
-      if (s.turboTimer > 0) {
+    if (
+      this.mode === 'run' && s.state === STATE.DRIVING && !this.paused &&
+      (pose.spicy || s.speed > 7) && this.dustTimer <= 0
+    ) {
+      const rear = this.vehicleView.getRearWorld(_p, 0.14);
+      if (pose.spicy) {
+        this.effects.spicyFlame(rear.x, rear.y + 0.1, rear.z);
+        this.dustTimer = 0.03;
+      } else if (s.turboTimer > 0) {
         this.effects.turboFlame(rear.x, 0.36, rear.z);
         this.dustTimer = 0.045;
       } else {
@@ -1344,11 +1468,7 @@ class App {
     item.scale = 1;
     item.duck = 0;
     item.flag = 0;
-    item.zone = null;
-    item.driverHands = null;
-    item.driverSteer = 0;
-    item.launchPose = null;
-    item.launchDucked = false;
+    item.leanDir = 1;
     item.reach = 0;
     item.lean = 1;
     item.tumble = 0;
@@ -1357,8 +1477,8 @@ class App {
     return item;
   }
 
-  _composeInto(m, x, y, z, rx, ry, rz, scale = 1, order = 'XYZ') {
-    _e.set(rx, ry, rz, order);
+  _composeInto(m, x, y, z, rx, ry, rz, scale = 1) {
+    _e.set(rx, ry, rz);
     _q.setFromEuler(_e);
     _p.set(x, y, z);
     _s.set(scale, scale, scale);
@@ -1372,22 +1492,11 @@ class App {
     return identity.accessory;
   }
 
-  _appendDriver(vehicle, chassis, steer = 0) {
-    const item = this._poolItem();
-    item.matrix.copy(chassis).multiply(_lm.makeTranslation(...vehicle.driver.seat));
-    item.pose = 'driver';
-    item.identity = DRIVER_IDENTITY;
-    item.scale = vehicle.driver.scale;
-    item.driverSteer = steer;
-    item.driverHands = this.vehicleView.getDriverHands();
-  }
-
   _buildTitleShowcase(def) {
     this.items.length = 0;
     this.poolIdx = 0;
     const chassis = this.vehicleView.getChassisMatrix();
     if (!chassis) return this.items;
-    this._appendDriver(def, chassis);
     for (let i = 0; i < def.slots.length; i += 1) {
       const slot = def.slots[i];
       const id = this._makeIdentity(100 + i, i, 5);
@@ -1399,11 +1508,12 @@ class App {
       );
       const item = this._poolItem();
       item.matrix.copy(chassis).multiply(_lm);
-      item.pose = defaultPoseForSlot(slot);
-      item.zone = slot.zone;
+      item.pose = slot.basePose === 'anim_sit' ? 'sit' : slot.zone === 'roof' ? 'roof' : 'cling';
       item.identity = { ...id, accessory: this._accessoryFor(id) };
       item.phase = i * 0.45;
-      item.scale = RIDER_SCALE;
+      item.scale = 0.94 + (i % 5) * 0.02;
+      item.flag = slot.tier === 3 ? 0.18 + Math.sin(this.menuT * 2 + i) * 0.08 : 0;
+      item.leanDir = slot.zone === 'left' ? 1 : -1;
       item.groundShadow = false;
     }
     return this.items;
@@ -1417,7 +1527,6 @@ class App {
 
     // 骑乘乘客
     const chassis = this.vehicleView.getChassisMatrix();
-    if (chassis) this._appendDriver(s.vehicle, chassis, pose.steer);
     const riders = s.getRiders();
     let reachL = 0;
     let reachR = 0;
@@ -1442,22 +1551,23 @@ class App {
       const anchor = this.vehicleView.getSlotAnchor(slot);
       const yaw = placement?.yaw ?? anchor.faceYaw ?? 0;
       const [ox, oy, oz] = placement?.offset ?? [0, 0, 0];
-      const risk = s.sim.gripWarning(slot.id);
-      const outwardLean = risk ? -risk.side * risk.amount * 0.76 : 0;
-      _lm.makeRotationZ(outwardLean).multiply(_yawMatrix.makeRotationY(yaw));
-      _lm.setPosition(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz);
+      _lm.compose(
+        _p.set(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz),
+        _q.setFromEuler(_e.set(0, yaw, 0)),
+        _s.set(1, 1, 1),
+      );
       const item = this._poolItem();
       item.matrix.copy(chassis).multiply(_lm);
-      const basePose = placement?.pose ?? defaultPoseForSlot(slot);
+      const basePose = placement?.pose ?? (slot.basePose === 'anim_sit' ? 'sit' : 'cling');
       item.pose = isPhotoPose && (basePose === 'sit' || basePose === 'cling') ? 'cheer' : basePose;
       item.identity = { ...id, accessory: this._accessoryFor(id) };
       item.phase = (id.id ?? 0) * 0.37;
-      item.zone = slot.zone;
       const popRem = this.slotPop.get(slot.id) ?? 0;
       const popBoost = popRem > 0 ? Math.sin((1 - popRem / 0.22) * Math.PI) * 0.22 : 0;
-      item.scale = RIDER_SCALE * (1 + popBoost);
-      item.duck = s.state === STATE.DRIVING && s.sim.ducking ? 1 : 0;
-      item.flag = risk?.amount ?? 0;
+      item.scale = (0.94 + ((id.id ?? 0) % 5) * 0.02) * (1 + popBoost);
+      item.duck = s.sim.ducking ? 0.9 : 0;
+      item.flag = s.sim.flagAmount(slot.id);
+      item.leanDir = slot.zone === 'left' ? 1 : -1;
       item.reach = slot.zone === 'left' ? reachL : slot.zone === 'right' ? reachR : 0;
       item.lean = slot.zone === 'left' ? -1 : 1;
       item.groundShadow = false;
@@ -1466,7 +1576,9 @@ class App {
     if (s.state === STATE.STATION) {
       const halfRoad = s.track?.roadHalfWidth ?? (s.level.laneCount * 3.2) / 2 + 0.8;
       const baseX = halfRoad + 1.15;
-      for (let i = 0; i < this.queue.length; i += 1) {
+      const waitCount = this.queue.length;
+      const preview = s.getNextQueuePreview(waitCount);
+      for (let i = 0; i < waitCount; i += 1) {
         const id = this.queue[i];
         const item = this._poolItem();
         const lane = i % 2;
@@ -1481,7 +1593,7 @@ class App {
           0.96 + (i % 3) * 0.02,
         );
         item.pose = 'idle';
-        item.identity = { ...id, accessory: this._accessoryFor(id) };
+        item.identity = { ...id, accessory: this._accessoryFor(id), archetype: preview[i]?.archetype?.id ?? 'normal' };
         item.phase = i * 0.9;
         item.groundShadow = true;
       }
@@ -1547,15 +1659,11 @@ class App {
         t.ground = false;
       }
       const item = this._poolItem();
-      this._composeInto(item.matrix, t.x, t.y, t.z, t.rx, t.ry, t.rz, 1, 'XZY');
+      this._composeInto(item.matrix, t.x, t.y, t.z, t.rx, t.ry, t.rz);
       item.pose = 'tumble';
-      item.zone = t.zone;
-      item.launchPose = t.launchPose;
-      item.launchDucked = t.launchDucked;
       item.identity = { ...t.identity, accessory: null };
-      item.phase = (t.identity?.id ?? 0) * 0.37;
-      item.scale = RIDER_SCALE;
-      item.tumble = clamp(1 - t.life / 1.6, 0, 1);
+      item.phase = (t.identity?.id ?? 0) * 0.3;
+      item.tumble = clamp(1 - t.life / 1.6, 0.1, 1);
       item.groundShadow = t.ground;
     }
 
@@ -1582,23 +1690,12 @@ class App {
     return this.items;
   }
 
-  _updateStationViewport() {
+  onResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.camera.aspect = w / h;
-    if (this.session?.state !== STATE.STATION) {
-      this.stationFrameScale = 1;
-      this.camera.clearViewOffset();
-      return;
-    }
-    const viewHeight = Math.max(1, this.hud.refs.stationPanel.getBoundingClientRect().top);
-    this.stationFrameScale = Math.max(1, (h * 0.46) / viewHeight, (h * 0.55) / w);
-    this.camera.setViewOffset(w, h, 0, (h - viewHeight) / 2, w, h);
-  }
-
-  onResize() {
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-    this._updateStationViewport();
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
   }
 
   _testHooks() {
@@ -1620,7 +1717,12 @@ class App {
       moveSelectedTo: (to) => this.moveSelectedTo(to),
       setPhysicsMode: (mode) => this.setPhysicsMode(mode),
       skipUnload: () => this.skipUnloadNow(),
+      wobbleTest: () => this._runWobbleTest(),
+      manualHorn: () => this._triggerManualHorn(),
+      challengeShare: () => this._buildChallengeShare(),
+      incomingChallenge: () => this.incomingChallenge ?? null,
       photos: () => this.tripPhotos,
+      exportPoster: () => this.hud.renderTabloidPoster(this.tripPhotos[this.tripPhotos.length - 1]),
       loadingStats: () => ({
         mode: 'procedural-primitives',
         glbCount: 0,

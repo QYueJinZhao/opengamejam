@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/physics.test.mjs tests/collision.test.mjs tests/track.test.mjs tests/balance.test.mjs tests/loading.test.mjs",
+    "test": "node --test tests/physics.test.mjs tests/collision.test.mjs tests/track.test.mjs tests/balance.test.mjs tests/loading.test.mjs tests/comedy.test.mjs",
     "smoke": "node tests/smoke_browser.mjs"
   },
   "dependencies": {

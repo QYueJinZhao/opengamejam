@@ -137,6 +137,16 @@ export class SoundManager {
     }
   }
 
+  discoHonk() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(330, now, 0.16, { type: 'sawtooth', gain: 0.047, slideTo: 392, attack: 0.018 });
+    this._tone(550, now + 0.18, 0.24, { type: 'square', gain: 0.034, slideTo: 466, attack: 0.014 });
+    this._tone(98, now, 0.11, { type: 'triangle', gain: 0.072 });
+    this._tone(147, now + 0.13, 0.085, { type: 'triangle', gain: 0.05 });
+    this._tone(196, now + 0.285, 0.14, { type: 'triangle', gain: 0.065, slideTo: 98 });
+  }
+
   scream() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -174,6 +184,16 @@ export class SoundManager {
     const base = 360 - Math.min(1, Math.max(0, loadRatio)) * 165;
     this._tone(base, now, 0.12, { type: 'sawtooth', gain: 0.028, slideTo: base * 0.72 });
     this._tone(base * 1.32, now + 0.04, 0.08, { type: 'triangle', gain: 0.025, slideTo: base * 0.95 });
+  }
+
+  wobbleCreak() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(310, now, 0.13, { type: 'sawtooth', gain: 0.036, slideTo: 470, attack: 0.02 });
+    this._tone(455, now + 0.085, 0.16, { type: 'triangle', gain: 0.031, slideTo: 205 });
+    this._tone(245, now + 0.19, 0.11, { type: 'sawtooth', gain: 0.018, slideTo: 315 });
+    this._tone(145, now + 0.09, 0.27, { type: 'triangle', gain: 0.045, slideTo: 63, attack: 0.05 });
+    this._noiseBurst(0.28, { freq: 1000, gain: 0.03, slideTo: 420, q: 1.4 });
   }
 
   coin() {
@@ -290,5 +310,52 @@ export class SoundManager {
     this._tone(587, now, 0.08, { type: 'triangle', gain: 0.06 });
     this._tone(880, now + 0.06, 0.1, { type: 'triangle', gain: 0.06 });
     this._tone(1174, now + 0.12, 0.14, { type: 'sine', gain: 0.055 });
+  }
+
+  cowMoo() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(108, now, 0.68, { gain: 0.13, slideTo: 62, attack: 0.1 });
+    this._tone(216, now + 0.035, 0.56, { type: 'triangle', gain: 0.055, slideTo: 124, attack: 0.085 });
+  }
+
+  spicyTurbo() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._noiseBurst(0.42, { freq: 3800, gain: 0.11, type: 'highpass', slideTo: 2400 });
+    this._tone(175, now + 0.025, 0.44, { type: 'sawtooth', gain: 0.055, slideTo: 720, attack: 0.06 });
+    this._tone(350, now + 0.075, 0.36, { type: 'triangle', gain: 0.035, slideTo: 1440, attack: 0.045 });
+  }
+
+  stuntFanfare() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const chords = [[392, 494, 587], [523, 659, 784], [659, 784, 1047]];
+    chords.forEach((chord, beat) => {
+      const start = now + beat * 0.105;
+      const duration = beat === chords.length - 1 ? 0.22 : 0.095;
+      this._tone(chord[0], start, duration, { type: 'square', gain: 0.029, attack: 0.004 });
+      for (const freq of chord.slice(1)) {
+        this._tone(freq, start, duration, { type: 'triangle', gain: 0.026, attack: 0.006 });
+      }
+    });
+  }
+
+  dareComplete() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.coin();
+    this._tone(2200, now + 0.09, 0.09, { type: 'triangle', gain: 0.03, slideTo: 1300, attack: 0.003 });
+    this._tone(392, now + 0.16, 0.33, { type: 'triangle', gain: 0.045 });
+    for (const freq of [523, 659, 784, 1047]) {
+      this._tone(freq, now + 0.16, 0.36, { type: 'triangle', gain: 0.032, attack: 0.015 });
+    }
+  }
+
+  comicPop() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(690, now, 0.095, { gain: 0.078, slideTo: 185, attack: 0.003 });
+    this._tone(1220, now, 0.05, { type: 'triangle', gain: 0.027, slideTo: 410, attack: 0.002 });
   }
 }

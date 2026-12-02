@@ -124,6 +124,21 @@ export class Effects {
     }
   }
 
+  spicyFlame(x, y, z) {
+    for (const color of ['#FF3B20', '#FF831A', '#FFD451']) {
+      this.spawn(x + (Math.random() - 0.5) * 0.4, y, z, {
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: 0.45 + Math.random() * 0.85,
+        vz: -4 - Math.random() * 3.5,
+        life: 0.22 + Math.random() * 0.14,
+        size: 0.8 + Math.random() * 0.55,
+        color,
+        gravity: -1.5,
+        drag: 0.6,
+      });
+    }
+  }
+
   /** 站台落位/调姿的轻快尘星反馈 */
   placePop(x, y, z) {
     const colors = ['#FFF7E6', '#FFD23F', '#00F5D4'];

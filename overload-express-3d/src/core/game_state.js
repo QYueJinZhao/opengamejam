@@ -3,10 +3,13 @@
 
 import { PASSENGER_MASS, POSES } from './vehicles.js';
 import { OverloadSim } from './overload_sim.js';
-import { computeEnvelope, collideEntity, collectEntity, isHeightBarrier, nearMissCheck,
-  ridersTouchingBar, ridersTouchingSide } from './collision.js';
+import { computeEnvelope, collideEntity, collectEntity, nearMissCheck } from './collision.js';
 import { generateTrack } from './track_gen.js';
 import { gradeFor, tripSpeed } from './levels.js';
+import {
+  getArchetype, assignQueueArchetype, evaluateFormation, evaluateSynergies,
+  pickDareContract, stationQuip, composeTabloidReport,
+} from './comedy_systems.js';
 
 export const STATE = {
   STATION: 'station',
@@ -20,6 +23,15 @@ const GRAVITY = 15;
 const PHOTO_FREEZE_TIME = 0.24;
 const CELEBRATE_TIME = 1.25;
 const RETURN_TIME = 0.4;
+const TIMER_EPSILON = 1e-9;
+const DEFAULT_FORMATION_PERKS = {
+  speedMult: 1,
+  gripRegenMult: 1,
+  coinMult: 1,
+  jumpMult: 1,
+  styleBonus: 0,
+  stuntMult: 1,
+};
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -42,6 +54,13 @@ export class GameSession {
     this.track = null;
 
     this.passengersRemaining = endless ? level.firstBatch ?? 6 : level.passengers;
+    this.queueOffset = 0;
+    this.dare = pickDareContract(level);
+    this.dareCompleted = false;
+    this.formation = null;
+    this.synergies = [];
+    this.lastQuip = '';
+    this.tripLog = null;
     this.delivered = 0;
     this.dropped = 0;
     this.trips = 0;
@@ -62,6 +81,7 @@ export class GameSession {
     this.vy = 0;
     this.speed = 0;
     this.prevSpeed = 0;
+    this.prevVx = 0;
     this.steer = 0;
     this.grounded = true;
     this.jumpHeld = false;
@@ -69,6 +89,13 @@ export class GameSession {
     this.duckHeld = false;
 
     this.turboTimer = 0;
+    this.spicyTimer = 0;
+    this.curryHeat = 0;
+    this.richTipTimer = 0;
+    this.tiltStuntTimer = 0;
+    this.tiltStuntCd = 0;
+    this.wheelieStuntTimer = 0;
+    this.wheelieStuntCd = 0;
     this.nearMissTimer = 0;
     this.nearMissCombo = 0;
     this.nearMissComboTimer = 0;
@@ -77,6 +104,8 @@ export class GameSession {
     this.balloonTimer = 0;
     this.magnetTimer = 0;
     this.hornWaveTimer = 0;
+    this.manualHornCd = 0;
+    this.manualHornFlash = 0;
     this.slipTimer = 0;
     this.slipDir = 1;
 
@@ -90,7 +119,14 @@ export class GameSession {
 
     this.envelope = computeEnvelope(vehicle, this.sim);
     // 站台初始空车，由玩家自主决定放多少人、放哪儿、什么姿势和朝向
-    this.emit('onLoad', { count: 0, max: Math.min(this.capacity, this.passengersRemaining), passengersRemaining: this.passengersRemaining });
+    this.emit('onLoad', {
+      count: 0,
+      max: Math.min(this.capacity, this.passengersRemaining),
+      passengersRemaining: this.passengersRemaining,
+      formation: this.formation,
+      synergies: this.synergies,
+      quip: this.lastQuip,
+    });
   }
 
   emit(name, data) {
@@ -123,67 +159,86 @@ export class GameSession {
     return gradeFor(this.elapsed, this.level.targets);
   }
 
-  _emitLoad() {
+  _emitLoad(actionInfo) {
     const max = Math.min(this.capacity, this.passengersRemaining);
     this.envelope = computeEnvelope(this.vehicle, this.sim);
+    if (this.state === STATE.STATION) {
+      this.formation = evaluateFormation(this.sim, this.riders);
+      const prevIds = new Set(this.synergies.map((s) => s.id));
+      this.synergies = evaluateSynergies(this.sim, this.riders);
+      const newSynergy = this.synergies.find((s) => !prevIds.has(s.id));
+      this.lastQuip = stationQuip(this.sim, this.riders, this.level, {
+        ...actionInfo,
+        ...(newSynergy ? { synergy: newSynergy } : {}),
+      });
+    }
     this.emit('onLoad', {
       count: this.sim.count,
       max,
       passengersRemaining: this.passengersRemaining,
+      formation: this.formation,
+      synergies: this.synergies,
+      quip: this.lastQuip,
     });
   }
 
-  /** 增减待发人数，保留已经编辑过的乘客。 */
-  setLoadCount(n) {
+  _boardRider(config, load) {
+    const queueOffset = this.queueOffset;
+    const identity = this._makeIdentity(config.archetype);
+    const slot = load({ ...config, archetype: identity.archetype });
+    if (slot) this.riders.set(slot.id, identity);
+    else this.queueOffset = queueOffset;
+    return slot;
+  }
+
+  /** 按默认顺序装载指定人数（用于快捷按钮与测试） */
+  setLoadCount(n, config = {}) {
     if (this.state !== STATE.STATION) return;
     const max = Math.min(this.capacity, this.passengersRemaining);
     const target = clamp(Math.round(n), 0, max);
-    while (this.sim.count < target) {
-      const slot = this.sim.loadNext({ align: this.sim.alignMode });
+    this.sim.unloadAll();
+    this.riders.clear();
+    for (let i = 0; i < target; i += 1) {
+      const slot = this._boardRider(config, (placement) => this.sim.loadNext(placement));
       if (!slot) break;
-      this.riders.set(slot.id, this._makeIdentity());
     }
-    if (this.sim.count > target) {
-      const activeSlots = this.sim.occupiedSlots();
-      for (const id of Array.from(this.riders.keys()).reverse()) {
-        if (this.sim.count <= target) break;
-        if (activeSlots.some((slot) => slot.parentSlotId === id && this.sim.isOccupied(slot.id))) continue;
-        this.sim.unloadSlot(id);
-        this.riders.delete(id);
-      }
-    }
-    this._emitLoad();
+    this._emitLoad({ type: 'preset', capacity: max });
   }
 
-  /** 手动在指定挂点安置乘客（可选指定 pose / yaw / offset / align） */
+  /** 手动在指定挂点安置乘客（可指定姿态、朝向、偏移、对齐与词条） */
   placeSlot(slotId, config = {}) {
     if (this.state !== STATE.STATION) return { ok: false, reason: 'not_station' };
     if (this.sim.count >= this.passengersRemaining) return { ok: false, reason: 'no_passengers' };
     const reason = this.sim.loadBlockReason(slotId);
     if (reason) return { ok: false, reason };
-    const slot = this.sim.loadSlot(slotId, { align: this.sim.alignMode, ...config });
+    const slot = this._boardRider(
+      { align: this.sim.alignMode, ...config },
+      (placement) => this.sim.loadSlot(slotId, placement),
+    );
     if (!slot) return { ok: false, reason: 'blocked' };
-    this.riders.set(slot.id, this._makeIdentity());
-    this._emitLoad();
-    return { ok: true, slot, placement: this.sim.getPlacement(slot.id) };
+    const placement = this.sim.getPlacement(slot.id);
+    this._emitLoad({ type: 'place', slotId: slot.id, archetypeId: placement.archetype });
+    return { ok: true, slot, placement };
   }
 
   /** 直接点击车身任意 3D 局部坐标放置乘客（自动按对齐方式落点并严格防重叠） */
   placeAtLocalPos(localPos, config = {}) {
     if (this.state !== STATE.STATION) return { ok: false, reason: 'not_station' };
     if (this.sim.count >= this.passengersRemaining) return { ok: false, reason: 'no_passengers' };
-    const slot = this.sim.loadAtLocalPos(localPos, { align: this.sim.alignMode, ...config });
+    const slot = this._boardRider(
+      { align: this.sim.alignMode, ...config },
+      (placement) => this.sim.loadAtLocalPos(localPos, placement),
+    );
     if (!slot) return { ok: false, reason: 'full' };
-    this.riders.set(slot.id, this._makeIdentity());
-    this._emitLoad();
-    return { ok: true, slot, placement: this.sim.getPlacement(slot.id) };
+    const placement = this.sim.getPlacement(slot.id);
+    this._emitLoad({ type: 'place', slotId: slot.id, archetypeId: placement.archetype });
+    return { ok: true, slot, placement };
   }
 
   /** 切换对齐模式并对现有乘客执行一键无重叠对齐 */
   setAlignMode(mode) {
-    if (this.state !== STATE.STATION) return null;
     const res = this.sim.applyAlignment(mode);
-    if (res && !res.blocked) this._emitLoad();
+    this._emitLoad({ type: 'align', alignMode: res.mode });
     return res;
   }
 
@@ -192,7 +247,7 @@ export class GameSession {
     if (this.state !== STATE.STATION) return [];
     const removed = this.sim.unloadSlot(slotId);
     for (const id of removed) this.riders.delete(id);
-    if (removed.length) this._emitLoad();
+    if (removed.length) this._emitLoad({ type: 'remove', slotId });
     return removed;
   }
 
@@ -202,7 +257,12 @@ export class GameSession {
     const res = this.sim.setSlotConfig(slotId, config);
     if (res.ok) {
       for (const id of res.unloadedChildren) this.riders.delete(id);
-      this._emitLoad();
+      const archetype = res.placement.archetype;
+      const identity = this.riders.get(slotId);
+      if (identity && identity.archetype !== archetype) {
+        this.riders.set(slotId, { ...identity, archetype });
+      }
+      this._emitLoad({ type: 'config', slotId, archetypeId: archetype });
     }
     return res;
   }
@@ -212,7 +272,7 @@ export class GameSession {
     const res = this.sim.cycleSlotPose(slotId);
     if (res.ok) {
       for (const id of res.unloadedChildren) this.riders.delete(id);
-      this._emitLoad();
+      this._emitLoad({ type: 'pose', slotId });
     }
     return res;
   }
@@ -222,7 +282,7 @@ export class GameSession {
     const res = this.sim.rotateSlotYaw(slotId, step);
     if (res.ok) {
       for (const id of res.unloadedChildren) this.riders.delete(id);
-      this._emitLoad();
+      this._emitLoad({ type: 'yaw', slotId });
     }
     return res;
   }
@@ -231,14 +291,14 @@ export class GameSession {
   nudgeSlotOffset(slotId, dx = 0, dy = 0, dz = 0) {
     if (this.state !== STATE.STATION) return { ok: false };
     const res = this.sim.nudgeSlotOffset(slotId, dx, dy, dz);
-    if (res.ok) this._emitLoad();
+    if (res.ok) this._emitLoad({ type: 'offset', slotId });
     return res;
   }
 
   resetSlotOffset(slotId) {
     if (this.state !== STATE.STATION) return { ok: false };
     const res = this.sim.resetSlotOffset(slotId);
-    if (res.ok) this._emitLoad();
+    if (res.ok) this._emitLoad({ type: 'offset', slotId });
     return res;
   }
 
@@ -257,7 +317,7 @@ export class GameSession {
       if (srcIdentity) this.riders.set(toSlotId, srcIdentity);
     }
     for (const id of res.unloadedChildren ?? []) this.riders.delete(id);
-    this._emitLoad();
+    this._emitLoad({ type: 'move', slotId: toSlotId });
     return res;
   }
 
@@ -267,23 +327,18 @@ export class GameSession {
     const shouldRun = this.state === STATE.DRIVING && this.physicsMode === 'physics';
     this.sim.setPhysicsActive(shouldRun);
     if (!shouldRun && this.state === STATE.STATION) this.sim.resetDynamics();
-    this._emitLoad();
+    this._emitLoad({ type: 'physics', physicsMode: this.physicsMode });
     return this.physicsMode;
   }
 
   /** 快捷阵型：清空 */
   clearLoad() {
-    if (this.state !== STATE.STATION) return;
-    this.sim.unloadAll();
-    this.riders.clear();
-    this._emitLoad();
+    this.setLoadCount(0);
   }
 
   /** 快捷阵型：仅装绿色安全座 */
   loadSafePreset() {
     if (this.state !== STATE.STATION) return;
-    this.sim.unloadAll();
-    this.riders.clear();
     const safeCount = this.vehicle.slots.filter((s) => s.tier === 1).length;
     this.setLoadCount(safeCount);
   }
@@ -300,39 +355,121 @@ export class GameSession {
     this.riders.clear();
     let placed = 0;
     const max = Math.min(this.capacity, this.passengersRemaining);
-    for (const item of this.lastLayout) {
+    for (const { slotId, ...config } of this.lastLayout) {
       if (placed >= max) break;
-      const slot = this.sim.loadSlot(item.slotId, {
-        pose: item.pose,
-        yaw: item.yaw,
-        offset: item.offset,
-      });
-      if (slot) {
-        this.riders.set(slot.id, this._makeIdentity());
-        placed += 1;
-      }
+      const slot = this._boardRider(config, (placement) => this.sim.loadSlot(slotId, placement));
+      if (slot) placed += 1;
     }
-    this._emitLoad();
+    this._emitLoad({ type: 'layout', capacity: max });
     return placed;
   }
 
-  _makeIdentity() {
+  getWobblePreview() {
+    const { count, com, totalMass, topHeight } = this.sim;
+    let preview;
+    if (count === 0) {
+      preview = {
+        targetRoll: 0,
+        targetWheelie: 0,
+        targetCompression: 0,
+        riskLevel: 'safe',
+        verdict: '空车试啥呀？先往车上塞几个人！',
+      };
+    } else {
+      const emptyMass = this.vehicle.emptyMass ?? 120;
+      const maxMass = this.vehicle.maxMass ?? (emptyMass + Math.max(1, this.capacity) * PASSENGER_MASS);
+      const loadFactor = clamp((totalMass - emptyMass) / Math.max(1, maxMass - emptyMass), 0.1, 1.4);
+      const targetRoll = clamp(com.x * 0.85 * (0.65 + 0.55 * loadFactor), -0.36, 0.36);
+      const targetWheelie = com.z < -0.12
+        ? clamp((-com.z - 0.12) * 1.15 * (0.6 + 0.6 * loadFactor), 0, 0.55)
+        : 0;
+      const targetCompression = clamp(0.06 + 0.20 * loadFactor, 0.04, 0.28);
+
+      let riskLevel = 'safe';
+      let verdict = '稳如老狗！这配重能端着咖喱跑全程！';
+      if (Math.abs(targetRoll) >= 0.2) {
+        riskLevel = 'wild';
+        verdict = '侧倾快挨地了！上路必演单轮杂技！';
+      } else if (targetWheelie >= 0.25) {
+        riskLevel = 'wild';
+        verdict = '车头蠢蠢欲动，一给油准翘头！';
+      } else if (topHeight > 2.25 && this.level?.features?.height) {
+        riskLevel = 'spicy';
+        verdict = '头顶快擦限高杆了，发车记得按 S 缩头！';
+      } else if (count >= this.capacity) {
+        riskLevel = 'spicy';
+        verdict = '减震吱呀惨叫，但咱印度神车扛得住！';
+      }
+      preview = { targetRoll, targetWheelie, targetCompression, riskLevel, verdict };
+    }
+
+    this.lastQuip = preview.verdict;
+    this.emit('onWobbleTest', preview);
+    return preview;
+  }
+
+  _makeIdentity(archetypeOverride) {
     identityCounter += 1;
     const seed = typeof this.level.id === 'number' ? this.level.id : 77;
     const outfit = (seed * 3 + identityCounter) % 6;
     const r = (seed * 31 + identityCounter * 17) % 100;
     const accessories = ['helmet', 'strawhat', 'cap', 'backpack', 'briefcase', null];
+    const archetype = archetypeOverride === undefined
+      ? assignQueueArchetype(this.level.id, this.queueOffset++)
+      : getArchetype(archetypeOverride).id;
     return {
       outfit,
       accessory: accessories[r % accessories.length],
       skin: (identityCounter + seed) % 4,
       id: identityCounter,
+      archetype,
     };
+  }
+
+  getNextQueuePreview(count = 4) {
+    const length = Math.min(count, Math.max(0, this.passengersRemaining - this.sim.count));
+    return Array.from({ length }, (_, i) => {
+      const index = this.queueOffset + i;
+      return { index, archetype: getArchetype(assignQueueArchetype(this.level.id, index)) };
+    });
+  }
+
+  _hasArchetype(id) {
+    for (const slotId of this.sim.occupied) {
+      const archetype = this.riders.get(slotId)?.archetype ?? this.sim.getPlacement(slotId).archetype;
+      if (archetype === id) return true;
+    }
+    return false;
+  }
+
+  hasSynergy(id) {
+    return this.synergies.some((s) => s.id === id);
+  }
+
+  _formationPerks() {
+    return this.formation?.perks ?? DEFAULT_FORMATION_PERKS;
   }
 
   depart() {
     if (this.state !== STATE.STATION || this.sim.count === 0) return false;
     this.lastLayout = this.sim.exportLayout();
+    this.formation = evaluateFormation(this.sim, this.riders);
+    this.synergies = evaluateSynergies(this.sim, this.riders);
+    this.tripLog = {
+      events: [],
+      stuntCount: 0,
+      spicyTurboCount: 0,
+      currySpilled: 0,
+      cowNearMisses: 0,
+      closeDucks: 0,
+      richCoins: 0,
+      maxCombo: 0,
+      hornEvents: 0,
+      archetypeIds: [...new Set([...this.riders.values()].map((r) => r.archetype ?? 'normal'))],
+      formationId: this.formation?.id ?? null,
+      synergies: this.synergies.map((s) => ({ id: s.id, name: s.name, icon: s.icon })),
+      dareCompleted: this.dareCompleted,
+    };
     this.departedCount = this.sim.count;
     this.droppedThisTrip = 0;
     this.trips += 1;
@@ -349,6 +486,13 @@ export class GameSession {
     this.vy = 0;
     this.speed = 4;
     this.turboTimer = 0;
+    this.spicyTimer = 0;
+    this.curryHeat = 0;
+    this.richTipTimer = 0;
+    this.tiltStuntTimer = 0;
+    this.tiltStuntCd = 0;
+    this.wheelieStuntTimer = 0;
+    this.wheelieStuntCd = 0;
     this.nearMissTimer = 0;
     this.nearMissCombo = 0;
     this.nearMissComboTimer = 0;
@@ -358,6 +502,8 @@ export class GameSession {
     this.balloonTimer = 0;
     this.magnetTimer = 0;
     this.hornWaveTimer = 0;
+    this.manualHornCd = 0;
+    this.manualHornFlash = 0;
     this.slipTimer = 0;
     this.sim.bungeeShield = 0;
     this.track = generateTrack({
@@ -397,6 +543,8 @@ export class GameSession {
       suspension: this.sim.suspension,
       ducking: this.sim.ducking,
       turbo: this.turboTimer > 0,
+      spicy: this.spicyTimer > 0,
+      disco: this._hasArchetype('disco'),
       bungee: this.bungeeTimer > 0 || this.sim.bungeeShield > 0,
       balloon: this.balloonTimer > 0,
       magnet: this.magnetTimer > 0,
@@ -418,12 +566,47 @@ export class GameSession {
 
   _effectiveTargetSpeed() {
     const loadFactor = this.balloonTimer > 0 ? this.loadRatio * 0.45 : this.loadRatio;
-    let target = tripSpeed(this.vehicle, loadFactor);
+    let target = tripSpeed(this.vehicle, loadFactor) * this._formationPerks().speedMult;
     if (this.duckHeld && this.boostPadTimer <= 0) target *= 0.82;
     if (this.turboTimer > 0) target *= 1.45;
     if (this.boostPadTimer > 0) target *= 1.35;
     if (this.nearMissTimer > 0) target *= 1.18;
+    if (this.spicyTimer > 0) target *= 1.32;
     return target;
+  }
+
+  _awardStunt(kind, label, baseCoins) {
+    const coins = Math.round(baseCoins * this._formationPerks().stuntMult);
+    this.coins += coins;
+    this.tripLog.stuntCount += 1;
+    const type = kind === 'spicy_eruption' ? 'spicy_turbo' : 'stunt';
+    this.tripLog.events.push({ type, kind });
+    this.emit('onStunt', { kind, label, coins, x: this.x, z: this.z });
+    if (kind === 'tilt_stunt' || kind === 'wheelie_stunt' || kind === 'spicy_eruption') {
+      this._tryCompleteDare('stunt_show', { kind });
+    }
+  }
+
+  _tryCompleteDare(trigger, ctx = {}) {
+    if (this.dareCompleted || this.dare?.id !== trigger) return false;
+    this.dareCompleted = true;
+    this.coins += this.dare.reward;
+    this.tripLog.dareCompleted = true;
+    this.tripLog.events.push({ type: 'dare_complete', dareId: trigger });
+    this.emit('onDareComplete', { ...this.dare, ...ctx, x: this.x, z: this.z });
+    return true;
+  }
+
+  _addCurryHeat(amount) {
+    if (this.spicyTimer > 0 || !this._hasArchetype('curry')) return;
+    if (amount > 0 && this.hasSynergy('spice_party')) amount *= 1.5;
+    this.curryHeat = Math.max(0, this.curryHeat + amount);
+    if (this.curryHeat < 1) return;
+    this.curryHeat = 0;
+    this.spicyTimer = 1.6;
+    this.tripLog.spicyTurboCount += 1;
+    this.tripLog.currySpilled += 1;
+    this._awardStunt('spicy_eruption', '🌶️ 香辣喷射！', 35);
   }
 
   update(dt, input = {}) {
@@ -445,6 +628,9 @@ export class GameSession {
     }
 
     this.turboTimer = Math.max(0, this.turboTimer - dt);
+    this.spicyTimer = Math.max(0, this.spicyTimer - dt);
+    this.tiltStuntCd = Math.max(0, this.tiltStuntCd - dt);
+    this.wheelieStuntCd = Math.max(0, this.wheelieStuntCd - dt);
     this.nearMissTimer = Math.max(0, this.nearMissTimer - dt);
     if (this.nearMissComboTimer > 0) {
       this.nearMissComboTimer = Math.max(0, this.nearMissComboTimer - dt);
@@ -457,6 +643,10 @@ export class GameSession {
     this.balloonTimer = Math.max(0, this.balloonTimer - dt);
     this.magnetTimer = Math.max(0, this.magnetTimer - dt);
     this.hornWaveTimer = Math.max(0, this.hornWaveTimer - dt);
+    this.manualHornCd = Math.max(0, this.manualHornCd - dt);
+    this.manualHornFlash = Math.max(0, this.manualHornFlash - dt);
+    if (this.manualHornCd <= TIMER_EPSILON) this.manualHornCd = 0;
+    if (this.manualHornFlash <= TIMER_EPSILON) this.manualHornFlash = 0;
     this.slipTimer = Math.max(0, this.slipTimer - dt);
     this.shake = Math.max(0, this.shake - dt * 3.2);
 
@@ -524,9 +714,7 @@ export class GameSession {
   }
 
   _updateDriving(dt, input) {
-    this.duckHeld = !!input.duck;
-    const xBeforeSteer = this.x;
-    const previousZ = this.z;
+    const perks = this._formationPerks();
     const effLoad = this.balloonTimer > 0 ? this.loadRatio * 0.45 : this.loadRatio;
     const steerInput = clamp(input.steer ?? 0, -1, 1);
     const maxLat = 7.2 * (1 - 0.22 * effLoad);
@@ -539,8 +727,7 @@ export class GameSession {
       this.vx += this.sim.lateralDrift * 0.65 * dt;
     }
     // 香蕉皮打滑甩尾（按住 S 或绑绳可抵消）
-    const slipping = this.slipTimer > 0 && !this.duckHeld && this.bungeeTimer <= 0;
-    if (slipping) {
+    if (this.slipTimer > 0 && !this.duckHeld && this.bungeeTimer <= 0) {
       this.vx += this.slipDir * 10.5 * dt;
     }
 
@@ -561,7 +748,7 @@ export class GameSession {
     if (this.jumpBufferTimer > 0 && this.grounded) {
       const massFactor = Math.pow(this.vehicle.emptyMass / this.sim.totalMass, 0.35);
       const balloonBoost = this.balloonTimer > 0 ? 1.38 : 1;
-      this.vy = this.vehicle.jumpVelocity * massFactor * balloonBoost;
+      this.vy = this.vehicle.jumpVelocity * massFactor * balloonBoost * perks.jumpMult;
       this.grounded = false;
       this.jumpBufferTimer = 0;
       this.emit('onJump', { speed: this.vy, balloon: this.balloonTimer > 0 });
@@ -581,9 +768,12 @@ export class GameSession {
           const dropped = this.sim.applyVerticalImpact(landingSpeed, this.duckHeld);
           this.shake = Math.max(this.shake, clamp(landingSpeed / 12, 0.15, 0.8));
           this.emit('onLand', { speed: landingSpeed, dropped: dropped.length });
+          this._addCurryHeat(0.38);
         }
       }
     }
+
+    this.duckHeld = !!input.duck;
 
     // 速度
     const prevSpeed = this.speed;
@@ -595,11 +785,13 @@ export class GameSession {
 
     this.z += this.speed * dt;
 
-    const lateralSpeed = (this.x - xBeforeSteer) / Math.max(dt, 0.001);
+    const snapLat = (this.vx - this.prevVx) / Math.max(dt, 0.001);
+    const activeMove = Math.abs(this.vx) > 0.35 ? 1 : 0.78;
     const speedScale = Math.pow(Math.max(0, this.speed) / 16, 1.4);
-    const steerDirection = slipping ? this.slipDir : steerInput;
-    const activeMove = clamp(lateralSpeed * Math.sign(steerDirection) / (maxLat * 0.7), 0, 1);
-    const latAccel = steerDirection * (slipping ? 28 : 19 * speedScale) * activeMove;
+    const carveLat = steerInput * 16.5 * speedScale * activeMove;
+    const slipLat = this.slipTimer > 0 ? this.slipDir * 19 : 0;
+    const latAccel = snapLat * 0.55 + carveLat + slipLat;
+    this.prevVx = this.vx;
     this.sim.update(dt, {
       accel: (this.speed - prevSpeed) / Math.max(dt, 0.001),
       latAccel,
@@ -607,24 +799,69 @@ export class GameSession {
       turbo: this.turboTimer > 0,
       bungee: this.bungeeTimer > 0,
       balloon: this.balloonTimer > 0,
-      slipping,
+      gripRegenMult: perks.gripRegenMult * (this._hasArchetype('disco') ? 1.3 : 1),
     });
+    const humanTower = this.synergies.find((s) => s.id === 'human_tower');
+    if (humanTower?.slots.every((id) => this.sim.occupied.has(id))) {
+      this._restoreSlotGrip(humanTower.slots[1], 0.18 * dt);
+    }
+
+    const vipBodyguard = this.synergies.find((s) => s.id === 'vip_bodyguard');
+    if (vipBodyguard?.slots.every((id) => this.sim.occupied.has(id))) {
+      this._restoreSlotGrip(vipBodyguard.slots[1], 0.22 * dt);
+    }
+
     // 按键同帧立即刷新碰撞包络，消除 S 压低缩身 1 帧输入延迟
     this.envelope = computeEnvelope(this.vehicle, this.sim);
+    this._addCurryHeat(dt * (Math.abs(this.sim.roll) > 0.14 ? 0.85 : -0.15));
 
     this._stepEntities(dt);
-    this._processCollisions(previousZ);
+    this._processCollisions();
     this._processPickups();
     this._processNearMisses();
+    const droppedBefore = this.droppedThisTrip;
     this._processSimEvents();
+
+    if (this._hasArchetype('rich')) {
+      this.richTipTimer += dt;
+      if (this.richTipTimer + TIMER_EPSILON >= 2.5) {
+        this.richTipTimer = 0;
+        const gain = Math.round((12 + (this.hasSynergy('curry_sponsor') ? 10 : 0)) * perks.coinMult);
+        this.coins += gain;
+        this.tripLog.richCoins += gain;
+        this.emit('onRichTip', { coins: gain, x: this.x, z: this.z });
+      }
+    }
+
+    const tilting = this.droppedThisTrip === droppedBefore &&
+      Math.abs(this.sim.roll) >= 0.17 && this.speed > 7 && this.sim.count >= 2;
+    this.tiltStuntTimer = tilting ? this.tiltStuntTimer + dt : 0;
+    if (this.tiltStuntTimer + TIMER_EPSILON >= 1 && this.tiltStuntCd <= 0) {
+      this.tiltStuntTimer = 0;
+      this.tiltStuntCd = 3.5;
+      this._awardStunt('tilt_stunt', '🛞 单轮杂技！', 45);
+    }
+
+    const wheelie = this.sim.wheelie >= 0.36 && this.speed > 6;
+    this.wheelieStuntTimer = wheelie ? this.wheelieStuntTimer + dt : 0;
+    if (this.wheelieStuntTimer + TIMER_EPSILON >= 0.85 && this.wheelieStuntCd <= 0) {
+      this.wheelieStuntTimer = 0;
+      this.wheelieStuntCd = 3.5;
+      this._awardStunt('wheelie_stunt', '🚀 翘头起飞！', 40);
+    }
     this._updateWarning();
 
     if (this.z >= this.track.length) this._arrive();
   }
 
+  _magnetRadius() {
+    const itemRadius = this.magnetTimer > 0 ? 5.5 + this.sim.count * 0.2 : 0;
+    return itemRadius + (this._hasArchetype('disco') ? 1.8 : 0);
+  }
+
   _stepEntities(dt) {
     const triggerZ = this.z;
-    const magnetRadius = this.magnetTimer > 0 ? 5.5 + this.sim.count * 0.2 : 0;
+    const magnetRadius = this._magnetRadius();
     for (const e of this.track.entities) {
       if (e.active === false) continue;
       if (e.type === 'car_slow' || e.type === 'bus') {
@@ -684,6 +921,74 @@ export class GameSession {
     }
   }
 
+  _restoreSlotGrip(id, fraction) {
+    if (!this.sim.occupied.has(id)) return;
+    const m = this.sim.slotMetrics(id);
+    if (!m) return;
+    const cur = this.sim.gripOf(id);
+    const next = Math.min(m.gripMax, cur + m.gripMax * fraction);
+    this.sim.grip.set(id, next);
+    if (next > 50) this.sim.gripState.set(id, 'normal');
+  }
+
+  triggerManualHorn() {
+    if (this.state !== STATE.DRIVING || this.manualHornCd > 0) {
+      return {
+        ok: false,
+        reason: this.state !== STATE.DRIVING ? 'not_driving' : 'cooldown',
+        cooldown: this.manualHornCd,
+      };
+    }
+
+    this.manualHornCd = 4.5;
+    this.manualHornFlash = 0.65;
+    this.shake = Math.max(this.shake, 0.2);
+    const edge = this.track.roadHalfWidth - 0.9;
+    let cowsNudged = 0;
+    let pedsCleared = 0;
+    let carsTaunted = 0;
+    for (const e of this.track.entities) {
+      if (e.active === false) continue;
+      const dz = e.z - this.z;
+      if (dz < -1 || dz > 26) continue;
+      if (e.type === 'cow') {
+        const dir = e.x >= this.x ? 1 : -1;
+        e.x = clamp(e.x + dir * 1.35, -edge, edge);
+        e.state = 'startled';
+        cowsNudged += 1;
+      } else if (
+        (e.type === 'pedestrian' || e.type === 'crosser') &&
+        (e.state === 'warn' || e.state === 'crossing')
+      ) {
+        e.state = 'flee';
+        pedsCleared += 1;
+      } else if (
+        (e.type === 'car_slow' || e.type === 'car_lane_change') &&
+        dz <= 16 && Math.abs(e.x - this.x) < 2.2
+      ) {
+        carsTaunted += 1;
+      }
+    }
+
+    const discoPulse = this._hasArchetype('disco');
+    if (discoPulse) {
+      for (const id of this.sim.occupied) {
+        this._restoreSlotGrip(id, 0.25);
+      }
+      if (cowsNudged > 0 || carsTaunted > 0) this.coins += 15;
+    }
+    if (cowsNudged > 0 || carsTaunted > 0 || discoPulse) this.tripLog.hornEvents += 1;
+    if (cowsNudged > 0) {
+      this._awardStunt('horn_cow', '📣 按喇叭请神牛让道！', 30);
+    } else if (carsTaunted > 0) {
+      this._awardStunt('horn_taunt', '📣 贴脸鸣笛催路！', 25);
+    }
+
+    const result = { ok: true, cowsNudged, pedsCleared, carsTaunted, discoPulse, x: this.x, z: this.z };
+    this.emit('onManualHorn', result);
+    return result;
+  }
+
   _triggerSuperHorn(origin) {
     this.hornWaveTimer = 0.75;
     this.shake = Math.max(this.shake, 0.35);
@@ -711,58 +1016,64 @@ export class GameSession {
     this.emit('onPickup', { type: 'super_horn', cleared, x: origin.x, z: origin.z });
   }
 
-  _processHeightBarrier(e, pose, previousZ) {
-    if (!this.sim.physicsActive || Math.abs(e.z - pose.z) > this.vehicle.length / 2 + 1.8) return;
-    const contacts = ridersTouchingBar(pose, previousZ, this.sim, e);
-    const dropped = this.sim.applyHeightSweep(e.clearance ?? 2.25, contacts);
-    if (dropped.length) {
-      this.speed *= 0.68;
-      this.shake = Math.max(this.shake, 0.9);
-      this.emit('onImpact', { kind: 'height', dropped: dropped.length, x: pose.x, z: e.z, barType: e.type });
-      return;
-    }
-    if (this.sim.ducking && !e.duckBonusDone && ridersTouchingBar(pose, previousZ, this.sim, e, false).length) {
-      e.duckBonusDone = true;
-      this.coins += 25;
-      this.nearMissTimer = Math.max(this.nearMissTimer, 0.55);
-      this.emit('onCloseDuck', { bonus: 25, x: pose.x, z: e.z });
-    }
-  }
-
-  _processCollisions(previousZ = this.z) {
+  _processCollisions() {
     const pose = { x: this.x, z: this.z, speed: this.speed, length: this.vehicle.length, y: this.y, vy: this.vy };
     for (const e of this.track.entities) {
       if (e.active === false || e.hitOnce) continue;
       if (e.kind === 'pickup') continue;
       if (Math.abs(e.z - this.z) > 45) continue;
-      if (isHeightBarrier(e)) {
-        this._processHeightBarrier(e, pose, previousZ);
+      const hit = collideEntity(pose, this.envelope, e);
+      if (!hit) {
+        // 惊险钻杆奖励：阵型原车高超过限高，但按住 S 贴头皮钻过晾衣绳/限高杆
+        if (
+          (e.type === 'height_bar' || e.type === 'clothesline') &&
+          !e.duckBonusDone &&
+          this.sim.ducking &&
+          Math.abs(this.z - e.z) <= this.vehicle.length / 2 + 0.35
+        ) {
+          const clearance = e.clearance ?? 2.25;
+          if (this.sim.topHeight > clearance + 0.01 && this.envelope.height <= clearance + 0.001) {
+            e.duckBonusDone = true;
+            this.coins += 25;
+            this.nearMissTimer = Math.max(this.nearMissTimer, 0.55);
+            this.tripLog.closeDucks += 1;
+            this.emit('onCloseDuck', { bonus: 25, x: this.x, z: this.z });
+            this._tryCompleteDare('close_duck_dare');
+          }
+        }
         continue;
       }
-      const hit = collideEntity(pose, this.envelope, e);
-      if (!hit) continue;
       switch (hit.kind) {
-        case 'rear': {
+        case 'height': {
           e.hitOnce = true;
-          const rel = (hit.relative ?? 0) * (hit.severity >= 2 ? 1.2 : 1);
-          const strength = clamp(rel / 16, 0, 1);
-          this.speed *= lerp(0.88, hit.severity >= 2 ? 0.3 : 0.48, strength);
+          const dropped = this.sim.applyHeightSweep(hit.barBottom);
+          this.speed *= 0.68;
+          this.shake = Math.max(this.shake, 0.9);
+          this.emit('onImpact', {
+            kind: 'height',
+            dropped: dropped.length,
+            z: this.z,
+            barType: e.type,
+            swept: dropped.length > 0,
+          });
+          break;
+        }
+        case 'rear': {
+          e.active = false;
+          const rel = 8 + (hit.relative ?? 0) * 0.8;
+          this.speed *= hit.severity >= 2 ? 0.3 : 0.48;
           const count = hit.severity >= 2 ? 2 : 1;
           const dropped = this.sim.applyRearImpact(rel, count);
-          this.shake = Math.max(this.shake, 0.18 + strength * 0.67);
-          this.emit('onImpact', { kind: 'rear', severity: hit.severity, strength, dropped: dropped.length, x: e.x, z: e.z });
+          this.shake = Math.max(this.shake, 0.85);
+          this.emit('onImpact', { kind: 'rear', severity: hit.severity, dropped: dropped.length, x: e.x, z: e.z });
           break;
         }
         case 'side': {
-          e.hitOnce = true;
+          e.active = false;
+          this.speed *= 0.8;
           const maxCount = hit.severity >= 2 ? Infinity : 2;
-          const contacts = ridersTouchingSide(pose, this.sim, e, hit.side);
-          const impact = (hit.relative * 0.85 + Math.abs(this.vx) * 1.25 + (hit.severity >= 2 ? 2 : 0))
-            * clamp(hit.overlap / 0.32, 0.25, 1);
-          const strength = clamp(impact / 18, 0, 1);
-          this.speed *= lerp(0.96, 0.8, strength);
-          const dropped = this.sim.applySideImpact(hit.side, maxCount, impact, contacts);
-          this.shake = Math.max(this.shake, 0.16 + strength * 0.44);
+          const dropped = this.sim.applySideImpact(hit.side, maxCount, hit.severity >= 2 ? 18 : 10);
+          this.shake = Math.max(this.shake, 0.6);
           this.emit('onImpact', { kind: 'side', side: hit.side, dropped: dropped.length, x: e.x, z: e.z });
           break;
         }
@@ -772,8 +1083,8 @@ export class GameSession {
           this.speed *= truck ? 0.95 : 0.86;
           let dropped = [];
           if (!truck) {
-            const side = e.x < pose.x ? 'left' : 'right';
-            dropped = this.sim.applySideImpact(side, 1, 8, ridersTouchingSide(pose, this.sim, e, side));
+            const sideNum = e.side ?? (e.x < 0 ? -1 : 1);
+            dropped = this.sim.applySideImpact(sideNum < 0 ? 'left' : 'right', 1, 8);
           }
           this.shake = Math.max(this.shake, 0.4);
           this.emit('onImpact', { kind: 'smash', type: e.type, x: e.x, z: e.z, dropped: dropped.length });
@@ -783,16 +1094,15 @@ export class GameSession {
           e.hitOnce = true;
           e.state = 'flee';
           this.speed *= 0.82;
-          const dropped = this.sim.applySideImpact(hit.side, 1, 8, ridersTouchingSide(pose, this.sim, e, hit.side));
+          const dropped = this.sim.applySideImpact(hit.side, 1, 8);
           this.emit('onImpact', { kind: 'pedestrian', side: hit.side, dropped: dropped.length, x: e.x, z: e.z });
           break;
         }
         case 'cow': {
           e.hitOnce = true;
-          const approach = this.speed;
           this.speed = Math.min(this.speed, 3.2);
           this.z = Math.max(0, this.z - 1.2);
-          const dropped = this.sim.applyCowHit(approach);
+          const dropped = this.sim.applyCowHit();
           this.shake = Math.max(this.shake, 1);
           this.emit('onImpact', { kind: 'cow', dropped: dropped.length, x: e.x, z: e.z });
           break;
@@ -804,13 +1114,14 @@ export class GameSession {
           const dropped = this.sim.applyVerticalImpact(3.2, this.duckHeld);
           this.shake = Math.max(this.shake, 0.35);
           this.emit('onImpact', { kind: 'bump', dropped: dropped.length, z: this.z });
+          this._addCurryHeat(0.38);
           break;
         }
         case 'ramp': {
           e.hitOnce = true;
           const massFactor = Math.pow(this.vehicle.emptyMass / this.sim.totalMass, 0.35);
           const balloonBoost = this.balloonTimer > 0 ? 1.25 : 1;
-          this.vy = 7.2 * massFactor * balloonBoost;
+          this.vy = 7.2 * massFactor * balloonBoost * this._formationPerks().jumpMult;
           this.grounded = false;
           this.emit('onJump', { speed: this.vy, ramp: true });
           break;
@@ -837,7 +1148,8 @@ export class GameSession {
 
   _processPickups() {
     const pose = { x: this.x, z: this.z, speed: this.speed, length: this.vehicle.length, y: this.y };
-    const magnetRadius = this.magnetTimer > 0 ? 5.5 + this.sim.count * 0.2 : 0;
+    const magnetRadius = this._magnetRadius();
+    const { coinMult } = this._formationPerks();
     for (const e of this.track.entities) {
       if (e.kind !== 'pickup' || e.active === false) continue;
       if (Math.abs(e.z - this.z) > Math.max(8, magnetRadius + 2)) continue;
@@ -858,8 +1170,9 @@ export class GameSession {
       }
       e.active = false;
       if (e.type === 'coin' || e.type === 'bill') {
-        this.coins += e.value;
-        this.emit('onPickup', { type: e.type, value: e.value, x: e.x, z: e.z });
+        const value = Math.round(e.value * coinMult);
+        this.coins += value;
+        this.emit('onPickup', { type: e.type, value, x: e.x, z: e.z });
       } else if (e.type === 'turbo_can') {
         this.turboTimer = 3;
         this.emit('onPickup', { type: 'turbo', x: e.x, z: e.z });
@@ -901,6 +1214,7 @@ export class GameSession {
       e.nearMissDone = true;
       this.nearMissCombo = Math.min(5, this.nearMissCombo + 1);
       this.nearMissComboTimer = 3.5;
+      this.tripLog.maxCombo = Math.max(this.tripLog.maxCombo, this.nearMissCombo);
       const multiplier = 1 + Math.floor(this.loadRatio * 3);
       const gain = 10 * multiplier + (this.nearMissCombo - 1) * 5;
       this.coins += gain;
@@ -914,12 +1228,18 @@ export class GameSession {
         type: e.type,
         count: this.sim.count,
       });
+      if (e.type === 'cow') {
+        this.tripLog.cowNearMisses += 1;
+        this.tripLog.events.push({ type: 'cow_near_miss' });
+        this._awardStunt('cow_bullfighter', '🐄 神牛贴脸杀！', 60);
+        this._tryCompleteDare('cow_bullfighter');
+      }
+      this._addCurryHeat(0.38);
     }
   }
 
   _processSimEvents() {
     const events = this.sim.drainEvents();
-    const drops = new Map();
     for (const ev of events) {
       if (ev.type === 'bungee_save') {
         this.bungeeTimer = Math.min(this.bungeeTimer, 0.35);
@@ -927,34 +1247,31 @@ export class GameSession {
         continue;
       }
       const identity = this.riders.get(ev.slotId);
+      const archetypeId = identity?.archetype ?? ev.placement?.archetype ?? 'normal';
       this.riders.delete(ev.slotId);
       this.dropped += 1;
       this.droppedThisTrip += 1;
-      const side = Math.sign(ev.impulse.x);
-      const key = `${ev.cause}:${side}`;
-      const group = drops.get(key) ?? { cause: ev.cause, side, count: 0, chained: 0 };
-      group.count += 1;
-      if (ev.chain) group.chained += 1;
-      drops.set(key, group);
+      this.tripLog.events.push({ type: 'drop', archetypeId });
+      this.tiltStuntTimer = 0;
       this.emit('onDetach', {
         ...ev,
         identity,
         vehicle: { x: this.x, y: this.y, z: this.z },
         speed: this.speed,
       });
+      if (archetypeId === 'rich') this.emit('onRichDrop', { x: this.x, z: this.z, coins: 20 });
     }
-    for (const group of drops.values()) this.emit('onDrop', group);
   }
 
   _updateWarning() {
     let best = null;
     let bestDist = 40;
     for (const e of this.track.entities) {
-      if (e.active === false || e.hitOnce) continue;
+      if (e.active === false) continue;
       const d = e.z - this.z;
       if (d < 0 || d > bestDist) continue;
       let kind = null;
-      if (isHeightBarrier(e) && this.sim.physicsActive && this.envelope.height + this.y - this.sim.suspension > (e.clearance ?? 2.25)) kind = 'LOW_BAR';
+      if (e.type === 'height_bar' || e.type === 'clothesline') kind = 'LOW_BAR';
       else if (e.type === 'cow') kind = 'COW';
       else if (e.type === 'car_lane_change' && e.state === 'warn') kind = 'LANE_CHANGE';
       else if (e.type === 'crosser' || e.type === 'pedestrian') kind = 'CROSSING';
@@ -965,17 +1282,16 @@ export class GameSession {
         best = { kind, z: e.z, type: e.type };
       }
     }
-    const impactSpeed = this.vy < 0 ? Math.sqrt(this.vy * this.vy + 2 * GRAVITY * Math.max(0, this.y)) : 0;
-    if (this.sim.physicsActive && this.sim.hasLandingRisk(impactSpeed)) best = { kind: 'HARD_LANDING' };
     this.warning = best;
   }
 
-  _buildArrivalSummary() {
-    const riders = this.getRiders();
+  _buildArrivalSummary(riders = this.getRiders()) {
     const survivors = riders.length;
     const vipCount = riders.filter((r) => r.identity?.vip).length;
     const deliveryCredit = survivors + vipCount;
     const diag = this.sim.getDiagnostics(this.level.features);
+    const perks = this._formationPerks();
+    const styleMultiplier = diag.styleMultiplier + perks.styleBonus;
     const hasLeft = riders.some((r) => r.slot.zone === 'left');
     const hasRight = riders.some((r) => r.slot.zone === 'right');
     const hasRoofProne = riders.some(
@@ -1024,7 +1340,18 @@ export class GameSession {
     }
 
     const styleCoins =
-      survivors > 0 ? Math.round(survivors * 10 * Math.max(0, diag.styleMultiplier - 1) + (this.droppedThisTrip === 0 ? survivors * 5 : 0)) : 0;
+      survivors > 0 ? Math.round(survivors * 10 * Math.max(0, styleMultiplier - 1) + (this.droppedThisTrip === 0 ? survivors * 5 : 0)) : 0;
+    const curryBonus = this._hasArchetype('curry') && (this.tripLog?.currySpilled ?? 0) === 0 ? 60 : 0;
+    const richBonus = 30 * riders.filter(
+      ({ identity, placement }) => (identity?.archetype ?? placement.archetype) === 'rich',
+    ).length;
+    const tabloid = composeTabloidReport({
+      delivered: survivors,
+      lost: this.droppedThisTrip,
+      boarded: this.departedCount,
+      capacity: this.capacity,
+      styleMult: styleMultiplier,
+    }, this.tripLog);
 
     return {
       trip: this.trips,
@@ -1033,8 +1360,16 @@ export class GameSession {
       deliveryCredit,
       departed: this.departedCount,
       droppedThisTrip: this.droppedThisTrip,
-      styleMultiplier: diag.styleMultiplier,
+      styleMultiplier,
       styleCoins,
+      formation: this.formation,
+      synergies: this.synergies,
+      tabloid,
+      dare: this.dare,
+      dareCompleted: this.dareCompleted,
+      stuntCount: this.tripLog?.stuntCount ?? 0,
+      curryBonus,
+      richBonus,
       physicsMode: this.physicsMode,
       alignMode: this.sim.alignMode,
       stamp,
@@ -1045,11 +1380,14 @@ export class GameSession {
   }
 
   _arrive() {
-    const summary = this._buildArrivalSummary();
+    const riders = this.getRiders();
+    if (riders.some(({ placement }) => placement.pose === 'stand')) this._tryCompleteDare('stand_finish');
+    if (this.droppedThisTrip === 0 && riders.length >= 3) this._tryCompleteDare('clean_full');
+    const summary = this._buildArrivalSummary(riders);
     this.lastArrival = summary;
     this.delivered += summary.deliveryCredit;
     this.passengersRemaining = Math.max(0, this.passengersRemaining - summary.deliveryCredit);
-    this.coins += summary.survivors * 20 + summary.styleCoins;
+    this.coins += summary.survivors * 20 + summary.styleCoins + summary.curryBonus + summary.richBonus;
 
     this.state = STATE.UNLOADING;
     this.unloadPhase = 'photo';
@@ -1141,13 +1479,9 @@ export class GameSession {
   /** 输出 HUD 所需快照 */
   getHud() {
     let maxFlag = 0;
-    let gripWarning = null;
     for (const id of this.sim.occupied) {
-      const risk = this.sim.gripWarning(id);
-      if (risk && risk.amount > maxFlag) {
-        maxFlag = risk.amount;
-        gripWarning = risk;
-      }
+      const f = this.sim.flagAmount(id);
+      if (f > maxFlag) maxFlag = f;
     }
     return {
       state: this.state,
@@ -1178,8 +1512,18 @@ export class GameSession {
       alignMode: this.sim.alignMode,
       overlaps: this.sim.findOverlaps().length,
       diagnostics: this.sim.getDiagnostics(this.level.features),
+      formation: this.formation,
+      synergies: this.synergies,
+      dare: this.dare,
+      dareCompleted: this.dareCompleted,
+      nextQueue: this.getNextQueuePreview(4),
+      quip: this.lastQuip,
+      spicy: this.spicyTimer,
+      curryHeat: this.curryHeat,
+      discoActive: this._hasArchetype('disco'),
+      manualHornCd: this.manualHornCd,
+      manualHornFlash: this.manualHornFlash,
       maxFlag,
-      gripWarning,
       warning: this.warning,
       x: this.x,
       z: this.z,

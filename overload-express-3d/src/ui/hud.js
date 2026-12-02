@@ -9,7 +9,6 @@ import {
   POSE_IDS,
   FACINGS,
   ALIGN_MODES,
-  vehicleSideName,
   allowedPosesForSlot,
   facingInfo,
   normalizeYaw,
@@ -32,31 +31,182 @@ const fmt = (t) => {
 };
 
 const WARN_TEXT = {
-  LOW_BAR: '前方限高 · 按住压低',
+  LOW_BAR: '限高！按住 S 全员压低',
   COW: '神牛挡道！绕开或用气球/喇叭',
   LANE_CHANGE: '前车打灯，准备变道',
   CROSSING: '行人横穿！注意让行',
   RAMP: '前方坡道，准备起跳',
   SLIP: '香蕉皮油渍！注意防滑',
-  HARD_LANDING: '即将重落地 · 按住压低抓稳',
+  GRIP_RISK: '外挂快甩飞！回正或按住 S 抓稳',
 };
 
 const PAINTS_UI = COSMETICS.paints;
 const HORNS_UI = COSMETICS.horns;
 const HATS_UI = COSMETICS.hats;
 
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ENTITIES[char]);
+const badgeLabel = (badge) => typeof badge === 'string'
+  ? badge
+  : [badge?.icon, badge?.name].filter(Boolean).join(' ');
+
+function renderSynergyChips(synergies) {
+  if (!synergies?.length) return '';
+  const chips = synergies.map((synergy) => {
+    const bonus = synergy?.bonusText ? ` · ${synergy.bonusText}` : '';
+    return `<span class="synergy-chip" title="${escapeHtml(synergy?.desc)}">${escapeHtml(badgeLabel(synergy) + bonus)}</span>`;
+  }).join('');
+  return `<div class="synergy-row">${chips}</div>`;
+}
+
+const TABLOID_DEFAULTS = { heatLabel: '街头热搜', headline: '冲线名场面' };
+
+export async function renderTabloidPoster(photo) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 820;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法绘制海报');
+
+  const paper = '#fff4dc';
+  const ink = '#211a1c';
+  const red = '#b61f2b';
+  const font = '"Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
+  const { heatLabel, headline, badges } = { ...TABLOID_DEFAULTS, ...photo.tabloid };
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, 640, 820);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(12, 12, 616, 796);
+
+  ctx.fillStyle = red;
+  ctx.fillRect(24, 24, 592, 72);
+  ctx.fillStyle = paper;
+  ctx.font = `900 36px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('满载狂飙 · 街头热搜头版', 320, 62, 560);
+  ctx.fillStyle = red;
+  ctx.font = `900 23px ${font}`;
+  ctx.textAlign = 'left';
+  const heatText = heatLabel.startsWith('🔥') ? heatLabel : '🔥 ' + heatLabel;
+  ctx.fillText(heatText, 32, 123, 576);
+
+  const frame = { x: 32, y: 148, width: 576, height: 344 };
+  ctx.fillStyle = ink;
+  ctx.fillRect(frame.x, frame.y, frame.width, frame.height);
+  if (photo.dataUrl) {
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('无法读取冲线快照'));
+      img.src = photo.dataUrl;
+    });
+    const scale = Math.min((frame.width - 8) / image.naturalWidth, (frame.height - 8) / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    ctx.save();
+    ctx.imageSmoothingQuality = 'high';
+    if (photo.grayscale) ctx.filter = 'grayscale(1) contrast(1.1)';
+    ctx.drawImage(image, frame.x + (frame.width - width) / 2, frame.y + (frame.height - height) / 2, width, height);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = paper;
+    ctx.font = `800 26px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`第 ${photo.trip ?? '—'} 趟冲线！`, 320, 320, 560);
+  }
+
+  ctx.save();
+  ctx.translate(504, 451);
+  ctx.rotate(-Math.PI / 22);
+  ctx.fillStyle = paper;
+  ctx.fillRect(-82, -24, 164, 48);
+  ctx.strokeStyle = red;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(-82, -24, 164, 48);
+  ctx.fillStyle = red;
+  ctx.font = `900 28px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(photo.stamp ?? '冲线', 0, 0, 148);
+  ctx.restore();
+
+  ctx.fillStyle = ink;
+  ctx.font = `900 46px ${font}`;
+  ctx.textAlign = 'left';
+  let firstLine = '';
+  let secondLine = '';
+  for (const character of String(headline)) {
+    if (secondLine || ctx.measureText(firstLine + character).width > 576) secondLine += character;
+    else firstLine += character;
+  }
+  ctx.fillText(firstLine, 32, secondLine ? 540 : 568, 576);
+  if (secondLine) ctx.fillText(secondLine.trimStart(), 32, 596, 576);
+
+  const styleBonus = photo.styleCoins > 0 ? ` · +${photo.styleCoins}` : '';
+  const stats = [
+    ['阵型', badgeLabel(photo.formation) || '自由搭配'],
+    ['送达', `${photo.survivors ?? 0}/${photo.departed ?? 0} 人`],
+    ['风格', `×${(photo.styleMultiplier ?? 1).toFixed(2)}${styleBonus}`],
+  ];
+  ctx.fillStyle = '#ffebbf';
+  ctx.fillRect(32, 642, 576, 94);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(32, 642, 576, 94);
+  stats.forEach(([label, value], index) => {
+    const x = 32 + index * 192;
+    ctx.fillStyle = ink;
+    if (index > 0) ctx.fillRect(x, 642, 2, 94);
+    ctx.font = `900 23px ${font}`;
+    ctx.fillText(value, x + 12, 706, 168);
+    ctx.fillStyle = red;
+    ctx.font = `800 18px ${font}`;
+    ctx.fillText(label, x + 12, 668);
+  });
+
+  const posterBadges = (badges ?? []).slice(0, 3);
+  const badgeLimit = posterBadges.length + 2;
+  const seenBadges = new Set(badges ?? []);
+  for (const synergy of photo.synergies ?? []) {
+    const label = badgeLabel(synergy);
+    const name = synergy?.name;
+    if (!label || seenBadges.has(label) || seenBadges.has(name)) continue;
+    posterBadges.push(label);
+    seenBadges.add(label);
+    if (name) seenBadges.add(name);
+    if (posterBadges.length === badgeLimit) break;
+  }
+  if (posterBadges.length) {
+    ctx.fillStyle = '#ffebbf';
+    ctx.fillRect(32, 742, 576, 22);
+    ctx.fillStyle = ink;
+    ctx.font = `800 16px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(posterBadges.join(' · '), 320, 753, 560);
+  }
+
+  ctx.fillStyle = '#775749';
+  ctx.font = `800 17px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('OVERLOAD EXPRESS 3D', 320, 774);
+  return canvas.toDataURL('image/png');
+}
+
 export class Hud {
   constructor(root, callbacks, input) {
     this.root = root;
     this.cb = callbacks;
+    this.actions = callbacks;
     this.input = input;
     this.profile = null;
     this.selectedVehicle = 'escooter';
     this.tab = 'levels';
     this.current = null;
+    this.activeChallenge = null;
+    this._lastPhoto = null;
     this.speedOn = false;
     this.warningKey = null;
-    this.dropCue = null;
     this._muted = false;
 
     root.innerHTML = `
@@ -65,10 +215,10 @@ export class Hud {
           <div class="logo">满载<span class="accent">狂飙</span><br>3D</div>
           <div class="logo-sub">OVERLOAD EXPRESS</div>
           <div class="title-card">
+            <div class="challenge-banner hidden" data-ref="challengeBanner"></div>
             <button class="btn primary big" data-action="play">开始跑单</button>
             <div class="wallet">金币 <span data-ref="title-coins">0</span></div>
             <div class="title-hint">A/D 或 ←/→ 变道 · 空格跳跃 · 按住 S 压低头钻限高<br>手机：左右滑动变道，上滑跳跃，下滑压低，或使用底部大按钮</div>
-            <a class="title-hint" href="${import.meta.env.BASE_URL}asset-credits.html">素材来源</a>
           </div>
         </div>
       </div>
@@ -89,50 +239,59 @@ export class Hud {
         </div>
       </div>
 
-      <div class="screen" id="screen-station" role="region" aria-label="装车站台" hidden>
+      <div class="screen" id="screen-station" hidden>
+        <div class="station-quip" data-ref="station-quip" role="status" hidden><span></span></div>
         <div class="panel station-panel" data-ref="station-panel"></div>
       </div>
 
       <div class="hud" id="hud-driving" hidden style="position:absolute;inset:0;pointer-events:none">
-        <div class="hud-bar">
-          <div class="hud-card left">
-            <div>
-              <div class="hud-label">待送</div>
-              <div class="hud-num" data-ref="hud-remaining">0</div>
+        <div class="driving-top">
+          <div class="hud-bar">
+            <div class="hud-card left">
+              <div>
+                <div class="hud-label">待送</div>
+                <div class="hud-num" data-ref="hud-remaining">0</div>
+              </div>
+              <div style="width:2px;height:34px;background:rgba(43,45,66,.16)"></div>
+              <div>
+                <div class="hud-label">载客</div>
+                <div class="hud-load"><span data-ref="hud-load">0</span><small data-ref="hud-cap">/0</small></div>
+              </div>
             </div>
-            <div style="width:2px;height:34px;background:rgba(43,45,66,.16)"></div>
-            <div>
-              <div class="hud-label">载客</div>
-              <div class="hud-load"><span data-ref="hud-load">0</span><small data-ref="hud-cap">/0</small></div>
+            <div class="hud-card center">
+              <div class="time-row">
+                <div class="time-main" data-ref="hud-time">0.0s</div>
+                <div class="grade-live" data-ref="hud-grade">--</div>
+                <div class="hud-speed" data-ref="hud-speed">0 km/h</div>
+              </div>
+              <div class="progress">
+                <div class="fill" data-ref="hud-fill"></div>
+                <div class="tick" data-ref="tick-ss" style="left:0%"></div>
+                <div class="tick" data-ref="tick-s" style="left:0%"></div>
+                <div class="tick" data-ref="tick-a" style="left:0%"></div>
+              </div>
+            </div>
+            <div class="hud-card right">
+              <button class="btn icon" data-action="pause" title="暂停 P">II</button>
+              <button class="btn icon" data-action="mute" title="静音 M">M</button>
             </div>
           </div>
-          <div class="hud-card center">
-            <div class="time-row">
-              <div class="time-main" data-ref="hud-time">0.0s</div>
-              <div class="grade-live" data-ref="hud-grade">--</div>
-              <div class="hud-speed" data-ref="hud-speed">0 km/h</div>
-            </div>
-            <div class="progress">
-              <div class="fill" data-ref="hud-fill"></div>
-              <div class="tick" data-ref="tick-ss" style="left:0%"></div>
-              <div class="tick" data-ref="tick-s" style="left:0%"></div>
-              <div class="tick" data-ref="tick-a" style="left:0%"></div>
-            </div>
+          <div class="warning-banner" data-ref="warning">LOW BAR</div>
+          <div class="buff-row" data-ref="buffs">
+            <div class="buff-pill static-mode" data-ref="buff-static">非模拟稳态</div>
+            <div class="turbo-pill" data-ref="turbo">TURBO 冲刺</div>
+            <div class="buff-pill bungee" data-ref="buff-bungee">🪢 绑绳护盾</div>
+            <div class="buff-pill balloon" data-ref="buff-balloon">🎈 气球减重</div>
+            <div class="buff-pill magnet" data-ref="buff-magnet">🧲 招财磁铁</div>
+            <div class="buff-pill boost" data-ref="buff-boost">⚡ 加速冲刺</div>
+            <div class="buff-pill spicy" data-ref="buff-spicy">🌶️ 香辣喷射</div>
+            <div class="buff-pill disco" data-ref="buff-disco">🕺 狂欢吸金</div>
           </div>
-          <div class="hud-card right">
-            <button class="btn icon" data-action="pause" title="暂停 P">II</button>
-            <button class="btn icon" data-action="mute" title="静音 M">M</button>
+          <div class="stunt-banner" data-ref="stunt-banner" role="status" hidden></div>
+          <div class="horn-row">
+            <button class="horn-btn" data-action="manual-horn" data-ref="hornBtn" title="鸣笛整活 H">📣 喇叭 <span data-ref="hornCd">H</span></button>
           </div>
         </div>
-        <div class="buff-row" data-ref="buffs">
-          <div class="buff-pill static-mode" data-ref="buff-static">非模拟稳态</div>
-          <div class="turbo-pill" data-ref="turbo">TURBO 冲刺</div>
-          <div class="buff-pill bungee" data-ref="buff-bungee">🪢 绑绳护盾</div>
-          <div class="buff-pill balloon" data-ref="buff-balloon">🎈 气球减重</div>
-          <div class="buff-pill magnet" data-ref="buff-magnet">🧲 招财磁铁</div>
-          <div class="buff-pill boost" data-ref="buff-boost">⚡ 加速冲刺</div>
-        </div>
-        <div class="warning-banner" data-ref="warning">LOW BAR</div>
         <div class="arrival-photo" id="arrival-photo" hidden>
           <div class="polaroid" data-ref="polaroid"></div>
         </div>
@@ -173,6 +332,38 @@ export class Hud {
       </div>
       <div id="toasts"></div>
       <div id="flash"></div>
+      <style>
+        .challenge-banner {
+          margin-bottom: 8px; padding: 8px 10px; text-align: left; line-height: 1.35;
+          color: #211a1c; background: #fff1bf; border: 2px solid #b61f2b; border-radius: 10px;
+          box-shadow: 0 2px 0 #b61f2b; overflow-wrap: anywhere;
+        }
+        .challenge-banner.hidden { display: none; }
+        .challenge-banner strong { color: #9f1a28; }
+        .challenge-detail { margin: 2px 0 6px; font-size: .875rem; }
+        .challenge-actions, .synergy-row { display: flex; flex-wrap: wrap; gap: 6px; }
+        .synergy-row { margin-top: 4px; }
+        .synergy-chip {
+          padding: 2px 8px; border: 1px solid #a97ee0; border-radius: 999px;
+          color: #292153; background: #f6eaff; box-shadow: 0 0 7px #c18fff99;
+          font-size: .75rem; font-weight: 800; overflow-wrap: anywhere;
+        }
+        .preset-row, .polaroid-actions, .ticket-actions { flex-wrap: wrap; }
+        .wobble-btn { border-style: dashed; }
+        .horn-row { display: flex; justify-content: flex-end; margin-top: 6px; }
+        .horn-btn {
+          display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 9px;
+          border: 2px solid #211a1c; border-radius: 10px; box-shadow: 0 2px 0 #211a1c;
+          background: #ffd36a; color: #211a1c; font: inherit; font-size: .82rem; font-weight: 800;
+          cursor: pointer; pointer-events: auto; white-space: nowrap;
+        }
+        .horn-btn span {
+          min-width: 4ch; padding: 2px 4px; border-radius: 4px; background: #fff4dc;
+          text-align: center; font-variant-numeric: tabular-nums; pointer-events: none;
+        }
+        .horn-btn.cooling { opacity: .72; cursor: default; }
+        .touch .horn-btn { min-height: 56px; }
+      </style>
     `;
 
     this.screens = {
@@ -187,7 +378,9 @@ export class Hud {
       titleCoins: root.querySelector('[data-ref="title-coins"]'),
       menuCoins: root.querySelector('[data-ref="menu-coins"]'),
       menuBody: root.querySelector('[data-ref="menu-body"]'),
+      challengeBanner: root.querySelector('[data-ref="challengeBanner"]'),
       stationPanel: root.querySelector('[data-ref="station-panel"]'),
+      stationQuip: root.querySelector('[data-ref="station-quip"]'),
       ticket: root.querySelector('[data-ref="ticket"]'),
       remaining: root.querySelector('[data-ref="hud-remaining"]'),
       load: root.querySelector('[data-ref="hud-load"]'),
@@ -205,6 +398,11 @@ export class Hud {
       buffBalloon: root.querySelector('[data-ref="buff-balloon"]'),
       buffMagnet: root.querySelector('[data-ref="buff-magnet"]'),
       buffBoost: root.querySelector('[data-ref="buff-boost"]'),
+      buffSpicy: root.querySelector('[data-ref="buff-spicy"]'),
+      buffDisco: root.querySelector('[data-ref="buff-disco"]'),
+      stuntBanner: root.querySelector('[data-ref="stunt-banner"]'),
+      hornBtn: root.querySelector('[data-ref="hornBtn"]'),
+      hornCd: root.querySelector('[data-ref="hornCd"]'),
       arrivalPhoto: root.querySelector('#arrival-photo'),
       polaroid: root.querySelector('[data-ref="polaroid"]'),
       warning: root.querySelector('[data-ref="warning"]'),
@@ -242,6 +440,12 @@ export class Hud {
     switch (action) {
       case 'play':
         this.cb.onPlay?.();
+        break;
+      case 'accept-challenge':
+        this.actions.onAcceptChallenge?.(this.activeChallenge);
+        break;
+      case 'dismiss-challenge':
+        this.showChallengeBanner(null);
         break;
       case 'mute':
         this.cb.onToggleMute?.();
@@ -291,6 +495,9 @@ export class Hud {
       case 'load-max':
         this.cb.onLoadMax?.();
         break;
+      case 'wobble-test':
+        this.actions.onWobbleTest?.();
+        break;
       case 'cycle-pose':
         this.cb.onCyclePose?.();
         break;
@@ -333,8 +540,18 @@ export class Hud {
       case 'skip-unload':
         this.cb.onSkipUnload?.();
         break;
+      case 'save-poster':
+        this.cb.onSavePoster?.(this._lastPhoto);
+        if (!this.cb.onSavePoster) void this.downloadPoster(this._lastPhoto);
+        break;
+      case 'copy-challenge':
+        this.actions.onCopyChallenge?.();
+        break;
       case 'depart':
         this.cb.onDepart?.();
+        break;
+      case 'manual-horn':
+        this.actions.onManualHorn?.();
         break;
       case 'pause':
         this.cb.onPause?.();
@@ -388,6 +605,14 @@ export class Hud {
   }
 
   _show(name) {
+    if (name === 'title' || name === 'levels') {
+      const anchor = name === 'title'
+        ? this.screens.title.querySelector('[data-action="play"]')
+        : this.refs.menuBody;
+      if (anchor.previousElementSibling !== this.refs.challengeBanner) {
+        anchor.before(this.refs.challengeBanner);
+      }
+    }
     for (const [key, el] of Object.entries(this.screens)) {
       el.hidden = key !== name;
     }
@@ -402,13 +627,32 @@ export class Hud {
     this._show('title');
   }
 
+  showChallengeBanner(challenge) {
+    this.activeChallenge = challenge || null;
+    const banner = this.refs.challengeBanner;
+    banner.classList.toggle('hidden', !challenge);
+    if (!challenge) {
+      banner.replaceChildren();
+      return;
+    }
+
+    const elapsed = Number(challenge.elapsed || 0).toFixed(1);
+    const formation = challenge.formationName ? `· 「${challenge.formationName}」` : '';
+    const detail = `TA 跑出 ${challenge.grade || '完赛'}（${elapsed}s · 送达${challenge.delivered}人 · 掉${challenge.dropped}人）${formation}`;
+    banner.innerHTML = `
+      <strong>🔥 好友下战书！S${escapeHtml(challenge.levelId)}</strong>
+      <div class="challenge-detail">${escapeHtml(detail)}</div>
+      <div class="challenge-actions">
+        <button class="btn mini primary" data-action="accept-challenge">接招开飙</button>
+        <button class="btn mini" data-action="dismiss-challenge">先逛逛</button>
+      </div>`;
+  }
+
   showDriving() {
     for (const el of Object.values(this.screens)) el.hidden = true;
     this.hud.hidden = false;
     document.body.classList.remove('in-station');
     this.current = 'driving';
-    this.dropCue?.el.remove();
-    this.dropCue = null;
   }
 
   showLevels(profile, selectedVehicle) {
@@ -534,6 +778,10 @@ export class Hud {
   }
 
   showStation(view) {
+    this.updateStation(view);
+  }
+
+  updateStation(view) {
     this.stationView = view;
     this.hideArrivalPhoto();
     const {
@@ -568,6 +816,23 @@ export class Hud {
     const roadTags = levelRoadTags(level)
       .map((t) => `<span class="rtag ${t.tone}">${t.label}</span>`)
       .join('');
+    const { dare, dareCompleted, formation } = hud;
+    const comedyHtml = dare || formation ? `
+      <div class="comedy-strip">
+        ${dare ? `<span class="dare-chip${dareCompleted ? ' done' : ''}">
+          🏆 ${escapeHtml(dare.title)}：${escapeHtml(dare.desc)} (+${escapeHtml(dare.reward)}币)
+          ${dareCompleted ? '<strong>已达成</strong>' : ''}
+        </span>` : ''}
+        ${formation ? `<span class="formation-pill">${escapeHtml(badgeLabel(formation))} · ${escapeHtml(formation.perkText)}</span>` : ''}
+      </div>` : '';
+    const queueCards = (hud.nextQueue ?? []).slice(0, 4).map(({ archetype }, index) => `
+      <div class="q-card${index === 0 ? ' next' : ''}" title="${escapeHtml(archetype.quirk)}">
+        <span class="q-icon" aria-hidden="true">${escapeHtml(archetype.icon)}</span>
+        <span class="q-copy">
+          <b>${escapeHtml(archetype.name)}</b>
+          <small>${index === 0 ? '<strong>下一位</strong> · ' : ''}${escapeHtml(archetype.tag)}</small>
+        </span>
+      </div>`).join('');
     const d = hud.diagnostics ?? {
       balanceLabel: '平衡',
       balanceRisk: 'ok',
@@ -586,13 +851,12 @@ export class Hud {
         <button class="seg-btn${!isPhysics ? ' on' : ''}" data-action="physics-mode" data-val="static">非模拟<small>静态稳态</small></button>
       </div>`;
     const alignBtnsHtml = `
-      <div class="align-bar" role="group" aria-label="对齐方案">
-        <span class="ctrl-lbl">对齐方案</span>
+      <div class="align-bar">
+        <span class="ctrl-lbl">对齐(防重叠)</span>
         ${ALIGN_MODES.map(
           (a) =>
-            `<button class="chip-btn${curAlign === a.id ? ' on' : ''}" data-action="align-mode" data-val="${a.id}" aria-pressed="${curAlign === a.id}">${a.label}</button>`,
+            `<button class="chip-btn${curAlign === a.id ? ' on' : ''}" data-action="align-mode" data-val="${a.id}" title="${a.desc}">${a.label}</button>`,
         ).join('')}
-        <span class="align-summary">${ALIGN_MODES.find((a) => a.id === curAlign)?.desc ?? ''}</span>
       </div>`;
 
     let editorHtml = '';
@@ -624,12 +888,12 @@ export class Hud {
             <div class="ctrl-grp"><span class="ctrl-lbl">方向</span>${yawBtns}</div>
             <div class="ctrl-grp">
               <span class="ctrl-lbl">位置</span>
-              <button class="chip-btn" data-action="nudge" data-dx="0.08" aria-label="左移" title="左移 A">←</button>
-              <button class="chip-btn" data-action="nudge" data-dx="-0.08" aria-label="右移" title="右移 D">→</button>
-              <button class="chip-btn" data-action="nudge" data-dz="0.08" aria-label="前移" title="前移 W">前</button>
-              <button class="chip-btn" data-action="nudge" data-dz="-0.08" aria-label="后移" title="后移 S">后</button>
-              <button class="chip-btn" data-action="nudge" data-dy="0.06" aria-label="抬高" title="抬高 Q">↑</button>
-              <button class="chip-btn" data-action="nudge" data-dy="-0.06" aria-label="压低" title="压低 Z">↓</button>
+              <button class="chip-btn" data-action="nudge" data-dx="-0.08" title="左移 A">←</button>
+              <button class="chip-btn" data-action="nudge" data-dx="0.08" title="右移 D">→</button>
+              <button class="chip-btn" data-action="nudge" data-dz="0.08" title="前移 W">前</button>
+              <button class="chip-btn" data-action="nudge" data-dz="-0.08" title="后移 S">后</button>
+              <button class="chip-btn" data-action="nudge" data-dy="0.06" title="抬高 Q">↑</button>
+              <button class="chip-btn" data-action="nudge" data-dy="-0.06" title="压低 Z">↓</button>
               <button class="chip-btn" data-action="reset-offset" ${hasOffset ? '' : 'disabled'}>归位</button>
             </div>
           </div>
@@ -673,12 +937,10 @@ export class Hud {
 
     const canDepart = hud.load > 0;
     const maxCanLoad = Math.min(hud.capacity, hud.passengersRemaining);
-    const panel = this.refs.stationPanel;
-    const scrollPosition = panel.scrollTop;
-    panel.innerHTML = `
+    this.refs.stationPanel.innerHTML = `
       <div class="station-col">
         <div class="station-title">${hud.endless ? 'ENDLESS' : `S${level.id}`} · ${level.name}</div>
-        <div class="station-sub">${vehicle.name} · 司机已就位 · 待送 <b>${hud.passengersRemaining}</b> 人</div>
+        <div class="station-sub">${ZONES.find((z) => z.id === level.zone)?.name ?? ''} · ${vehicle.name} · 待送 <b>${hud.passengersRemaining}</b> 人</div>
         <div class="load-row">
           <button class="round-btn" data-action="load-minus" ${hud.load <= 0 ? 'disabled' : ''}>−</button>
           <div class="load-count">${hud.load}<small> / ${hud.capacity}</small></div>
@@ -690,6 +952,7 @@ export class Hud {
           <button class="btn mini" data-action="load-safe" ${hud.passengersRemaining <= 0 ? 'disabled' : ''}>安全座</button>
           ${hud.hasLastLayout ? `<button class="btn mini blue" data-action="load-last">沿用上趟</button>` : ''}
           <button class="btn mini primary" data-action="load-max" ${hud.load >= maxCanLoad ? 'disabled' : ''}>全满</button>
+          <button class="btn mini wobble-btn" data-action="wobble-test" ${hud.load <= 0 ? 'disabled' : ''}>🔧 试车抖一抖</button>
         </div>
       </div>
       <div class="station-col grow">
@@ -704,19 +967,39 @@ export class Hud {
           <span class="diag ${d.widthRisk}">车宽 <b>${d.totalWidth.toFixed(2)}m</b></span>
           <span class="diag ok">稳固 <b>${d.stability}%</b> · 风格 <b>×${d.styleMultiplier.toFixed(2)}</b></span>
         </div>
+        ${comedyHtml}
+        ${renderSynergyChips(hud.synergies)}
+        ${queueCards ? `<div class="queue-strip" aria-label="待上车乘客">${queueCards}</div>` : ''}
         ${alignBtnsHtml}
         ${editorHtml}
       </div>
       <div class="depart-col">
-        <button class="btn green big" data-action="depart" ${canDepart ? '' : 'disabled'}>${canDepart ? `送 ${hud.load} 人发车！` : '请先上客'}</button>
+        <button class="btn green big" data-action="depart" ${canDepart ? '' : 'disabled'}>${canDepart ? `送 ${hud.load} 人发车！` : '请先放人'}</button>
         <button class="btn" data-action="quit">返回选关</button>
       </div>`;
     this._show('station');
-    panel.scrollTop = scrollPosition;
+
+    const quip = this.refs.stationQuip;
+    quip.classList.remove('on');
+    quip.hidden = !hud.quip;
+    if (hud.quip) {
+      quip.firstElementChild.textContent = hud.quip;
+      void quip.offsetWidth;
+      quip.classList.add('on');
+    }
   }
 
   showArrivalPhoto(photo) {
+    this.showPolaroid(photo);
+  }
+
+  showPolaroid(photo) {
     if (!photo) return;
+    this._lastPhoto = photo;
+    const tabloid = { ...TABLOID_DEFAULTS, ...photo.tabloid };
+    const formation = badgeLabel(photo.formation);
+    const badges = (tabloid.badges ?? []).slice(0, 3)
+      .map((badge) => `<span>${escapeHtml(badge)}</span>`).join('');
     const grayCls = photo.grayscale ? ' gray' : '';
     const styleStr = photo.styleCoins > 0 ? ` · 风格奖 +${photo.styleCoins}` : '';
     const modeLabel = photo.physicsMode === 'static' ? '非模拟稳态' : '物理模拟';
@@ -725,14 +1008,26 @@ export class Hud {
       ? `<img src="${photo.dataUrl}" alt="冲线快照" class="polaroid-img${grayCls}">`
       : `<div class="polaroid-img placeholder">第 ${photo.trip} 趟冲线！</div>`;
     this.refs.polaroid.innerHTML = `
+      <div class="polaroid-head">
+        <strong class="polaroid-heat">${escapeHtml(tabloid.heatLabel)}</strong>
+        ${formation ? `<span>${escapeHtml(formation)}</span>` : ''}
+        ${photo.dareCompleted ? '<span>🏆 悬赏达成</span>' : ''}
+      </div>
       <div class="polaroid-frame">
         ${imgHtml}
         <div class="polaroid-stamp">${photo.stamp}</div>
       </div>
       <div class="polaroid-cap">
         <div class="polaroid-title">第 ${photo.trip} 趟高光时刻 · 送达 ${photo.survivors}/${photo.departed} 人</div>
+        <div class="polaroid-headline">${escapeHtml(tabloid.headline)}</div>
+        ${badges ? `<div class="polaroid-badges">${badges}</div>` : ''}
+        ${renderSynergyChips(photo.synergies)}
         <div class="polaroid-sub">${photo.subtitle}${styleStr}</div>
         <div class="polaroid-meta">${modeLabel} · ${alignLabel}对齐 · 风格 ×${(photo.styleMultiplier ?? 1).toFixed(2)}</div>
+      </div>
+      <div class="polaroid-actions">
+        <button class="btn mini" data-action="save-poster">保存热搜海报</button>
+        <button class="btn mini blue" data-action="copy-challenge">复制战书链接</button>
         <button class="btn mini primary polaroid-next" data-action="skip-unload">继续 / 弹射回站（空格）</button>
       </div>`;
     this.refs.arrivalPhoto.hidden = false;
@@ -740,6 +1035,26 @@ export class Hud {
 
   hideArrivalPhoto() {
     if (this.refs.arrivalPhoto) this.refs.arrivalPhoto.hidden = true;
+  }
+
+  renderTabloidPoster(photo) {
+    return renderTabloidPoster(photo);
+  }
+
+  async downloadPoster(photo) {
+    if (!photo) return;
+    try {
+      const url = await this.renderTabloidPoster(photo);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'overload-express-poster.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      this.toast('已保存街头热搜海报！');
+    } catch {
+      this.toast('热搜海报保存失败', true);
+    }
   }
 
   updateDriving(hud) {
@@ -753,6 +1068,14 @@ export class Hud {
     this.refs.grade.textContent = grade;
     this.refs.grade.className = `grade-live grade-${hud.grade ?? ''}`;
     this.refs.speed.textContent = `${Math.round(hud.speed * 3.6)} km/h`;
+
+    const hornCooldown = hud.manualHornCd ?? 0;
+    const cooling = hornCooldown > 0.05;
+    const { hornBtn, hornCd } = this.refs;
+    hornBtn.disabled = cooling;
+    hornBtn.classList.toggle('cooling', cooling);
+    const hornLabel = cooling ? `${hornCooldown.toFixed(1)}s` : (hud.discoActive ? '🕺 H' : 'H');
+    if (hornCd.textContent !== hornLabel) hornCd.textContent = hornLabel;
 
     if (hud.endless) {
       const frac = Math.min(1, t / 45);
@@ -771,21 +1094,11 @@ export class Hud {
       this.refs.tickA.style.left = `${(hud.targets.A / max) * 100}%`;
     }
 
-    const grip = hud.state === 'driving' ? hud.gripWarning : null;
-    let warn = null;
-    if (hud.state === 'driving') {
-      if (hud.warning?.kind === 'HARD_LANDING') warn = WARN_TEXT.HARD_LANDING;
-      else if (grip) {
-        const side = vehicleSideName(grip.side);
-        warn = `${side}侧外摆 · ${grip.reason === 'slip' ? '按住压低抓稳' : '松方向或按住压低'}`;
-      } else {
-        warn = WARN_TEXT[hud.warning?.kind] ?? null;
-      }
-    }
+    const warn = hud.state === 'driving' ? hud.warning?.kind ?? (hud.maxFlag > 0.35 ? 'GRIP_RISK' : null) : null;
     if (warn !== this.warningKey) {
       this.warningKey = warn;
       if (warn) {
-        this.refs.warning.textContent = warn;
+        this.refs.warning.textContent = WARN_TEXT[warn] ?? warn;
         this.refs.warning.classList.add('on');
       } else {
         this.refs.warning.classList.remove('on');
@@ -797,7 +1110,25 @@ export class Hud {
     this.refs.buffBalloon?.classList.toggle('on', hud.balloon > 0);
     this.refs.buffMagnet?.classList.toggle('on', hud.magnet > 0);
     this.refs.buffBoost?.classList.toggle('on', hud.boostPad > 0);
-    this.setSpeedLines(hud.speed > 16.5 || hud.turbo > 0 || hud.boostPad > 0 || hud.state === 'return');
+    this.refs.buffSpicy?.classList.toggle('on', (hud.spicy ?? 0) > 0);
+    this.refs.buffDisco?.classList.toggle('on', !!hud.discoActive);
+    this.setSpeedLines(
+      hud.speed > 16.5 || hud.turbo > 0 || hud.boostPad > 0 || (hud.spicy ?? 0) > 0 || hud.state === 'return',
+    );
+  }
+
+  showStuntBanner(text, tone = 'stunt') {
+    const banner = this.refs.stuntBanner;
+    clearTimeout(this._stuntBannerTimer);
+    banner.classList.remove('on');
+    banner.textContent = text;
+    banner.hidden = false;
+    void banner.offsetWidth;
+    banner.className = `stunt-banner on tone-${tone}`;
+    this._stuntBannerTimer = setTimeout(() => {
+      banner.hidden = true;
+      banner.classList.remove('on');
+    }, 1350);
   }
 
   setSpeedLines(on) {
@@ -858,6 +1189,7 @@ export class Hud {
       <div class="ticket-actions">
         <button class="btn" data-action="levels">返回选关</button>
         <button class="btn blue" data-action="retry">再跑一趟</button>
+        <button class="btn blue" data-action="copy-challenge">📋 复制战书链接</button>
         ${nextLevel ? `<button class="btn primary" data-action="next">下一关 S${nextLevel}</button>` : ''}
       </div>
       <p class="ticket-note">掉落乘客会在下一趟回到站台重新排队。合理搭配位置、姿态与朝向，冲线留影冲 SS！</p>`;
@@ -889,21 +1221,7 @@ export class Hud {
     el.className = `floater ${cls}`;
     el.textContent = text;
     this.refs.floaters.appendChild(el);
-    setTimeout(() => el.remove(), cls === 'drop' ? 1400 : 1000);
-    return el;
-  }
-
-  reportDrop(label, count, chained) {
-    const now = performance.now();
-    const previous = this.dropCue;
-    if (previous?.label === label && now - previous.time < 550) {
-      count += previous.count;
-      chained += previous.chained;
-    }
-    previous?.el.remove();
-    const chain = chained ? `（含连带 ${chained} 人）` : '';
-    const el = this.float(`${label} · 掉 ${count} 人${chain}`, 'drop');
-    this.dropCue = { label, count, chained, time: now, el };
+    setTimeout(() => el.remove(), 1000);
   }
 
   flash() {
