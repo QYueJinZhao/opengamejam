@@ -42,6 +42,10 @@ export function generateTrack({ seed = 1, length = 420, laneCount = 3, difficult
     changers: false,
     crossers: false,
     hitchhikers: false,
+    boostPads: true,
+    powerups: true,
+    vipHitchhikers: false,
+    bananaSlicks: false,
     ...features,
   };
   const rng = mulberry32(seed);
@@ -130,6 +134,12 @@ export function generateTrack({ seed = 1, length = 420, laneCount = 3, difficult
   let nextClock = 90 + rng() * 60;
   let nextHitch = 130 + rng() * 80;
   let nextRamp = 120 + rng() * 90;
+  let nextBoostPad = 72 + rng() * 48;
+  let nextPowerup = 84 + rng() * 46;
+  let nextVip = 145 + rng() * 75;
+  let nextSlip = 105 + rng() * 65;
+  const powerupDeck = ['bungee_strap', 'balloon_pack', 'super_horn', 'fare_magnet'];
+  let powerupCursor = Math.floor(rng() * powerupDeck.length);
 
   let z = startClear;
   while (z < length - endClear) {
@@ -355,6 +365,80 @@ export function generateTrack({ seed = 1, length = 420, laneCount = 3, difficult
         side,
       });
       nextHitch += 140 + rng() * 80;
+    }
+
+    if (f.boostPads && z >= nextBoostPad) {
+      const lanes = freeLanes(z, 2.6);
+      const lane = lanes.length ? pick(rng, lanes) : Math.floor(rng() * laneCount);
+      add({
+        type: 'boost_pad',
+        kind: 'obstacle',
+        lane,
+        x: laneCenterX(lane, laneCount),
+        z,
+        y: 0,
+        w: 2.3,
+        h: 0.08,
+        l: 4.8,
+        value: 1.8,
+      });
+      nextBoostPad += 85 + rng() * 55;
+    }
+
+    if (f.powerups && z >= nextPowerup) {
+      const lanes = freeLanes(z, 1.5);
+      const lane = lanes.length ? pick(rng, lanes) : Math.floor(rng() * laneCount);
+      const pType = powerupDeck[powerupCursor % powerupDeck.length];
+      powerupCursor += 1;
+      add({
+        type: pType,
+        kind: 'pickup',
+        lane,
+        x: laneCenterX(lane, laneCount),
+        z,
+        y: pType === 'balloon_pack' ? 1.15 : 0.95,
+        w: 0.85,
+        h: 0.95,
+        l: 0.85,
+        value: pType === 'fare_magnet' ? 6 : 5,
+      });
+      nextPowerup += 78 + rng() * 48;
+    }
+
+    if (f.vipHitchhikers && z >= nextVip) {
+      const side = rng() < 0.5 ? -1 : 1;
+      const lane = side < 0 ? 0 : laneCount - 1;
+      add({
+        type: 'vip_hitchhiker',
+        kind: 'pickup',
+        lane,
+        x: laneCenterX(lane, laneCount) + side * 1.22,
+        z,
+        y: 0,
+        w: 0.9,
+        h: 1.8,
+        l: 0.9,
+        value: 2,
+        side,
+      });
+      nextVip += 155 + rng() * 85;
+    }
+
+    if (f.bananaSlicks && z >= nextSlip) {
+      const lanes = freeLanes(z, 1.5);
+      const lane = lanes.length ? pick(rng, lanes) : Math.floor(rng() * laneCount);
+      add({
+        type: 'banana_slick',
+        kind: 'obstacle',
+        lane,
+        x: laneCenterX(lane, laneCount),
+        z,
+        y: 0,
+        w: 1.8,
+        h: 0.14,
+        l: 2.0,
+      });
+      nextSlip += 95 + rng() * 65;
     }
 
     z += 12 + rng() * 9 + (1 - difficulty) * 6;

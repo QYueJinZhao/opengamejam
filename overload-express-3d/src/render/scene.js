@@ -115,7 +115,10 @@ export class CameraRig {
     this.camera = camera;
     this.pos = new THREE.Vector3(2.2, 3.6, -8.4);
     this.look = new THREE.Vector3(0, 1.2, 4);
-    this.shakeAmt = 0;
+    this.trauma = 0;
+    this.shakePhase = 0;
+    this.joltY = 0;
+    this.joltVel = 0;
     this.baseFov = 60;
     this.roll = 0;
   }
@@ -124,14 +127,35 @@ export class CameraRig {
     if (pose.mode === 'station') {
       const widthExtra = Math.max(0, Math.max(pose.halfWidthLeft, pose.halfWidthRight) - 0.7);
       const heightExtra = Math.max(0, pose.height - 2.0);
+      const radius = (4.9 + widthExtra * 1.15 + (pose.vehicleLength ?? 2.2) * 0.42)
+        * (pose.stationFrameScale ?? 1);
+      const orbit = pose.stationOrbit ?? -0.68;
       return {
-        x: pose.x - 3.2 - widthExtra * 0.75,
-        y: pose.y + 2.35 + heightExtra * 0.35,
-        z: pose.z - 4.2 - widthExtra * 0.95,
-        lookX: pose.x + 0.75,
-        lookY: pose.y + 0.9 + heightExtra * 0.15,
-        lookZ: pose.z + 2.4,
-        fov: 54,
+        x: pose.x + Math.sin(orbit) * radius,
+        y: pose.y + 2.55 + heightExtra * 0.4,
+        z: pose.z - Math.cos(orbit) * radius,
+        lookX: pose.x,
+        lookY: pose.y + 0.85 + heightExtra * 0.18,
+        lookZ: pose.z + 0.1,
+        fov: 50,
+      };
+    }
+    if (pose.mode === 'photo') {
+      // 冲线高光英雄特写机位：向路中心偏置并限制在拱门内侧，避免终点立柱遮挡画面
+      const widthExtra = Math.max(0, Math.max(pose.halfWidthLeft, pose.halfWidthRight) - 0.7);
+      const heightExtra = Math.max(0, pose.height - 2.0);
+      const dist = 4.15 + widthExtra * 1.05 + (pose.vehicleLength ?? 2.2) * 0.32;
+      const sideSign = pose.x > 0.2 ? -1 : 1;
+      const maxX = Math.max(2.0, (pose.roadHalfWidth ?? 5.6) - 1.45);
+      const camX = Math.max(-maxX, Math.min(maxX, pose.x + sideSign * dist * 0.56));
+      return {
+        x: camX,
+        y: pose.y + 1.55 + heightExtra * 0.3,
+        z: pose.z + dist * 0.78,
+        lookX: pose.x,
+        lookY: pose.y + 1.0 + heightExtra * 0.2,
+        lookZ: pose.z,
+        fov: 46,
       };
     }
     const widthExtra = Math.max(pose.halfWidthLeft, pose.halfWidthRight) - 0.9;
@@ -163,27 +187,49 @@ export class CameraRig {
     this.look.x += (d.lookX - this.look.x) * lk;
     this.look.y += (d.lookY - this.look.y) * lk;
     this.look.z += (d.lookZ - this.look.z) * lk;
-    this.camera.fov += (d.fov - this.camera.fov) * k;
+    // 非对称 FOV 阻尼：提速扩视野迅速响应，减速回正更利落
+    const fovRate = d.fov > this.camera.fov ? 5.5 : 9.0;
+    const fk = 1 - Math.exp(-dt * fovRate);
+    this.camera.fov += (d.fov - this.camera.fov) * fk;
     this.camera.updateProjectionMatrix();
 
-    if (this.shakeAmt > 0.0005) {
-      this.shakeAmt *= Math.exp(-dt * 5.5);
-      const s = this.shakeAmt;
-      this.camera.position.set(
-        this.pos.x + (Math.random() - 0.5) * s,
-        this.pos.y + (Math.random() - 0.5) * s,
-        this.pos.z + (Math.random() - 0.5) * s,
-      );
+    // 落地微沉临界阻尼弹簧（Landing Jolt）
+    if (Math.abs(this.joltY) > 0.0005 || Math.abs(this.joltVel) > 0.0005) {
+      const omega = 18;
+      const e = Math.exp(-omega * dt);
+      const nextY = (this.joltY + (this.joltVel + omega * this.joltY) * dt) * e;
+      this.joltVel = (this.joltVel - omega * omega * this.joltY * dt) * e;
+      this.joltY = nextY;
     } else {
-      this.camera.position.copy(this.pos);
+      this.joltY = 0;
+      this.joltVel = 0;
+    }
+
+    // Trauma² 多频正弦镜头震动（线性衰减，无随机噪点跳变）
+    let shakeRoll = 0;
+    if (this.trauma > 0.001) {
+      this.trauma = Math.max(0, this.trauma - dt * 1.85);
+      this.shakePhase += dt * 32;
+      const s = this.trauma * this.trauma * 0.42;
+      const ox = (Math.sin(this.shakePhase * 1.13) + Math.sin(this.shakePhase * 1.71) * 0.5) * s * 0.65;
+      const oy = (Math.sin(this.shakePhase * 1.37 + 1.2) + Math.cos(this.shakePhase * 2.03) * 0.4) * s * 0.55;
+      shakeRoll = Math.sin(this.shakePhase * 1.29 + 0.6) * s * 0.08;
+      this.camera.position.set(this.pos.x + ox, this.pos.y + oy + this.joltY, this.pos.z);
+    } else {
+      this.camera.position.set(this.pos.x, this.pos.y + this.joltY, this.pos.z);
     }
     this.camera.lookAt(this.look);
     this.roll += (pose.lean * -0.03 - this.roll) * k;
-    this.camera.rotation.z += this.roll;
+    this.camera.rotation.z += this.roll + shakeRoll;
   }
 
   shake(amount) {
-    this.shakeAmt = Math.min(0.55, Math.max(this.shakeAmt, amount));
+    this.trauma = Math.min(1, Math.max(this.trauma, amount));
+  }
+
+  landingJolt(speed) {
+    const dip = Math.min(0.18, Math.max(0.04, speed * 0.018));
+    this.joltVel = Math.min(this.joltVel, -dip * 14);
   }
 
   snap(pose) {

@@ -4,6 +4,153 @@
 export const PASSENGER_MASS = 65; // kg，全场统一标准乘客
 
 /**
+ * 乘客可选姿态定义（与挂点组合后共同决定宽高包络、重心、抓握抗性与红利）
+ */
+export const POSES = {
+  sit: {
+    id: 'sit',
+    label: '坐姿',
+    short: '坐',
+    heightDelta: 0,
+    widthDelta: 0,
+    comYDelta: 0,
+    gripMult: 1.0,
+    cfMult: 1.0,
+    rearResist: 1.0,
+    verticalResist: 1.0,
+    reachBonus: 0,
+    canSupportChild: true,
+    styleBonus: 1.0,
+  },
+  prone: {
+    id: 'prone',
+    label: '趴伏',
+    short: '趴',
+    heightDelta: -0.52,
+    widthDelta: -0.12,
+    comYDelta: -0.35,
+    gripMult: 1.08,
+    cfMult: 0.62,
+    rearResist: 0.8,
+    verticalResist: 1.18,
+    reachBonus: -0.1,
+    canSupportChild: false,
+    styleBonus: 1.15,
+  },
+  cling: {
+    id: 'cling',
+    label: '抱挂',
+    short: '抱',
+    heightDelta: -0.12,
+    widthDelta: 0.06,
+    comYDelta: -0.08,
+    gripMult: 1.2,
+    cfMult: 0.86,
+    rearResist: 1.18,
+    verticalResist: 1.22,
+    reachBonus: 0.3,
+    canSupportChild: true,
+    styleBonus: 1.1,
+  },
+  stand: {
+    id: 'stand',
+    label: '站立',
+    short: '站',
+    heightDelta: 0.48,
+    widthDelta: 0,
+    comYDelta: 0.42,
+    gripMult: 0.72,
+    cfMult: 1.45,
+    rearResist: 0.65,
+    verticalResist: 0.58,
+    reachBonus: 0.18,
+    canSupportChild: false,
+    styleBonus: 1.6,
+  },
+};
+
+export const POSE_IDS = Object.keys(POSES);
+
+const HALF_PI = Math.PI / 2;
+
+export const FACINGS = [
+  { id: 'front', label: '朝前', short: '前', yaw: 0 },
+  { id: 'right', label: '朝右', short: '右', yaw: HALF_PI },
+  { id: 'back', label: '朝后', short: '后', yaw: Math.PI },
+  { id: 'left', label: '朝左', short: '左', yaw: -HALF_PI },
+];
+
+export const ALIGN_MODES = [
+  { id: 'free', label: '自由', desc: '保留当前摆位，新乘客靠近点击处' },
+  { id: 'grid', label: '网格', desc: '优先吸附到三维网格' },
+  { id: 'center', label: '中轴', desc: '尽量沿车身中线前后排布' },
+  { id: 'symmetry', label: '对称', desc: '优先让左右乘客成对镜像' },
+  { id: 'compact', label: '紧凑', desc: '向车身中心收拢，保留安全间距' },
+];
+
+export const ALIGN_MODE_IDS = ALIGN_MODES.map((a) => a.id);
+
+export function normalizeYaw(yaw) {
+  let a = ((yaw ?? 0) + Math.PI) % (Math.PI * 2);
+  if (a < 0) a += Math.PI * 2;
+  a -= Math.PI;
+  // 吸附到最近的 90 度方向
+  const steps = Math.round(a / HALF_PI);
+  const snapped = steps * HALF_PI;
+  if (Math.abs(snapped + Math.PI) < 0.01) return Math.PI;
+  return snapped;
+}
+
+export function facingInfo(yaw) {
+  const n = normalizeYaw(yaw);
+  for (const f of FACINGS) {
+    if (Math.abs(f.yaw - n) < 0.05) return f;
+  }
+  return FACINGS[0];
+}
+
+export function facingVector(yaw) {
+  return { x: Math.sin(yaw ?? 0), z: Math.cos(yaw ?? 0) };
+}
+
+/** 从挂点指向车体中心的内向单位向量（用于区分朝内抱车 vs 朝外晃脚） */
+export function slotInwardVector(slot) {
+  const [x, , z] = slot.localPos;
+  if (slot.zone === 'left') return { x: 1, z: 0 };
+  if (slot.zone === 'right') return { x: -1, z: 0 };
+  if (slot.zone === 'front') return { x: 0, z: -1 };
+  if (slot.zone === 'rear') return { x: 0, z: 1 };
+  const len = Math.hypot(x, z);
+  if (len < 0.05) return { x: 0, z: 1 };
+  return { x: -x / len, z: -z / len };
+}
+
+export function defaultPoseForSlot(slot) {
+  return slot.basePose === 'anim_sit' ? 'sit' : 'cling';
+}
+
+export function allowedPosesForSlot(slot) {
+  if (slot.zone === 'inside') return ['sit', 'prone', 'stand'];
+  if (slot.zone === 'shoulder') return ['sit', 'prone', 'stand'];
+  if (slot.zone === 'roof' || slot.zone === 'front') return ['sit', 'prone', 'cling', 'stand'];
+  return ['cling', 'sit', 'stand'];
+}
+
+export function zoneLabel(zone) {
+  return (
+    {
+      inside: '车厢安全座',
+      front: '车头位',
+      roof: '车顶位',
+      shoulder: '2层骑肩',
+      left: '左侧外挂',
+      right: '右侧外挂',
+      rear: '车尾位',
+    }[zone] ?? zone
+  );
+}
+
+/**
  * @typedef {Object} SlotDef
  * @property {string} id            与 GLB Empty 节点名一致
  * @property {1|2|3} tier           1=绿安全座 2=黄超载 3=红印度外挂
@@ -33,8 +180,6 @@ const S = (id, tier, zone, layer, basePose, localPos, opts = {}) => ({
   centrifugalFactor: opts.cf ?? 0.3,
   faceYaw: opts.faceYaw ?? 0,
 });
-
-const HALF_PI = Math.PI / 2;
 
 const ESCOOTER_SLOTS = [
   S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.78, -0.3], { height: 1.8, grip: 100, cf: 0.08 }),

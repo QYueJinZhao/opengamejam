@@ -116,18 +116,34 @@ export function collideEntity(v, env, entity) {
     }
     return null;
   }
+  if (entity.type === 'boost_pad') {
+    if (v.y <= 0.35 && Math.abs(vz - entity.z) <= entity.l / 2 + 0.6) {
+      return { kind: 'boost_pad', severity: 0 };
+    }
+    return null;
+  }
+  if (entity.type === 'banana_slick') {
+    if (v.y <= 0.25 && Math.abs(vz - entity.z) <= entity.l / 2 + 0.4) {
+      return { kind: 'slip', severity: 0.4, side: entity.x < v.x ? 1 : -1 };
+    }
+    return null;
+  }
   return null;
 }
 
-/** 拾取物判定（金币/大钞/涡轮/减秒时钟/顺风客） */
-export function collectEntity(v, env, entity) {
+/** 拾取物判定（金币/大钞/涡轮/减秒时钟/顺风客/功能道具，支持磁铁吸附加宽） */
+export function collectEntity(v, env, entity, magnetRadius = 0) {
   if (entity.active === false) return false;
-  if (!zOverlaps(v.z, v.length, entity.z, Math.max(0.8, entity.l))) return false;
-  const reach = (env.pickupReach ?? 0.9) + entity.w / 2;
+  const zPad = magnetRadius > 0 ? Math.max(1.8, magnetRadius * 0.6) : 0.8;
+  if (!zOverlaps(v.z, v.length, entity.z, Math.max(zPad, entity.l))) return false;
+  const magnetEligible =
+    magnetRadius > 0 && (entity.type === 'coin' || entity.type === 'bill' || entity.type === 'time_bonus');
+  const reach = (magnetEligible ? Math.max(env.pickupReach ?? 0.9, magnetRadius) : (env.pickupReach ?? 0.9)) + entity.w / 2;
   if (Math.abs(v.x - entity.x) > reach) return false;
+  if (magnetEligible) return true;
   const heightNeed = entity.y ?? 0.8;
   if (heightNeed > 2.1) {
-    // 高空减秒时钟：2 层骑肩直接够到，或跳起
+    // 高空减秒时钟：2 层骑肩或站立姿态直接够到，或跳起
     if (env.height < 2.2 && (v.y ?? 0) + 0.6 < heightNeed) return false;
   } else if (heightNeed > 1.25 && (v.y ?? 0) + 0.4 < heightNeed) {
     return false;

@@ -38,6 +38,7 @@ export function defaultProfile() {
     },
     lastLevel: 1,
     lastVehicle: null,
+    physicsMode: 'physics', // 'physics' | 'static'
   };
 }
 

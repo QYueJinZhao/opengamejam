@@ -195,32 +195,42 @@ test('限高横扫只扫掉超过杆下沿的第 2 层', () => {
   assert.equal(swept2.length, 0);
 });
 
-test('多趟闭环：卸客 → 0.4s 弹射回站 → 继续装下一批', () => {
+test('多趟闭环：冲线顿帧拍照冻结计时 → 卸客停留 → 0.4s 弹射回站 → 空车待摆', () => {
   const level = getLevel(1);
   const session = new GameSession({ level, vehicle: getVehicle('escooter') });
-  session.setLoadCount(1);
+  assert.equal(session.loadCount, 0, '站台初始空车，由玩家自主放置');
+  session.placeSlot('slot_t1_01');
   session.depart();
   assert.equal(session.state, STATE.DRIVING);
+  for (let i = 0; i < 30; i += 1) session.update(DT, { steer: 0, jump: false, duck: false });
+  const elapsedBeforeArrive = session.elapsed;
+  assert.ok(elapsedBeforeArrive > 0.4, '驾驶阶段推进计时');
+
   session.z = session.track.length - 0.01;
   session.update(DT, { steer: 0, jump: false, duck: false });
   assert.equal(session.state, STATE.UNLOADING);
+  assert.equal(session.unloadPhase, 'photo', '冲线先进入顿帧拍照子阶段');
+  assert.equal(session.loadCount, 1, '拍照瞬间幸存乘客仍留在车上供抓拍');
   assert.equal(session.delivered, 1);
   assert.equal(session.passengersRemaining, level.passengers - 1);
 
-  for (let i = 0; i < 120; i += 1) session.update(DT, { steer: 0, jump: false, duck: false });
-  assert.equal(session.state, STATE.STATION, '应弹射回起点继续装车');
-  assert.equal(session.loadCount, Math.min(session.capacity, session.passengersRemaining));
-  assert.ok(session.elapsed > 1.5, '总计时器持续推进');
+  const elapsedAtArrive = session.elapsed;
+  for (let i = 0; i < 140; i += 1) session.update(DT, { steer: 0, jump: false, duck: false });
+  assert.equal(session.state, STATE.STATION, '停留结束后应弹射回起点继续摆位');
+  assert.equal(session.loadCount, 0, '回站后保持空车待玩家自由安置（可一键沿用上趟）');
+  assert.ok(Math.abs(session.elapsed - elapsedAtArrive) < 1e-6, '顿帧拍照与弹射回站不扣除竞速时间');
+  assert.equal(session.applyLastLayout(), 1, '支持一键沿用上一趟摆位');
 });
 
 test('全部送达后进入结算并按计时线评级', () => {
   const level = getLevel(1);
   const session = new GameSession({ level, vehicle: getVehicle('escooter') });
+  session.loadMaxPreset();
   session.depart();
   session.z = session.track.length - 0.01;
   session.update(DT, { steer: 0, jump: false, duck: false });
   assert.equal(session.passengersRemaining, 0);
-  for (let i = 0; i < 120; i += 1) session.update(DT, { steer: 0, jump: false, duck: false });
+  for (let i = 0; i < 140; i += 1) session.update(DT, { steer: 0, jump: false, duck: false });
   assert.equal(session.state, STATE.RESULTS);
   assert.ok(session.results);
   assert.ok(['SS', 'S', 'A', 'B'].includes(session.results.grade));
@@ -230,16 +240,14 @@ test('全部送达后进入结算并按计时线评级', () => {
 test('半路掉人回站后剩余待送人数不变（不 Game Over）', () => {
   const level = getLevel(1);
   const session = new GameSession({ level, vehicle: getVehicle('escooter') });
-  const sim = session.sim;
-  while (sim.loadNext());
+  session.loadMaxPreset();
   session.depart();
   session.sim.detach('slot_t1_01', 'side', { side: 1 });
   session.update(DT, { steer: 0, jump: false, duck: false });
   session.z = session.track.length - 0.01;
   session.update(DT, { steer: 0, jump: false, duck: false });
-  for (let i = 0; i < 120; i += 1) session.update(DT, { steer: 0, jump: false, duck: false });
+  for (let i = 0; i < 140; i += 1) session.update(DT, { steer: 0, jump: false, duck: false });
   assert.equal(session.state, STATE.STATION);
-  // 掉落的 1 人连带同支撑位的 2 人一起回起点队列：5 人只送达 2 人，剩 3 人
   const survivors = level.passengers - session.dropped;
   assert.equal(session.passengersRemaining, level.passengers - survivors);
   assert.ok(session.dropped >= 1);
@@ -249,6 +257,7 @@ test('实机驾驶：满挂皮卡高速猛打方向会甩飞外侧外挂，按�
   const level = getLevel(18);
   const truck = getVehicle('truck');
   const reckless = new GameSession({ level, vehicle: truck });
+  reckless.loadMaxPreset();
   reckless.depart();
   reckless.track.entities = []; // 清空障碍，纯验离心甩飞
   for (let i = 0; i < 120; i += 1) reckless.update(DT, { steer: 0, jump: false, duck: false });
@@ -257,9 +266,363 @@ test('实机驾驶：满挂皮卡高速猛打方向会甩飞外侧外挂，按�
   assert.ok(reckless.loadCount < 18);
 
   const safe = new GameSession({ level, vehicle: truck });
+  safe.loadMaxPreset();
   safe.depart();
   safe.track.entities = [];
   for (let i = 0; i < 120; i += 1) safe.update(DT, { steer: 0, jump: false, duck: false });
   for (let i = 0; i < 120; i += 1) safe.update(DT, { steer: 1, jump: false, duck: true });
   assert.equal(safe.dropped, 0, '按住 S 压低锁定抓握时不应掉人');
+});
+
+test('姿态物理：车顶/骑肩切趴伏免按 S 过限高；切站立增高且禁止背人', () => {
+  const v = getVehicle('tuktuk');
+  const sim = new OverloadSim(v);
+  sim.loadSlot('slot_t2_roof_01', { pose: 'cling' });
+  sim.loadSlot('slot_t2_shoulder_01', { pose: 'sit' });
+  assert.ok(sim.topHeight > 2.25, '默认 2 层骑肩高于限高杆');
+
+  // 骑肩切趴伏后可不按 S 直接穿过 2.25m 限高杆
+  sim.setSlotConfig('slot_t2_shoulder_01', { pose: 'prone' });
+  assert.ok(sim.topHeight < 2.25, `趴伏后车高应低于 2.25m，实际=${sim.topHeight}`);
+  assert.equal(sim.applyHeightSweep(2.25).length, 0);
+
+  // 底层车顶切趴伏后不能背人，自动卸下上方骑肩
+  const res = sim.setSlotConfig('slot_t2_roof_01', { pose: 'prone' });
+  assert.deepEqual(res.unloadedChildren, ['slot_t2_shoulder_01']);
+  assert.equal(sim.canLoad('slot_t2_shoulder_01'), false);
+
+  // 切站立后 1 层即超过 2.25m（可够高空时钟，也怕限高杆）
+  sim.setSlotConfig('slot_t2_roof_01', { pose: 'stand' });
+  assert.ok(sim.topHeight > 2.25, `车顶站立应高于 2.25m，实际=${sim.topHeight}`);
+});
+
+test('朝向矢量物理：外挂朝外变宽增捞钱但更怕离心，朝内更窄更稳', () => {
+  const v = getVehicle('tuktuk');
+  const inwardSim = new OverloadSim(v);
+  inwardSim.loadSlot('slot_t3_left_01', { pose: 'cling', yaw: Math.PI / 2 }); // 朝右(+X)=面向车内
+  const outwardSim = new OverloadSim(v);
+  outwardSim.loadSlot('slot_t3_left_01', { pose: 'cling', yaw: -Math.PI / 2 }); // 朝左(-X)=面朝车外
+
+  assert.ok(outwardSim.sideWidths().left > inwardSim.sideWidths().left + 0.12, '朝外应增宽');
+  assert.ok(outwardSim.pickupReach() > inwardSim.pickupReach() + 0.2, '朝外捞钱臂展更大');
+
+  stepSim(inwardSim, 0.25, { latAccel: 22 });
+  stepSim(outwardSim, 0.25, { latAccel: 22 });
+  assert.ok(inwardSim.gripOf('slot_t3_left_01') > 0, '朝内仍抓牢');
+  assert.ok(
+    outwardSim.gripOf('slot_t3_left_01') < inwardSim.gripOf('slot_t3_left_01'),
+    '朝外反手抓车时离心抓握消耗更快',
+  );
+});
+
+test('左右偏心摆位产生明显静态侧倾与跑偏', () => {
+  const v = getVehicle('tuktuk');
+  const leftHeavy = new OverloadSim(v);
+  leftHeavy.loadSlot('slot_t3_left_01');
+  leftHeavy.loadSlot('slot_t3_left_02');
+  stepSim(leftHeavy, 1.2, { latAccel: 0 });
+  assert.ok(leftHeavy.roll < -0.04, `左侧重应明显左倾，roll=${leftHeavy.roll}`);
+  assert.ok(leftHeavy.lateralDrift < -0.1, `左侧重应有轻度向左跑偏，drift=${leftHeavy.lateralDrift}`);
+});
+
+test('新路上道具：绑绳护盾、气球减重高跳、神喇叭清道、加速带、VIP 顺风客', () => {
+  const level = getLevel(7);
+  const v = getVehicle('tuktuk');
+
+  // 1. 绑绳护盾抵挡侧刮掉人
+  const s1 = new GameSession({ level, vehicle: v });
+  s1.loadMaxPreset();
+  s1.depart();
+  s1.track.entities = [
+    { id: 1, type: 'bungee_strap', kind: 'pickup', lane: 1, x: 0, z: 2, y: 0.95, w: 1, h: 1, l: 1, value: 5, active: true },
+  ];
+  s1.z = 2;
+  s1.update(DT, { steer: 0, jump: false, duck: false });
+  assert.equal(s1.sim.bungeeShield, 1);
+  const dropped = s1.sim.applySideImpact('right', 2, 18);
+  assert.equal(dropped.length, 0, '绑绳护盾应完整挡住一次侧刮掉人');
+  assert.equal(s1.sim.bungeeShield, 0);
+
+  // 2. 节庆气球束减重 + 超级跳
+  const normal = new GameSession({ level, vehicle: v });
+  normal.loadMaxPreset();
+  normal.depart();
+  normal.track.entities = [];
+  normal.update(DT, { steer: 0, jump: true, duck: false });
+  const normalVy = normal.vy;
+
+  const floated = new GameSession({ level, vehicle: v });
+  floated.loadMaxPreset();
+  floated.depart();
+  floated.track.entities = [];
+  floated.balloonTimer = 5;
+  floated.update(DT, { steer: 0, jump: true, duck: false });
+  assert.ok(floated.vy > normalVy * 1.35, `气球起跳应明显更高 ${floated.vy} vs ${normalVy}`);
+
+  // 3. 神喇叭清道：推开神牛 + 震碎水果摊得金币
+  const hornRun = new GameSession({ level, vehicle: v });
+  hornRun.placeSlot('slot_t1_01');
+  hornRun.depart();
+  const cow = { id: 10, type: 'cow', kind: 'obstacle', lane: 1, x: 0.1, z: 20, w: 1.6, h: 1.5, l: 2.3, active: true };
+  const stall = { id: 11, type: 'fruit_stall', kind: 'obstacle', lane: 0, x: -4, z: 18, w: 1.5, h: 1.3, l: 1.7, active: true };
+  hornRun.track.entities = [
+    { id: 9, type: 'super_horn', kind: 'pickup', lane: 1, x: 0, z: 2, y: 0.95, w: 1, h: 1, l: 1, value: 1, active: true },
+    cow,
+    stall,
+  ];
+  hornRun.z = 2;
+  hornRun.update(DT, { steer: 0, jump: false, duck: false });
+  assert.ok(Math.abs(cow.x) > 1.5, `神喇叭应逼退神牛，cow.x=${cow.x}`);
+  assert.equal(stall.active, false, '神喇叭应震碎附近水果摊');
+  assert.ok(hornRun.coins >= 15);
+
+  // 4. VIP 顺风客：有空位时捞上车，送达顶 2 人进度
+  const vipRun = new GameSession({ level, vehicle: v });
+  vipRun.placeSlot('slot_t1_01');
+  vipRun.depart();
+  vipRun.track.entities = [
+    { id: 20, type: 'vip_hitchhiker', kind: 'pickup', lane: 1, x: 0, z: 2, y: 0, w: 1, h: 1.8, l: 1, value: 2, side: 1, active: true },
+  ];
+  vipRun.z = 2;
+  vipRun.update(DT, { steer: 0, jump: false, duck: false });
+  assert.equal(vipRun.loadCount, 2, 'VIP 应登上空闲挂点');
+  vipRun.z = vipRun.track.length - 0.01;
+  vipRun.update(DT, { steer: 0, jump: false, duck: false });
+  assert.equal(vipRun.delivered, 3, '1 普通 + 1 VIP 送达应计 3 人进度');
+});
+
+test('位置微调与挂点换位/互换：3D 偏移联动重心与车高，换位保留姿势与朝向', () => {
+  const level = getLevel(7);
+  const v = getVehicle('tuktuk');
+  const session = new GameSession({ level, vehicle: v });
+  session.placeSlot('slot_t1_01', { pose: 'stand', yaw: Math.PI });
+  const h0 = session.sim.topHeight;
+  const comX0 = session.sim.com.x;
+
+  // 精细微调位置：向右 +0.24m、抬高 +0.24m
+  session.nudgeSlotOffset('slot_t1_01', 0.24, 0.24, 0.16);
+  assert.ok(session.sim.topHeight > h0 + 0.2, '抬高位置偏移应增大有效车高');
+  assert.ok(session.sim.com.x > comX0 + 0.2, '右移位置偏移应同步右移重心');
+
+  // 归位后恢复原位
+  session.resetSlotOffset('slot_t1_01');
+  assert.ok(Math.abs(session.sim.topHeight - h0) < 1e-6);
+
+  // 移位到空挂点保留姿态与朝向
+  const mv = session.moveSlot('slot_t1_01', 'slot_t1_02');
+  assert.equal(mv.ok, true);
+  assert.equal(mv.swapped, false);
+  assert.equal(session.sim.isOccupied('slot_t1_01'), false);
+  assert.equal(session.sim.isOccupied('slot_t1_02'), true);
+  assert.equal(session.sim.getPlacement('slot_t1_02').pose, 'stand');
+  assert.equal(session.sim.getPlacement('slot_t1_02').yaw, Math.PI);
+
+  // 与另一位已放置乘客互换位置
+  session.placeSlot('slot_t1_01', { pose: 'prone', yaw: 0 });
+  const sw = session.moveSlot('slot_t1_01', 'slot_t1_02');
+  assert.equal(sw.ok, true);
+  assert.equal(sw.swapped, true);
+  assert.equal(session.sim.getPlacement('slot_t1_01').pose, 'stand');
+  assert.equal(session.sim.getPlacement('slot_t1_02').pose, 'prone');
+});
+
+test('双模式与时机门禁：站台始终关闭物理模拟，发车开车后物理模式开启、非模拟模式稳态不甩人', () => {
+  const level = getLevel(18);
+  const truck = getVehicle('truck');
+
+  // 1. 物理模拟模式：站台期间 physicsActive === false，车体完全水平静止
+  const phys = new GameSession({ level, vehicle: truck, physicsMode: 'physics' });
+  phys.placeSlot('slot_t3_left_01');
+  phys.placeSlot('slot_t3_left_02');
+  for (let i = 0; i < 60; i += 1) phys.update(DT, { steer: 0, jump: false, duck: false });
+  assert.equal(phys.sim.physicsActive, false, '站台期间不得开启物理模拟');
+  assert.equal(phys.sim.suspension, 0, '站台摆位避震保持静止不乱沉');
+  assert.equal(phys.sim.roll, 0, '站台摆位车体保持水平不偏倾');
+
+  // 发车开车瞬间才激活物理模拟
+  phys.depart();
+  phys.track.entities = [];
+  assert.equal(phys.sim.physicsActive, true, '发车开车瞬间开启物理模拟');
+  for (let i = 0; i < 90; i += 1) phys.update(DT, { steer: 0, jump: false, duck: false });
+  assert.ok(phys.sim.suspension > 0.02, '开车后避震真实下沉');
+  assert.ok(phys.sim.roll < -0.02, '开车后左侧重真实产生左倾');
+
+  // 2. 非模拟模式：开车全程保持 physicsActive === false，急弯也不甩飞
+  const staticRun = new GameSession({ level, vehicle: truck, physicsMode: 'static' });
+  staticRun.loadMaxPreset();
+  staticRun.depart();
+  staticRun.track.entities = [];
+  assert.equal(staticRun.sim.physicsActive, false, '非模拟模式开车仍关闭物理模拟');
+  for (let i = 0; i < 120; i += 1) staticRun.update(DT, { steer: 0, jump: false, duck: false });
+  for (let i = 0; i < 120; i += 1) staticRun.update(DT, { steer: 1, jump: false, duck: false });
+  assert.equal(staticRun.dropped, 0, '非模拟模式急弯不甩飞外挂');
+  assert.equal(staticRun.sim.roll, 0, '非模拟模式车身不侧倾');
+  assert.equal(staticRun.sim.suspension, 0, '非模拟模式避震不下沉');
+});
+
+test('站台增减人数保留现有乘客的身份和自定义阵型', () => {
+  const session = new GameSession({ level: getLevel(7), vehicle: getVehicle('tuktuk') });
+  const id = 'slot_t2_roof_01';
+  assert.equal(session.placeSlot(id, { pose: 'prone', yaw: Math.PI, offset: [0.12, 0, 0.1] }).ok, true);
+  const placement = session.sim.getPlacement(id);
+  const identity = session.riders.get(id);
+
+  session.setLoadCount(2);
+  assert.equal(session.loadCount, 2);
+  session.setLoadCount(1);
+
+  assert.equal(session.loadCount, 1);
+  assert.deepEqual(session.sim.getPlacement(id), placement);
+  assert.equal(session.riders.get(id), identity);
+});
+
+test('站台互换乘客沿用两个落点，并保持周围乘客的间距', () => {
+  const session = new GameSession({ level: getLevel(7), vehicle: getVehicle('tuktuk') });
+  const left = 'slot_t1_01';
+  const right = 'slot_t1_02';
+  assert.equal(session.placeSlot(left, { pose: 'stand', offset: [0, 0, -0.26] }).ok, true);
+  assert.equal(session.placeSlot(right, { pose: 'sit', offset: [0, 0, -0.26] }).ok, true);
+  assert.equal(session.placeSlot('slot_t3_left_01', { offset: [0.36, 0.07, -0.14] }).ok, true);
+  const leftPos = session.sim.slotLocalPos(left);
+  const rightPos = session.sim.slotLocalPos(right);
+
+  assert.equal(session.moveSlot(left, right).swapped, true);
+  assert.deepEqual(session.sim.slotLocalPos(left), leftPos);
+  assert.deepEqual(session.sim.slotLocalPos(right), rightPos);
+  assert.equal(session.sim.getPlacement(right).pose, 'stand');
+  assert.deepEqual(session.sim.findOverlaps(), []);
+});
+
+test('手动位置写入不能将乘客移进已占用落点', () => {
+  const session = new GameSession({ level: getLevel(7), vehicle: getVehicle('tuktuk') });
+  const id = 'slot_t1_02';
+  session.placeSlot('slot_t1_01');
+  session.placeSlot(id);
+  const before = session.sim.slotLocalPos(id);
+
+  assert.equal(session.setSlotConfig(id, { offset: [-0.56, 0, 0] }).ok, false);
+  assert.deepEqual(session.sim.slotLocalPos(id), before);
+  assert.deepEqual(session.sim.findOverlaps(), []);
+});
+
+test('支撑位与上层互换需要保留两位乘客', () => {
+  const session = new GameSession({ level: getLevel(7), vehicle: getVehicle('tuktuk') });
+  const roof = 'slot_t2_roof_01';
+  const shoulders = 'slot_t2_shoulder_01';
+  assert.equal(session.placeSlot(roof).ok, true);
+  assert.equal(session.placeSlot(shoulders, { pose: 'stand' }).ok, true);
+  const layout = session.sim.exportLayout();
+
+  assert.equal(session.moveSlot(shoulders, roof).ok, false);
+  assert.deepEqual(session.sim.exportLayout(), layout);
+});
+
+test('放置决定 3D 位置 + 5 种对齐方式严格 0 重叠（覆盖全 4 档载具满载）', () => {
+  // 1. 同一 3D 点连续落位，防重叠求解器自动弹开避免穿模
+  const s = new GameSession({ level: getLevel(7), vehicle: getVehicle('tuktuk') });
+  const r1 = s.placeAtLocalPos([0.22, 0.65, 0.25], { pose: 'sit', yaw: 0 });
+  const r2 = s.placeAtLocalPos([0.22, 0.65, 0.25], { pose: 'stand', yaw: Math.PI });
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(s.sim.findOverlaps().length, 0, '同一点连续放置绝不重叠');
+
+  // 2. 企图用微调把乘客推到另一位身上时，防重叠守卫保持 0 重叠
+  for (let i = 0; i < 6; i += 1) {
+    s.nudgeSlotOffset(r2.slot.id, -0.08, 0, 0);
+  }
+  assert.equal(s.sim.findOverlaps().length, 0, '微调不得引发人体重叠');
+
+  // 3. 四档载具满载下切换全部 5 种对齐方式，全部严格 0 重叠
+  const modes = ['grid', 'center', 'symmetry', 'compact', 'free'];
+  for (const vid of Object.keys(VEHICLES)) {
+    const v = getVehicle(vid);
+    const sim = fullSim(v);
+    assert.equal(sim.findOverlaps().length, 0, `${vid} 默认满载 0 重叠`);
+    for (const mode of modes) {
+      const res = sim.applyAlignment(mode);
+      assert.equal(res.overlaps, 0, `${vid} 在 ${mode} 对齐下应严格 0 重叠`);
+      assert.equal(sim.findOverlaps().length, 0);
+    }
+  }
+});
+
+test('手感打磨：140ms 跳跃输入缓冲、惊险钻杆奖励、擦肩连击与拍立得元信息', () => {
+  const level = getLevel(7);
+  const v = getVehicle('tuktuk');
+
+  // 1. 跳跃输入缓冲：空中落地前 ~0.08s 预按跳跃，落地瞬间立即自动起跳
+  let jumpCount = 0;
+  const jumpRun = new GameSession({
+    level,
+    vehicle: v,
+    listeners: { onJump: () => { jumpCount += 1; } },
+  });
+  jumpRun.placeSlot('slot_t1_01');
+  jumpRun.depart();
+  jumpRun.track.entities = [];
+  jumpRun.update(DT, { steer: 0, jump: true, duck: false });
+  assert.equal(jumpCount, 1, '第一次应正常起跳');
+  // 等到即将落地（y > 0 且 vy < 0 且 y < 0.25）时触发缓冲跳跃
+  let buffered = false;
+  let rejumped = false;
+  for (let i = 0; i < 120; i += 1) {
+    const wantPress = !buffered && jumpRun.vy < 0 && jumpRun.y > 0.02 && jumpRun.y < 0.25;
+    if (wantPress) buffered = true;
+    jumpRun.update(DT, { steer: 0, jump: wantPress, duck: false });
+    if (buffered && jumpCount >= 2 && jumpRun.vy > 3.0) {
+      rejumped = true;
+      break;
+    }
+  }
+  assert.equal(buffered, true, '应在空中落地前触发预按跳跃');
+  assert.equal(rejumped, true, '140ms 跳跃缓冲应在落地瞬间触发无缝二连跳');
+
+  // 2. 惊险钻杆奖励（Close Duck）：超 2.25m 阵型按住 S 过限高杆，0 掉人 + 触发 onCloseDuck + 奖 25 金币
+  let closeDuckEvents = 0;
+  const duckRun = new GameSession({
+    level,
+    vehicle: v,
+    listeners: { onCloseDuck: () => { closeDuckEvents += 1; } },
+  });
+  duckRun.placeSlot('slot_t2_roof_01', { pose: 'stand' });
+  assert.ok(duckRun.sim.topHeight > 2.25, '车顶站立高度超过 2.25m');
+  duckRun.depart();
+  duckRun.track.entities = [
+    { id: 701, type: 'height_bar', kind: 'obstacle', lane: 1, x: 0, z: 2, y: 2.25, w: 9, h: 0.4, l: 0.6, active: true },
+  ];
+  duckRun.z = 2;
+  duckRun.update(DT, { steer: 0, jump: false, duck: true });
+  assert.equal(duckRun.dropped, 0, '按住 S 钻杆不应掉人');
+  assert.equal(closeDuckEvents, 1, '应触发惊险钻杆事件');
+  assert.ok(duckRun.coins >= 25, `惊险钻杆应至少奖励 25 金币，实际=${duckRun.coins}`);
+
+  // 3. 擦肩连击（Near Miss Combo）：3.5s 窗口内连续擦肩，连击递增且单次奖励递增
+  const combos = [];
+  const nmRun = new GameSession({
+    level,
+    vehicle: v,
+    listeners: { onNearMiss: (e) => combos.push(e) },
+  });
+  nmRun.placeSlot('slot_t1_01');
+  nmRun.depart();
+  nmRun.speed = 16;
+  nmRun.track.entities = [
+    { id: 801, type: 'cow', kind: 'obstacle', lane: 2, x: 2.0, z: 6, w: 1.6, h: 1.5, l: 2.3, active: true },
+    { id: 802, type: 'cow', kind: 'obstacle', lane: 2, x: 2.0, z: 16, w: 1.6, h: 1.5, l: 2.3, active: true },
+  ];
+  for (let i = 0; i < 120; i += 1) {
+    nmRun.update(DT, { steer: 0, jump: false, duck: false });
+    if (combos.length >= 2) break;
+  }
+  assert.equal(combos.length, 2, '应记录两次连续擦肩');
+  assert.equal(combos[0].combo, 1);
+  assert.equal(combos[1].combo, 2);
+  assert.ok(combos[1].gain > combos[0].gain, '连击擦肩金币应递增');
+
+  // 4. 拍立得送达快照包含 physicsMode 与 alignMode 元信息
+  nmRun.z = nmRun.track.length - 0.01;
+  nmRun.update(DT, { steer: 0, jump: false, duck: false });
+  assert.equal(nmRun.state, STATE.UNLOADING);
+  assert.equal(nmRun.lastArrival.physicsMode, 'physics');
+  assert.equal(nmRun.lastArrival.alignMode, 'free');
 });

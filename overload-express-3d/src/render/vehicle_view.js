@@ -1,87 +1,12 @@
-// 载具表现层：程序化/GLB 双模、避震压缩、过弯侧倾、翘轮抬头、车轮滚动与 F2 挂点调试。
+// 载具表现层：纯基础图形潮玩载具、避震压缩、过弯侧倾、翘轮抬头、前轮转向与滚动、F2 挂点调试。
 import * as THREE from 'three';
 import { createVehicleModel } from './asset_loader.js';
 
 const _v = new THREE.Vector3();
 
-function paintedMaterial(material, originalColor, paint) {
-  const result = material.clone();
-  const original = new THREE.Color(originalColor);
-  const target = new THREE.Color(paint);
-  result.onBeforeCompile = (shader) => {
-    shader.uniforms.originalPaint = { value: original };
-    shader.uniforms.targetPaint = { value: target };
-    shader.fragmentShader = `uniform vec3 originalPaint; uniform vec3 targetPaint;\n` +
-      shader.fragmentShader.replace('#include <map_fragment>', `
-        #include <map_fragment>
-        vec3 rgb = diffuseColor.rgb;
-        vec3 chroma = rgb - vec3(dot(rgb, vec3(0.333333)));
-        vec3 sourceChroma = originalPaint - vec3(dot(originalPaint, vec3(0.333333)));
-        float weight = smoothstep(0.58, 0.90, dot(normalize(chroma + 1e-5), normalize(sourceChroma)));
-        weight *= smoothstep(0.025, 0.12, length(chroma));
-        float shade = max(max(rgb.r, rgb.g), rgb.b);
-        vec3 repaint = shade * targetPaint / max(max(targetPaint.r, targetPaint.g), targetPaint.b);
-        diffuseColor.rgb = mix(rgb, repaint, weight);
-      `);
-  };
-  return result;
-}
-
-function createImportedVehicle(source, def, paint) {
-  const asset = source.scene.clone(true);
-  asset.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(asset, true);
-  const size = bounds.getSize(new THREE.Vector3());
-  const center = bounds.getCenter(new THREE.Vector3());
-  const scale = new THREE.Vector3(def.baseHalfWidth * 2 / size.x, def.baseHeight / size.y, def.length / size.z);
-  const group = new THREE.Group();
-  group.name = `vehicle_${def.id}`;
-  const chassis = new THREE.Group();
-  group.add(chassis);
-  const body = asset.getObjectByName('body_chassis');
-  const toGame = new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)
-    .multiply(new THREE.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z));
-  const bodyMatrix = toGame.clone().multiply(body.matrixWorld);
-  bodyMatrix.decompose(body.position, body.quaternion, body.scale);
-  body.castShadow = true;
-  if (paint && paint.toLowerCase() !== def.color.toLowerCase()) {
-    body.material = paintedMaterial(body.material, def.color, paint);
-  }
-  chassis.add(body);
-  const slots = new Map();
-  // Models without Empty nodes use the matching gameplay attachment points.
-  for (const slot of def.slots) {
-    const marker = asset.getObjectByName(slot.id);
-    if (!marker) continue;
-    const matrix = toGame.clone().multiply(marker.matrixWorld);
-    const direction = new THREE.Vector3(0, 0, 1).transformDirection(matrix);
-    slots.set(slot.id, {
-      localPos: new THREE.Vector3().setFromMatrixPosition(matrix).toArray(),
-      faceYaw: Math.atan2(direction.x, direction.z),
-    });
-  }
-  const wheels = source.wheelNames.map((name) => {
-    const mesh = asset.getObjectByName(name);
-    const pivot = new THREE.Group();
-    const spin = new THREE.Group();
-    const matrix = toGame.clone().multiply(mesh.matrixWorld);
-    matrix.decompose(pivot.position, pivot.quaternion, pivot.scale);
-    mesh.position.set(0, 0, 0);
-    mesh.quaternion.identity();
-    mesh.scale.setScalar(1);
-    mesh.castShadow = true;
-    group.add(pivot);
-    pivot.add(spin);
-    spin.add(mesh);
-    return { pivot, spin, front: name.startsWith('wheel_f'), imported: true };
-  });
-  return { group, chassis, wheels, slots, imported: true };
-}
-
 export class VehicleView {
-  constructor(scene, assets = {}) {
+  constructor(scene) {
     this.scene = scene;
-    this.assets = assets;
     this.root = new THREE.Group();
     this.root.name = 'vehicle_root';
     scene.add(this.root);
@@ -89,6 +14,13 @@ export class VehicleView {
     this.vehicleDef = null;
     this.debugGroup = null;
     this.debugVisible = false;
+    this.stationGroup = null;
+    this.slotMarkers = [];
+    this.facingArrow = null;
+    this.placementGhost = null;
+    this.surfaceCollider = null;
+    this.clearanceGauge = null;
+    this.buffFx = null;
     this.wheelSpin = 0;
     this.time = 0;
   }
@@ -96,12 +28,12 @@ export class VehicleView {
   setVehicle(vehicleDef, colorOverride = null) {
     this.clearModel();
     this.vehicleDef = vehicleDef;
-    const source = this.assets[vehicleDef.id];
-    this.model = source ? createImportedVehicle(source, vehicleDef, colorOverride) :
-      createVehicleModel(vehicleDef.id, colorOverride);
+    this.model = createVehicleModel(vehicleDef.id, colorOverride);
     this.wheelSpin = 0;
     this.root.add(this.model.group);
     this.buildDebugSlots();
+    this.buildStationMarkers();
+    this.buildBuffFx();
   }
 
   clearModel() {
@@ -115,10 +47,335 @@ export class VehicleView {
       });
       this.model = null;
     }
-    if (this.debugGroup) {
-      this.root.remove(this.debugGroup);
-      this.debugGroup = null;
+    this.debugGroup = null;
+    this.stationGroup = null;
+    this.slotMarkers = [];
+    this.facingArrow = null;
+    this.placementGhost = null;
+    this.surfaceCollider = null;
+    this.clearanceGauge = null;
+    this.buffFx = null;
+  }
+
+  buildStationMarkers() {
+    if (!this.vehicleDef || !this.model) return;
+    this.stationGroup = new THREE.Group();
+    this.stationGroup.name = 'station_markers';
+    this.stationGroup.visible = false;
+    this.slotMarkers = [];
+    const colors = { 1: '#2ECC71', 2: '#F1C40F', 3: '#E74C3C' };
+    const ringGeo = new THREE.RingGeometry(0.14, 0.24, 16);
+    ringGeo.rotateX(-Math.PI / 2);
+    ringGeo.userData.assetShared = false;
+    const coreGeo = new THREE.SphereGeometry(0.09, 10, 8);
+    const hitGeo = new THREE.SphereGeometry(0.3, 8, 6);
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+
+    for (const slot of this.vehicleDef.slots) {
+      const anchor = this.getSlotAnchor(slot);
+      const holder = new THREE.Group();
+      holder.position.set(...anchor.localPos);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: colors[slot.tier],
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthTest: false,
+      });
+      const ring = new THREE.Mesh(ringGeo.clone(), ringMat);
+      ring.position.y = 0.05;
+      ring.renderOrder = 20;
+      holder.add(ring);
+
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: colors[slot.tier],
+        transparent: true,
+        opacity: 0.78,
+        depthTest: false,
+      });
+      const core = new THREE.Mesh(coreGeo.clone(), coreMat);
+      core.position.y = 0.22;
+      core.renderOrder = 21;
+      holder.add(core);
+
+      const hit = new THREE.Mesh(hitGeo.clone(), hitMat.clone());
+      hit.position.y = 0.42;
+      hit.userData.slotId = slot.id;
+      holder.add(hit);
+
+      this.stationGroup.add(holder);
+      this.slotMarkers.push({ slot, holder, ring, core, hit, baseColor: colors[slot.tier] });
     }
+
+    // 选中乘客朝向箭头
+    const arrow = new THREE.Group();
+    const shaft = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.04, 0.34),
+      new THREE.MeshBasicMaterial({ color: '#00F5D4', depthTest: false }),
+    );
+    shaft.position.set(0, 0.1, 0.28);
+    shaft.renderOrder = 30;
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.14, 0.24, 4),
+      new THREE.MeshBasicMaterial({ color: '#00F5D4', depthTest: false }),
+    );
+    tip.rotation.x = Math.PI / 2;
+    tip.position.set(0, 0.1, 0.52);
+    tip.renderOrder = 30;
+    arrow.add(shaft, tip);
+    arrow.visible = false;
+    this.stationGroup.add(arrow);
+    this.facingArrow = arrow;
+
+    // 悬停车身任意位置的 3D 落点预览环（放置前实时预览落位与朝向）
+    const ghost = new THREE.Group();
+    const gRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.16, 0.25, 18),
+      new THREE.MeshBasicMaterial({ color: '#FFFFFF', side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false }),
+    );
+    gRing.rotation.x = -Math.PI / 2;
+    gRing.position.y = 0.06;
+    gRing.renderOrder = 28;
+    const gTip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.11, 0.22, 4),
+      new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.9, depthTest: false }),
+    );
+    gTip.rotation.x = Math.PI / 2;
+    gTip.position.set(0, 0.1, 0.36);
+    gTip.renderOrder = 28;
+    ghost.add(gRing, gTip);
+    ghost.visible = false;
+    this.stationGroup.add(ghost);
+    this.placementGhost = ghost;
+
+    // 透明车身放置包络盒（支持在车体/车顶/侧边任意 3D 点落位放人）
+    const v = this.vehicleDef;
+    const surf = new THREE.Mesh(
+      new THREE.BoxGeometry(v.baseHalfWidth * 2 + 0.95, v.baseHeight + 0.65, v.length + 0.65),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    surf.position.set(0, (v.baseHeight + 0.65) * 0.5 + 0.12, 0);
+    this.stationGroup.add(surf);
+    this.surfaceCollider = surf;
+
+    // 站台 3D 限高警戒参考线（2.25m 晾衣绳净空可视化，切趴伏达标后即时转绿/消隐）
+    const gauge = new THREE.Mesh(
+      new THREE.BoxGeometry(v.baseHalfWidth * 2 + 1.35, 0.055, 0.055),
+      new THREE.MeshBasicMaterial({ color: '#E63946', transparent: true, opacity: 0.78, depthTest: false }),
+    );
+    gauge.position.set(0, 2.25, 0);
+    gauge.renderOrder = 26;
+    gauge.visible = false;
+    this.stationGroup.add(gauge);
+    this.clearanceGauge = gauge;
+
+    this.model.chassis.add(this.stationGroup);
+  }
+
+  setPlacementPreview(localPos, yaw = 0, visible = false) {
+    if (!this.placementGhost) return;
+    this.placementGhost.visible = !!visible && !!localPos;
+    if (this.placementGhost.visible) {
+      this.placementGhost.position.set(localPos[0], localPos[1], localPos[2]);
+      this.placementGhost.rotation.y = yaw ?? 0;
+    }
+  }
+
+  updateStationMarkers(sim, selectedSlotId, visible, time = 0, moveMode = false, hasHeightHazard = false) {
+    if (!this.stationGroup) return;
+    this.stationGroup.visible = !!visible;
+    if (!visible || !sim) return;
+    let arrowPos = null;
+    let arrowYaw = 0;
+    for (let i = 0; i < this.slotMarkers.length; i += 1) {
+      const m = this.slotMarkers[i];
+      const anchor = this.getSlotAnchor(m.slot);
+      const occupied = sim.isOccupied(m.slot.id);
+      const pl = occupied ? sim.getPlacement(m.slot.id) : null;
+      const [ox, oy, oz] = pl?.offset ?? [0, 0, 0];
+      m.holder.position.set(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz);
+      // 已放乘客的点击命中体略微放大，点身体任意部位即可轻松选中调位置/方向/姿势
+      m.hit.scale.setScalar(occupied ? 1.35 : 1);
+
+      const canLoad = !occupied && sim.canLoad(m.slot.id);
+      const selected = m.slot.id === selectedSlotId;
+      const isMoveTarget = moveMode && selectedSlotId && !selected && (occupied || canLoad);
+      const pulse = 1 + Math.sin(time * 5 + i * 0.7) * 0.12;
+      if (selected) {
+        m.ring.material.color.set(moveMode ? '#FFD23F' : '#00F5D4');
+        m.ring.material.opacity = 1;
+        m.ring.scale.setScalar(1.36);
+        m.core.visible = false;
+        arrowPos = m.holder.position;
+        arrowYaw = pl.yaw;
+      } else if (isMoveTarget) {
+        m.ring.material.color.set('#FFD23F');
+        m.ring.material.opacity = 0.96;
+        m.ring.scale.setScalar(1.18 * pulse);
+        m.core.visible = !occupied;
+        m.core.material.color.set('#FFD23F');
+        m.core.position.y = 0.22 + Math.sin(time * 6 + i) * 0.05;
+      } else if (occupied) {
+        m.ring.material.color.set(m.baseColor);
+        m.ring.material.opacity = 0.55;
+        m.ring.scale.setScalar(0.98);
+        m.core.visible = false;
+      } else if (canLoad) {
+        m.ring.material.color.set(m.baseColor);
+        m.ring.material.opacity = 0.92;
+        m.ring.scale.setScalar(pulse);
+        m.core.visible = true;
+        m.core.material.color.set(m.baseColor);
+        m.core.position.y = 0.2 + Math.sin(time * 4 + i) * 0.05;
+      } else {
+        // 需先放置支撑位
+        m.ring.material.color.set('#9BA3B4');
+        m.ring.material.opacity = 0.35;
+        m.ring.scale.setScalar(0.82);
+        m.core.visible = true;
+        m.core.material.color.set('#9BA3B4');
+        m.core.position.y = 0.16;
+      }
+    }
+    if (this.facingArrow) {
+      this.facingArrow.visible = !!arrowPos;
+      if (arrowPos) {
+        this.facingArrow.position.copy(arrowPos);
+        this.facingArrow.rotation.y = arrowYaw;
+      }
+    }
+    if (this.clearanceGauge) {
+      const showWarn = hasHeightHazard && sim.count > 0 && sim.topHeight > 2.26;
+      const showSafe = hasHeightHazard && sim.count > 0 && !showWarn && sim.topHeight > 1.95;
+      this.clearanceGauge.visible = showWarn || showSafe;
+      if (showWarn) {
+        this.clearanceGauge.material.color.set('#E63946');
+        this.clearanceGauge.material.opacity = 0.58 + Math.sin(time * 8) * 0.24;
+      } else if (showSafe) {
+        this.clearanceGauge.material.color.set('#2ECC71');
+        this.clearanceGauge.material.opacity = 0.34;
+      }
+    }
+  }
+
+  pickSlot(raycaster) {
+    if (!this.stationGroup || !this.stationGroup.visible) return null;
+    this.root.updateMatrixWorld(true);
+    const hits = raycaster.intersectObjects(
+      this.slotMarkers.map((m) => m.hit),
+      false,
+    );
+    return hits.length ? hits[0].object.userData.slotId : null;
+  }
+
+  /**
+   * 站台 3D 拾取：优先命中已放置乘客（方便点击调整），其次空挂点，最后命中车身任意 3D 表面直接落位。
+   */
+  pickStationTarget(raycaster, sim) {
+    if (!this.stationGroup || !this.stationGroup.visible || !this.model) return null;
+    this.root.updateMatrixWorld(true);
+    const occupiedHits = this.slotMarkers.filter((m) => sim?.isOccupied(m.slot.id)).map((m) => m.hit);
+    if (occupiedHits.length) {
+      const h = raycaster.intersectObjects(occupiedHits, false);
+      if (h.length) return { kind: 'occupied', slotId: h[0].object.userData.slotId };
+    }
+    const emptyHits = this.slotMarkers.filter((m) => !sim?.isOccupied(m.slot.id)).map((m) => m.hit);
+    if (emptyHits.length) {
+      const h = raycaster.intersectObjects(emptyHits, false);
+      if (h.length) {
+        const pt = this.model.chassis.worldToLocal(h[0].point.clone());
+        return { kind: 'slot', slotId: h[0].object.userData.slotId, localPos: [pt.x, pt.y, pt.z] };
+      }
+    }
+    const surfaceTargets = [];
+    const body = this.model.chassis.getObjectByName('body_chassis');
+    if (body) surfaceTargets.push(body);
+    if (this.surfaceCollider) surfaceTargets.push(this.surfaceCollider);
+    if (surfaceTargets.length) {
+      const h = raycaster.intersectObjects(surfaceTargets, true);
+      if (h.length) {
+        const pt = this.model.chassis.worldToLocal(h[0].point.clone());
+        const v = this.vehicleDef;
+        const clamped = [
+          Math.max(-(v.baseHalfWidth + 0.55), Math.min(v.baseHalfWidth + 0.55, pt.x)),
+          Math.max(0.45, Math.min(v.baseHeight + 0.9, pt.y)),
+          Math.max(-(v.length * 0.5 + 0.4), Math.min(v.length * 0.5 + 0.4, pt.z)),
+        ];
+        return { kind: 'surface', localPos: clamped };
+      }
+    }
+    return null;
+  }
+
+  buildBuffFx() {
+    if (!this.model || !this.vehicleDef) return;
+    const fx = new THREE.Group();
+    fx.name = 'vehicle_buff_fx';
+    const w = this.vehicleDef.baseHalfWidth * 2 + 0.55;
+    const len = this.vehicleDef.length + 0.35;
+    const h = this.vehicleDef.baseHeight;
+
+    // 弹力绑货绳发光环带
+    const bungee = new THREE.Mesh(
+      new THREE.TorusGeometry(Math.max(w, len) * 0.42, 0.055, 6, 22),
+      new THREE.MeshBasicMaterial({ color: '#FF7B24', transparent: true, opacity: 0.85 }),
+    );
+    bungee.rotation.x = Math.PI / 2;
+    bungee.position.y = h * 0.75;
+    bungee.visible = false;
+    fx.add(bungee);
+
+    // 节庆气球束
+    const balloons = new THREE.Group();
+    const bColors = ['#FF595E', '#FFCA3A', '#8AC926', '#1982C4', '#FF70A6'];
+    const bOffsets = [
+      [0, h + 1.45, 0],
+      [-0.36, h + 1.25, 0.22],
+      [0.36, h + 1.3, 0.18],
+      [-0.28, h + 1.2, -0.26],
+      [0.3, h + 1.18, -0.24],
+    ];
+    for (let i = 0; i < bOffsets.length; i += 1) {
+      const [bx, by, bz] = bOffsets[i];
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 9, 7),
+        new THREE.MeshLambertMaterial({ color: bColors[i], emissive: bColors[i], emissiveIntensity: 0.22 }),
+      );
+      orb.position.set(bx, by, bz);
+      balloons.add(orb);
+      const str = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, by - h * 0.7, 4),
+        new THREE.MeshBasicMaterial({ color: '#FFF7E6' }),
+      );
+      str.position.set(bx * 0.5, (by + h * 0.7) * 0.5, bz * 0.5);
+      balloons.add(str);
+    }
+    balloons.visible = false;
+    fx.add(balloons);
+
+    // 招财磁铁光环
+    const magnet = new THREE.Mesh(
+      new THREE.RingGeometry(Math.max(w, len) * 0.52, Math.max(w, len) * 0.62, 24),
+      new THREE.MeshBasicMaterial({ color: '#FF4D6D', side: THREE.DoubleSide, transparent: true, opacity: 0.7 }),
+    );
+    magnet.rotation.x = -Math.PI / 2;
+    magnet.position.y = 0.12;
+    magnet.visible = false;
+    fx.add(magnet);
+
+    // 神喇叭声波冲击环
+    const hornWave = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.08, 6, 28),
+      new THREE.MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.85 }),
+    );
+    hornWave.rotation.x = Math.PI / 2;
+    hornWave.position.y = 0.8;
+    hornWave.visible = false;
+    fx.add(hornWave);
+
+    this.model.chassis.add(fx);
+    this.buffFx = { group: fx, bungee, balloons, magnet, hornWave };
   }
 
   buildDebugSlots() {
@@ -166,15 +423,36 @@ export class VehicleView {
     const spinDelta = ((pose.speed ?? 0) / 0.32) * dt;
     this.wheelSpin += spinDelta;
     for (const w of this.model.wheels) {
-      if (w.imported) {
-        w.spin.rotation.x = this.wheelSpin;
-        if (w.front) w.pivot.rotation.y = (pose.steer ?? 0) * 0.22;
-      } else {
-        w.spin.rotation.y = this.wheelSpin;
-      }
+      w.spin.rotation.x = this.wheelSpin;
+      if (w.front) w.pivot.rotation.y = (pose.steer ?? 0) * 0.24;
     }
     if (this.model.headlightMesh) {
       this.model.headlightMesh.material.emissiveIntensity = pose.turbo ? 1.4 : 0.6;
+    }
+    if (this.buffFx) {
+      const fx = this.buffFx;
+      fx.bungee.visible = !!pose.bungee;
+      if (fx.bungee.visible) {
+        const s = 1 + Math.sin(this.time * 10) * 0.04;
+        fx.bungee.scale.set(s, s, 1);
+      }
+      fx.balloons.visible = !!pose.balloon;
+      if (fx.balloons.visible) {
+        fx.balloons.position.y = Math.sin(this.time * 5.5) * 0.1;
+        fx.balloons.rotation.z = -(pose.roll ?? 0) * 0.7;
+      }
+      fx.magnet.visible = !!pose.magnet;
+      if (fx.magnet.visible) {
+        const s = 1 + Math.sin(this.time * 8) * 0.12;
+        fx.magnet.scale.setScalar(s);
+      }
+      const hw = pose.hornWave ?? 0;
+      fx.hornWave.visible = hw > 0.001;
+      if (fx.hornWave.visible) {
+        const radius = 1.2 + hw * 14;
+        fx.hornWave.scale.setScalar(radius);
+        fx.hornWave.material.opacity = Math.max(0, (1 - hw) * 0.9);
+      }
     }
     this.root.updateMatrixWorld(true);
   }

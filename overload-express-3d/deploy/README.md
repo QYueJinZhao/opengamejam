@@ -15,6 +15,6 @@ pwsh -NoProfile -File deploy/deploy.ps1 -SshKeyPath $env:OE3D_SSH_KEY
 
 正式发布基于已提交的文件。激活后，服务器通过回环地址校验每个文件，发布机再通过公开 URL 比对 SHA-256。验收失败会恢复上次发布。首次发布失败会移除本项目新增的路由。公开的 `release.json` 记录当前部署对应的 Git 提交。
 
-首次启用裸 IP HTTPS 时，为正式发布命令加上 `-EnableIpHttps`。脚本先用 Certbot 的 ACME 测试环境验证 HTTP-01，再申请 Let's Encrypt 短期 IP 证书。证书状态位于游戏发布目录之外的 `tls/` 子目录。游戏使用专用 443 配置和续期定时器，启用时核对现有域名站点的证书指纹。正常发布通过 HTTPS 校验文件，并用默认设置的 Chrome、Edge（以本机安装为准）打开原 HTTP 链接，验证目标提交、载具加载和首关发车。
+首次启用裸 IP HTTPS 时，为正式发布命令加上 `-EnableIpHttps`。脚本先用 Certbot 的 ACME 测试环境验证 HTTP-01，再申请 Let's Encrypt 短期 IP 证书。证书状态位于游戏发布目录之外的 `tls/` 子目录。游戏使用专用 443 配置和续期定时器，启用时核对现有域名站点的证书指纹。正常发布通过 HTTPS 校验文件，并用默认设置的 Chrome、Edge（以本机安装为准）打开原 HTTP 链接，验证目标提交、首关装车交互和发车后的阵型。
 
 服务器上的 `overload-express-3d-tls-renew.timer` 每六小时检查续期。可用 `systemctl list-timers overload-express-3d-tls-renew.timer` 查看下次执行时间，用 `journalctl -u overload-express-3d-tls-renew.service` 查看检查结果。

@@ -1,16 +1,14 @@
-// 轻量几何粒子对象池：车尾尘土、水果炸裂、金币火花、擦肩金弧、涡轮喷焰、甩飞挂件。
+// 轻量几何粒子对象池：车尾尘土、水果炸裂、金币火花、擦肩金弧、涡轮喷焰、彩带礼花、甩飞基础图形挂件。
 import * as THREE from 'three';
-import { PALETTE, mat } from './asset_loader.js';
-import { accessoryModel } from './model_assets.js';
+import { PALETTE, accessoryGeometries, vertexColorMat } from './asset_loader.js';
 
 const MAX_PARTICLES = 180;
 
 export class Effects {
-  constructor(scene, assets = {}) {
+  constructor(scene) {
     this.scene = scene;
-    this.models = Object.fromEntries(
-      ['helmet', 'strawhat', 'cap', 'backpack', 'briefcase'].map((type) => [type, accessoryModel(assets, type)]),
-    );
+    this.accessoryGeos = accessoryGeometries();
+    this.accessoryMat = vertexColorMat();
     const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
     const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.mesh = new THREE.InstancedMesh(geo, material, MAX_PARTICLES);
@@ -126,29 +124,46 @@ export class Effects {
     }
   }
 
-  makeAccessory(type) {
-    const asset = this.models[type];
-    if (asset) {
-      const group = new THREE.Group();
-      const mesh = new THREE.Mesh(asset.geometry, asset.material);
-      mesh.matrix.copy(asset.fit);
-      mesh.matrixAutoUpdate = false;
-      group.add(mesh);
-      return group;
+  /** 站台落位/调姿的轻快尘星反馈 */
+  placePop(x, y, z) {
+    const colors = ['#FFF7E6', '#FFD23F', '#00F5D4'];
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i / 5) * Math.PI * 2 + Math.random() * 0.4;
+      this.spawn(x, y + 0.2, z, {
+        vx: Math.cos(a) * 1.4,
+        vy: 1.2 + Math.random() * 0.9,
+        vz: Math.sin(a) * 1.4,
+        life: 0.28 + Math.random() * 0.14,
+        size: 0.42,
+        color: colors[i % colors.length],
+        gravity: 5,
+        drag: 2.5,
+      });
     }
-    const geo =
-      type === 'backpack'
-        ? new THREE.BoxGeometry(0.28, 0.36, 0.16)
-        : type === 'briefcase'
-          ? new THREE.BoxGeometry(0.32, 0.24, 0.1)
-          : type === 'strawhat'
-            ? new THREE.CylinderGeometry(0.3, 0.3, 0.05, 10)
-            : type === 'cap'
-              ? new THREE.SphereGeometry(0.17, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2)
-              : new THREE.SphereGeometry(0.18, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-    const color =
-      type === 'backpack' ? '#F4A261' : type === 'briefcase' ? '#8B5E34' : type === 'strawhat' ? '#E8C46A' : type === 'cap' ? '#E63946' : '#FFD23F';
-    return new THREE.Mesh(geo, mat(color));
+  }
+
+  /** 冲线高光时刻满屏彩带礼花 */
+  confetti(x, y, z) {
+    const palette = ['#FF595E', '#FFCA3A', '#8AC926', '#1982C4', '#FF70A6', '#00F5D4'];
+    for (let i = 0; i < 26; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 1.8 + Math.random() * 4.2;
+      this.spawn(x + (Math.random() - 0.5) * 1.2, y + 1.2 + Math.random() * 0.8, z + (Math.random() - 0.5) * 1.2, {
+        vx: Math.cos(a) * spd,
+        vy: 3.4 + Math.random() * 4.4,
+        vz: Math.sin(a) * spd,
+        life: 0.95 + Math.random() * 0.55,
+        size: 0.55 + Math.random() * 0.45,
+        color: palette[i % palette.length],
+        gravity: 4.2,
+        drag: 1.5,
+      });
+    }
+  }
+
+  makeAccessory(type) {
+    const geo = this.accessoryGeos[type] ?? this.accessoryGeos.helmet;
+    return new THREE.Mesh(geo, this.accessoryMat);
   }
 
   /** 甩飞挂件（帽子/背包/公文包） */
@@ -166,8 +181,6 @@ export class Effects {
     if (this.accessories.length > 8) {
       const old = this.accessories.shift();
       this.scene.remove(old.mesh);
-      old.mesh.geometry.dispose();
-      if (old.mesh.material && !old.mesh.material.__shared) old.mesh.material.dispose();
     }
   }
 
@@ -228,7 +241,6 @@ export class Effects {
       }
       if (a.life <= 0) {
         this.scene.remove(a.mesh);
-        a.mesh.geometry?.dispose();
         this.accessories.splice(i, 1);
       }
     }
@@ -239,7 +251,6 @@ export class Effects {
     this.mesh.count = 0;
     for (const a of this.accessories) {
       this.scene.remove(a.mesh);
-      a.mesh.geometry?.dispose();
     }
     this.accessories.length = 0;
   }
@@ -249,5 +260,6 @@ export class Effects {
     this.scene.remove(this.mesh);
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+    for (const g of Object.values(this.accessoryGeos)) g?.dispose?.();
   }
 }

@@ -12,6 +12,7 @@ export class Input {
     this.swipeDuck = false;
     this.jumpPulseUntil = 0;
     this.pointers = new Map();
+    this.stationMode = false;
     this.onSpecial = {};
     this._onKeyDown = (e) => {
       if (e.repeat) {
@@ -24,7 +25,16 @@ export class Input {
       else if (e.code === 'KeyM') this.onSpecial.mute?.();
       else if (e.code === 'F2') this.onSpecial.debug?.();
       else if (e.code === 'KeyH') this.onSpecial.horn?.();
-      else if (e.code === 'KeyR') this.onSpecial.retry?.();
+      else if (e.code === 'KeyE') this.onSpecial.cyclePose?.();
+      else if (e.code === 'KeyR') this.onSpecial.rotateOrRetry?.();
+      else if (e.code === 'KeyF') this.onSpecial.toggleMoveMode?.();
+      else if (this.stationMode && (e.code === 'KeyA' || e.code === 'ArrowLeft')) this.onSpecial.nudge?.(-0.08, 0, 0);
+      else if (this.stationMode && (e.code === 'KeyD' || e.code === 'ArrowRight')) this.onSpecial.nudge?.(0.08, 0, 0);
+      else if (this.stationMode && e.code === 'KeyW') this.onSpecial.nudge?.(0, 0, 0.08);
+      else if (this.stationMode && e.code === 'KeyS') this.onSpecial.nudge?.(0, 0, -0.08);
+      else if (this.stationMode && e.code === 'KeyQ') this.onSpecial.nudge?.(0, 0.06, 0);
+      else if (this.stationMode && e.code === 'KeyZ') this.onSpecial.nudge?.(0, -0.06, 0);
+      else if (e.code === 'Backspace' || e.code === 'Delete') this.onSpecial.removeSelected?.();
       else if (e.code === 'Space' || e.code === 'Enter') this.onSpecial.confirm?.();
       else if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'ArrowUp') this.onSpecial.loadDelta?.(1);
       else if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'ArrowDown') this.onSpecial.loadDelta?.(-1);
@@ -38,6 +48,7 @@ export class Input {
     this._onPointerDown = (e) => {
       if (e.target !== this.canvas) return;
       this.onSpecial.gesture?.();
+      if (this.stationMode) return;
       this.canvas.setPointerCapture?.(e.pointerId);
       this.pointers.set(e.pointerId, {
         x0: e.clientX,

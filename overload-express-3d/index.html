@@ -5,10 +5,85 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#ffd39b" />
     <title>满载狂飙 3D · Overload Express 3D</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f1c40f'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' font-family='sans-serif' font-weight='bold' fill='%232b2d42'%3E%E6%BB%A1%3C/text%3E%3C/svg%3E" />
+    <style>
+      /* 首帧零请求内联启动画布：HTML 解析瞬间立刻出图，彻底消除黑屏等待 */
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: linear-gradient(180deg, #4fa8e8 0%, #9cd1ef 36%, #ffd39b 74%, #d9be94 100%);
+        color: #2b2d42;
+        font-family: 'Trebuchet MS', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        transition: opacity 0.28s ease, visibility 0.28s ease;
+      }
+      #boot-splash.done {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .boot-logo {
+        font-size: clamp(42px, 8.5vw, 96px);
+        line-height: 0.96;
+        font-weight: 900;
+        color: #f1c40f;
+        text-align: center;
+        transform: rotate(-2deg);
+        text-shadow: 4px 4px 0 #2b2d42, -3px -3px 0 #2b2d42, 3px -3px 0 #2b2d42, -3px 3px 0 #2b2d42, 0 12px 24px rgba(0,0,0,.25);
+      }
+      .boot-logo span { color: #e63946; }
+      .boot-card {
+        width: min(320px, 82vw);
+        background: rgba(255, 247, 230, 0.94);
+        border: 3.5px solid #2b2d42;
+        border-radius: 16px;
+        padding: 12px 16px;
+        box-shadow: 0 6px 0 rgba(43, 45, 66, 0.85);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .boot-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        font-weight: 900;
+      }
+      .boot-bar {
+        height: 12px;
+        border-radius: 999px;
+        border: 2.5px solid #2b2d42;
+        background: #e9dfc9;
+        overflow: hidden;
+      }
+      .boot-fill {
+        height: 100%;
+        width: 100%;
+        background: linear-gradient(90deg, #2ecc71, #f1c40f);
+        transform-origin: left center;
+        transform: scaleX(0.08);
+        transition: transform 0.14s linear;
+        will-change: transform;
+      }
+    </style>
     <link rel="stylesheet" href="/src/ui/styles.css" />
   </head>
   <body>
+    <div id="boot-splash" aria-live="polite">
+      <div class="boot-logo">满载<span>狂飙</span><br>3D</div>
+      <div class="boot-card">
+        <div class="boot-row">
+          <span id="boot-label">正在发动首班车…</span>
+          <span id="boot-pct">8%</span>
+        </div>
+        <div class="boot-bar"><div class="boot-fill" id="boot-fill"></div></div>
+      </div>
+    </div>
     <div id="app">
       <canvas id="game-canvas"></canvas>
       <div id="vignette"></div>

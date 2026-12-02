@@ -224,4 +224,71 @@ export class SoundManager {
     this.horn();
     this._tone(220, now + 0.3, 0.35, { type: 'sawtooth', gain: 0.05, slideTo: 330 });
   }
+
+  shutter() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._noiseBurst(0.06, { freq: 3200, gain: 0.14, type: 'highpass' });
+    this._tone(1600, now, 0.04, { type: 'square', gain: 0.045, slideTo: 420 });
+    this._tone(980, now + 0.055, 0.07, { type: 'triangle', gain: 0.05, slideTo: 1480 });
+  }
+
+  bungeeSnap() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(280, now, 0.22, { type: 'triangle', gain: 0.11, slideTo: 720 });
+    this._tone(520, now + 0.08, 0.18, { type: 'sine', gain: 0.07, slideTo: 180 });
+  }
+
+  balloon() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(440, now, 0.14, { type: 'sine', gain: 0.06, slideTo: 880 });
+    this._tone(660, now + 0.08, 0.18, { type: 'triangle', gain: 0.05, slideTo: 1180 });
+  }
+
+  superHorn() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.horn();
+    this._tone(220, now, 0.45, { type: 'sawtooth', gain: 0.08, slideTo: 180 });
+    this._tone(330, now, 0.45, { type: 'square', gain: 0.06, slideTo: 290 });
+  }
+
+  magnet() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(520, now, 0.2, { type: 'sine', gain: 0.05, slideTo: 1040 });
+    this._tone(780, now + 0.1, 0.22, { type: 'triangle', gain: 0.05, slideTo: 1320 });
+  }
+
+  slip() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(920, now, 0.24, { type: 'sine', gain: 0.06, slideTo: 320 });
+    this._tone(320, now + 0.22, 0.18, { type: 'sine', gain: 0.05, slideTo: 760 });
+  }
+
+  poseClick() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(680, now, 0.05, { type: 'triangle', gain: 0.045, slideTo: 960 });
+  }
+
+  nearMissChime(combo = 1) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const step = Math.min(5, Math.max(1, combo)) - 1;
+    const root = 660 * Math.pow(1.122, step);
+    this._tone(root, now, 0.08, { type: 'triangle', gain: 0.055, slideTo: root * 1.25 });
+    this._tone(root * 1.5, now + 0.05, 0.11, { type: 'sine', gain: 0.045 });
+  }
+
+  closeDuckChime() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._tone(587, now, 0.08, { type: 'triangle', gain: 0.06 });
+    this._tone(880, now + 0.06, 0.1, { type: 'triangle', gain: 0.06 });
+    this._tone(1174, now + 0.12, 0.14, { type: 'sine', gain: 0.055 });
+  }
 }

@@ -6,11 +6,11 @@ import { statSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import { editBoardingRoom, openBoardingRoom } from './boarding_room_flow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const QA_DIR = resolve(process.env.OE3D_QA_DIR || join(ROOT, 'tests'));
 mkdirSync(QA_DIR, { recursive: true });
-const BASE = process.env.OE3D_BASE || '/';
 
 async function findLocalPort() {
   const probe = createServer();
@@ -77,18 +77,25 @@ let server;
 let browser;
 try {
   const dist = distSize();
-  check('bundle < 2MB', dist.totalKB < 2048, `${dist.totalKB} KB (${dist.files.map((f) => f.file).join(', ')})`);
+  const hasGlbOrWasm = dist.files.some((f) => /\.(glb|gltf|wasm)$/i.test(f.file));
+  check(
+    'bundle < 1MB with zero GLB/WASM assets',
+    dist.totalKB < 1024 && !hasGlbOrWasm,
+    `${dist.totalKB} KB (${dist.files.map((f) => f.file).join(', ')})`,
+  );
   const port = await findLocalPort();
-  const previewUrl = `http://127.0.0.1:${port}${BASE}`;
+  const base = process.env.OE3D_BASE || '/';
+  const previewUrl = `http://127.0.0.1:${port}${base}`;
 
-  const previewArgs = [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--base', BASE];
+  const previewArgs = [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview',
+    '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--base', base];
   server = spawn(
     process.execPath,
     previewArgs,
     { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] },
   );
   let previewOutput = '';
-  server.stdout.on('data', (data) => { previewOutput += data.toString(); });
+  server.stdout.on('data', (data) => { previewOutput += data.toString().replace(/\x1b\[[0-9;]*m/g, ''); });
   console.log(`Project Vite preview pid=${server.pid} url=${previewUrl}`);
   const up = await waitFor(() => previewOutput.includes(previewUrl) && server.exitCode === null, 10000);
   if (!up) throw new Error('vite preview did not start');
@@ -108,6 +115,10 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 720, deviceScaleFactor: 1 });
   const errors = [];
+  const binaryAssetRequests = [];
+  page.on('request', (req) => {
+    if (/\.(glb|gltf|wasm)(\?|$)/i.test(req.url())) binaryAssetRequests.push(req.url());
+  });
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const loc = msg.location?.();
@@ -117,60 +128,144 @@ try {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
 
   const bootStart = Date.now();
-  await page.goto(previewUrl, { waitUntil: 'networkidle0', timeout: 30000 });
+  await page.goto(previewUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
   const ready = await waitFor(() => page.evaluate(() => !!window.__GAME_READY__), 15000);
   const bootMs = Date.now() - bootStart;
   check('game boots (__GAME_READY__)', ready);
-  check('cold boot < 2.5s', ready && bootMs < 2500, `${bootMs} ms`);
+  check('instant pure-primitive cold boot < 2.0s with 0 GLB/WASM fetches', ready && bootMs < 2000 && binaryAssetRequests.length === 0, `${bootMs} ms, binaryReqs=${binaryAssetRequests.length}`);
   await page.screenshot({ path: join(QA_DIR, 'smoke_title.png') });
 
   const titleVisible = await page.$eval('#screen-title', (el) => !el.hidden);
   check('title screen visible', titleVisible);
   const creditsUrl = await page.$eval('#screen-title a[href$="asset-credits.html"]', (link) => link.href);
-  const credits = await fetch(creditsUrl);
-  const creditsText = await credits.text();
+  const expectedCreditsUrl = new URL('asset-credits.html', previewUrl);
+  const credits = await fetch(expectedCreditsUrl);
   check('asset credits available under the game route',
-    creditsUrl === new URL('asset-credits.html', previewUrl).href && credits.ok &&
-    creditsText.includes('Meshy') && creditsText.includes('Tripo Studio'));
-  const models = await page.evaluate(() => {
+    creditsUrl === expectedCreditsUrl.href && credits.ok && (await credits.text()).includes('Three.js'));
+  const bootStats = await page.evaluate(() => {
     const app = window.__OE3D__.app;
+    const stats = window.__OE3D__.loadingStats();
+    const splash = document.getElementById('boot-splash');
     const triangles = (geometry) => (geometry.index?.count ?? geometry.attributes.position.count) / 3;
-    const vehicles = Object.fromEntries(Object.entries(app.vehicleView.assets).map(([id, asset]) => {
-      let faces = 0;
-      asset.scene.traverse((node) => { if (node.isMesh) faces += triangles(node.geometry); });
-      return [id, { wheels: asset.wheelNames.length, faces }];
-    }));
+    let vehFaces = 0;
+    const body = app.vehicleView.model.chassis.getObjectByName('body_chassis');
+    if (body?.isMesh) vehFaces += triangles(body.geometry);
+    for (const w of app.vehicleView.model.wheels) {
+      w.spin.traverse((node) => { if (node.isMesh) vehFaces += triangles(node.geometry); });
+    }
     return {
-      vehicles,
-      street: Object.keys(app.street.assets),
-      track: Object.keys(app.trackView.assets),
-      commuter: app.crowd.commuters ? triangles(app.crowd.commuters.mesh.geometry) : 0,
-      cow: app.trackView.assets.npc_sacred_cow ? triangles(app.trackView.assets.npc_sacred_cow.geometry) : 0,
-      accessoryCount: Object.keys(app.crowd.accessoryModels).length,
+      splashDone: !splash || splash.classList.contains('done'),
+      mode: stats.mode,
+      glbCount: stats.glbCount,
+      dracoUsed: stats.dracoUsed,
+      wheels: app.vehicleView.model.wheels.length,
+      vehFaces,
+      hasBodyChassis: !!body,
     };
   });
-  check('all four vehicle GLBs and independent wheels loaded',
-    Object.keys(models.vehicles).length === 4 &&
-    Object.entries({ escooter: 2, moto: 2, tuktuk: 3, truck: 4 }).every(([id, wheels]) =>
-      models.vehicles[id]?.wheels === wheels && models.vehicles[id]?.faces <= 2500),
-    JSON.stringify(models.vehicles),
-  );
-  check('street, props, and commuter GLBs loaded',
-    models.street.length === 11 && models.track.includes('traffic_sedan') &&
-    models.track.includes('traffic_bus') && models.track.includes('item_fare_bill') &&
-    models.track.includes('item_turbo_can') && models.track.includes('item_time_bonus') &&
-    models.accessoryCount === 5 && models.commuter > 0 && models.commuter <= 1800 &&
-    models.cow > 0 && models.cow <= 1200,
-    JSON.stringify({ street: models.street.length, commuter: models.commuter, cow: models.cow, track: models.track }),
+  check(
+    'pure procedural boot renders merged geometric vehicle without GLB/Draco',
+    bootStats.splashDone &&
+      bootStats.mode === 'procedural-primitives' &&
+      bootStats.glbCount === 0 &&
+      bootStats.dracoUsed === false &&
+      bootStats.hasBodyChassis &&
+      bootStats.wheels === 2 &&
+      bootStats.vehFaces > 100 &&
+      bootStats.vehFaces <= 2500,
+    JSON.stringify(bootStats),
   );
 
-  await page.evaluate(() => window.__OE3D__.startLevel(1, 'escooter'));
+  await openBoardingRoom(page);
+  await editBoardingRoom(page, {
+    capture: () => page.screenshot({ path: join(QA_DIR, 'boarding_desktop.png') }),
+  });
+  check('desktop boarding room: canvas placement, position, four poses, five formations', true);
+  await page.click('#screen-station [data-action="load-clear"]');
   const station = await waitFor(
     () => page.evaluate(() => window.__OE3D__.state().session?.state === 'station'),
-    5000,
+    6000,
+  );
+  const stage1Assets = await page.evaluate(() => {
+    const app = window.__OE3D__.app;
+    return {
+      headCount: app.crowd.m.head.count,
+      faceCount: app.crowd.m.face.count,
+      handCount: app.crowd.m.hand.count,
+      prefabs: Object.keys(app.trackView.prefabs).length,
+    };
+  });
+  check(
+    'stage 1 renders articulated geometric commuters & track prefabs instantaneously',
+    stage1Assets.headCount >= 5 &&
+      stage1Assets.faceCount >= 5 &&
+      stage1Assets.handCount >= 10 &&
+      stage1Assets.prefabs === 8,
+    JSON.stringify(stage1Assets),
   );
   const stationVisible = await page.$eval('#screen-station', (el) => !el.hidden);
-  check('level 1 station + load panel', station && stationVisible);
+  const manualPlacement = await page.evaluate(() => {
+    const s = window.__OE3D__.app.session;
+    const emptyLoad = window.__OE3D__.state().session?.load;
+    const stationPhysicsOff = s.sim.physicsActive === false;
+    // 用放置预设笔刷决定新放人的姿势与朝向
+    window.__OE3D__.setBrush({ pose: 'stand', yaw: Math.PI });
+    const ok1 = window.__OE3D__.placeSlot('slot_t1_01');
+    const brushPlacement = { ...s.sim.getPlacement('slot_t1_01') };
+    // 点击已放乘客微调位置、姿态、朝向，再换位到另一个挂点
+    window.__OE3D__.selectSlot('slot_t1_01');
+    const nudged = window.__OE3D__.nudgeSelected(0.16, 0.12, 0.08);
+    const offsetAfterNudge = [...s.sim.getPlacement('slot_t1_01').offset];
+    const poseChanged = window.__OE3D__.cyclePose();
+    const yawRotated = window.__OE3D__.rotateYaw();
+    window.__OE3D__.setBrush({ pose: 'auto', yaw: 'auto' });
+    const ok2 = window.__OE3D__.placeSlot('slot_t2_front_01');
+    const swapped = window.__OE3D__.moveSelectedTo('slot_t1_01');
+    // 在车身相同 3D 表面点再放 1 人，再依次切换对齐方式，验证严格 0 重叠
+    const surfacePlaced = window.__OE3D__.placeAtLocalPos([0.18, 0.8, 0.45]);
+    const alignOverlaps = ['grid', 'center', 'symmetry', 'compact', 'free'].map((m) => {
+      window.__OE3D__.setAlignMode(m);
+      return s.sim.findOverlaps().length;
+    });
+    const stillStaticInStation = s.sim.physicsActive === false && s.sim.roll === 0 && s.sim.suspension === 0;
+    return {
+      emptyLoad,
+      stationPhysicsOff,
+      ok1,
+      brushPlacement,
+      nudged,
+      offsetAfterNudge,
+      poseChanged,
+      yawRotated,
+      ok2,
+      swapped,
+      surfacePlaced,
+      alignOverlaps,
+      stillStaticInStation,
+      load: window.__OE3D__.state().session?.load,
+    };
+  });
+  check(
+    'station supports brush pose/yaw, surface placement, 5 non-overlapping alignments, and keeps physics off until driving',
+    station &&
+      stationVisible &&
+      manualPlacement.emptyLoad === 0 &&
+      manualPlacement.stationPhysicsOff &&
+      manualPlacement.ok1 &&
+      manualPlacement.brushPlacement.pose === 'stand' &&
+      Math.abs(manualPlacement.brushPlacement.yaw - Math.PI) < 0.05 &&
+      manualPlacement.nudged &&
+      manualPlacement.offsetAfterNudge[0] > 0.1 &&
+      manualPlacement.poseChanged &&
+      manualPlacement.yawRotated &&
+      manualPlacement.ok2 &&
+      manualPlacement.swapped &&
+      manualPlacement.surfacePlaced &&
+      manualPlacement.alignOverlaps.every((n) => n === 0) &&
+      manualPlacement.stillStaticInStation &&
+      manualPlacement.load === 3,
+    JSON.stringify(manualPlacement),
+  );
   await new Promise((r) => setTimeout(r, 250));
   await page.screenshot({ path: join(QA_DIR, 'smoke_station.png') });
 
@@ -179,11 +274,14 @@ try {
     window.__OE3D__.depart();
   });
   await new Promise((r) => setTimeout(r, 900));
-  const driving = await page.evaluate(() => window.__OE3D__.state());
+  const driving = await page.evaluate(() => ({
+    ...window.__OE3D__.state(),
+    physicsActive: window.__OE3D__.app.session?.sim.physicsActive,
+  }));
   check(
-    'depart & driving',
-    driving.session?.state === 'driving' && driving.session.z > 1 && driving.session.speed > 3,
-    `state=${driving.session?.state} z=${driving.session?.z?.toFixed(1)} speed=${driving.session?.speed?.toFixed(1)} load=${driving.session?.load}`,
+    'depart engages physics & driving',
+    driving.session?.state === 'driving' && driving.session.z > 1 && driving.session.speed > 3 && driving.physicsActive === true,
+    `state=${driving.session?.state} z=${driving.session?.z?.toFixed(1)} speed=${driving.session?.speed?.toFixed(1)} load=${driving.session?.load} physicsActive=${driving.physicsActive}`,
   );
 
   const info = await page.evaluate(() => window.__OE3D__.info());
@@ -227,9 +325,19 @@ try {
 
   const coinsBefore = await page.evaluate(() => window.__OE3D__.state().profile.coins);
   await page.evaluate(() => window.__OE3D__.arriveNow());
-  await new Promise((r) => setTimeout(r, 500));
-  const unloading = await page.evaluate(() => window.__OE3D__.state().session?.state);
-  check('arrival begins unloading', unloading === 'unloading', `state=${unloading}`);
+  await new Promise((r) => setTimeout(r, 420));
+  const unloading = await page.evaluate(() => ({
+    state: window.__OE3D__.state().session?.state,
+    photos: window.__OE3D__.photos().length,
+    photoOk: window.__OE3D__.photos()[0]?.dataUrl?.startsWith('data:image/jpeg') ?? false,
+    photoVisible: !document.querySelector('#arrival-photo')?.hidden,
+  }));
+  await page.screenshot({ path: join(QA_DIR, 'smoke_photo.png') });
+  check(
+    'arrival triggers freeze-frame Polaroid snapshot',
+    unloading.state === 'unloading' && unloading.photos >= 1 && unloading.photoOk && unloading.photoVisible,
+    JSON.stringify(unloading),
+  );
 
   const finished = await waitFor(
     () => page.evaluate(() => window.__OE3D__.state().mode === 'results'),
@@ -278,14 +386,14 @@ try {
     backAtStation &&
       tripAfter.state === 'station' &&
       tripAfter.remaining === tripBefore.remaining - 2 &&
-      tripAfter.load === Math.min(tripAfter.capacity, tripAfter.remaining),
-    `remaining ${tripBefore.remaining} -> ${tripAfter.remaining}, auto load=${tripAfter.load}/${tripAfter.capacity}`,
+      tripAfter.load === 0,
+    `remaining ${tripBefore.remaining} -> ${tripAfter.remaining}, return empty load=${tripAfter.load}/${tripAfter.capacity}`,
   );
 
-  // 无尽模式：解锁门禁 → 计时递减 → 到站回血 → 结算
-  await page.evaluate(() => {
+  // 无尽模式：解锁门禁 → 按需加载神牛 → 计时递减 → 到站回血 → 结算
+  await page.evaluate(async () => {
     window.__OE3D__.app.profile.maxCompleted = 6;
-    window.__OE3D__.app.startEndless('escooter');
+    await window.__OE3D__.app.startEndless('escooter');
   });
   const endlessStation = await waitFor(
     () => page.evaluate(() => window.__OE3D__.state().session?.state === 'station'),
@@ -329,10 +437,10 @@ try {
     `time ${endless0.timeLeft.toFixed(1)} -> ${endless1.toFixed(1)} -> ${endlessArrive.toFixed(1)} (station ${endless2.timeLeft.toFixed(1)}, trips=${endless2.trips})`,
   );
 
-  // 18 人满挂皮卡：载客上限内仍满足绘制预算（M3 满载同屏验证）
-  await page.evaluate(() => {
+  // 18 人满挂皮卡：按需加载皮卡 GLB 并满足绘制预算（M3 满载同屏验证）
+  await page.evaluate(async () => {
     window.__OE3D__.app.profile.maxCompleted = 18;
-    window.__OE3D__.startLevel(18, 'truck');
+    await window.__OE3D__.startLevel(18, 'truck');
   });
   const pickupStation = await waitFor(
     () => page.evaluate(() => window.__OE3D__.state().session?.state === 'station'),
@@ -398,6 +506,39 @@ try {
     'hard turn sheds hangers',
     detachRun.load < 18 && detachRun.dropped > 0 && detachRun.centrifugal,
     `load=${detachRun.load} dropped=${detachRun.dropped} x=${detachRun.x.toFixed(1)}/${detachRun.bound.toFixed(1)} speed=${detachRun.speed.toFixed(1)} minGrip=${detachRun.minGrip ?? 'n/a'}`,
+  );
+
+  // 非模拟模式实机验证：同样满挂高速急转弯，车身保持水平且 0 掉落
+  await page.evaluate(async () => {
+    await window.__OE3D__.startLevel(18, 'truck');
+    window.__OE3D__.setPhysicsMode('static');
+    window.__OE3D__.setLoad(99);
+    window.__OE3D__.depart();
+    window.__OE3D__.app.session.track.entities = [];
+    window.__OE3D__.steerButton('right', true);
+  });
+  await new Promise((r) => setTimeout(r, 1200));
+  const staticCheck = await page.evaluate(() => {
+    window.__OE3D__.steerButton('right', false);
+    const s = window.__OE3D__.app.session;
+    const out = {
+      physicsMode: s.physicsMode,
+      physicsActive: s.sim.physicsActive,
+      load: s.sim.count,
+      dropped: s.dropped,
+      roll: s.sim.roll,
+    };
+    window.__OE3D__.setPhysicsMode('physics');
+    return out;
+  });
+  check(
+    'non-simulated mode keeps formation static during hard turns',
+    staticCheck.physicsMode === 'static' &&
+      staticCheck.physicsActive === false &&
+      staticCheck.load === 18 &&
+      staticCheck.dropped === 0 &&
+      Math.abs(staticCheck.roll) < 1e-4,
+    JSON.stringify(staticCheck),
   );
 
   // 连续 10 局：JS 堆 / 几何体 / 纹理不得持续增长
@@ -488,11 +629,14 @@ try {
   await mobile.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await mobile.goto(previewUrl, { waitUntil: 'networkidle0', timeout: 30000 });
   await waitFor(() => mobile.evaluate(() => !!window.__GAME_READY__), 15000);
-  await mobile.evaluate(() => window.__OE3D__.startLevel(1, 'escooter'));
-  await mobile.evaluate(() => {
-    window.__OE3D__.setLoad(99);
-    window.__OE3D__.depart();
+  await openBoardingRoom(mobile, true);
+  await editBoardingRoom(mobile, {
+    touch: true,
+    capture: () => mobile.screenshot({ path: join(QA_DIR, 'boarding_mobile.png') }),
   });
+  check('portrait boarding room: touch placement and formation controls', true);
+  await mobile.tap('#screen-station [data-action="load-max"]');
+  await mobile.tap('#screen-station [data-action="depart"]:not([disabled])');
   await new Promise((r) => setTimeout(r, 700));
   const mobileUi = await mobile.evaluate(() => {
     const tc = document.querySelector('.touch-controls');
@@ -522,33 +666,37 @@ try {
   );
   await mobile.close();
 
-  await page.evaluate(() => {
-    window.__OE3D__.startLevel(1, 'escooter');
+  await page.evaluate(async () => {
+    await window.__OE3D__.startLevel(1, 'escooter');
     window.__OE3D__.setLoad(0);
   });
-  await page.waitForFunction(() => window.__OE3D__.app.crowd.commuters?.mesh.count > 0);
+  await page.waitForFunction(() => window.__OE3D__.app.crowd.m.head.count > 0);
   await page.screenshot({ path: join(QA_DIR, 'model_ground_queue.png') });
 
-  const modelMotion = await page.evaluate(() => {
+  const modelMotion = await page.evaluate(async () => {
     const app = window.__OE3D__.app;
     app.profile.maxCompleted = 18;
     app.profile.cosmetics.paint = 'rosa';
-    app.startCampaign(7, 'tuktuk');
+    await app.startCampaign(7, 'tuktuk');
     const view = app.vehicleView;
     const initial = view.model.wheels[0].spin.rotation.x;
     view.setPose({ ...app.session.getVehiclePose(), speed: 12, steer: 0.8 }, 0.05);
     return {
-      model: !!view.model.imported,
+      hasChassis: !!view.model.chassis.getObjectByName('body_chassis'),
+      wheels: view.model.wheels.length === 3,
       spun: view.model.wheels[0].spin.rotation.x !== initial,
       steered: view.model.wheels[0].pivot.rotation.y > 0,
-      repaint: view.model.chassis.getObjectByName('body_chassis').material !==
-        view.assets.tuktuk.scene.getObjectByName('body_chassis').material,
+      repaint: view.model.paintColor?.toLowerCase() === '#ff8fb1',
     };
   });
-  check('imported front wheel steers and spins with paint equipped',
-    Object.values(modelMotion).every(Boolean), JSON.stringify(modelMotion));
+  check(
+    'procedural tuktuk front wheel steers/spins with custom paint',
+    Object.values(modelMotion).every(Boolean),
+    JSON.stringify(modelMotion),
+  );
   const cowVisible = await page.evaluate(() => {
     const app = window.__OE3D__.app;
+    app.setLoad(99);
     app.departNow();
     const cow = app.session.track.entities.find((entity) => entity.type === 'cow');
     if (!cow) return false;
@@ -557,37 +705,12 @@ try {
     app.session.x = cow.x + (cow.x < 0 ? 2.4 : -2.4);
     app.rig.snap(app._cameraPose(app.session.getVehiclePose()));
     app.trackView.update(app.session.track, app.session.z, app.t, 0);
-    return app.trackView.packs.npc_sacred_cow?.mesh.count > 0;
+    return app.trackView.packs.sacredCow?.mesh.count > 0;
   });
-  check('stage 7 cow is rendered by the imported GLB', cowVisible);
+  check('stage 7 procedural sacred cow renders cleanly', cowVisible);
   await page.screenshot({ path: join(QA_DIR, 'model_cow.png') });
 
-  const assetFailurePage = await browser.newPage();
-  await assetFailurePage.setRequestInterception(true);
-  let rejectedAsset = false;
-  assetFailurePage.on('request', (request) => {
-    if (/\/veh_escooter-[^/]+\.glb$/.test(request.url())) {
-      rejectedAsset = true;
-      void request.respond({ status: 200, contentType: 'model/gltf-binary', body: 'invalid glb' });
-    } else {
-      void request.continue();
-    }
-  });
-  await assetFailurePage.goto(previewUrl, { waitUntil: 'networkidle0', timeout: 30000 });
-  await assetFailurePage.waitForFunction(() => window.__GAME_READY__);
-  const fallback = await assetFailurePage.evaluate(() => {
-    const app = window.__OE3D__.app;
-    return {
-      procedural: !app.vehicleView.model.imported,
-      others: Object.keys(app.vehicleView.assets).sort(),
-      street: Object.keys(app.street.assets).length,
-    };
-  });
-  check('invalid GLB falls back independently',
-    rejectedAsset && fallback.procedural && fallback.others.join(',') === 'moto,truck,tuktuk' && fallback.street === 11,
-    JSON.stringify(fallback));
-  await assetFailurePage.close();
-
+  check('zero GLB/WASM requests throughout full session', binaryAssetRequests.length === 0, `count=${binaryAssetRequests.length}`);
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   if (errors.length) {
     writeFileSync(join(QA_DIR, 'smoke_errors.log'), errors.join('\n'));

@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import puppeteer from 'puppeteer-core';
+import { editBoardingRoom, openBoardingRoom } from './boarding_room_flow.mjs';
 
 const [entry, commit, release] = process.argv.slice(2);
 assert.match(commit ?? '', /^[a-f0-9]{40}$/);
@@ -65,10 +66,12 @@ for (const [name, executablePath] of browsers) {
     assert.equal(version.commit, commit);
     assert.equal(version.release, release);
     assert.equal(await page.evaluate(() => isSecureContext), true);
-    assert.equal(await page.evaluate(() => Object.keys(window.__OE3D__.app.vehicleView.assets).length), 4);
+    assert.equal(await page.evaluate(() => window.__OE3D__.loadingStats().mode), 'procedural-primitives');
 
-    await page.click('[data-action="play"]');
-    await page.click('[data-action="start-level"][data-id="1"]');
+    await openBoardingRoom(page);
+    const formation = await editBoardingRoom(page, {
+      capture: evidence ? () => page.screenshot({ path: join(evidence, `public-${release}-${name}-boarding.png`) }) : undefined,
+    });
     const depart = '#screen-station [data-action="depart"]:not([disabled])';
     await page.waitForSelector(depart, { visible: true });
     await page.click(depart);
@@ -76,9 +79,10 @@ for (const [name, executablePath] of browsers) {
       const session = window.__OE3D__?.state().session;
       return session?.state === 'driving' && session.z > 2;
     }, { timeout: 10000 });
+    assert.deepEqual(await page.evaluate(() => window.__OE3D__.app.session.sim.exportLayout()), formation);
     assert.deepEqual(errors, []);
     if (evidence) await page.screenshot({ path: join(evidence, `public-${release}-${name}.png`) });
-    console.log(`Public browser verified: ${name}, ${version.release}, first level started and driving`);
+    console.log(`Public browser verified: ${name}, ${version.release}, boarding controls and driving formation`);
   } finally {
     await closeBrowser(browser, name);
   }

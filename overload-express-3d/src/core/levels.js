@@ -60,11 +60,19 @@ const BASE_FEATURES = {
   crossers: false,
   hitchhikers: false,
   turbo: true,
+  boostPads: true,
+  powerups: true,
+  vipHitchhikers: false,
+  bananaSlicks: false,
 };
 
 function featuresFor(zone, id) {
   const f = { ...BASE_FEATURES };
-  if (id >= 2) f.height = true;
+  if (id >= 2) {
+    f.height = true;
+    f.vipHitchhikers = true;
+    f.bananaSlicks = true;
+  }
   if (id >= 3) f.stalls = true;
   if (id >= 4) f.pedestrians = true;
   if (id >= 5) {
@@ -81,6 +89,20 @@ function featuresFor(zone, id) {
     f.crossers = id >= 10;
   }
   return f;
+}
+
+/** 站台路况剧透标签：帮助玩家根据赛道特征决定人员摆位、姿态与朝向 */
+export function levelRoadTags(level) {
+  const f = level?.features ?? {};
+  const tags = [];
+  if (f.height) tags.push({ id: 'height', label: '限高/晾衣绳（车顶宜趴伏）', tone: 'danger' });
+  if (f.cows) tags.push({ id: 'cows', label: '神牛挡道（气球/喇叭可破）', tone: 'danger' });
+  if (f.stalls) tags.push({ id: 'stalls', label: '路边水果摊（外挂防侧刮）', tone: 'warn' });
+  if (f.changers || f.crossers) tags.push({ id: 'traffic', label: '急变道车流（注意配平）', tone: 'warn' });
+  if (f.bananaSlicks) tags.push({ id: 'slip', label: '香蕉皮打滑', tone: 'warn' });
+  if (f.vipHitchhikers || f.hitchhikers) tags.push({ id: 'vip', label: '路边 VIP（留空位可捞）', tone: 'good' });
+  if (f.boostPads || f.powerups) tags.push({ id: 'powerups', label: '加速带 & 街头道具', tone: 'good' });
+  return tags.slice(0, 4);
 }
 
 const PASSENGERS = [5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18, 18, 19, 21, 22, 24, 26];
@@ -214,6 +236,10 @@ export const ENDLESS = {
     crossers: true,
     hitchhikers: true,
     turbo: true,
+    boostPads: true,
+    powerups: true,
+    vipHitchhikers: true,
+    bananaSlicks: true,
   },
   startTime: 60,
   firstBatch: 6,

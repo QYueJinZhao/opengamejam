@@ -1,7 +1,6 @@
-// 应用编排：菜单/选关 → 起点装车 → 驾驶 → 卸客折返 → 结算，串起核心会话与 3D/音效/HUD/输入。
+// 应用编排：菜单/选关 → 起点装车 → 驾驶 → 卸客折返 → 结算，串起核心会话与纯基础图形 3D/音效/HUD/输入。
 import * as THREE from 'three';
 import { createRenderer, createScene, applyZoneMood, CameraRig } from './render/scene.js';
-import { loadGLBAssets } from './render/model_assets.js';
 import { VehicleView } from './render/vehicle_view.js';
 import { CrowdRenderer } from './render/passenger_rig.js';
 import { StreetPool } from './render/street_pool.js';
@@ -37,10 +36,8 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _lm = new THREE.Matrix4();
 
-const ACC_GEOMS = {};
-
 class App {
-  constructor(assets) {
+  constructor(profile) {
     this.canvas = document.getElementById('game-canvas');
     this.uiRoot = document.getElementById('ui');
     this.renderer = createRenderer(this.canvas);
@@ -48,13 +45,13 @@ class App {
     this.scene = this.ctx.scene;
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 460);
     this.rig = new CameraRig(this.camera);
-    this.vehicleView = new VehicleView(this.scene, assets.vehicles);
-    this.crowd = new CrowdRenderer(this.scene, assets.track, assets.commuter);
-    this.street = new StreetPool(this.scene, assets.street);
-    this.trackView = new TrackView(this.scene, { ...assets.street, ...assets.track });
-    this.effects = new Effects(this.scene, assets.track);
+    this.vehicleView = new VehicleView(this.scene);
+    this.crowd = new CrowdRenderer(this.scene);
+    this.street = new StreetPool(this.scene);
+    this.trackView = new TrackView(this.scene);
+    this.effects = new Effects(this.scene);
 
-    this.profile = loadProfile(window.localStorage);
+    this.profile = profile ?? loadProfile(window.localStorage);
     this.selectedVehicle = this._validVehicle(this.profile.lastVehicle ?? 'escooter');
     this.sound = new SoundManager(this.profile.cosmetics.horn ?? 'classic');
     this.input = new Input(this.canvas);
@@ -73,11 +70,27 @@ class App {
           this.sound.horn();
         }
       },
-      retry: () => {
-        if (this.mode === 'results' && this.level) this.restartCurrent();
+      cyclePose: () => {
+        if (this.session?.state === STATE.STATION) this.cycleSelectedPose();
+      },
+      rotateOrRetry: () => {
+        if (this.session?.state === STATE.STATION) this.rotateSelectedYaw();
+        else if (this.mode === 'results' && this.level) this.restartCurrent();
+      },
+      toggleMoveMode: () => {
+        if (this.session?.state === STATE.STATION && this.selectedSlotId) this.toggleMoveMode();
+      },
+      nudge: (dx, dy, dz) => {
+        if (this.session?.state === STATE.STATION && this.selectedSlotId) {
+          this.nudgeSelectedOffset(dx, dy, dz);
+        }
+      },
+      removeSelected: () => {
+        if (this.session?.state === STATE.STATION) this.removeSelectedSlot();
       },
       confirm: () => {
         if (this.session?.state === STATE.STATION) this.departNow();
+        else if (this.session?.state === STATE.UNLOADING) this.skipUnloadNow();
       },
       loadDelta: (d) => {
         if (this.session?.state === STATE.STATION) this.setLoad(this.session.sim.count + d);
@@ -108,6 +121,24 @@ class App {
     this.pool = [];
     this.poolIdx = 0;
 
+    // 站台 3D 自由摆位（含放置预设笔刷：位置倾向/姿势/朝向、换位模式与对齐方式）与高光拍照状态
+    this.selectedSlotId = null;
+    this.moveMode = false;
+    this.placeBrush = { pose: 'auto', yaw: 'auto', posBias: 'click' };
+    this.stationOrbit = -0.68;
+    this.slotPop = new Map(); // slotId -> 弹性落位缩放余时(s)
+    this.hitstopTimer = 0;
+    this.hitstopCooldown = 0;
+    this.raycaster = new THREE.Raycaster();
+    this.ndc = new THREE.Vector2();
+    this.stationDrag = null;
+    this.tripPhotos = [];
+    this.pendingPhoto = null;
+    this.photoCanvas = document.createElement('canvas');
+    this.photoCanvas.width = 420;
+    this.photoCanvas.height = 260;
+    this._bindStationPointer();
+
     if (window.matchMedia?.('(pointer: coarse)').matches) document.body.classList.add('touch');
     window.addEventListener('resize', () => this.onResize());
 
@@ -133,7 +164,24 @@ class App {
       onSelectVehicle: (id) => this.selectVehicle(id),
       onBuy: (cat, id) => this.buy(cat, id),
       onLoadDelta: (d) => this.setLoad((this.session?.sim.count ?? 0) + d),
+      onLoadClear: () => this.clearLoad(),
+      onLoadSafe: () => this.loadSafePreset(),
+      onLoadLast: () => this.applyLastLayout(),
       onLoadMax: () => this.setLoad(Infinity),
+      onCyclePose: () => this.cycleSelectedPose(),
+      onSetPose: (pose) => this.setSelectedPose(pose),
+      onRotateYaw: () => this.rotateSelectedYaw(),
+      onSetYaw: (yaw) => this.setSelectedYaw(yaw),
+      onNudge: (dx, dy, dz) => this.nudgeSelectedOffset(dx, dy, dz),
+      onResetOffset: () => this.resetSelectedOffset(),
+      onToggleMove: () => this.toggleMoveMode(),
+      onSetBrushPose: (pose) => this.setPlaceBrush({ pose }),
+      onSetBrushYaw: (yaw) => this.setPlaceBrush({ yaw }),
+      onSetBrushPosBias: (posBias) => this.setPlaceBrush({ posBias }),
+      onSetAlignMode: (mode) => this.setAlignMode(mode),
+      onSetPhysicsMode: (mode) => this.setPhysicsMode(mode),
+      onRemoveSelected: () => this.removeSelectedSlot(),
+      onSkipUnload: () => this.skipUnloadNow(),
       onDepart: () => this.departNow(),
       onPause: () => this.togglePause(true),
       onResume: () => this.togglePause(false),
@@ -204,14 +252,20 @@ class App {
 
   enterMenu(showLevels = false) {
     this.session = null;
+    this._updateStationViewport();
     this.mode = 'menu';
     this.paused = false;
     this.endless = false;
     this.level = null;
+    this.selectedSlotId = null;
+    this.tripPhotos = [];
+    this.pendingPhoto = null;
+    this.input.stationMode = false;
     this.tumble = [];
     this.runners = [];
     this.queue = [];
     this.hud.hidePause();
+    this.hud.hideArrivalPhoto();
     this.sound.setEngine(false, 0, 0);
     this.trackView.dispose();
     this.trackView.group.visible = false;
@@ -220,6 +274,7 @@ class App {
     this.selectedVehicle = this._validVehicle(this.profile.lastVehicle ?? this.selectedVehicle);
     const def = getVehicle(this.selectedVehicle);
     this.vehicleView.setVehicle(def, resolvePaintColor(this.profile, def));
+    this.vehicleView.updateStationMarkers(null, null, false, 0);
     this.vehicleView.setPose(this._idlePose(), 0);
     this.followSun(0, 0);
     this.menuT = 0;
@@ -235,18 +290,23 @@ class App {
   startCampaign(id, vehicleId) {
     if (!isLevelUnlocked(this.profile, id)) {
       this.hud.toast('先通关前面的关卡', true);
-      return;
+      return Promise.resolve(false);
     }
     const level = getLevel(id);
-    this.beginSession(level, this._pickVehicle(vehicleId, level), false);
+    return this._launchSession(level, this._pickVehicle(vehicleId, level), false);
   }
 
   startEndless(vehicleId) {
     if (!isEndlessUnlocked(this.profile)) {
       this.hud.toast('累计通关 6 关后解锁无尽运送', true);
-      return;
+      return Promise.resolve(false);
     }
-    this.beginSession(ENDLESS, this._pickVehicle(vehicleId, ENDLESS), true);
+    return this._launchSession(ENDLESS, this._pickVehicle(vehicleId, ENDLESS), true);
+  }
+
+  _launchSession(level, vehicleDef, endless) {
+    this.beginSession(level, vehicleDef, endless);
+    return Promise.resolve(true);
   }
 
   _pickVehicle(vehicleId, level) {
@@ -272,10 +332,17 @@ class App {
     this.runners = [];
     this.queue = [];
     this.queueIdentities = null;
+    this.selectedSlotId = null;
+    this.moveMode = false;
+    this.stationOrbit = -0.68;
+    this.tripPhotos = [];
+    this.pendingPhoto = null;
+    this.input.stationMode = true;
     this.queueSeed = typeof level.id === 'number' ? level.id : 77;
     this.acc = 0;
     this.hudTimer = 0;
     this.hud.hidePause();
+    this.hud.hideArrivalPhoto();
     this.trackView.dispose();
     this.trackView.group.visible = false;
 
@@ -286,7 +353,13 @@ class App {
     this.sound.setHorn(this.profile.cosmetics.horn ?? 'classic');
     this.sound.ensure();
 
-    this.session = new GameSession({ level, vehicle: vehicleDef, endless, listeners: this._listeners() });
+    this.session = new GameSession({
+      level,
+      vehicle: vehicleDef,
+      endless,
+      physicsMode: this.profile.physicsMode ?? 'physics',
+      listeners: this._listeners(),
+    });
     this.refreshStation();
     const pose = this.session.getVehiclePose();
     this.vehicleView.setPose({ ...pose, steer: 0 }, 0);
@@ -306,23 +379,53 @@ class App {
       },
       onDepart: (data) => {
         this.mode = 'run';
+        this._updateStationViewport();
+        this.selectedSlotId = null;
+        this.moveMode = false;
+        this.input.stationMode = false;
+        this.vehicleView.updateStationMarkers(null, null, false, 0);
         this.trackView.build(data.track);
         this.trackView.group.visible = true;
         this.queue = [];
         this.queueIdentities = null;
+        this.hud.hideArrivalPhoto();
         this.hud.showDriving();
         this.sound.depart();
+        if (this.session?.physicsMode === 'physics') {
+          // 发车瞬间开启物理模拟：触发避震落座吱呀与轻微起步震感
+          this.sound.suspensionCreak(this.session.loadRatio);
+          this.rig.shake(0.18 + this.session.loadRatio * 0.14);
+        }
         this.hudTimer = 0;
       },
       onArrive: (data) => {
-        this.spawnRunners(data);
+        // 冲线先顿帧抓拍英雄特写 + 满屏礼花彩带，再弹出拍立得与爆米花卸客
+        this.pendingPhoto = data;
         this.hud.flash();
-        this.hud.toast(
-          data.endless
-            ? `送达 ${data.survivors} 人 · 时间 +${Math.round(data.timeBonus)}s`
-            : `第 ${data.trip} 趟送达 ${data.survivors} 人`,
-        );
+        this.sound.shutter();
         this.sound.horn();
+        if (this.session) {
+          const p = this.session.getVehiclePose();
+          if (data.survivors > 0) this.effects.confetti(p.x, p.y, p.z);
+          this.rig.snap(this._cameraPose(p));
+        }
+      },
+      onUnloadPop: (data) => {
+        this.spawnRunners(data);
+        const a = data.arrival;
+        if (a) {
+          this.hud.toast(
+            this.endless
+              ? `送达 ${a.survivors} 人 · 时间 +${Math.round(8 + a.deliveryCredit * 2.5)}s`
+              : `第 ${a.trip} 趟送达 ${a.survivors} 人`,
+          );
+        }
+      },
+      onBungeeSave: () => {
+        this.sound.bungeeSnap();
+        this.hud.flash();
+        this.hud.float('🪢 绑绳护盾挡住了！', 'turbo');
+        if (this.session) this.effects.burst(this.session.x, 1.0, this.session.z, 'coin');
       },
       onReturn: () => {
         this.trackView.dispose();
@@ -331,6 +434,10 @@ class App {
         this.runners = [];
         this.queue = [];
         this.queueIdentities = null;
+        this.selectedSlotId = null;
+        this.moveMode = false;
+        this.input.stationMode = true;
+        this.hud.hideArrivalPhoto();
         this.sound.whoosh();
         if (this.session?.state === STATE.STATION) {
           this.refreshStation();
@@ -343,12 +450,20 @@ class App {
       onPickup: (ev) => this.handlePickup(ev),
       onNearMiss: (ev) => {
         this.sound.whoosh();
+        this.sound.nearMissChime(ev.combo ?? 1);
         this.effects.nearMiss(ev.x, 0.8, ev.z);
-        this.hud.float(`擦身！+${ev.gain}`, 'close');
+        const comboTag = (ev.combo ?? 1) > 1 ? ` ×${ev.combo}` : '';
+        this.hud.float(`擦身${comboTag}！+${ev.gain}`, 'close');
+      },
+      onCloseDuck: (ev) => {
+        this.sound.closeDuckChime();
+        this.effects.spark(ev.x, 1.4, ev.z);
+        this.hud.float(`惊险钻杆！+${ev.bonus}`, 'turbo');
       },
       onJump: () => this.sound.whoosh(),
       onLand: (ev) => {
         this.effects.dust(this.session?.x ?? 0, 0.12, (this.session?.z ?? 0) - 0.6);
+        this.rig.landingJolt(ev.speed ?? 4);
         if ((ev.dropped ?? 0) > 0) this.hud.float(`落地 -${ev.dropped}`, 'bad');
       },
     };
@@ -357,14 +472,435 @@ class App {
   refreshStation() {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return;
+    if (this.selectedSlotId && !s.sim.isOccupied(this.selectedSlotId)) {
+      this.selectedSlotId = null;
+      this.moveMode = false;
+    }
     const hud = s.getHud();
     const filledByTier = { 1: 0, 2: 0, 3: 0 };
     const maxByTier = { 1: 0, 2: 0, 3: 0 };
     for (const slot of s.sim.occupiedSlots()) filledByTier[slot.tier] += 1;
     for (const slot of s.vehicle.slots) maxByTier[slot.tier] += 1;
-    this.hud.showStation({ level: this.level, vehicle: s.vehicle, hud, filledByTier, maxByTier });
+    const selected = this.selectedSlotId
+      ? {
+          slot: s.sim.slotMap.get(this.selectedSlotId),
+          placement: s.sim.getPlacement(this.selectedSlotId),
+        }
+      : null;
+    this.hud.showStation({
+      level: this.level,
+      vehicle: s.vehicle,
+      hud,
+      filledByTier,
+      maxByTier,
+      selected,
+      brush: this.placeBrush,
+      moveMode: this.moveMode,
+    });
+    this._updateStationViewport();
     const outside = Math.min(10, Math.max(0, hud.passengersRemaining - hud.load));
     this._ensureQueue(outside);
+  }
+
+  _bindStationPointer() {
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.session?.state !== STATE.STATION) return;
+      this.sound.ensure();
+      this.stationDrag = {
+        id: e.pointerId,
+        x0: e.clientX,
+        y0: e.clientY,
+        lastX: e.clientX,
+        button: e.button,
+        moved: false,
+      };
+    });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.session?.state !== STATE.STATION) {
+        this.stationDrag = null;
+        this.vehicleView.setPlacementPreview(null, 0, false);
+        return;
+      }
+      if (this.stationDrag && this.stationDrag.id === e.pointerId) {
+        const dx = e.clientX - this.stationDrag.lastX;
+        this.stationDrag.lastX = e.clientX;
+        if (Math.hypot(e.clientX - this.stationDrag.x0, e.clientY - this.stationDrag.y0) > 8) {
+          this.stationDrag.moved = true;
+        }
+        if (this.stationDrag.moved) {
+          this.stationOrbit = clamp(this.stationOrbit - dx * 0.01, -2.15, 2.15);
+          this.vehicleView.setPlacementPreview(null, 0, false);
+        }
+        return;
+      }
+      const hit = this._pickStationTarget(e);
+      const s = this.session;
+      let plan = null;
+      if (!this.moveMode && s.sim.count < s.passengersRemaining) {
+        if (hit?.kind === 'slot') {
+          plan = s.sim.planSlot(hit.slotId, this._brushPlacement(hit.slotId));
+        } else if (hit?.kind === 'surface') {
+          plan = s.sim.planAtLocalPos(this._biasedSurface(hit.localPos), this._brushPlacement());
+        }
+      }
+      const preview = plan ? s.sim.slotLocalPos(plan.slot.id, plan.offset) : null;
+      this.vehicleView.setPlacementPreview(preview, plan?.yaw, !!plan);
+    });
+    const endDrag = (e) => {
+      if (!this.stationDrag || this.stationDrag.id !== e.pointerId) return;
+      const drag = this.stationDrag;
+      this.stationDrag = null;
+      this.vehicleView.setPlacementPreview(null);
+      if (this.session?.state !== STATE.STATION) return;
+      if (drag.moved) return;
+      const target = this._pickStationTarget(e);
+      if (!target) {
+        if (this.selectedSlotId || this.moveMode) {
+          this.selectedSlotId = null;
+          this.moveMode = false;
+          this.refreshStation();
+        }
+        return;
+      }
+      if (drag.button === 2) {
+        if (target.kind === 'occupied') this.removeSlotById(target.slotId);
+        return;
+      }
+      if (this.moveMode && this.selectedSlotId) {
+        if ((target.kind === 'occupied' || target.kind === 'slot') && target.slotId !== this.selectedSlotId) {
+          this.moveSelectedTo(target.slotId);
+          return;
+        }
+        if (target.kind === 'surface') {
+          const curSlot = this.session.sim.slotMap.get(this.selectedSlotId);
+          if (curSlot) {
+            const dx = target.localPos[0] - curSlot.localPos[0];
+            const dy = target.localPos[1] - curSlot.localPos[1];
+            const dz = target.localPos[2] - curSlot.localPos[2];
+            const res = this.session.sim.resolveNonOverlappingOffset(this.selectedSlotId, [dx, dy, dz]);
+            if (res.ok) {
+              this.session.setSlotConfig(this.selectedSlotId, { offset: res.offset });
+              this.moveMode = false;
+              this.sound.poseClick();
+              this.hud.toast('已移至点击位置');
+              this.refreshStation();
+            }
+          }
+          return;
+        }
+      }
+      if (target.kind === 'occupied') {
+        this.selectedSlotId = target.slotId;
+        this.moveMode = false;
+        this.sound.poseClick();
+        this.refreshStation();
+      } else if (target.kind === 'slot') {
+        this.placeSlotById(target.slotId);
+      } else if (target.kind === 'surface') {
+        this.placeAtLocalPos(target.localPos);
+      }
+    };
+    this.canvas.addEventListener('pointerup', endDrag);
+    this.canvas.addEventListener('pointerleave', () => {
+      this.stationDrag = null;
+      this.vehicleView.setPlacementPreview(null);
+    });
+    this.canvas.addEventListener('pointercancel', () => {
+      this.stationDrag = null;
+      this.vehicleView.setPlacementPreview(null, 0, false);
+    });
+  }
+
+  _pickStationTarget(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.ndc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.ndc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    return this.vehicleView.pickStationTarget(this.raycaster, this.session.sim);
+  }
+
+  setPlaceBrush({ pose, yaw, posBias } = {}) {
+    if (pose !== undefined) this.placeBrush.pose = pose;
+    if (yaw !== undefined) this.placeBrush.yaw = yaw === 'auto' ? 'auto' : Number(yaw);
+    if (posBias !== undefined) this.placeBrush.posBias = posBias;
+    this.sound.poseClick();
+    if (this.session?.state === STATE.STATION) this.refreshStation();
+  }
+
+  _brushOffsetForSlot(slot) {
+    if (this.placeBrush.posBias === 'left') return [-0.24, 0, 0];
+    if (this.placeBrush.posBias === 'right') return [0.24, 0, 0];
+    if (this.placeBrush.posBias === 'center' && slot) return [-slot.localPos[0], 0, 0];
+    return [0, 0, 0];
+  }
+
+  _triggerSlotPop(slotId, withBurst = true) {
+    if (!slotId || !this.session) return;
+    this.slotPop.set(slotId, 0.22);
+    if (!withBurst) return;
+    const slot = this.session.sim.slotMap.get(slotId);
+    if (slot) {
+      const anchor = this.vehicleView.getSlotAnchor(slot);
+      const [ox, oy, oz] = this.session.sim.getPlacement(slotId).offset ?? [0, 0, 0];
+      this.effects.placePop(
+        this.session.x + anchor.localPos[0] + ox,
+        this.session.y + anchor.localPos[1] + oy,
+        this.session.z + anchor.localPos[2] + oz,
+      );
+    }
+  }
+
+  setAlignMode(mode) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION) return null;
+    const res = s.setAlignMode(mode);
+    if (!res) return null;
+    this.vehicleView.setPlacementPreview(null);
+    if (res.blocked) {
+      this.hud.toast('挂点间距不足，已保留原阵型', true);
+      return res;
+    }
+    if (res.adjusted) {
+      for (const slot of s.sim.occupiedSlots()) this.slotPop.set(slot.id, 0.2);
+    }
+    this.sound.poseClick();
+    return res;
+  }
+
+  _biasedSurface(localPos) {
+    const biased = [...localPos];
+    if (this.placeBrush.posBias === 'left') biased[0] -= 0.24;
+    else if (this.placeBrush.posBias === 'right') biased[0] += 0.24;
+    else if (this.placeBrush.posBias === 'center') biased[0] = 0;
+    return biased;
+  }
+
+  _brushPlacement(slotId, config = {}) {
+    const sim = this.session.sim;
+    const offset = slotId && this.placeBrush.posBias !== 'click'
+      ? this._brushOffsetForSlot(sim.slotMap.get(slotId))
+      : undefined;
+    return {
+      align: sim.alignMode,
+      ...(this.placeBrush.pose !== 'auto' ? { pose: this.placeBrush.pose } : {}),
+      ...(this.placeBrush.yaw !== 'auto' ? { yaw: this.placeBrush.yaw } : {}),
+      ...(offset ? { offset } : {}),
+      ...config,
+    };
+  }
+
+  placeAtLocalPos(localPos, config = {}) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION) return false;
+    const res = s.placeAtLocalPos(this._biasedSurface(localPos), this._brushPlacement(null, config));
+    if (!res.ok) {
+      if (res.reason === 'no_passengers') this.hud.toast('站台所有待送乘客已全部上车', true);
+      else this.hud.toast('当前载具已无可用空位', true);
+      return false;
+    }
+    this.selectedSlotId = res.slot.id;
+    this.moveMode = false;
+    this._triggerSlotPop(res.slot.id);
+    this.refreshStation();
+    return true;
+  }
+
+  setPhysicsMode(mode) {
+    const next = mode === 'static' ? 'static' : 'physics';
+    this.profile.physicsMode = next;
+    saveProfile(this.profile, window.localStorage);
+    if (this.session) this.session.setPhysicsMode(next);
+    this.sound.poseClick();
+    this.hud.toast(next === 'physics' ? '物理模拟：发车开车时开启真实动力学' : '非模拟模式：稳态行驶不侧倾甩飞');
+    if (this.session?.state === STATE.STATION) this.refreshStation();
+  }
+
+  placeSlotById(slotId, config = {}) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION) return false;
+    const res = s.placeSlot(slotId, this._brushPlacement(slotId, config));
+    if (!res.ok) {
+      if (res.reason === 'need_parent') this.hud.toast('需先放下方支撑位的乘客', true);
+      else if (res.reason === 'parent_pose_blocked') this.hud.toast('支撑位处于趴伏/站立，切回坐姿或抱挂才能背人', true);
+      else if (res.reason === 'no_passengers') this.hud.toast('站台所有待送乘客已全部上车', true);
+      return false;
+    }
+    this.selectedSlotId = slotId;
+    this.moveMode = false;
+    this._triggerSlotPop(slotId);
+    this.refreshStation();
+    return true;
+  }
+
+  selectSlotById(slotId) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !s.sim.isOccupied(slotId)) return false;
+    this.selectedSlotId = slotId;
+    this.moveMode = false;
+    this._triggerSlotPop(slotId, false);
+    this.refreshStation();
+    return true;
+  }
+
+  setSelectedPose(pose) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.setSlotConfig(this.selectedSlotId, { pose });
+    if (res.ok) {
+      this.sound.poseClick();
+      this._triggerSlotPop(this.selectedSlotId, false);
+      if (res.unloadedChildren.length) {
+        this.hud.toast(`姿势切换，上方 ${res.unloadedChildren.length} 位乘客已自动下车`);
+      }
+      this.refreshStation();
+      return true;
+    }
+    return false;
+  }
+
+  setSelectedYaw(yaw) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.setSlotConfig(this.selectedSlotId, { yaw: Number(yaw) });
+    if (res.ok) {
+      this.sound.poseClick();
+      this.refreshStation();
+      return true;
+    }
+    return false;
+  }
+
+  nudgeSelectedOffset(dx = 0, dy = 0, dz = 0) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.nudgeSlotOffset(this.selectedSlotId, dx, dy, dz);
+    if (res.ok) {
+      this.sound.poseClick();
+      this.refreshStation();
+      return true;
+    }
+    return false;
+  }
+
+  resetSelectedOffset() {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.resetSlotOffset(this.selectedSlotId);
+    if (res.ok) {
+      this.sound.poseClick();
+      this.refreshStation();
+      return true;
+    }
+    return false;
+  }
+
+  toggleMoveMode() {
+    if (!this.selectedSlotId) return false;
+    this.moveMode = !this.moveMode;
+    this.sound.poseClick();
+    if (this.moveMode) this.hud.toast('点击任意高亮挂点移位或互换');
+    this.refreshStation();
+    return this.moveMode;
+  }
+
+  moveSelectedTo(targetSlotId) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.moveSlot(this.selectedSlotId, targetSlotId);
+    this.moveMode = false;
+    if (!res.ok) {
+      if (res.reason === 'need_parent') this.hud.toast('目标位需先有下方支撑乘客', true);
+      else if (res.reason === 'self_parent') this.hud.toast('不能移到依赖自己的上方位置', true);
+      else if (res.reason === 'parent_pose_blocked') this.hud.toast('下方支撑位姿势不支持背人', true);
+      else if (res.reason === 'overlap') this.hud.toast('目标挂点没有足够的乘客间距', true);
+      this.refreshStation();
+      return false;
+    }
+    this.selectedSlotId = targetSlotId;
+    this.sound.poseClick();
+    this.hud.toast(res.swapped ? '已互换两位乘客位置' : '已移至新位置');
+    this.refreshStation();
+    return true;
+  }
+
+  removeSlotById(slotId) {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION) return false;
+    const removed = s.removeSlot(slotId);
+    if (removed.length) {
+      if (removed.includes(this.selectedSlotId)) this.selectedSlotId = null;
+      this.sound.poseClick();
+      this.refreshStation();
+      return true;
+    }
+    return false;
+  }
+
+  cycleSelectedPose() {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.cycleSlotPose(this.selectedSlotId);
+    if (res.ok) {
+      this.sound.poseClick();
+      if (res.unloadedChildren.length) {
+        this.hud.toast(`姿势切换，上方 ${res.unloadedChildren.length} 位乘客已自动下车`);
+      }
+      this.refreshStation();
+      return true;
+    }
+    return false;
+  }
+
+  rotateSelectedYaw() {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.rotateSlotYaw(this.selectedSlotId, 1);
+    if (res.ok) {
+      this.sound.poseClick();
+      this.refreshStation();
+      return true;
+    }
+    return false;
+  }
+
+  removeSelectedSlot() {
+    if (!this.selectedSlotId) return false;
+    return this.removeSlotById(this.selectedSlotId);
+  }
+
+  clearLoad() {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION) return;
+    this.selectedSlotId = null;
+    s.clearLoad();
+    this.refreshStation();
+  }
+
+  loadSafePreset() {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION) return;
+    this.selectedSlotId = null;
+    s.loadSafePreset();
+    this.refreshStation();
+  }
+
+  applyLastLayout() {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION) return;
+    this.selectedSlotId = null;
+    const n = s.applyLastLayout();
+    if (n > 0) this.hud.toast(`已沿用上趟阵型（${n} 人）`);
+    this.refreshStation();
+  }
+
+  skipUnloadNow() {
+    const s = this.session;
+    if (!s || s.state !== STATE.UNLOADING) return false;
+    if (s.skipUnload()) {
+      this.hud.hideArrivalPhoto();
+      return true;
+    }
+    return false;
   }
 
   _ensureQueue(n) {
@@ -390,8 +926,9 @@ class App {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return;
     const max = Math.min(s.capacity, s.passengersRemaining);
-    s.setLoadCount(clamp(Math.round(Number.isFinite(n) ? n : max), 0, max));
-    this.refreshStation();
+    const target = clamp(Math.round(Number.isFinite(n) ? n : max), 0, max);
+    s.setLoadCount(target);
+    if (s.sim.count < target) this.hud.toast('当前阵型没有可用挂点', true);
   }
 
   departNow() {
@@ -433,13 +970,21 @@ class App {
 
   handleResults(result) {
     this.mode = 'results';
+    this.input.stationMode = false;
     this.profile = recordResult(this.profile, result);
     saveProfile(this.profile, window.localStorage);
     const nextId =
       result.mode === 'campaign' && result.levelId < 18 && isLevelUnlocked(this.profile, result.levelId + 1)
         ? result.levelId + 1
         : null;
-    this.hud.showResults(result, this.profile, nextId);
+    const bestPhoto = this.tripPhotos.reduce(
+      (best, cur) =>
+        !best || cur.survivors > best.survivors || (cur.survivors === best.survivors && cur.styleCoins >= best.styleCoins)
+          ? cur
+          : best,
+      null,
+    );
+    this.hud.showResults(result, this.profile, nextId, bestPhoto);
     this.sound.setEngine(false, 0, 0);
     this.sound.grade(result.grade ?? 'SS');
     this.hud.setMuted(this.sound.muted);
@@ -517,11 +1062,21 @@ class App {
     } else if (ev.kind === 'bump') {
       this.effects.dust(x, 0.12, z);
       this.sound.crash('bump');
+    } else if (ev.kind === 'slip') {
+      this.effects.spark(x, 0.25, z);
+      this.sound.slip();
+      this.hud.float('🍌 打滑甩尾!', 'bad');
     } else {
       this.effects.burst(x, 0.8, z, 'dust');
       this.sound.crash(ev.kind);
     }
     if ((ev.dropped ?? 0) > 0) this.hud.flash();
+    // 重撞（神牛 / 大巴追尾 / 限高扫落）触发 45ms 模拟短顿帧，粒子与渲染不停帧，0.6s 冷却防连卡
+    const heavy = ev.kind === 'cow' || (ev.kind === 'rear' && (ev.severity ?? 1) >= 2) || (ev.kind === 'height' && (ev.dropped ?? 0) > 0);
+    if (heavy && this.hitstopCooldown <= 0) {
+      this.hitstopTimer = 0.045;
+      this.hitstopCooldown = 0.6;
+    }
   }
 
   handlePickup(ev) {
@@ -532,12 +1087,37 @@ class App {
     } else if (ev.type === 'turbo') {
       this.sound.turbo();
       this.hud.float('TURBO!', 'turbo');
+    } else if (ev.type === 'boost_pad') {
+      this.sound.turbo();
+      this.hud.float('⚡ 加速冲刺!', 'turbo');
     } else if (ev.type === 'time') {
       this.sound.pickup('time');
       this.hud.float(this.endless ? `+${ev.value}s` : `-${ev.value}s`, 'time');
     } else if (ev.type === 'hitchhiker') {
       this.sound.pickup('hitch');
       this.hud.toast('顺风客上车 +10');
+    } else if (ev.type === 'vip_hitchhiker') {
+      this.sound.pickup('time');
+      this.effects.spark(ev.x, 1.4, ev.z);
+      this.hud.toast('👑 捞到 VIP 大客！1 人顶 2 人 +40');
+    } else if (ev.type === 'vip_full') {
+      this.hud.toast('满员了！留个空位才能捞 VIP', true);
+    } else if (ev.type === 'bungee_strap') {
+      this.sound.bungeeSnap();
+      this.effects.spark(ev.x, 1.1, ev.z);
+      this.hud.float('🪢 绑绳护盾 5s!', 'turbo');
+    } else if (ev.type === 'balloon_pack') {
+      this.sound.balloon();
+      this.effects.burst(ev.x, 1.3, ev.z, 'fruit');
+      this.hud.float('🎈 气球减重 + 超级跳!', 'turbo');
+    } else if (ev.type === 'super_horn') {
+      this.sound.superHorn();
+      this.effects.burst(ev.x, 1.1, ev.z, 'coin');
+      this.hud.float(`📣 神喇叭清道${ev.cleared ? ` ×${ev.cleared}` : '!'}`, 'coin');
+    } else if (ev.type === 'fare_magnet') {
+      this.sound.magnet();
+      this.effects.spark(ev.x, 1.1, ev.z);
+      this.hud.float('🧲 招财磁铁 6s!', 'coin');
     }
   }
 
@@ -546,18 +1126,27 @@ class App {
     const env = s?.envelope ?? { halfWidthLeft: 0.6, halfWidthRight: 0.6, height: 2 };
     const laneCount = s?.track?.laneCount ?? s?.level?.laneCount ?? 3;
     const roadHalfWidth = s?.track?.roadHalfWidth ?? (laneCount * 3.2) / 2 + 0.8;
+    const mode =
+      s?.state === STATE.STATION
+        ? 'station'
+        : s?.state === STATE.UNLOADING && s?.unloadPhase === 'photo'
+          ? 'photo'
+          : 'driving';
     return {
       x: pose.x,
       y: pose.y,
       z: pose.z,
       speed: pose.speed ?? 0,
-      turbo: !!pose.turbo,
+      turbo: !!pose.turbo || !!pose.boostPad,
       lean: clamp((pose.roll ?? 0) * 2, -0.8, 0.8),
       halfWidthLeft: env.halfWidthLeft,
       halfWidthRight: env.halfWidthRight,
       height: env.height,
+      vehicleLength: s?.vehicle?.length ?? 2.2,
+      stationOrbit: this.stationOrbit,
+      stationFrameScale: this.stationFrameScale,
       roadHalfWidth,
-      mode: s?.state === STATE.STATION ? 'station' : 'driving',
+      mode,
     };
   }
 
@@ -573,7 +1162,10 @@ class App {
     this.last = now;
     this.t += dt;
 
-    if (this.session && !this.paused && this.mode !== 'results') {
+    this.hitstopCooldown = Math.max(0, this.hitstopCooldown - dt);
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+    } else if (this.session && !this.paused && this.mode !== 'results') {
       this.lastInput = this.session.state === STATE.DRIVING ? this.input.state() : { steer: 0, jump: false, duck: false };
       this.acc += dt;
       let steps = 0;
@@ -589,10 +1181,47 @@ class App {
 
     this.visual(dt);
     this.renderer.render(this.scene, this.camera);
+    if (this.pendingPhoto) {
+      this._captureArrivalPhoto(this.pendingPhoto);
+      this.pendingPhoto = null;
+    }
     if (!this._ready) {
       this._ready = true;
       window.__GAME_READY__ = true;
     }
+  }
+
+  _captureArrivalPhoto(summary) {
+    let dataUrl = '';
+    try {
+      const cw = this.canvas.width;
+      const ch = this.canvas.height;
+      const pw = this.photoCanvas.width;
+      const ph = this.photoCanvas.height;
+      if (cw > 0 && ch > 0) {
+        const ctx = this.photoCanvas.getContext('2d');
+        const targetAspect = pw / ph;
+        const srcAspect = cw / ch;
+        let sx = 0;
+        let sy = 0;
+        let sw = cw;
+        let sh = ch;
+        if (srcAspect > targetAspect) {
+          sw = ch * targetAspect;
+          sx = (cw - sw) * 0.5;
+        } else {
+          sh = cw / targetAspect;
+          sy = (ch - sh) * 0.5;
+        }
+        ctx.drawImage(this.canvas, sx, sy, sw, sh, 0, 0, pw, ph);
+        dataUrl = this.photoCanvas.toDataURL('image/jpeg', 0.82);
+      }
+    } catch {
+      dataUrl = '';
+    }
+    const photo = { ...summary, dataUrl };
+    this.tripPhotos.push(photo);
+    this.hud.showArrivalPhoto(photo);
   }
 
   visual(dt) {
@@ -628,7 +1257,19 @@ class App {
       pose.speed = 34;
     }
     this.vehicleView.setPose(pose, dt);
-    this.rig.update(dt, this._cameraPose(pose));
+    this.vehicleView.updateStationMarkers(
+      s.sim,
+      this.selectedSlotId,
+      s.state === STATE.STATION,
+      this.t,
+      this.moveMode,
+      !!this.level?.features?.height,
+    );
+    if (this.pendingPhoto) {
+      this.rig.snap(this._cameraPose(pose));
+    } else {
+      this.rig.update(dt, this._cameraPose(pose));
+    }
     this.street.update(pose.z);
     if (s.shake > 0.01) this.rig.shake(s.shake * 0.55);
     this.followSun(pose.x, pose.z);
@@ -751,21 +1392,31 @@ class App {
         else reachR = Math.max(reachR, amount);
       }
     }
-    for (const { slot, identity } of riders) {
+    for (const [k, rem] of this.slotPop) {
+      if (rem - dt <= 0) this.slotPop.delete(k);
+      else this.slotPop.set(k, rem - dt);
+    }
+    const isPhotoPose = s.state === STATE.UNLOADING && s.unloadPhase === 'photo';
+    for (const { slot, placement, identity } of riders) {
       if (!chassis) break;
       const id = identity ?? this._makeIdentity(9000, 0);
       const anchor = this.vehicleView.getSlotAnchor(slot);
+      const yaw = placement?.yaw ?? anchor.faceYaw ?? 0;
+      const [ox, oy, oz] = placement?.offset ?? [0, 0, 0];
       _lm.compose(
-        _p.set(...anchor.localPos),
-        _q.setFromEuler(_e.set(0, anchor.faceYaw ?? 0, 0)),
+        _p.set(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz),
+        _q.setFromEuler(_e.set(0, yaw, 0)),
         _s.set(1, 1, 1),
       );
       const item = this._poolItem();
       item.matrix.copy(chassis).multiply(_lm);
-      item.pose = slot.basePose === 'anim_sit' ? 'sit' : slot.zone === 'roof' ? 'roof' : 'cling';
+      const basePose = placement?.pose ?? (slot.basePose === 'anim_sit' ? 'sit' : 'cling');
+      item.pose = isPhotoPose && (basePose === 'sit' || basePose === 'cling') ? 'cheer' : basePose;
       item.identity = { ...id, accessory: this._accessoryFor(id) };
       item.phase = (id.id ?? 0) * 0.37;
-      item.scale = 0.94 + ((id.id ?? 0) % 5) * 0.02;
+      const popRem = this.slotPop.get(slot.id) ?? 0;
+      const popBoost = popRem > 0 ? Math.sin((1 - popRem / 0.22) * Math.PI) * 0.22 : 0;
+      item.scale = (0.94 + ((id.id ?? 0) % 5) * 0.02) * (1 + popBoost);
       item.duck = s.sim.ducking ? 0.9 : 0;
       item.flag = s.sim.flagAmount(slot.id);
       item.leanDir = slot.zone === 'left' ? 1 : -1;
@@ -818,13 +1469,13 @@ class App {
           };
           item.phase = e.id * 0.51;
           item.groundShadow = true;
-        } else if (e.type === 'hitchhiker') {
+        } else if (e.type === 'hitchhiker' || e.type === 'vip_hitchhiker') {
           const item = this._poolItem();
           const yaw = e.side < 0 ? Math.PI / 2 : -Math.PI / 2;
           this._composeInto(item.matrix, e.x, 0, e.z, 0, yaw, 0);
-          item.pose = 'idle';
+          item.pose = e.type === 'vip_hitchhiker' ? 'cheer' : 'idle';
           const id = this._makeIdentity(6000 + e.id, e.id, 3);
-          item.identity = { ...id, accessory: this._accessoryFor(id) };
+          item.identity = { ...id, accessory: this._accessoryFor(id), vip: e.type === 'vip_hitchhiker' };
           item.phase = e.id * 0.7;
           item.groundShadow = true;
         }
@@ -889,12 +1540,23 @@ class App {
     return this.items;
   }
 
-  onResize() {
+  _updateStationViewport() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h, false);
+    if (this.session?.state !== STATE.STATION) {
+      this.stationFrameScale = 1;
+      this.camera.clearViewOffset();
+      return;
+    }
+    const viewHeight = Math.max(1, this.hud.refs.stationPanel.getBoundingClientRect().top);
+    this.stationFrameScale = Math.max(1, (h * 0.46) / viewHeight, (h * 0.55) / w);
+    this.camera.setViewOffset(w, h, 0, (h - viewHeight) / 2, w, h);
+  }
+
+  onResize() {
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this._updateStationViewport();
   }
 
   _testHooks() {
@@ -903,6 +1565,25 @@ class App {
       startLevel: (id, vehicleId) => this.startCampaign(id, vehicleId ?? this.selectedVehicle),
       startEndless: (vehicleId) => this.startEndless(vehicleId ?? this.selectedVehicle),
       setLoad: (n) => this.setLoad(n),
+      placeSlot: (slotId, cfg) => this.placeSlotById(slotId, cfg),
+      placeAtLocalPos: (pos, cfg) => this.placeAtLocalPos(pos, cfg),
+      setAlignMode: (mode) => this.setAlignMode(mode),
+      selectSlot: (slotId) => this.selectSlotById(slotId),
+      removeSlot: (slotId) => this.removeSlotById(slotId),
+      cyclePose: () => this.cycleSelectedPose(),
+      rotateYaw: () => this.rotateSelectedYaw(),
+      setBrush: (b) => this.setPlaceBrush(b),
+      nudgeSelected: (dx, dy, dz) => this.nudgeSelectedOffset(dx, dy, dz),
+      resetOffset: () => this.resetSelectedOffset(),
+      moveSelectedTo: (to) => this.moveSelectedTo(to),
+      setPhysicsMode: (mode) => this.setPhysicsMode(mode),
+      skipUnload: () => this.skipUnloadNow(),
+      photos: () => this.tripPhotos,
+      loadingStats: () => ({
+        mode: 'procedural-primitives',
+        glbCount: 0,
+        dracoUsed: false,
+      }),
       depart: () => this.departNow(),
       arriveNow: () => {
         if (this.session?.state === STATE.DRIVING) this.session._arrive();
@@ -958,5 +1639,41 @@ class App {
   }
 }
 
-const app = loadGLBAssets().then((assets) => new App(assets));
+function setBootProgress(frac, label) {
+  const fill = document.getElementById('boot-fill');
+  const pct = document.getElementById('boot-pct');
+  const lbl = document.getElementById('boot-label');
+  const p = Math.max(0.08, Math.min(1, frac));
+  if (fill) fill.style.transform = `scaleX(${p})`;
+  if (pct) pct.textContent = `${Math.round(p * 100)}%`;
+  if (lbl && label) lbl.textContent = label;
+}
+
+function dismissBootSplash() {
+  const splash = document.getElementById('boot-splash');
+  if (!splash) return;
+  splash.classList.add('done');
+  setTimeout(() => splash.remove(), 350);
+}
+
+async function boot() {
+  const profile = loadProfile(window.localStorage);
+  setBootProgress(0.45, '正在拼装潮玩街景与座驾…');
+  const instance = new App(profile);
+  setBootProgress(0.85, '正在热身着色器…');
+  try {
+    if (typeof instance.renderer.compileAsync === 'function') {
+      await instance.renderer.compileAsync(instance.scene, instance.camera);
+    } else {
+      instance.renderer.compile(instance.scene, instance.camera);
+    }
+  } catch {
+    // 某些无头环境不支持 compileAsync，静默跳过
+  }
+  setBootProgress(1, '就绪！');
+  dismissBootSplash();
+  return instance;
+}
+
+const app = boot();
 export default app;
