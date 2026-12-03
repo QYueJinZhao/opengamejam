@@ -240,22 +240,24 @@ export class CrowdRenderer {
         armBase = -0.88;
         headPitch = 0.02;
       } else if (pose === 'cling') {
-        hipsY = 0.36;
-        torsoPitch = 0.12;
-        legBase = -0.45;
+        // 脚底精准踩在金属踏板/护杠上（local y = 0），躯干略微贴近车体
+        hipsY = 0.43;
+        torsoPitch = 0.14;
+        legBase = -0.26;
         armBase = -2.35;
         armUp = 0.12;
       } else if (pose === 'roof' || pose === 'prone') {
-        hipsY = 0.18;
-        torsoPitch = 1.32;
-        legBase = 1.38;
+        // 腹部紧贴座椅/车顶实体平面（修正旧版 0.18 造成的 7cm 悬空）
+        hipsY = 0.11;
+        torsoPitch = 1.36;
+        legBase = 1.42;
         armBase = -2.85;
-        headPitch = -0.78; // 趴伏时抬头往前张望
+        headPitch = -0.82; // 趴伏时抬头往前张望
       } else if (pose === 'stand') {
-        // 真实印度摩托站立杂技：微屈膝扎马步降低重心、双手张开平衡或自动扶肩
-        hipsY = HIP_Y - 0.08;
-        torsoPitch = 0.14 + Math.sin(t * 4.2) * 0.04;
-        legBase = -0.24;
+        // 真实印度摩托站立杂技：微屈膝扎马步，鞋底严丝合缝踩在车面/肩顶
+        hipsY = 0.44;
+        torsoPitch = 0.12 + Math.sin(t * 4.2) * 0.035;
+        legBase = -0.18;
         armBase = -0.28;
         armUp = item.handholdWorld ? 0.45 : 1.24;
         headPitch = -0.1;
@@ -301,9 +303,12 @@ export class CrowdRenderer {
       }
 
       const leanDir = item.leanDir ?? (item.identity?.zone === 'left' ? 1 : -1);
-      // 真实印度摩托站立过弯反倾（Counter-lean）：身体向弯内小幅压低重心维持平衡
+      // 真实力学惯性：加速后仰/急刹前倾 + 过弯离心侧摆与站立反倾压弯
+      const inertialPitch = item.riding ? THREE.MathUtils.clamp(-(item.accel ?? 0) * 0.022, -0.22, 0.24) : 0;
+      const inertialRoll = item.riding ? THREE.MathUtils.clamp(-(item.latAccel ?? 0) * 0.014, -0.26, 0.26) : 0;
       const counterLean = pose === 'stand' && item.riding ? -(item.vehicleRoll ?? 0) * 0.58 : 0;
-      const lean = flag * 0.85 * leanDir + counterLean + tremor * 0.075 + (disco ? Math.sin(t * 9) * 0.08 : 0);
+      torsoPitch += inertialPitch;
+      const lean = flag * 0.85 * leanDir + counterLean + inertialRoll + tremor * 0.075 + (disco ? Math.sin(t * 9) * 0.08 : 0);
       let kick = 0;
       if (flag > 0.05) {
         kick = Math.sin(t * 19) * 0.78 * flag;

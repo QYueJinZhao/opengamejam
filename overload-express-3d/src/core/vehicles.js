@@ -202,66 +202,66 @@ const S = (id, tier, zone, layer, basePose, localPos, opts = {}) => ({
 });
 
 const ESCOOTER_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.86, -0.38], { height: 1.8, grip: 100, cf: 0.08 }),
-  S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.8, -0.62], {
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.89, -0.36], { height: 1.8, grip: 100, cf: 0.08 }),
+  S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.89, -0.66], {
     height: 1.85, grip: 78, cf: 0.35, parent: 'slot_t1_01',
   }),
-  S('slot_t2_front_01', 2, 'front', 1, 'anim_sit', [0, 0.7, 0.52], { height: 1.72, grip: 70, cf: 0.45 }),
-  S('slot_t3_front_01', 3, 'front', 1, 'anim_cling', [0, 0.58, 0.94], {
+  S('slot_t2_front_01', 2, 'front', 1, 'anim_sit', [0, 0.68, 0.46], { height: 1.72, grip: 70, cf: 0.45 }),
+  S('slot_t3_front_01', 3, 'front', 1, 'anim_cling', [0, 0.56, 0.84], {
     height: 1.75, widthExpand: 0.15, grip: 55, cf: 1.0, faceYaw: Math.PI,
   }),
-  S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.5, -1.02], {
+  S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.48, -0.96], {
     height: 1.55, grip: 50, cf: 1.2, parent: 'slot_t1_01',
   }),
 ];
 
 const MOTO_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.91, 0.015], { height: 1.85, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 0.82, -0.35], { height: 1.85, grip: 100, cf: 0.1 }),
-  S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.84, -0.68], {
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0, 0.935, 0.01], { height: 1.85, grip: 100, cf: 0.08 }),
+  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 0.935, -0.35], { height: 1.85, grip: 100, cf: 0.1 }),
+  S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_sit', [0, 0.935, -0.70], {
     height: 1.9, grip: 78, cf: 0.4, parent: 'slot_t1_02',
   }),
-  S('slot_t2_front_01', 2, 'front', 1, 'anim_cling', [0, 0.86, 0.84], { height: 1.7, grip: 65, cf: 0.7 }),
-  S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [0, 1.6, -0.35], {
-    height: 2.55, grip: 75, cf: 0.9, parent: 'slot_t1_02',
+  S('slot_t2_front_01', 2, 'front', 1, 'anim_sit', [0, 1.0, 0.66], { height: 1.78, grip: 65, cf: 0.7 }),
+  S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [0, 1.49, -0.35], {
+    height: 2.5, grip: 75, cf: 0.9, parent: 'slot_t1_02',
   }),
-  S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-0.5, 0.52, 0], {
+  S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-0.48, 0.49, -0.04], {
     height: 1.65, widthExpand: 0.42, grip: 50, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t1_01',
   }),
-  S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [0.5, 0.52, 0], {
+  S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [0.48, 0.49, -0.04], {
     height: 1.65, widthExpand: 0.42, grip: 50, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t1_01',
   }),
-  S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.78, -1.02], {
+  S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.8, -0.96], {
     height: 1.62, grip: 45, cf: 1.25, parent: 'slot_t1_02',
   }),
 ];
 
 const TUKTUK_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.32, 0.81, 0.12], { height: 1.75, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.32, 0.81, 0.12], { height: 1.75, grip: 100, cf: 0.08 }),
-  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.32, 0.81, -0.44], { height: 1.75, grip: 100, cf: 0.1 }),
-  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [0.32, 0.81, -0.44], { height: 1.75, grip: 100, cf: 0.1 }),
-  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.3, 1.66, 0.18], { height: 2.0, grip: 76, cf: 0.8 }),
-  S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.3, 1.66, 0.18], { height: 2.0, grip: 76, cf: 0.8 }),
-  S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [-0.3, 2.12, 0.18], {
-    height: 2.55, grip: 70, cf: 1.0, parent: 'slot_t2_roof_01',
+  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [-0.32, 0.85, 0.12], { height: 1.75, grip: 100, cf: 0.08 }),
+  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0.32, 0.85, 0.12], { height: 1.75, grip: 100, cf: 0.08 }),
+  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.32, 0.85, -0.44], { height: 1.75, grip: 100, cf: 0.1 }),
+  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [0.32, 0.85, -0.44], { height: 1.75, grip: 100, cf: 0.1 }),
+  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.3, 1.78, 0.14], { height: 2.05, grip: 76, cf: 0.8 }),
+  S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.3, 1.78, 0.14], { height: 2.05, grip: 76, cf: 0.8 }),
+  S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [-0.3, 2.34, 0.14], {
+    height: 2.6, grip: 70, cf: 1.0, parent: 'slot_t2_roof_01',
   }),
-  S('slot_t2_shoulder_02', 2, 'shoulder', 2, 'anim_sit', [0.3, 2.12, 0.18], {
-    height: 2.55, grip: 70, cf: 1.0, parent: 'slot_t2_roof_02',
+  S('slot_t2_shoulder_02', 2, 'shoulder', 2, 'anim_sit', [0.3, 2.34, 0.14], {
+    height: 2.6, grip: 70, cf: 1.0, parent: 'slot_t2_roof_02',
   }),
-  S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-0.68, 0.55, 0.42], {
+  S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-0.7, 0.45, 0.36], {
     height: 1.65, widthExpand: 0.44, grip: 50, cf: 1.3, faceYaw: HALF_PI,
   }),
-  S('slot_t3_left_02', 3, 'left', 1, 'anim_cling', [-0.68, 0.55, -0.28], {
+  S('slot_t3_left_02', 3, 'left', 1, 'anim_cling', [-0.7, 0.45, -0.26], {
     height: 1.65, widthExpand: 0.44, grip: 46, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t3_left_01',
   }),
-  S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [0.68, 0.55, 0.42], {
+  S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [0.7, 0.45, 0.36], {
     height: 1.65, widthExpand: 0.44, grip: 50, cf: 1.3, faceYaw: -HALF_PI,
   }),
-  S('slot_t3_right_02', 3, 'right', 1, 'anim_cling', [0.68, 0.55, -0.28], {
+  S('slot_t3_right_02', 3, 'right', 1, 'anim_cling', [0.7, 0.45, -0.26], {
     height: 1.65, widthExpand: 0.44, grip: 46, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t3_right_01',
   }),
-  S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.58, -1.28], {
+  S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [0, 0.45, -1.2], {
     height: 1.6, grip: 44, cf: 1.25, faceYaw: Math.PI,
   }),
 ];
@@ -286,6 +286,15 @@ export const VEHICLES = {
     length: 1.9,
     wheelCount: 2,
     driver: { seat: [0, 0.89, -0.02], scale: 0.89 },
+    // 与 asset_loader 实体几何严丝合缝对应的 3D 支撑面（彻底消除悬空）
+    supportSurfaces: [
+      { name: 'seat', minX: -0.26, maxX: 0.26, minZ: -0.72, maxZ: 0.12, topY: 0.89 },
+      { name: 'rear_rack', minX: -0.24, maxX: 0.24, minZ: -1.04, maxZ: -0.70, topY: 0.78 },
+      { name: 'rear_step', minX: -0.26, maxX: 0.26, minZ: -1.14, maxZ: -0.84, topY: 0.48 },
+      { name: 'front_basket', minX: -0.24, maxX: 0.24, minZ: 0.24, maxZ: 0.64, topY: 0.68 },
+      { name: 'front_fender', minX: -0.20, maxX: 0.20, minZ: 0.64, maxZ: 1.02, topY: 0.56 },
+      { name: 'floorboard', minX: -0.44, maxX: 0.44, minZ: -0.50, maxZ: 0.36, topY: 0.49 },
+    ],
     slots: ESCOOTER_SLOTS,
   },
   moto: {
@@ -306,7 +315,13 @@ export const VEHICLES = {
     baseHeight: 1.2,
     length: 2.2,
     wheelCount: 2,
-    driver: { seat: [0, 0.93, 0.35], scale: 0.89 },
+    driver: { seat: [0, 0.935, 0.35], scale: 0.89 },
+    supportSurfaces: [
+      { name: 'tank', minX: -0.24, maxX: 0.24, minZ: 0.44, maxZ: 0.90, topY: 1.0 },
+      { name: 'saddle', minX: -0.24, maxX: 0.24, minZ: -0.86, maxZ: 0.46, topY: 0.935 },
+      { name: 'rear_rack', minX: -0.28, maxX: 0.28, minZ: -1.18, maxZ: -0.76, topY: 0.8 },
+      { name: 'side_pegs', minX: -0.60, maxX: 0.60, minZ: -0.52, maxZ: 0.28, topY: 0.49 },
+    ],
     slots: MOTO_SLOTS,
   },
   tuktuk: {
@@ -327,7 +342,13 @@ export const VEHICLES = {
     baseHeight: 1.62,
     length: 2.6,
     wheelCount: 3,
-    driver: { seat: [0, 0.85, 0.56], scale: 0.76 },
+    driver: { seat: [0, 0.86, 0.56], scale: 0.76 },
+    supportSurfaces: [
+      { name: 'roof', minX: -0.66, maxX: 0.66, minZ: -1.00, maxZ: 0.80, topY: 1.78 },
+      { name: 'benches', minX: -0.54, maxX: 0.54, minZ: -0.78, maxZ: 0.40, topY: 0.85 },
+      { name: 'side_boards', minX: -0.84, maxX: 0.84, minZ: -0.72, maxZ: 0.68, topY: 0.45 },
+      { name: 'rear_bumper', minX: -0.66, maxX: 0.66, minZ: -1.36, maxZ: -0.96, topY: 0.45 },
+    ],
     slots: TUKTUK_SLOTS,
   },
 };

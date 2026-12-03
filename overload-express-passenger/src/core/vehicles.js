@@ -35,7 +35,14 @@ export const VEHICLES = {
     boardingArea: { minX: -2.8, maxX: 2.8, minZ: -3.2, maxZ: 2.6 },
     // Climbable deck boxes in vehicle local space (for jumping onto bike during boarding)
     deckColliders: [
-      { minX: -0.52, maxX: 0.52, minZ: -1.18, maxZ: 0.95, topY: 0.72 },
+      { minX: -0.62, maxX: 0.62, minZ: -1.18, maxZ: 0.95, topY: 0.72 },
+    ],
+    // 实体支撑面：所有非骑肩抱团点必须落在实打实的座椅/踏板/后货架上，杜绝空中悬空
+    supportSurfaces: [
+      { name: 'seat', minX: -0.32, maxX: 0.32, minZ: -0.64, maxZ: 0.54, topY: 0.76 },
+      { name: 'rear_rack', minX: -0.32, maxX: 0.32, minZ: -1.18, maxZ: -0.62, topY: 0.76 },
+      { name: 'side_planks', minX: -0.66, maxX: 0.66, minZ: -0.78, maxZ: 0.45, topY: 0.64 },
+      { name: 'front_apron', minX: -0.32, maxX: 0.32, minZ: 0.52, maxZ: 0.98, topY: 0.64 },
     ],
     // 4 NPCs: center-to-center strictly >= rA + rB + 0.04
     // Driver at (0, 0.74, 0.34), Gymbro behind at (0, 0.76, -0.22) dz=0.56 >= 0.49
@@ -80,7 +87,12 @@ export const VEHICLES = {
     ],
     boardingArea: { minX: -3.2, maxX: 3.2, minZ: -3.6, maxZ: 2.8 },
     deckColliders: [
-      { minX: -0.68, maxX: 0.68, minZ: -1.42, maxZ: 1.10, topY: 0.80 },
+      { minX: -0.72, maxX: 0.72, minZ: -1.42, maxZ: 1.10, topY: 0.80 },
+    ],
+    supportSurfaces: [
+      { name: 'saddle', minX: -0.32, maxX: 0.32, minZ: -1.04, maxZ: 0.66, topY: 0.84 },
+      { name: 'rear_rack', minX: -0.36, maxX: 0.36, minZ: -1.48, maxZ: -1.02, topY: 0.82 },
+      { name: 'side_planks', minX: -0.72, maxX: 0.72, minZ: -1.02, maxZ: 0.42, topY: 0.68 },
     ],
     // 6 NPCs strictly spaced >= rA + rB + 0.04:
     // Row 0: Driver (0, 0.82, 0.42)
@@ -128,8 +140,14 @@ export const VEHICLES = {
     ],
     boardingArea: { minX: -3.6, maxX: 3.6, minZ: -4.0, maxZ: 3.0 },
     deckColliders: [
-      { minX: -0.84, maxX: 0.84, minZ: -1.55, maxZ: 1.25, topY: 0.82 },
+      { minX: -0.92, maxX: 0.92, minZ: -1.55, maxZ: 1.25, topY: 0.82 },
       { minX: -0.72, maxX: 0.72, minZ: -1.25, maxZ: 0.72, topY: 1.88 }, // roof
+    ],
+    supportSurfaces: [
+      { name: 'roof', minX: -0.70, maxX: 0.70, minZ: -1.18, maxZ: 0.68, topY: 1.88 },
+      { name: 'benches', minX: -0.72, maxX: 0.72, minZ: -0.98, maxZ: 0.86, topY: 0.82 },
+      { name: 'side_boards', minX: -0.98, maxX: 0.98, minZ: -1.05, maxZ: 0.68, topY: 0.76 },
+      { name: 'rear_bumper', minX: -0.74, maxX: 0.74, minZ: -1.50, maxZ: -0.96, topY: 0.76 },
     ],
     // 9 NPCs:
     // Front row: Driver (0, 0.82, 0.62)

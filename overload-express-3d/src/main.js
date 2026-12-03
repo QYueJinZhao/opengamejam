@@ -1486,6 +1486,8 @@ class App {
     item.handholdWorld = null;
     item.hug = null;
     item.vehicleRoll = 0;
+    item.accel = 0;
+    item.latAccel = 0;
     item.yaw = 0;
     item.phase = 0;
     item.scale = 1;
@@ -1588,8 +1590,11 @@ class App {
       const anchor = this.vehicleView.getSlotAnchor(slot);
       const yaw = placement?.yaw ?? anchor.faceYaw ?? 0;
       const [ox, oy, oz] = placement?.offset ?? [0, 0, 0];
+      const renderPos = this.stationEditor.comparing
+        ? [anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz]
+        : s.sim.getRenderLocalPos(slot.id);
       _lm.compose(
-        _p.set(anchor.localPos[0] + ox, anchor.localPos[1] + oy, anchor.localPos[2] + oz),
+        _p.set(renderPos[0], renderPos[1], renderPos[2]),
         _q.setFromEuler(_e.set(0, yaw, 0)),
         _s.set(1, 1, 1),
       );
@@ -1606,6 +1611,8 @@ class App {
       item.flag = s.sim.flagAmount(slot.id);
       item.riding = s.state === STATE.DRIVING;
       item.vehicleRoll = pose?.roll ?? 0;
+      item.accel = s.sim.accel ?? 0;
+      item.latAccel = s.sim.latAccel ?? 0;
       item.yaw = yaw;
       const linkInfo = s.sim.linkInfoOf(slot.id);
       if (linkInfo?.hug) {

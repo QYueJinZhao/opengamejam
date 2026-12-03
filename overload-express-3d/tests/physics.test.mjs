@@ -865,3 +865,30 @@ test('方案A：两乘客可零重叠紧密抱在一起（前后抱腰 / 并排�
   }
   assert.ok(sim.getStabilityReport().hugCount >= 1, '稳定报告应统计抱团对数');
 });
+
+test('零悬空实体支撑校验：全车型挂点与任意拖拽落点均紧贴实体支撑面或下层肩顶', () => {
+  for (const id of ['escooter', 'moto', 'tuktuk']) {
+    const v = getVehicle(id);
+    const sim = new OverloadSim(v);
+    assert.ok(Array.isArray(v.supportSurfaces) && v.supportSurfaces.length >= 4, `${id} 必须定义实体支撑面`);
+    for (const s of v.slots) {
+      if (s.layer === 1) {
+        const g = sim.groundLocalPos(s.localPos[0], s.localPos[2], s.localPos[1]);
+        assert.equal(g.clamped, false, `${id}.${s.id} 必须落在实体支撑面内`);
+        assert.ok(Math.abs(g.pos[1] - s.localPos[1]) <= 0.02, `${id}.${s.id} 不可悬空（实测差值 ${Math.abs(g.pos[1] - s.localPos[1]).toFixed(3)}m）`);
+      }
+    }
+    // 故意传入车外空中坐标，必须被重力回吸到最近实体支撑面，绝不悬空
+    const airRes = sim.groundLocalPos(1.8, 0, 2.2);
+    assert.equal(airRes.clamped, true, `${id} 车外空中落点必须回吸到实体边缘`);
+    assert.ok(Math.abs(airRes.pos[0]) <= v.baseHalfWidth + 0.25, `${id} 回吸后 X 必须在实体脚踏范围内`);
+
+    // 2 层骑肩实时锁在下方乘客真实肩顶，绝不悬空
+    const placed = sim.loadNext({ pose: 'sit' });
+    assert.ok(placed);
+    const p1 = sim.slotLocalPos(placed.id);
+    const shoulder = sim.groundLocalPos(p1[0], p1[2], p1[1] + 0.8);
+    assert.equal(shoulder.surface, 'rider_shoulder');
+    assert.ok(Math.abs(shoulder.pos[1] - (p1[1] + 0.56)) < 0.005, '骑肩高度应严丝合缝落在下层坐姿肩顶');
+  }
+});

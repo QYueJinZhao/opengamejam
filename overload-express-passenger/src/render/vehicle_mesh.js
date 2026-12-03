@@ -20,8 +20,8 @@ function buildEscooterChassis(v) {
     { geom: new THREE.BoxGeometry(0.62, 0.36, 1.02), color: body, pos: [0, 0.54, -0.34] },
     // Plush dark seat cushion
     { geom: new THREE.BoxGeometry(0.50, 0.16, 1.06), color: 0x20242e, pos: [0, 0.74, -0.05] },
-    // Side footpegs for side-hugging passengers
-    { geom: new THREE.BoxGeometry(1.18, 0.06, 0.22), color: trim, pos: [0, 0.32, -0.22] },
+    // Side footpegs for side-hugging passengers (full-length solid planks, zero floating)
+    { geom: new THREE.BoxGeometry(1.36, 0.06, 1.08), color: trim, pos: [0, 0.34, -0.22] },
     // Rear metal cargo rack / bumper
     { geom: new THREE.BoxGeometry(0.58, 0.06, 0.46), color: 0xd9dee6, pos: [0, 0.74, -0.94] },
     { geom: new THREE.BoxGeometry(0.58, 0.16, 0.05), color: 0xff3b30, pos: [0, 0.64, -1.16] },
@@ -47,8 +47,8 @@ function buildMotoChassis(v) {
     { geom: new THREE.BoxGeometry(0.48, 0.08, 0.56), color: acc, pos: [0, 0.90, 0.46] },
     // Extra-long Indian overload saddle
     { geom: new THREE.BoxGeometry(0.46, 0.15, 1.48), color: 0x1d1f26, pos: [0, 0.80, -0.28] },
-    // Wide side passenger planks / crash guards
-    { geom: new THREE.BoxGeometry(1.32, 0.07, 1.28), color: trim, pos: [0, 0.44, -0.34] },
+    // Wide side passenger planks / crash guards (solid support under every side hugger)
+    { geom: new THREE.BoxGeometry(1.48, 0.07, 1.44), color: trim, pos: [0, 0.44, -0.34] },
     { geom: new THREE.BoxGeometry(1.36, 0.05, 0.12), color: chrome, pos: [0, 0.52, 0.32] },
     // Rear mudguard + overload luggage bumper
     { geom: new THREE.BoxGeometry(0.32, 0.14, 0.68), color: body, pos: [0, 0.68, -1.04], rot: [-0.18, 0, 0] },
@@ -89,8 +89,10 @@ function buildTuktukChassis(v) {
     { geom: new THREE.BoxGeometry(0.50, 0.14, 0.46), color: 0x262932, pos: [0, 0.78, 0.62] },
     { geom: new THREE.BoxGeometry(1.38, 0.14, 0.46), color: 0x262932, pos: [0, 0.78, -0.02] },
     { geom: new THREE.BoxGeometry(1.38, 0.14, 0.46), color: 0x262932, pos: [0, 0.78, -0.64] },
-    // Rear bumper + tail lights
-    { geom: new THREE.BoxGeometry(1.54, 0.12, 0.24), color: 0xdbe2ec, pos: [0, 0.56, -1.36] },
+    // Rear bumper + steel side running boards + tail lights (solid support under side/rear huggers)
+    { geom: new THREE.BoxGeometry(0.28, 0.08, 1.76), color: 0xdbe2ec, pos: [-0.88, 0.42, -0.22] },
+    { geom: new THREE.BoxGeometry(0.28, 0.08, 1.76), color: 0xdbe2ec, pos: [0.88, 0.42, -0.22] },
+    { geom: new THREE.BoxGeometry(1.54, 0.12, 0.28), color: 0xdbe2ec, pos: [0, 0.56, -1.36] },
     { geom: new THREE.BoxGeometry(0.24, 0.12, 0.08), color: 0xff2b2b, pos: [-0.52, 0.74, -1.28] },
     { geom: new THREE.BoxGeometry(0.24, 0.12, 0.08), color: 0xff2b2b, pos: [0.52, 0.74, -1.28] },
     // Headlight

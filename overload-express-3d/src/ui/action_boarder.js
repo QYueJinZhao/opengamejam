@@ -183,16 +183,27 @@ export class ActionBoarder {
   }
 
   _deckHeightAt(x, z, curY) {
-    const v = this.app.session?.vehicle;
+    const s = this.app.session;
+    const v = s?.vehicle;
     if (!v) return 0;
-    const inFoot = Math.abs(x) <= v.baseHalfWidth + 0.44 && Math.abs(z) <= v.length * 0.52;
-    if (!inFoot) return 0;
-    const seatY = Math.max(0.46, v.baseHeight * 0.48);
-    const roofY = v.id === 'tuktuk' ? v.baseHeight - 0.14 : seatY + 0.52;
-    if (curY >= roofY - 0.24 && Math.abs(x) <= v.baseHalfWidth + 0.16 && Math.abs(z) <= v.length * 0.36) {
-      return roofY;
+    let bestY = 0;
+    // 1. 精准匹配车体实体支撑面（座椅/油箱/货架/金属侧脚踏/顶棚），踩出边界立即自然落回柏油路面，绝不悬空
+    for (const sf of v.supportSurfaces ?? []) {
+      if (x >= sf.minX - 0.03 && x <= sf.maxX + 0.03 && z >= sf.minZ - 0.03 && z <= sf.maxZ + 0.03) {
+        if (curY >= sf.topY - 0.24 && sf.topY > bestY) {
+          bestY = sf.topY;
+        }
+      }
     }
-    return seatY;
+    // 2. 允许踩到已上车乘客的真实肩顶
+    for (const id of s.sim.occupied) {
+      const p = s.sim.slotLocalPos(id);
+      if (Math.hypot(x - p[0], z - p[2]) < 0.34) {
+        const shY = p[1] + 0.56;
+        if (curY >= shY - 0.22 && shY > bestY) bestY = shY;
+      }
+    }
+    return bestY;
   }
 
   _scanTarget() {

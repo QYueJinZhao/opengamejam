@@ -437,7 +437,9 @@ export class StationViewport {
     }
     const { vehicleView, session, placeBrush } = this.app;
     const slot = target.kind === 'slot' ? session.sim.slotMap.get(target.slotId) : null;
-    const pos = slot ? vehicleView.getSlotAnchor(slot).localPos : target.localPos;
+    const pos = slot
+      ? vehicleView.getSlotAnchor(slot).localPos
+      : session.sim.groundLocalPos(target.localPos[0], target.localPos[2], target.localPos[1]).pos;
     const previewPose = placeBrush.pose === 'auto' ? (slot ? defaultPoseForSlot(slot) : 'sit') : placeBrush.pose;
     const previewYaw = placeBrush.yaw === 'auto' ? (slot?.faceYaw ?? 0) : Number(placeBrush.yaw) || 0;
     const valid =
@@ -549,6 +551,19 @@ export class StationViewport {
       for (const idx of pair) {
         const raw = drag.offset[idx] + deltaLocal[idx];
         desired[idx] = useSnap ? snapVal(raw, POS_SNAP) : raw;
+      }
+    }
+    // 水平拖拽（X / Z / XZ 平面）自动贴合车体实体支撑面或下层肩顶，防止拖出车外悬空
+    if (drag.action === 'x' || drag.action === 'z' || drag.action === 'xz') {
+      const s = session.sim.slotMap.get(selectedSlotId);
+      if (s) {
+        const tx = s.localPos[0] + desired[0];
+        const ty = s.localPos[1] + desired[1];
+        const tz = s.localPos[2] + desired[2];
+        const g = session.sim.groundLocalPos(tx, tz, ty, selectedSlotId).pos;
+        desired[0] = g[0] - s.localPos[0];
+        desired[1] = g[1] - s.localPos[1];
+        desired[2] = g[2] - s.localPos[2];
       }
     }
     const delta = desired.map((v, i) => v - current.offset[i]);

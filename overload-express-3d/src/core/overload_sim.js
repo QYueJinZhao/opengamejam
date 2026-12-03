@@ -30,6 +30,13 @@ const DUCK_TURBO_REGEN = 25;
 const ZONE_PRIORITY_FRONT = { front: 3, roof: 2.6, shoulder: 2.6, rear: 2.2, inside: 0.5 };
 const ZONE_PRIORITY_VERTICAL = { shoulder: 3, roof: 2.8, rear: 2.4, front: 1.2, inside: 0.4 };
 
+export function shoulderTopForPose(pose) {
+  if (pose === 'stand') return 0.94;
+  if (pose === 'cling') return 0.86;
+  if (pose === 'prone') return 0.34;
+  return 0.56; // sit
+}
+
 export class OverloadSim {
   constructor(vehicle) {
     this.vehicle = vehicle;
@@ -139,6 +146,88 @@ export class OverloadSim {
     if (!s) return [0, 0, 0];
     const [ox, oy, oz] = offsetOverride ?? this.getPlacement(slotId).offset ?? [0, 0, 0];
     return [s.localPos[0] + ox, s.localPos[1] + oy, s.localPos[2] + oz];
+  }
+
+  /**
+   * 实体支撑面重力落地求解器：
+   * 将任意局部坐标 (x, z, desiredY) 精确落到车体实体几何面（座椅/油箱/货架/脚踏板/顶棚）
+   * 或下方乘客的真实肩顶上，杜绝拖出车外或在空中悬空。
+   */
+  groundLocalPos(x, z, desiredY = 0.85, ignoreSlotId = null) {
+    // 1. 若位于某位下方可承重乘客正上方，精准落到其当前姿势的真实肩顶
+    let bestShoulder = null;
+    let bestHDist = Infinity;
+    for (const id of this.occupied) {
+      if (id === ignoreSlotId) continue;
+      const pl = this.getPlacement(id);
+      if (!(POSES[pl.pose]?.canSupportChild ?? true)) continue;
+      const p = this.slotLocalPos(id);
+      const hd = Math.hypot(x - p[0], z - p[2]);
+      if (hd < 0.36 && desiredY >= p[1] + 0.34 && hd < bestHDist) {
+        bestHDist = hd;
+        bestShoulder = [x, Math.round((p[1] + shoulderTopForPose(pl.pose)) * 1000) / 1000, z];
+      }
+    }
+    if (bestShoulder) return { pos: bestShoulder, surface: 'rider_shoulder', clamped: false };
+
+    const surfaces = this.vehicle.supportSurfaces ?? [];
+    if (!surfaces.length) return { pos: [x, desiredY, z], surface: 'none', clamped: false };
+
+    // 2. 查找直接覆盖 (x, z) 的实体支撑面，优先匹配高度最接近 desiredY 的表面
+    let covered = null;
+    let coveredScore = Infinity;
+    for (const sf of surfaces) {
+      if (x >= sf.minX - 0.04 && x <= sf.maxX + 0.04 && z >= sf.minZ - 0.04 && z <= sf.maxZ + 0.04) {
+        const dy = Math.abs(sf.topY - desiredY);
+        const abovePenalty = sf.topY > desiredY + 0.32 ? 1.2 : 0;
+        const score = dy + abovePenalty;
+        if (score < coveredScore) {
+          coveredScore = score;
+          covered = sf;
+        }
+      }
+    }
+    if (covered) {
+      return {
+        pos: [
+          clamp(x, covered.minX, covered.maxX),
+          covered.topY,
+          clamp(z, covered.minZ, covered.maxZ),
+        ],
+        surface: covered.name,
+        clamped: false,
+      };
+    }
+
+    // 3. 若超出所有车体实体支撑面，回吸到最近实体踏板/座椅边缘并落到其顶面，杜绝悬空
+    let nearest = surfaces[0];
+    let bestDist = Infinity;
+    let bestPt = [x, surfaces[0].topY, z];
+    for (const sf of surfaces) {
+      const cx = clamp(x, sf.minX, sf.maxX);
+      const cz = clamp(z, sf.minZ, sf.maxZ);
+      const d = Math.hypot(cx - x, cz - z) + Math.abs(sf.topY - desiredY) * 0.35;
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = sf;
+        bestPt = [cx, sf.topY, cz];
+      }
+    }
+    return { pos: bestPt, surface: nearest.name, clamped: true };
+  }
+
+  /** 返回用于 3D 渲染的精确贴合坐标（2 层骑肩实时锁在下方乘客真实肩顶，绝不悬空） */
+  getRenderLocalPos(slotId) {
+    const pos = this.slotLocalPos(slotId);
+    const link = this.riderLinkMap.get(slotId);
+    if (link?.support?.kind === 'rider' && this.occupied.has(link.support.targetId)) {
+      const baseId = link.support.targetId;
+      const basePos = this.slotLocalPos(baseId);
+      const basePose = this.getPlacement(baseId).pose;
+      const shoulderY = basePos[1] + shoulderTopForPose(basePose);
+      return [pos[0], shoulderY, pos[2]];
+    }
+    return pos;
   }
 
   /** 判定两个局部 3D 坐标是否发生人体重叠 */
@@ -505,19 +594,19 @@ export class OverloadSim {
     };
 
     for (const r of riders) {
-      // 1. 支撑连接（脚踩谁）
+      // 1. 支撑连接（脚踩谁：仅 layer >= 2 骑肩/叠层才算踩在下方乘客肩顶，layer 1 坐姿/侧挂/尾架一律脚踩车体实体）
       let support = { kind: 'vehicle', targetId: 'chassis', label: '车体支撑', fromPos: r.pos, toPos: r.pos };
       let baseRider = null;
-      if (r.m.slot.parentSlotId && this.occupied.has(r.m.slot.parentSlotId)) {
+      if (r.m.slot.layer >= 2 && r.m.slot.parentSlotId && this.occupied.has(r.m.slot.parentSlotId)) {
         baseRider = riders.find((o) => o.id === r.m.slot.parentSlotId) ?? null;
       }
-      if (!baseRider) {
+      if (!baseRider && r.m.slot.tier > 1 && r.m.slot.zone !== 'inside') {
         let bestDy = Infinity;
         for (const o of riders) {
           if (o.id === r.id) continue;
           const hDist = Math.hypot(r.pos[0] - o.pos[0], r.pos[2] - o.pos[2]);
           const dy = r.pos[1] - o.pos[1];
-          if (hDist < 0.44 && dy > 0.38 && dy < 1.05 && dy < bestDy) {
+          if (hDist < 0.30 && dy >= 0.48 && dy < 1.05 && dy < bestDy) {
             bestDy = dy;
             baseRider = o;
           }
@@ -740,7 +829,8 @@ export class OverloadSim {
         [t.pos[0], t.pos[1], t.pos[2] + snug],
       ];
       for (const cand of candidates) {
-        const off = this._clampOffset([cand[0] - s.localPos[0], cand[1] - s.localPos[1], cand[2] - s.localPos[2]]);
+        const grounded = this.groundLocalPos(cand[0], cand[2], cand[1], slotId).pos;
+        const off = this._clampOffset([grounded[0] - s.localPos[0], grounded[1] - s.localPos[1], grounded[2] - s.localPos[2]]);
         const realPos = this.slotLocalPos(slotId, off);
         const hDist = Math.hypot(realPos[0] - t.pos[0], realPos[2] - t.pos[2]);
         if (hDist >= BODY_SEP_XZ - 1e-4 && hDist <= 0.62 && !this._conflictsAt(realPos, ignore)) {
@@ -902,7 +992,8 @@ export class OverloadSim {
    */
   loadAtLocalPos(localPos, config = {}) {
     const mode = config.align ?? this.alignMode;
-    const aligned = this._alignLocalTarget(localPos, mode);
+    const rawAligned = this._alignLocalTarget(localPos, mode);
+    const aligned = this.groundLocalPos(rawAligned[0], rawAligned[2], rawAligned[1]).pos;
     const candidates = this.vehicle.slots.filter((s) => this.canLoad(s.id));
     if (!candidates.length) return null;
     // 优先挑选距离目标落点最近的可用挂点（同时考虑 Y 高度匹配）

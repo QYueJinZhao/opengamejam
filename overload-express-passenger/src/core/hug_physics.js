@@ -244,10 +244,28 @@ export function computeLimbWrapTargets(spot, partner, heroRadius = CORE_RADIUS) 
   };
 }
 
+export function findSupportSurface(vehicleDef, x, z, preferredY) {
+  const surfaces = vehicleDef?.supportSurfaces ?? [];
+  if (!surfaces.length) return { name: 'fallback', topY: preferredY };
+  let best = null;
+  let bestDy = Infinity;
+  for (const sf of surfaces) {
+    if (x >= sf.minX - 0.04 && x <= sf.maxX + 0.04 && z >= sf.minZ - 0.04 && z <= sf.maxZ + 0.04) {
+      const dy = Math.abs(sf.topY - preferredY);
+      if (dy < 0.42 && dy < bestDy) {
+        bestDy = dy;
+        best = sf;
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Generates all strictly non-overlapping valid hug spots around every active NPC
  * (waist_hug, shoulder_hug, piggyback_hug) plus chassis/roof/bumper spots.
- * Every single returned spot is verified against ALL active NPCs with clearance >= rA + rB + 0.02m.
+ * Every single returned spot is verified against ALL active NPCs with clearance >= rA + rB + 0.02m
+ * AND strictly grounded onto a real physical support surface (zero mid-air floating!).
  */
 export function generateHugSpots(vehicleDef, npcs, heroRadius = CORE_RADIUS) {
   const spots = [];
@@ -258,10 +276,11 @@ export function generateHugSpots(vehicleDef, npcs, heroRadius = CORE_RADIUS) {
     const arch = PASSENGER_ARCHETYPES[npc.type] || PASSENGER_ARCHETYPES.normal;
     const p = npc.localPos;
 
-    // 1. waist_hug: behind partner at dz = -(rA + rB + 0.04)
+    // 1. waist_hug: behind partner at dz = -(rA + rB + 0.04), grounded onto real support surface
     const waistGap = heroRadius + rB + 0.04;
-    const waistCandidate = { x: p.x, y: p.y, z: p.z - waistGap };
-    if (checkHullClearance(waistCandidate, heroRadius, npcs, MIN_HULL_GAP).valid) {
+    const waistSupport = findSupportSurface(vehicleDef, p.x, p.z - waistGap, p.y);
+    const waistCandidate = waistSupport ? { x: p.x, y: waistSupport.topY, z: p.z - waistGap } : null;
+    if (waistCandidate && checkHullClearance(waistCandidate, heroRadius, npcs, MIN_HULL_GAP).valid) {
       const spot = {
         id: `hug_waist_${npc.id}`,
         style: 'waist_hug',
@@ -272,7 +291,7 @@ export function generateHugSpots(vehicleDef, npcs, heroRadius = CORE_RADIUS) {
         trait: arch.trait,
         localPos: waistCandidate,
         facing: npc.facing || 0,
-        elevated: p.y > vehicleDef.seatY + 0.5,
+        elevated: waistCandidate.y > vehicleDef.seatY + 0.5,
         isBumper: false,
       };
       spot.limbWrap = computeLimbWrapTargets(spot, npc, heroRadius);
@@ -281,12 +300,13 @@ export function generateHugSpots(vehicleDef, npcs, heroRadius = CORE_RADIUS) {
       }
     }
 
-    // 2. shoulder_hug: left & right flush side-by-side at dx = +/-(rA + rB + 0.03)
+    // 2. shoulder_hug: left & right flush side-by-side at dx = +/-(rA + rB + 0.03), MUST stand on real plank/bench/roof
     const shoulderGap = heroRadius + rB + 0.03;
     for (const side of [-1, 1]) {
-      const shCandidate = { x: p.x + side * shoulderGap, y: p.y, z: p.z };
-      // Keep within reasonable overhang of vehicle width
-      if (Math.abs(shCandidate.x) > vehicleDef.width * 0.5 + 0.72) continue;
+      const sx = p.x + side * shoulderGap;
+      const shSupport = findSupportSurface(vehicleDef, sx, p.z, p.y);
+      if (!shSupport) continue;
+      const shCandidate = { x: sx, y: shSupport.topY, z: p.z };
       if (checkHullClearance(shCandidate, heroRadius, npcs, MIN_HULL_GAP).valid) {
         const spot = {
           id: `hug_shoulder_${side < 0 ? 'L' : 'R'}_${npc.id}`,
@@ -299,7 +319,7 @@ export function generateHugSpots(vehicleDef, npcs, heroRadius = CORE_RADIUS) {
           localPos: shCandidate,
           facing: -side * 0.14,
           side,
-          elevated: p.y > vehicleDef.seatY + 0.5,
+          elevated: shCandidate.y > vehicleDef.seatY + 0.5,
           isBumper: false,
         };
         spot.limbWrap = computeLimbWrapTargets(spot, npc, heroRadius);
@@ -309,10 +329,9 @@ export function generateHugSpots(vehicleDef, npcs, heroRadius = CORE_RADIUS) {
       }
     }
 
-    // 3. piggyback_hug: seated cleanly on partner shoulders (above head, straddling)
-    // Skip piggybacking on roof NPCs on tuktuk (too tall)
+    // 3. piggyback_hug: seated flush on partner's real shoulders (p.y + 0.58, legs straddling outside head)
     if (p.y < vehicleDef.roofY - 0.15) {
-      const piggyCandidate = { x: p.x, y: p.y + 0.72, z: p.z - 0.12 };
+      const piggyCandidate = { x: p.x, y: p.y + 0.58, z: p.z - 0.10 };
       if (checkHullClearance(piggyCandidate, heroRadius, npcs, MIN_HULL_GAP).valid) {
         const spot = {
           id: `hug_piggy_${npc.id}`,
