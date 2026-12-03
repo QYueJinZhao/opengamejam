@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Overload Physics Lab 3D — Rapier3D 真实物理 Pose 实验室</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230284c7'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='17' font-family='sans-serif' font-weight='bold' fill='white'%3EP%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="viewport"></div>
+
+      <!-- 顶部栏：当前实验、时间倍率、调试线框与重置 -->
+      <header class="topbar glass">
+        <div class="brand">
+          <span class="badge">RAPIER 3D · 120Hz</span>
+          <div class="title-wrap">
+            <h1 id="scenario-title">P1 重力落位零悬空</h1>
+            <p id="scenario-summary">加载 Rapier3D WASM 物理引擎中…</p>
+          </div>
+        </div>
+        <div class="top-controls">
+          <div class="seg-group" id="timescale-group" title="物理时间倍率">
+            <button data-scale="1" class="active">1.0x</button>
+            <button data-scale="0.5">0.5x</button>
+            <button data-scale="0.25">0.25x 慢放</button>
+            <button data-scale="0">暂停</button>
+          </div>
+          <button id="btn-wireframe" class="btn-chip">碰撞壳线框: 关</button>
+          <button id="btn-reset" class="btn-chip accent">重置 (R)</button>
+        </div>
+      </header>
+
+      <!-- 左侧栏：P1-P6 单体 Pose 与 M1-M6 多人耦合切换 -->
+      <aside class="sidebar-left glass">
+        <div class="section-label">单体 Pose 测试 (P1–P6)</div>
+        <div id="single-list" class="scenario-grid"></div>
+
+        <div id="pose-switcher-wrap" class="pose-wrap">
+          <div class="section-label">当前测试 Pose（实时切换对比）</div>
+          <div id="pose-buttons" class="pose-grid"></div>
+          <div id="pose-desc" class="pose-desc"></div>
+        </div>
+
+        <div class="section-label" style="margin-top: 10px;">多人 Pose 物理耦合 (M1–M6)</div>
+        <div id="multi-list" class="scenario-grid"></div>
+      </aside>
+
+      <!-- 右侧栏：实时物理遥测（零悬空、零穿透、倾角、避震、抓握拉力） -->
+      <aside class="sidebar-right glass">
+        <div class="section-label">整车与质心实时遥测</div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <span>车身侧倾 Roll</span>
+            <strong id="kpi-roll">0.0°</strong>
+          </div>
+          <div class="kpi">
+            <span>避震下沉</span>
+            <strong id="kpi-susp">0 mm</strong>
+          </div>
+          <div class="kpi">
+            <span>横向加速度</span>
+            <strong id="kpi-lat">0.0 m/s²</strong>
+          </div>
+          <div class="kpi">
+            <span>躯干最小净距</span>
+            <strong id="kpi-clear">—</strong>
+          </div>
+        </div>
+        <div id="expectation-box" class="expectation-box"></div>
+
+        <div class="section-label" style="margin-top: 8px;">角色刚体受力与接触校验</div>
+        <div id="rider-telemetry" class="rider-list"></div>
+
+        <div class="legend">
+          <span><i class="dot green"></i>抓握安全</span>
+          <span><i class="dot amber"></i>高载预警</span>
+          <span><i class="dot red"></i>即将断手</span>
+          <span><i class="dot mag"></i>3D 合成质心</span>
+        </div>
+      </aside>
+
+      <!-- 底部激励控制条 -->
+      <footer class="bottom-bar glass">
+        <div class="impulse-row">
+          <button class="btn-imp" data-act="accel">急加速 +9.5</button>
+          <button class="btn-imp" data-act="brake">急刹 -14</button>
+          <button class="btn-imp" data-act="turn_left">左急弯</button>
+          <button class="btn-imp" data-act="turn_right">右急弯</button>
+          <button class="btn-imp" data-act="centrifugal_ramp">阶梯离心扫描</button>
+          <button class="btn-imp" data-act="bump_jump">跳台重砸</button>
+          <button class="btn-imp" data-act="height_bar">撞 1.74m 限高</button>
+          <button class="btn-imp danger" data-act="cut_last">剪断末位抓手</button>
+          <button class="btn-imp hero-only" id="btn-hero-hug" data-act="hero_hug" style="display: none;">E 抱紧最近同伴</button>
+        </div>
+        <div id="hint-line" class="hint-line">左键拖拽旋转视角 · 滚轮缩放 · 右键平移 · 按 R 重置当前实验</div>
+      </footer>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
