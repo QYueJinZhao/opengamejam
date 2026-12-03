@@ -264,6 +264,31 @@ export async function verifyStationEditor(browser, url, dir) {
     await wait(150);
     await snap('desktop-compare');
     await page.click(action('editor-compare'));
+    // 方案 A：验证一键零重叠紧抱（H）+ 乘客越肩动作挤车模式（B）
+    await page.keyboard.press('h');
+    await wait(240);
+    const hugState = await page.evaluate(() => {
+      const sim = window.__OE3D__.app.session.sim;
+      return { overlaps: sim.findOverlaps().length, hugCount: sim.getStabilityReport().hugCount };
+    });
+    assert.equal(hugState.overlaps, 0, '紧抱后零穿模重叠');
+    assert.ok(hugState.hugCount >= 1, '应触发真实抱团连接');
+    await snap('hug-closeup');
+    await page.click(action('action-board'));
+    await page.waitForFunction(() => window.__OE3D__.app.actionBoarder.active);
+    await wait(420);
+    await snap('action-boarding');
+    const beforeBoard = await page.evaluate(() => window.__OE3D__.app.session.sim.count);
+    await page.keyboard.press('Space');
+    await wait(140);
+    await page.keyboard.press('KeyE');
+    await wait(200);
+    const afterBoard = await page.evaluate(() => {
+      const sim = window.__OE3D__.app.session.sim;
+      return { count: sim.count, overlaps: sim.findOverlaps().length };
+    });
+    assert.equal(afterBoard.count, beforeBoard + 1, '动作挤车按 E 应成功登车');
+    assert.equal(afterBoard.overlaps, 0, '动作挤车登车后严守零重叠');
     await page.click(action('depart'));
     await page.waitForFunction(() => {
       const a = window.__OE3D__.app;
@@ -283,7 +308,7 @@ export async function verifyStationEditor(browser, url, dir) {
     const returned = await vehicleState(page);
     assert.ok(returned.drivers === 1 && returned.count === 0 && returned.visualSeatError < 0.001);
     const vehicles = [];
-    for (const id of ['escooter', 'moto', 'tuktuk', 'truck']) {
+    for (const id of ['escooter', 'moto', 'tuktuk']) {
       await page.evaluate((id) => {
         const a = window.__OE3D__.app;
         a.profile.maxCompleted = 18;
@@ -303,23 +328,46 @@ export async function verifyStationEditor(browser, url, dir) {
       );
       await wait(120);
       const initial = await vehicleState(page);
+      const driverGear = await page.evaluate(() => {
+        const m = window.__OE3D__.app.crowd.m;
+        return { cap: m.driverCap.count, vest: m.driverVest.count, scarf: m.driverScarf.count };
+      });
       assert.ok(
         initial.count === 0 &&
           initial.drivers === 1 &&
           !initial.hasPassengerSlot &&
-          initial.visualSeatError < 0.001,
+          initial.visualSeatError < 0.001 &&
+          driverGear.cap === 1 &&
+          driverGear.vest === 1 &&
+          driverGear.scarf === 1,
+        id + ' 司机应佩戴专属三件套以与乘客明显区分',
       );
       assert.ok(await personPoint(page, null), id + ' 新开站台能直接看到驾驶者');
       await page.click(action('station-tools'));
       await page.click(action('load-max'));
       await page.click(action('close-station-tools'));
       const full = await vehicleState(page);
+      const physVis = await page.evaluate(() => {
+        const g = window.__OE3D__.app.stationEditor.gizmo;
+        const rep = window.__OE3D__.app.session.sim.getStabilityReport();
+        return {
+          overlayVisible: Boolean(g?.physicsRoot?.visible),
+          links: rep.links.length,
+          hasPlanes: (g?.planeTargets?.length ?? 0) === 3,
+        };
+      });
       assert.ok(
-        full.count === full.capacity && full.drivers === 1 && full.overlaps.length === 0,
-        id + ' 可满载且无占位碰撞',
+        full.count === full.capacity &&
+          full.drivers === 1 &&
+          full.overlaps.length === 0 &&
+          physVis.overlayVisible &&
+          physVis.links > 0 &&
+          physVis.hasPlanes,
+        id + ' 可满载、显示 UE 双轴平面手柄与 3D 重心/连接线',
       );
-      vehicles.push({ id, seats: full.capacity, emptyDriver: initial.drivers, fullDriver: full.drivers });
-      if (id === 'truck') await snap('truck-full');
+      vehicles.push({ id, seats: full.capacity, emptyDriver: initial.drivers, fullDriver: full.drivers, links: physVis.links });
+      if (id === 'moto') await snap('moto-full');
+      if (id === 'tuktuk') await snap('tuktuk-full');
     }
     observed.desktop = {
       before: before[0].offset,

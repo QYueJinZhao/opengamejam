@@ -35,7 +35,8 @@ test('纯基础图形架构：源码不含任何 GLB 模型或 Draco 依赖', ()
   assert.equal(glbs.length, 0, `不应再保留任何外部 GLB 模型，发现: ${glbs.join(', ')}`);
 });
 
-test('四档基础图形潮玩载具：合批 body_chassis、轮数精确、支持涂装且面数轻量化', () => {
+test('三档基础图形潮玩载具（2轮/3轮）：合批 body_chassis、轮数精确、支持涂装且面数轻量化', () => {
+  assert.deepEqual(VEHICLE_IDS, ['escooter', 'moto', 'tuktuk']);
   for (const id of VEHICLE_IDS) {
     const def = getVehicle(id);
     const model = createVehicleModel(id, '#FF6B9D');
@@ -58,7 +59,7 @@ test('四档基础图形潮玩载具：合批 body_chassis、轮数精确、支�
 
 test('潮玩胶囊角色与 5 类合批挂件：含豆豆眼面部、圆手与完整顶点色几何', () => {
   const geos = characterGeometries();
-  for (const key of ['torso', 'head', 'face', 'hair', 'arm', 'hand', 'leg', 'shoe', ...ACCESSORY_TYPES]) {
+  for (const key of ['torso', 'head', 'face', 'hair', 'arm', 'hand', 'leg', 'shoe', 'driverCap', 'driverVest', 'driverScarf', ...ACCESSORY_TYPES]) {
     assert.ok(geos[key], `缺少角色几何部件: ${key}`);
     assert.ok(triCount(geos[key]) >= 8, `${key} 应包含有效三角面`);
   }

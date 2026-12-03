@@ -2,7 +2,11 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  esbuild: {
+    legalComments: 'none',
+  },
   build: {
+    target: 'es2022',
     rollupOptions: {
       output: {
         manualChunks(id) {

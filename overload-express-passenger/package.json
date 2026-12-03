@@ -1,0 +1,21 @@
+{
+  "name": "overload-express-passenger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Overload Passenger 3D / 挤车狂飙 3D：乘客视角 — Pure Passenger POV Squeeze-In & Hold-On Survival",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/hug_physics.test.mjs tests/game_sim.test.mjs tests/stages.test.mjs",
+    "smoke": "node tests/smoke_browser.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^23.11.1",
+    "vite": "^6.0.7"
+  }
+}

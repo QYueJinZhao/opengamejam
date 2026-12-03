@@ -99,6 +99,9 @@ export class CrowdRenderer {
       curryPot: inst(geo.curryPot, { material: vcMat, perInstanceColor: false }),
       discoAfro: inst(geo.discoAfro, { material: vcMat, perInstanceColor: false }),
       gymBand: inst(geo.gymBand, { material: vcMat, perInstanceColor: false }),
+      driverCap: inst(geo.driverCap, { material: vcMat, perInstanceColor: false, capacity: 4 }),
+      driverVest: inst(geo.driverVest, { material: vcMat, perInstanceColor: false, capacity: 4 }),
+      driverScarf: inst(geo.driverScarf, { material: vcMat, perInstanceColor: false, capacity: 4 }),
       gripMark: inst(gripMark, { material: new THREE.MeshBasicMaterial({ toneMapped: false }) }),
     };
     this.m.gripMark.name = 'rider_grip_warning';
@@ -158,6 +161,9 @@ export class CrowdRenderer {
       curryPot: 0,
       discoAfro: 0,
       gymBand: 0,
+      driverCap: 0,
+      driverVest: 0,
+      driverScarf: 0,
       gripMark: 0,
       blob: 0,
     };
@@ -188,9 +194,10 @@ export class CrowdRenderer {
       const acrobat = arch === 'acrobat';
       const disco = arch === 'disco';
       const rich = arch === 'rich';
+      const isDriver = pose === 'driver';
       const outfit = OUT_THEMES[Math.abs((id.outfit ?? 0) | 0) % OUT_THEMES.length] ?? OUT_THEMES[0];
-      let shirt = rich ? '#F4C430' : outfit.shirt;
-      let pants = rich ? '#1D3557' : outfit.pants;
+      let shirt = isDriver ? '#162A48' : rich ? '#F4C430' : outfit.shirt;
+      let pants = isDriver ? '#1B2230' : rich ? '#1D3557' : outfit.pants;
       const skin = SKIN_TONES[Math.abs((id.skin ?? 0) | 0) % SKIN_TONES.length] ?? SKIN_TONES[0];
       const hair = HAIR_TONES[Math.abs((id.id ?? 0) | 0) % HAIR_TONES.length] ?? HAIR_TONES[0];
       const phase = item.phase ?? (id.id ?? 0) * 0.7;
@@ -245,12 +252,13 @@ export class CrowdRenderer {
         armBase = -2.85;
         headPitch = -0.78; // 趴伏时抬头往前张望
       } else if (pose === 'stand') {
-        hipsY = HIP_Y;
-        torsoPitch = 0.06 + Math.sin(t * 4.5) * 0.05;
-        legBase = 0.06;
-        armBase = -0.35;
-        armUp = 1.18;
-        headPitch = -0.06;
+        // 真实印度摩托站立杂技：微屈膝扎马步降低重心、双手张开平衡或自动扶肩
+        hipsY = HIP_Y - 0.08;
+        torsoPitch = 0.14 + Math.sin(t * 4.2) * 0.04;
+        legBase = -0.24;
+        armBase = -0.28;
+        armUp = item.handholdWorld ? 0.45 : 1.24;
+        headPitch = -0.1;
       } else if (pose === 'cheer') {
         hipsY = 0.18 + Math.abs(Math.sin(t * 9.5)) * 0.11;
         torsoPitch = -0.06;
@@ -293,7 +301,9 @@ export class CrowdRenderer {
       }
 
       const leanDir = item.leanDir ?? (item.identity?.zone === 'left' ? 1 : -1);
-      const lean = flag * 0.85 * leanDir + tremor * 0.075 + (disco ? Math.sin(t * 9) * 0.08 : 0);
+      // 真实印度摩托站立过弯反倾（Counter-lean）：身体向弯内小幅压低重心维持平衡
+      const counterLean = pose === 'stand' && item.riding ? -(item.vehicleRoll ?? 0) * 0.58 : 0;
+      const lean = flag * 0.85 * leanDir + counterLean + tremor * 0.075 + (disco ? Math.sin(t * 9) * 0.08 : 0);
       let kick = 0;
       if (flag > 0.05) {
         kick = Math.sin(t * 19) * 0.78 * flag;
@@ -306,10 +316,16 @@ export class CrowdRenderer {
       const hips = _m[2].multiplyMatrices(body, trs(_m[3], 0, hipsY, 0));
       const torsoF = _m[4].multiplyMatrices(hips, trs(_m[5], 0, 0, 0, torsoPitch));
 
-      // 躯干
+      // 躯干（司机专属高亮荧光反光背心 + 飘动红围巾，与乘客一眼区分）
       const torsoM = _m[6].multiplyMatrices(torsoF, trs(_m[7], 0, 0.31, 0));
       if (gymbro) torsoM.scale(_s.set(1.28, 1, 1.18));
-      if (partOf(m.torso, counts.torso, torsoM, pose === 'driver' ? '#FFB744' : shirt)) counts.torso += 1;
+      if (partOf(m.torso, counts.torso, torsoM, shirt)) counts.torso += 1;
+      if (isDriver) {
+        if (partOf(m.driverVest, counts.driverVest, torsoM)) counts.driverVest += 1;
+        const scarfSway = Math.sin(t * 11) * (item.riding ? 0.24 : 0.06);
+        const scarfM = _m[18].multiplyMatrices(torsoF, trs(_m[19], 0, 0.51, -0.01, 0, scarfSway, 0));
+        if (partOf(m.driverScarf, counts.driverScarf, scarfM)) counts.driverScarf += 1;
+      }
 
       // 球头 + 豆豆眼腮红 + 头发（headM 保留在槽 8，供挂件复用）
       const headM = _m[8]
@@ -325,7 +341,9 @@ export class CrowdRenderer {
         if (partOf(m.gripMark, counts.gripMark, signM, critical ? '#FF3426' : '#FF6A24')) counts.gripMark += 1;
       }
       if (partOf(m.face, counts.face, headM)) counts.face += 1;
-      if (disco) {
+      if (isDriver) {
+        if (partOf(m.driverCap, counts.driverCap, headM)) counts.driverCap += 1;
+      } else if (disco) {
         if (partOf(m.discoAfro, counts.discoAfro, headM)) counts.discoAfro += 1;
       } else if (partOf(m.hair, counts.hair, headM, hair)) {
         counts.hair += 1;
@@ -336,18 +354,53 @@ export class CrowdRenderer {
         if (partOf(m.curryPot, counts.curryPot, potM)) counts.curryPot += 1;
       }
 
-      // 手臂 + 球形小手
+      // 手臂 + 球形小手（司机双臂 IK 握把；乘客若存在零重叠环抱则双臂绕壳抱腰/勾肩，否则单手 IK 搭肩）
       const shoulderY = 0.52;
       const armSpread = 0.14 + armUp;
+      const hugInfo = !isDriver && flag < 0.35 && duck < 0.35 && item.hug ? item.hug : null;
+      const handTarget = !isDriver && !hugInfo?.leftTargetWorld && !hugInfo?.rightTargetWorld && flag < 0.35 && duck < 0.35 && item.handholdWorld ? item.handholdWorld : null;
+      let linkArmSide = 0;
+      if (handTarget) {
+        const lPos = _shoulder.set(-0.21, shoulderY, 0).applyMatrix4(torsoF);
+        const rPos = _elbow.set(0.21, shoulderY, 0).applyMatrix4(torsoF);
+        const dl = lPos.distanceTo(handTarget);
+        const dr = rPos.distanceTo(handTarget);
+        if (Math.min(dl, dr) <= 0.88) linkArmSide = dl <= dr ? -1 : 1;
+      }
       for (const sideSign of [-1, 1]) {
         const shoulder = _m[12].multiplyMatrices(torsoF, trs(_m[13], sideSign * 0.21, shoulderY, 0));
         const grip = item.driverHands?.[sideSign < 0 ? 0 : 1];
         if (grip) {
           _shoulder.setFromMatrixPosition(shoulder);
           _elbow.set(sideSign * 0.075, -0.18, -0.08).applyMatrix4(shoulder).lerp(grip, 0.42);
-          if (partOf(m.arm, counts.arm, driverLimb(_shoulder, _elbow, scale * 1.12), '#276463')) counts.arm += 1;
+          if (partOf(m.arm, counts.arm, driverLimb(_shoulder, _elbow, scale * 1.12), '#162A48')) counts.arm += 1;
           if (partOf(m.arm, counts.arm, driverLimb(_elbow, grip, scale * 0.85), skin)) counts.arm += 1;
           const handM = _m[16].compose(grip, _q, _s.setScalar(scale));
+          if (partOf(m.hand, counts.hand, handM, '#1B2230')) counts.hand += 1; // 司机骑行手套
+          continue;
+        }
+        const hugTarget = sideSign < 0 ? hugInfo?.leftTargetWorld : hugInfo?.rightTargetWorld;
+        if (hugTarget) {
+          _shoulder.setFromMatrixPosition(shoulder);
+          if (_shoulder.distanceTo(hugTarget) <= 0.92) {
+            // 肘部向躯干外侧/后侧拱出，让双臂从硬壳外缘绕抱对方腰或肩背，彻底避免穿胸
+            const outX = hugInfo.type === 'waist_hug' ? sideSign * 0.14 : sideSign * 0.05;
+            const outZ = hugInfo.type === 'shoulder_hug' ? -0.12 : 0.04;
+            _elbow.set(outX, -0.14, outZ).applyMatrix4(shoulder).lerp(hugTarget, 0.48);
+            if (partOf(m.arm, counts.arm, driverLimb(_shoulder, _elbow, scale * (gymbro ? 1.18 : 0.98)), shirt)) counts.arm += 1;
+            if (partOf(m.arm, counts.arm, driverLimb(_elbow, hugTarget, scale * 0.85), skin)) counts.arm += 1;
+            const handM = _m[16].compose(hugTarget, _q, _s.setScalar(scale));
+            if (partOf(m.hand, counts.hand, handM, skin)) counts.hand += 1;
+            continue;
+          }
+        }
+        if (handTarget && sideSign === linkArmSide) {
+          _shoulder.setFromMatrixPosition(shoulder);
+          _elbow.copy(_shoulder).lerp(handTarget, 0.5);
+          _elbow.y -= 0.08;
+          if (partOf(m.arm, counts.arm, driverLimb(_shoulder, _elbow, scale * (gymbro ? 1.18 : 0.96)), shirt)) counts.arm += 1;
+          if (partOf(m.arm, counts.arm, driverLimb(_elbow, handTarget, scale * 0.84), skin)) counts.arm += 1;
+          const handM = _m[16].compose(handTarget, _q, _s.setScalar(scale));
           if (partOf(m.hand, counts.hand, handM, skin)) counts.hand += 1;
           continue;
         }
@@ -377,19 +430,24 @@ export class CrowdRenderer {
         }
       }
 
-      // 腿 + 玩具圆鞋
+      // 腿 + 玩具圆鞋（前后抱腰双腿外展夹紧前人胯侧；骑肩双腿分跨脖颈外侧；站立扎马步；侧坐并腿）
+      const sideSaddle = pose === 'sit' && Math.abs(Math.sin(item.yaw ?? 0)) > 0.7;
+      const isWaistHug = hugInfo?.type === 'waist_hug' && pose === 'sit';
+      const isPiggyback = hugInfo?.type === 'piggyback_hug';
+      const stanceX = isPiggyback ? 0.165 : pose === 'stand' ? 0.145 : isWaistHug ? 0.14 : sideSaddle ? 0.06 : 0.095;
+      const stanceSplay = isPiggyback ? 0.26 : isWaistHug ? 0.24 : pose === 'stand' ? 0.16 : 0;
       for (const sideSign of [-1, 1]) {
         const legAngle = legBase + (pose === 'run' || pose === 'tumble' ? legSwing * sideSign : 0) + kick * sideSign;
-        const hip = _m[12].multiplyMatrices(hips, trs(_m[13], sideSign * 0.095, 0.02, 0));
-        const legRot = _m[14].multiplyMatrices(hip, trs(_m[15], 0, 0, 0, legAngle));
+        const hip = _m[12].multiplyMatrices(hips, trs(_m[13], sideSign * stanceX, 0.02, sideSaddle ? sideSign * 0.025 : 0));
+        const legRot = _m[14].multiplyMatrices(hip, trs(_m[15], 0, 0, 0, legAngle, 0, sideSign * stanceSplay));
         const legM = _m[16].multiplyMatrices(legRot, trs(_m[17], 0, -LEG_LEN / 2, 0));
         if (partOf(m.leg, counts.leg, legM, pants)) counts.leg += 1;
         const shoeM = _m[16].multiplyMatrices(legRot, trs(_m[17], 0, -LEG_LEN - 0.02, 0.055, -0.1));
-        if (partOf(m.shoe, counts.shoe, shoeM, outfit.shoes)) counts.shoe += 1;
+        if (partOf(m.shoe, counts.shoe, shoeM, isDriver ? '#111622' : outfit.shoes)) counts.shoe += 1;
       }
 
-      // 5 类合批基础图形挂件（VIP 自动戴亮金安全帽）
-      const acc = id.vip ? 'helmet' : id.accessory;
+      // 5 类合批基础图形挂件（VIP 自动戴亮金安全帽；司机已戴专属大檐风镜帽）
+      const acc = isDriver ? null : id.vip ? 'helmet' : id.accessory;
       if (acc === 'helmet') {
         const helmM = _m[12].multiplyMatrices(headM, trs(_m[13], 0, 0.035, 0));
         if (partOf(m.helmet, counts.helmet, helmM)) counts.helmet += 1;

@@ -131,11 +131,9 @@ try {
     `${dist.totalKB} KB (${dist.files.map((f) => f.file).join(', ')})`,
   );
   const port = await findLocalPort();
-  const base = process.env.OE3D_BASE || '/';
-  if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base)) throw new Error('Invalid preview base path');
-  const URL = `http://127.0.0.1:${port}${base}`;
+  const URL = `http://127.0.0.1:${port}/`;
 
-  const previewArgs = [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--base', base, '--outDir', DIST_DIR, '--host', '127.0.0.1', '--port', String(port), '--strictPort'];
+  const previewArgs = [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--outDir', DIST_DIR, '--host', '127.0.0.1', '--port', String(port), '--strictPort'];
   server = spawn(
     process.execPath,
     previewArgs,
@@ -573,10 +571,10 @@ try {
     `time ${endless0.timeLeft.toFixed(1)} -> ${endless1.toFixed(1)} -> ${endlessArrive.toFixed(1)} (station ${endless2.timeLeft.toFixed(1)}, trips=${endless2.trips})`,
   );
 
-  // 18 人满挂皮卡：按需加载皮卡 GLB 并满足绘制预算（M3 满载同屏验证）
+  // 13 人满挂突突三轮车：满足绘制预算（已去除四轮皮卡，聚焦紧凑神车满载同屏验证）
   await page.evaluate(async () => {
     window.__OE3D__.app.profile.maxCompleted = 18;
-    await window.__OE3D__.startLevel(18, 'truck');
+    await window.__OE3D__.startLevel(18, 'tuktuk');
   });
   const pickupStation = await waitFor(
     () => page.evaluate(() => window.__OE3D__.state().session?.state === 'station'),
@@ -594,13 +592,13 @@ try {
     ...window.__OE3D__.info(),
   }));
   const pickupBreakdown = await page.evaluate(() => window.__OE3D__.breakdown());
-  console.log('PICKUP BREAKDOWN', JSON.stringify(pickupBreakdown));
-  await page.screenshot({ path: join(QA_DIR, 'smoke_pickup18.png') });
+  console.log('TUKTUK13 BREAKDOWN', JSON.stringify(pickupBreakdown));
+  await page.screenshot({ path: join(QA_DIR, 'smoke_tuktuk13.png') });
   check(
-    'pickup 18 riders within budget',
+    'tuktuk 13 riders within budget',
     pickupStation &&
       pickupRun.state === 'driving' &&
-      pickupRun.load === 18 &&
+      pickupRun.load === 13 &&
       pickupRun.calls <= 80 &&
       pickupRun.triangles <= 70000,
     JSON.stringify(pickupRun),
@@ -623,7 +621,7 @@ try {
     const intervals = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
     return { renderer, minLoad, calls, triangles, fps: 120000 / (times[120] - times[0]), p95Ms: intervals[113] };
   });
-  check('18-rider driving cadence and peak geometry over 120 frames', cadence.minLoad === 18 &&
+  check('13-rider driving cadence and peak geometry over 120 frames', cadence.minLoad === 13 &&
     Math.round(cadence.fps) >= 60 && cadence.p95Ms <= 18 && cadence.calls <= 80 && cadence.triangles <= 70000,
     JSON.stringify(cadence));
 
@@ -642,7 +640,7 @@ try {
       vx: s.vx, latAccel: s.sim.latAccel };
   });
   await page.keyboard.up('ArrowRight');
-  check('holding the guardrail keeps all 18 riders', held && wall.load === 18 && wall.dropped === 0 &&
+  check('holding the guardrail keeps all 13 riders', held && wall.load === 13 && wall.dropped === 0 &&
     Math.abs(wall.x - wall.bound) < 0.01 && wall.vx === 0 && Math.abs(wall.latAccel) < 0.1, JSON.stringify(wall));
 
   for (const save of [true, false]) {
@@ -674,7 +672,7 @@ try {
 
   // 非模拟模式实机验证：同样满挂高速急转弯，车身保持水平且 0 掉落
   await page.evaluate(async () => {
-    await window.__OE3D__.startLevel(18, 'truck');
+    await window.__OE3D__.startLevel(18, 'tuktuk');
     window.__OE3D__.setPhysicsMode('static');
     window.__OE3D__.setLoad(99);
     window.__OE3D__.depart();
@@ -699,7 +697,7 @@ try {
     'non-simulated mode keeps formation static during hard turns',
     staticCheck.physicsMode === 'static' &&
       staticCheck.physicsActive === false &&
-      staticCheck.load === 18 &&
+      staticCheck.load === 13 &&
       staticCheck.dropped === 0 &&
       Math.abs(staticCheck.roll) < 1e-4,
     JSON.stringify(staticCheck),
@@ -708,7 +706,7 @@ try {
   // 构造最重表现组合，沿整条 S18 用当前相机和实际 WebGL 渲染器读回预算。
   const stress = await page.evaluate(async () => {
     const hooks = window.__OE3D__, app = hooks.app;
-    await hooks.startLevel(18, 'truck');
+    await hooks.startLevel(18, 'tuktuk');
     hooks.setLoad(99);
     hooks.depart();
     const s = app.session;
@@ -730,7 +728,7 @@ try {
     return { samples, calls, triangles, peakAt, marks: app.crowd.m.gripMark.count,
       waves: app.vehicleView.buffFx.hornWave.count };
   });
-  check('S18 combined effects stay within budget along the course', stress.samples >= 100 && stress.marks === 18 &&
+  check('S18 combined effects stay within budget along the course', stress.samples >= 100 && stress.marks === 13 &&
     stress.waves === 2 && stress.calls <= 80 && stress.triangles <= 70000, JSON.stringify(stress));
 
   const landing = await page.evaluate(async () => {
@@ -1014,8 +1012,8 @@ try {
 
   // 用同一驾驶机位采三段街景，同时覆盖旧天球半径以外的长路线。
   for (const [id, vehicle, zone, z] of [
-    [1, 'escooter', 'market', 19], [4, 'moto', 'market', 29], [7, 'tuktuk', 'spice', 55], [13, 'truck', 'coast', 22],
-    [18, 'truck', 'coast', 445],
+    [1, 'escooter', 'market', 19], [4, 'moto', 'market', 29], [7, 'tuktuk', 'spice', 55], [13, 'tuktuk', 'coast', 22],
+    [18, 'tuktuk', 'coast', 445],
   ]) {
     const district = await page.evaluate(async ({ id, vehicle, z }) => {
       const hooks = window.__OE3D__, app = hooks.app;

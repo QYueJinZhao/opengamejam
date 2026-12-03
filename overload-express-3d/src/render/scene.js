@@ -168,6 +168,11 @@ export class CameraRig {
   }
 
   desired(pose) {
+    if (pose.mode === 'station' && pose.actionPov) {
+      const [px, py, pz] = pose.actionPov.pos;
+      const [lx, ly, lz] = pose.actionPov.look;
+      return { x: px, y: py, z: pz, lookX: lx, lookY: ly, lookZ: lz, fov: 54 };
+    }
     if (pose.mode === 'station') {
       const widthExtra = Math.max(0, Math.max(pose.halfWidthLeft, pose.halfWidthRight) - 0.7);
       const heightExtra = Math.max(0, pose.height - 2.0);

@@ -98,6 +98,7 @@ function renderPassengerFields({ slot, placement }, moveMode) {
     ${stationField('朝向', `<div class="paper-options">${facingChoices}</div>`, `<span>${degrees}°</span>`)}
     ${stationField('姿势', `<div class="paper-options">${poseChoices}</div>`)}
     <div class="passenger-actions">
+      <button class="paper-choice" data-action="editor-hug" title="贴紧司机或邻座形成零重叠环抱（H）">🤝 贴身抱紧</button>
       <button class="paper-choice" data-action="toggle-move" aria-pressed="${moveMode}">${moveMode ? '取消换位' : '更换挂点'}</button>
       <button class="paper-choice remove-rider" data-action="remove-slot" title="让选中乘客下车（Delete）">乘客下车</button>
     </div>`;
@@ -360,11 +361,29 @@ export class Hud {
                 </div>
               </div>
             </details>
+            <button class="view-tool" data-action="editor-snap" aria-pressed="true" title="网格吸附（G，拖动按住 Shift 临时关闭）">
+              <span class="tool-symbol" aria-hidden="true">⊞</span><span class="tool-label" data-ref="editor-snap-label">吸附</span><kbd>G</kbd>
+            </button>
+            <button class="view-tool" data-action="editor-undo" title="撤销（Ctrl+Z）" disabled>
+              <span class="tool-symbol" aria-hidden="true">↶</span><span class="tool-label">撤销</span>
+            </button>
+            <button class="view-tool" data-action="action-board" aria-pressed="false" title="切换到乘客越肩动作上车（B）">
+              <span class="tool-symbol" aria-hidden="true">🧍</span><span class="tool-label">挤车</span><kbd>B</kbd>
+            </button>
             <button class="view-tool compare-tool" data-action="editor-compare" aria-pressed="false" disabled>
               <span class="tool-symbol" aria-hidden="true">⇄</span><span class="tool-label" data-ref="editor-compare-label">修改前</span>
             </button>
           </div>
           <div class="viewport-cue" data-ref="editor-cue"></div>
+          <div class="action-bar" data-ref="action-bar" hidden>
+            <button class="act-btn" data-action="action-jump">跳 Space</button>
+            <button class="act-btn primary" data-action="action-commit" data-ref="action-commit-btn">🤝 抱紧落位 E</button>
+            <button class="act-btn" data-action="action-pose" data-val="sit">坐</button>
+            <button class="act-btn" data-action="action-pose" data-val="prone">趴</button>
+            <button class="act-btn" data-action="action-pose" data-val="cling">抱</button>
+            <button class="act-btn" data-action="action-pose" data-val="stand">站</button>
+            <button class="act-btn" data-action="action-fill">一键群挤</button>
+          </div>
           <div class="station-quip" data-ref="station-quip" role="status" hidden><span></span></div>
         </div>
         <div class="station-dock">
@@ -515,6 +534,11 @@ export class Hud {
       editorTitle: root.querySelector('[data-ref="editor-title"]'),
       editorFields: root.querySelector('[data-ref="editor-fields"]'),
       editorTools: root.querySelectorAll('[data-action="editor-tool"]'),
+      editorSnap: root.querySelector('[data-action="editor-snap"]'),
+      editorUndo: root.querySelector('[data-action="editor-undo"]'),
+      actionBoardBtn: root.querySelector('[data-action="action-board"]'),
+      actionBar: root.querySelector('[data-ref="action-bar"]'),
+      actionCommitBtn: root.querySelector('[data-ref="action-commit-btn"]'),
       editorCameraMenu: root.querySelector('[data-ref="editor-camera-menu"]'),
       editorZoom: root.querySelector('[data-ref="editor-zoom"]'),
       editorCompare: root.querySelector('[data-action="editor-compare"]'),
@@ -650,6 +674,30 @@ export class Hud {
         break;
       case 'editor-tool':
         this.cb.onEditorTool?.(el.dataset.val);
+        break;
+      case 'editor-snap':
+        this.cb.onEditorSnap?.();
+        break;
+      case 'editor-undo':
+        this.cb.onEditorUndo?.();
+        break;
+      case 'editor-hug':
+        this.cb.onEditorHug?.();
+        break;
+      case 'action-board':
+        this.cb.onToggleActionBoard?.();
+        break;
+      case 'action-jump':
+        this.cb.onActionJump?.();
+        break;
+      case 'action-commit':
+        this.cb.onActionCommit?.();
+        break;
+      case 'action-pose':
+        this.cb.onActionPose?.(el.dataset.val);
+        break;
+      case 'action-fill':
+        this.cb.onLoadMax?.();
         break;
       case 'editor-camera':
         this.cb.onEditorCamera?.(el.dataset.val);
@@ -1009,23 +1057,61 @@ export class Hud {
   }
 
   _updateViewportTools(editor, selected, moveMode) {
-    const mode = editor.mode ?? 'select';
+    const mode = editor.mode ?? 'translate';
     const comparing = Boolean(editor.comparing);
-    const { editorTools, editorCompare, editorCompareLabel, editorCue } = this.refs;
+    const actionActive = Boolean(editor.actionActive);
+    const {
+      editorTools, editorSnap, editorUndo, actionBoardBtn, actionBar, actionCommitBtn,
+      editorCompare, editorCompareLabel, editorCue,
+    } = this.refs;
     for (const button of editorTools) {
-      button.setAttribute('aria-pressed', String(mode === button.dataset.val));
-      button.disabled = comparing;
+      button.setAttribute('aria-pressed', String(!actionActive && mode === button.dataset.val));
+      button.disabled = comparing || actionActive;
+    }
+    if (editorSnap) {
+      editorSnap.setAttribute('aria-pressed', String(editor.snap !== false));
+      editorSnap.disabled = comparing || actionActive;
+    }
+    if (editorUndo) {
+      editorUndo.disabled = comparing || actionActive || !editor.canUndo;
+    }
+    if (actionBoardBtn) {
+      actionBoardBtn.setAttribute('aria-pressed', String(actionActive));
+      actionBoardBtn.disabled = comparing;
+    }
+    if (actionBar) {
+      actionBar.hidden = !actionActive;
+      if (actionActive) {
+        if (actionCommitBtn) {
+          actionCommitBtn.textContent = editor.actionHugLabel ? `🤝 ${editor.actionHugLabel} E` : '🤝 抱紧落位 E';
+        }
+        for (const b of actionBar.querySelectorAll('[data-action="action-pose"]')) {
+          b.setAttribute('aria-pressed', String(b.dataset.val === editor.actionPose));
+        }
+      }
     }
     this.setEditorZoom(editor.zoom ?? 1);
-    editorCompare.disabled = !comparing && !editor.canCompare;
+    editorCompare.disabled = !comparing && (!editor.canCompare || actionActive);
     editorCompare.setAttribute('aria-pressed', String(comparing));
     editorCompare.title = comparing ? '返回正在编辑的阵型' : editor.canCompare ? '查看修改前的阵型' : '修改阵型后可对比';
     editorCompareLabel.textContent = comparing ? '返回编辑' : '修改前';
-    let cue = this.stationView.hud.load ? '点车上的乘客选择 · 点空位上客' : '点车身或彩环，放上第一位乘客';
-    if (selected) {
-      const hint = moveMode ? '点目标挂点换位' : mode === 'translate' ? '拖动彩色轴柄移动'
-        : mode === 'rotate' ? '拖动转向环旋转' : zoneLabel(selected.slot.zone);
-      cue = `${getArchetype(selected.placement.archetype).name} · ${hint}`;
+    const stab = this.stationView?.hud?.stabilityReport;
+    const comTag = stab && this.stationView.hud.load > 0
+      ? ` · 重心${stab.risk === 'danger' ? '危' : stab.risk === 'warn' ? '偏' : '稳'}${stab.hugCount ? ` · 抱团×${stab.hugCount}` : stab.humanChainCount ? ` · 人链×${stab.humanChainCount}` : ''}`
+      : '';
+    let cue = this.stationView.hud.load
+      ? `点乘客拖轴/双轴 · B 动作挤车 · H 贴身抱紧${comTag}`
+      : '点车身放人，或按 B 切「乘客动作挤车」亲自爬上车抱团！';
+    if (actionActive && editor.actionCue) {
+      cue = editor.actionCue;
+    } else if (selected) {
+      const [ox, oy, oz] = selected.placement.offset ?? [0, 0, 0];
+      const deg = Math.round(((selected.placement.yaw ?? 0) * 180) / Math.PI);
+      const linkTxt = editor.selectedLink ? ` · 🔗${editor.selectedLink}` : '';
+      const hint = moveMode ? '点目标挂点换位' : mode === 'translate'
+        ? `拖轴/内角平面 (${Math.round(ox * 100)},${Math.round(oy * 100)},${Math.round(oz * 100)}cm)`
+        : mode === 'rotate' ? `拖转向环 (${deg}°)` : zoneLabel(selected.slot.zone);
+      cue = `${getArchetype(selected.placement.archetype).name} · ${hint}${linkTxt}`;
     }
     editorCue.textContent = comparing ? '正在查看修改前的阵型' : cue;
   }

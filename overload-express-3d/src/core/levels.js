@@ -21,7 +21,7 @@ export const ZONES = [
   {
     id: 3,
     name: '黄金高架与立交',
-    subtitle: 'S13–S18 · 皮卡巨无霸的一趟全送',
+    subtitle: 'S13–S18 · 突突车与摩托的极限叠罗汉',
     sky: ['#2E6FA8', '#FFB870'],
     accent: '#F1C40F',
   },
@@ -105,10 +105,9 @@ export function levelRoadTags(level) {
   return tags.slice(0, 4);
 }
 
-const PASSENGERS = [5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18, 18, 19, 21, 22, 24, 26];
+const PASSENGERS = [5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24];
 
 function recommendedVehicleId(id) {
-  if (id >= 13) return 'truck';
   if (id >= 7) return 'tuktuk';
   if (id >= 4) return 'moto';
   return 'escooter';

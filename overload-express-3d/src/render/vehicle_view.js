@@ -112,23 +112,57 @@ export class VehicleView {
       this.slotMarkers.push({ slot, holder, ring, core, hit, baseColor: colors[slot.tier] });
     }
 
-    // 悬停车身任意位置的 3D 落点预览环（放置前实时预览落位与朝向）
+    // 固定司机专属底座环（深蓝锁环，在站台与乘客绿/黄/红挂点一眼区分）
+    if (this.vehicleDef.driver?.seat) {
+      const ds = this.vehicleDef.driver.seat;
+      const dRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.17, 0.24, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({
+          color: '#1E88E5',
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.72,
+          depthTest: false,
+        }),
+      );
+      dRing.position.set(ds[0], ds[1] + 0.03, ds[2]);
+      dRing.renderOrder = 18;
+      this.stationGroup.add(dRing);
+    }
+
+    // UE 风格 3D 幽灵人形落点预览（悬停车身或空位时实时显示半透明人形剪影与朝向）
     const ghost = new THREE.Group();
-    const gRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.16, 0.25, 18),
-      new THREE.MeshBasicMaterial({ color: '#FFFFFF', side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false }),
-    );
-    gRing.rotation.x = -Math.PI / 2;
-    gRing.position.y = 0.06;
+    const ghostMat = new THREE.MeshBasicMaterial({
+      color: '#5CE1E6',
+      transparent: true,
+      opacity: 0.45,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const ghostRingMat = new THREE.MeshBasicMaterial({
+      color: '#5CE1E6',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthTest: false,
+    });
+    const gRing = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.25, 20).rotateX(-Math.PI / 2), ghostRingMat);
+    gRing.position.y = 0.05;
     gRing.renderOrder = 28;
-    const gTip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.11, 0.22, 4),
-      new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.9, depthTest: false }),
-    );
+    const gTip = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.20, 4), ghostRingMat);
     gTip.rotation.x = Math.PI / 2;
-    gTip.position.set(0, 0.1, 0.36);
+    gTip.position.set(0, 0.09, 0.36);
     gTip.renderOrder = 28;
-    ghost.add(gRing, gTip);
+    const gBody = new THREE.Group();
+    const gTorso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.28, 4, 8), ghostMat);
+    gTorso.position.set(0, 0.48, 0);
+    gTorso.renderOrder = 27;
+    const gHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 7), ghostMat);
+    gHead.position.set(0, 0.88, 0.01);
+    gHead.renderOrder = 27;
+    gBody.add(gTorso, gHead);
+    ghost.add(gRing, gTip, gBody);
+    ghost.userData = { body: gBody, ghostMat, ghostRingMat };
     ghost.visible = false;
     this.stationGroup.add(ghost);
     this.placementGhost = ghost;
@@ -157,12 +191,20 @@ export class VehicleView {
     this.model.chassis.add(this.stationGroup);
   }
 
-  setPlacementPreview(localPos, yaw = 0, visible = false) {
+  setPlacementPreview(localPos, yaw = 0, visible = false, pose = 'sit', valid = true) {
     if (!this.placementGhost) return;
     this.placementGhost.visible = !!visible && !!localPos;
     if (this.placementGhost.visible) {
       this.placementGhost.position.set(localPos[0], localPos[1], localPos[2]);
       this.placementGhost.rotation.y = yaw ?? 0;
+      const { body, ghostMat, ghostRingMat } = this.placementGhost.userData;
+      const col = valid ? '#5CE1E6' : '#FF4D4F';
+      if (ghostMat) ghostMat.color.set(col);
+      if (ghostRingMat) ghostRingMat.color.set(col);
+      if (body) {
+        body.rotation.x = pose === 'prone' ? 1.25 : 0;
+        body.position.y = pose === 'stand' ? 0.42 : pose === 'prone' ? -0.14 : 0;
+      }
     }
   }
 

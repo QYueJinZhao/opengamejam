@@ -324,6 +324,14 @@ export class GameSession {
     return res;
   }
 
+  /** 一键将选中乘客贴紧最近对象形成零重叠环抱（前后抱腰 / 并排抱团） */
+  snapSlotToHug(slotId, preferredTargetId = null) {
+    if (this.state !== STATE.STATION) return { ok: false, reason: 'not_station' };
+    const res = this.sim.snapToHugOffset(slotId, preferredTargetId);
+    if (res.ok) this._emitLoad({ type: 'hug', slotId, targetId: res.targetId, hug: res.hug });
+    return res;
+  }
+
   /** 将乘客挪到新挂点，或与另一位已放置乘客互换挂点 */
   moveSlot(fromSlotId, toSlotId) {
     if (this.state !== STATE.STATION) return { ok: false, reason: 'not_station' };
@@ -1164,13 +1172,9 @@ export class GameSession {
         }
         case 'smash': {
           e.active = false;
-          const truck = this.vehicle.id === 'truck';
-          this.speed *= truck ? 0.95 : 0.86;
-          let dropped = [];
-          if (!truck) {
-            const sideNum = e.side ?? (e.x < 0 ? -1 : 1);
-            dropped = this.sim.applySideImpact(sideNum < 0 ? 'left' : 'right', 1, 8);
-          }
+          this.speed *= 0.86;
+          const sideNum = e.side ?? (e.x < 0 ? -1 : 1);
+          const dropped = this.sim.applySideImpact(sideNum < 0 ? 'left' : 'right', 1, 8);
           this.shake = Math.max(this.shake, 0.4);
           this.emit('onImpact', { kind: 'smash', type: e.type, x: e.x, z: e.z, dropped: dropped.length });
           break;
@@ -1610,6 +1614,7 @@ export class GameSession {
       alignMode: this.sim.alignMode,
       overlaps: this.sim.findOverlaps().length,
       diagnostics: this.sim.getDiagnostics(this.level.features),
+      stabilityReport: this.sim.getStabilityReport(),
       formation: this.formation,
       synergies: this.synergies,
       dare: this.dare,

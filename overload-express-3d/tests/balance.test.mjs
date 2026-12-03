@@ -17,7 +17,7 @@ import { getVehicle, VEHICLES, vehicleCapacity, tierCapacity } from '../src/core
 test('18 关 × 3 大区结构完整，人数曲线与 GDD 一致', () => {
   assert.equal(LEVELS.length, 18);
   assert.equal(ZONES.length, 3);
-  const expectedPassengers = [5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18, 18, 19, 21, 22, 24, 26];
+  const expectedPassengers = [5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24];
   LEVELS.forEach((level, i) => {
     assert.equal(level.id, i + 1);
     assert.equal(level.passengers, expectedPassengers[i], `S${level.id} 人数`);
@@ -29,15 +29,16 @@ test('18 关 × 3 大区结构完整，人数曲线与 GDD 一致', () => {
   assert.equal(LEVELS.filter((l) => l.zone === 3).length, 6);
 });
 
-test('四档载具解锁节点与 GDD 一致', () => {
+test('三档紧凑载具解锁节点与 GDD 一致（无四轮）', () => {
+  assert.equal(Object.keys(VEHICLES).length, 3);
+  assert.equal(VEHICLES.truck, undefined);
   assert.equal(VEHICLES.escooter.unlockLevel, 1);
   assert.equal(VEHICLES.moto.unlockLevel, 4);
   assert.equal(VEHICLES.tuktuk.unlockLevel, 7);
-  assert.equal(VEHICLES.truck.unlockLevel, 13);
   assert.equal(LEVELS[0].recommendedVehicle, 'escooter');
   assert.equal(LEVELS[3].recommendedVehicle, 'moto');
   assert.equal(LEVELS[6].recommendedVehicle, 'tuktuk');
-  assert.equal(LEVELS[12].recommendedVehicle, 'truck');
+  assert.equal(LEVELS[12].recommendedVehicle, 'tuktuk');
 });
 
 test('每关 B/A/S/SS 计时线严格递减且由策略仿真标定', () => {

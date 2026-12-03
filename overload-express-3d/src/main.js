@@ -10,6 +10,7 @@ import { SoundManager } from './audio/sound.js';
 import { Hud } from './ui/hud.js';
 import { Input } from './ui/input.js';
 import { StationViewport } from './ui/station_viewport.js';
+import { ActionBoarder } from './ui/action_boarder.js';
 import { GameSession, STATE } from './core/game_state.js';
 import { encodeChallengeQuery, parseChallengeQuery, buildChallengeShareText } from './core/comedy_systems.js';
 import { getLevel, ENDLESS } from './core/levels.js';
@@ -47,7 +48,7 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _lm = new THREE.Matrix4();
-const DRIVER_IDENTITY = { id: 0, outfit: 0, skin: 2, accessory: 'cap' };
+const DRIVER_IDENTITY = { id: 0, outfit: 0, skin: 2, accessory: null, isDriver: true };
 
 class App {
   constructor(profile) {
@@ -143,6 +144,7 @@ class App {
     this.photoCanvas.width = 420;
     this.photoCanvas.height = 260;
     this.stationEditor = new StationViewport(this);
+    this.actionBoarder = new ActionBoarder(this);
 
     if (window.matchMedia?.('(pointer: coarse)').matches) document.body.classList.add('touch');
     window.addEventListener('resize', () => this.onResize());
@@ -196,6 +198,14 @@ class App {
       onSetBrushYaw: (yaw) => this.setPlaceBrush({ yaw }),
       onSetBrushPosBias: (posBias) => this.setPlaceBrush({ posBias }),
       onEditorTool: (mode) => this.stationEditor.tool(mode),
+      onEditorSnap: () => this.stationEditor.toggleSnap(),
+      onEditorUndo: () => this.stationEditor.undo(),
+      onEditorRedo: () => this.stationEditor.redo(),
+      onEditorHug: () => this.snapSelectedToHug(),
+      onToggleActionBoard: () => this.actionBoarder.toggle(),
+      onActionJump: () => this.actionBoarder.jump(),
+      onActionCommit: () => this.actionBoarder.commitBoard(),
+      onActionPose: (pose) => this.actionBoarder.setPose(pose),
       onEditorCamera: (action) => this.stationEditor.cameraAction(action),
       onInspectorResize: () => this.stationEditor.frameInspector(),
       onEditorCompare: () => this.stationEditor.compare(),
@@ -350,6 +360,7 @@ class App {
 
   beginSession(level, vehicleDef, endless) {
     this.stationEditor.reset();
+    this.actionBoarder?.exit();
     this.mode = 'run';
     this.paused = false;
     this.endless = endless;
@@ -565,7 +576,13 @@ class App {
       filledByTier,
       maxByTier,
       selected,
-      editor: editor.view(),
+      editor: {
+        ...editor.view(),
+        actionActive: this.actionBoarder.active,
+        actionCue: this.actionBoarder.hudCue(),
+        actionPose: this.actionBoarder.pose,
+        actionHugLabel: this.actionBoarder.nearHugLabel,
+      },
       brush: this.placeBrush,
       moveMode: this.moveMode,
     });
@@ -795,6 +812,20 @@ class App {
     return false;
   }
 
+  snapSelectedToHug() {
+    const s = this.session;
+    if (!s || s.state !== STATE.STATION || !this.selectedSlotId) return false;
+    const res = s.snapSlotToHug(this.selectedSlotId);
+    if (res.ok) {
+      this.sound.poseClick();
+      this.hud.toast(res.hug?.label ? `${res.hug.label}！零重叠紧抱成功` : '已贴紧邻座（零重叠）');
+      this.refreshStation();
+      return true;
+    }
+    this.hud.toast('附近已被挤满，先挪开一点再抱紧', true);
+    return false;
+  }
+
   toggleMoveMode() {
     if (!this.selectedSlotId) return false;
     this.moveMode = !this.moveMode;
@@ -934,6 +965,7 @@ class App {
     const s = this.session;
     if (!s || s.state !== STATE.STATION) return false;
     if (this.stationEditor.comparing) return false;
+    this.actionBoarder?.exit();
     if (s.sim.count === 0) {
       this.hud.toast('至少载一位乘客再发车', true);
       return false;
@@ -1220,7 +1252,7 @@ class App {
         : s?.state === STATE.UNLOADING && s?.unloadPhase === 'photo'
           ? 'photo'
           : 'driving';
-    return {
+    const base = {
       x: pose.x,
       y: pose.y,
       z: pose.z,
@@ -1235,6 +1267,7 @@ class App {
       roadHalfWidth,
       mode,
     };
+    return mode === 'station' && this.actionBoarder?.active ? this.actionBoarder.cameraPose(base) : base;
   }
 
   followSun(x, z) {
@@ -1365,11 +1398,21 @@ class App {
         };
       }
     }
+    if (s.state === STATE.STATION && this.actionBoarder?.active) {
+      this.actionBoarder.update(dt);
+      if (this.actionBoarder.joltCompress > 0.001 || Math.abs(this.actionBoarder.joltRoll) > 0.001) {
+        vehiclePose = {
+          ...vehiclePose,
+          suspension: (vehiclePose.suspension ?? 0) + this.actionBoarder.joltCompress,
+          roll: (vehiclePose.roll ?? 0) + this.actionBoarder.joltRoll,
+        };
+      }
+    }
     this.vehicleView.setPose(vehiclePose, dt);
-    const editable = s.state === STATE.STATION && !this.stationEditor.comparing;
+    const editable = s.state === STATE.STATION && !this.stationEditor.comparing && !this.actionBoarder?.active;
     if (s.state === STATE.STATION) {
       this.stationEditor.updateManipulator(this.vehicleView, s.sim, this.selectedSlotId, editable && !this.moveMode);
-      this.stationEditor.fly(dt);
+      if (editable) this.stationEditor.fly(dt);
     }
     this.vehicleView.updateStationMarkers(
       s.sim,
@@ -1440,6 +1483,10 @@ class App {
     else delete item.slotId;
     item.driverHands = null;
     item.driverSteer = 0;
+    item.handholdWorld = null;
+    item.hug = null;
+    item.vehicleRoll = 0;
+    item.yaw = 0;
     item.phase = 0;
     item.scale = 1;
     item.duck = 0;
@@ -1558,6 +1605,32 @@ class App {
       item.duck = s.sim.ducking ? 0.9 : 0;
       item.flag = s.sim.flagAmount(slot.id);
       item.riding = s.state === STATE.DRIVING;
+      item.vehicleRoll = pose?.roll ?? 0;
+      item.yaw = yaw;
+      const linkInfo = s.sim.linkInfoOf(slot.id);
+      if (linkInfo?.hug) {
+        const h = linkInfo.hug;
+        let leftTargetWorld = null;
+        let rightTargetWorld = null;
+        if (h.leftTarget) {
+          if (!item._hugL) item._hugL = new THREE.Vector3();
+          leftTargetWorld = item._hugL.set(...h.leftTarget).applyMatrix4(chassis);
+        }
+        if (h.rightTarget) {
+          if (!item._hugR) item._hugR = new THREE.Vector3();
+          rightTargetWorld = item._hugR.set(...h.rightTarget).applyMatrix4(chassis);
+        }
+        item.hug = { type: h.type, side: h.side ?? 0, leftTargetWorld, rightTargetWorld };
+      } else {
+        item.hug = null;
+      }
+      if (linkInfo?.handhold?.toPos && (linkInfo.handhold.kind === 'driver' || linkInfo.handhold.kind === 'rider')) {
+        if (!item._handVec) item._handVec = new THREE.Vector3();
+        item._handVec.set(...linkInfo.handhold.toPos).applyMatrix4(chassis);
+        item.handholdWorld = item._handVec;
+      } else {
+        item.handholdWorld = null;
+      }
       item.gripState = item.riding ? s.sim.stateOf(slot.id) : 'normal';
       item.leanDir = slot.zone === 'left' ? 1 : -1;
       item.reach = slot.zone === 'left' ? reachL : slot.zone === 'right' ? reachR : 0;
@@ -1566,6 +1639,9 @@ class App {
     }
 
     if (s.state === STATE.STATION) {
+      if (this.actionBoarder?.active && chassis) {
+        this.actionBoarder.appendToCrowd(this.items, chassis, () => this._poolItem());
+      }
       const halfRoad = s.track?.roadHalfWidth ?? (s.level.laneCount * 3.2) / 2 + 0.8;
       const baseX = halfRoad + 1.15;
       const waitCount = this.queue.length;

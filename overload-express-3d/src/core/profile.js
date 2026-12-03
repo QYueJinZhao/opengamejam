@@ -44,9 +44,11 @@ export function defaultProfile() {
 
 function normalize(p) {
   const base = defaultProfile();
+  const lastVehicle = p?.lastVehicle === 'truck' || p?.lastVehicle === 'pickup' ? 'tuktuk' : p?.lastVehicle;
   return {
     ...base,
     ...p,
+    lastVehicle: lastVehicle ?? base.lastVehicle,
     cosmetics: { ...base.cosmetics, ...(p.cosmetics ?? {}) },
     levels: { ...(p.levels ?? {}) },
   };

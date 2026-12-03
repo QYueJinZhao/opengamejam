@@ -1,4 +1,4 @@
-// 四档载具参数与 T1/T2/T3 挂点拓扑（纯逻辑，零 Three.js 依赖）
+// 三档紧凑载具参数与 T1/T2/T3 挂点拓扑（纯逻辑，零 Three.js 依赖；聚焦 2 轮/3 轮，去除大空间 4 轮）
 // 坐标系：X 右、Y 上、Z 前（车头朝向 +Z），单位：米。
 
 export const PASSENGER_MASS = 65; // kg，全场统一标准乘客
@@ -90,23 +90,43 @@ export const ALIGN_MODES = [
 
 export const ALIGN_MODE_IDS = ALIGN_MODES.map((a) => a.id);
 
-export function normalizeYaw(yaw) {
+export function normalizeYaw(yaw, step = Math.PI / 12) {
   let a = ((yaw ?? 0) + Math.PI) % (Math.PI * 2);
   if (a < 0) a += Math.PI * 2;
   a -= Math.PI;
-  // 吸附到最近的 90 度方向
-  const steps = Math.round(a / HALF_PI);
-  const snapped = steps * HALF_PI;
-  if (Math.abs(snapped + Math.PI) < 0.01) return Math.PI;
-  return snapped;
+  // 支持 UE 编辑器 15° 精细旋转吸附（step = 0 时保留任意连续角）
+  if (step > 0) {
+    a = Math.round(a / step) * step;
+  }
+  if (Math.abs(a + Math.PI) < 0.01) return Math.PI;
+  if (Math.abs(a) < 0.001) return 0;
+  return a;
 }
 
+const COMPASS_8 = [
+  { id: 'front', label: '朝前', short: '前', yaw: 0 },
+  { id: 'front_right', label: '右前', short: '右前', yaw: Math.PI / 4 },
+  { id: 'right', label: '朝右', short: '右', yaw: HALF_PI },
+  { id: 'back_right', label: '右后', short: '右后', yaw: (3 * Math.PI) / 4 },
+  { id: 'back', label: '朝后', short: '后', yaw: Math.PI },
+  { id: 'back_left', label: '左后', short: '左后', yaw: (-3 * Math.PI) / 4 },
+  { id: 'left', label: '朝左', short: '左', yaw: -HALF_PI },
+  { id: 'front_left', label: '左前', short: '左前', yaw: -Math.PI / 4 },
+];
+
 export function facingInfo(yaw) {
-  const n = normalizeYaw(yaw);
-  for (const f of FACINGS) {
-    if (Math.abs(f.yaw - n) < 0.05) return f;
+  const n = normalizeYaw(yaw, 0);
+  let best = COMPASS_8[0];
+  let bestDiff = Infinity;
+  for (const f of COMPASS_8) {
+    let diff = Math.abs(f.yaw - n);
+    if (diff > Math.PI) diff = Math.PI * 2 - diff;
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = f;
+    }
   }
-  return FACINGS[0];
+  return best;
 }
 
 export function facingVector(yaw) {
@@ -246,47 +266,6 @@ const TUKTUK_SLOTS = [
   }),
 ];
 
-const TRUCK_SLOTS = [
-  S('slot_t1_01', 1, 'inside', 1, 'anim_sit', [0.36, 1.02, 0.84], { height: 1.95, grip: 100, cf: 0.08 }),
-  S('slot_t1_02', 1, 'inside', 1, 'anim_sit', [0, 1.06, -0.79], { height: 1.95, grip: 100, cf: 0.08 }),
-  S('slot_t1_03', 1, 'inside', 1, 'anim_sit', [-0.66, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
-  S('slot_t1_04', 1, 'inside', 1, 'anim_sit', [-0.22, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
-  S('slot_t1_05', 1, 'inside', 1, 'anim_sit', [0.22, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
-  S('slot_t1_06', 1, 'inside', 1, 'anim_sit', [0.66, 0.86, -0.42], { height: 1.9, grip: 100, cf: 0.1 }),
-  S('slot_t2_squeeze_01', 2, 'rear', 1, 'anim_cling', [-0.58, 0.86, -1.12], {
-    height: 2.45, grip: 74, cf: 0.7, parent: 'slot_t1_03',
-  }),
-  S('slot_t2_squeeze_02', 2, 'rear', 1, 'anim_cling', [0, 0.86, -1.12], {
-    height: 2.45, grip: 74, cf: 0.7, parent: 'slot_t1_04',
-  }),
-  S('slot_t2_squeeze_03', 2, 'rear', 1, 'anim_cling', [0.58, 0.86, -1.12], {
-    height: 2.45, grip: 74, cf: 0.7, parent: 'slot_t1_05',
-  }),
-  S('slot_t2_roof_01', 2, 'roof', 1, 'anim_cling', [-0.35, 1.8, 0.30], { height: 2.05, grip: 72, cf: 0.85 }),
-  S('slot_t2_roof_02', 2, 'roof', 1, 'anim_cling', [0.35, 1.8, 0.88], { height: 2.05, grip: 72, cf: 0.85 }),
-  S('slot_t2_shoulder_01', 2, 'shoulder', 2, 'anim_sit', [0.35, 2.28, 0.88], {
-    height: 2.72, grip: 68, cf: 1.05, parent: 'slot_t2_roof_02',
-  }),
-  S('slot_t3_left_01', 3, 'left', 1, 'anim_cling', [-1.0, 0.74, 0.2], {
-    height: 1.7, widthExpand: 0.46, grip: 50, cf: 1.3, faceYaw: HALF_PI,
-  }),
-  S('slot_t3_left_02', 3, 'left', 1, 'anim_cling', [-1.0, 0.74, -0.8], {
-    height: 1.7, widthExpand: 0.46, grip: 46, cf: 1.3, faceYaw: HALF_PI, parent: 'slot_t3_left_01',
-  }),
-  S('slot_t3_right_01', 3, 'right', 1, 'anim_cling', [1.0, 0.74, 0.2], {
-    height: 1.7, widthExpand: 0.46, grip: 50, cf: 1.3, faceYaw: -HALF_PI,
-  }),
-  S('slot_t3_right_02', 3, 'right', 1, 'anim_cling', [1.0, 0.74, -0.8], {
-    height: 1.7, widthExpand: 0.46, grip: 46, cf: 1.3, faceYaw: -HALF_PI, parent: 'slot_t3_right_01',
-  }),
-  S('slot_t3_rear_01', 3, 'rear', 1, 'anim_cling', [-0.35, 0.72, -1.88], {
-    height: 1.65, grip: 44, cf: 1.25, faceYaw: Math.PI,
-  }),
-  S('slot_t3_rear_02', 3, 'rear', 1, 'anim_cling', [0.35, 0.72, -1.88], {
-    height: 1.65, grip: 44, cf: 1.25, faceYaw: Math.PI,
-  }),
-];
-
 export const VEHICLES = {
   escooter: {
     id: 'escooter',
@@ -302,6 +281,7 @@ export const VEHICLES = {
     wheelieBias: 1.0,
     maxCompress: 0.24,
     baseHalfWidth: 0.42,
+    supportHalfWidth: 0.24,
     baseHeight: 1.15,
     length: 1.9,
     wheelCount: 2,
@@ -322,6 +302,7 @@ export const VEHICLES = {
     wheelieBias: 0.85,
     maxCompress: 0.22,
     baseHalfWidth: 0.46,
+    supportHalfWidth: 0.28,
     baseHeight: 1.2,
     length: 2.2,
     wheelCount: 2,
@@ -335,45 +316,27 @@ export const VEHICLES = {
     unlockLevel: 7,
     color: '#f1c40f',
     emptyMass: 340,
-    topSpeed: 19.5,
-    accel: 7.6,
-    jumpVelocity: 4.6,
-    stability: 1.45,
+    topSpeed: 21.0,
+    accel: 8.0,
+    jumpVelocity: 4.7,
+    stability: 1.48,
     wheelieBias: 0.45,
     maxCompress: 0.2,
     baseHalfWidth: 0.74,
+    supportHalfWidth: 0.56,
     baseHeight: 1.62,
     length: 2.6,
     wheelCount: 3,
     driver: { seat: [0, 0.85, 0.56], scale: 0.76 },
     slots: TUKTUK_SLOTS,
   },
-  truck: {
-    id: 'truck',
-    name: '敞篷皮卡',
-    enName: 'Pickup',
-    unlockLevel: 13,
-    color: '#f4a261',
-    emptyMass: 780,
-    topSpeed: 22,
-    accel: 8.0,
-    jumpVelocity: 4.4,
-    stability: 1.7,
-    wheelieBias: 0.2,
-    maxCompress: 0.18,
-    baseHalfWidth: 1.02,
-    baseHeight: 1.72,
-    length: 4.6,
-    wheelCount: 4,
-    driver: { seat: [-0.4, 1.03, 0.84], scale: 0.84 },
-    slots: TRUCK_SLOTS,
-  },
 };
 
 export const VEHICLE_IDS = Object.keys(VEHICLES);
 
 export function getVehicle(id) {
-  const v = VEHICLES[id];
+  const key = id === 'truck' || id === 'pickup' ? 'tuktuk' : id;
+  const v = VEHICLES[key];
   if (!v) throw new Error(`unknown vehicle: ${id}`);
   return v;
 }

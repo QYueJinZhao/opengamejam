@@ -69,12 +69,11 @@ function makeSession(levelId, vehicleId, load) {
   return session;
 }
 
-test('四档载具挂点容量与 GDD 表格一致', () => {
+test('三档紧凑载具挂点容量与 GDD 表格一致（已移除四轮）', () => {
   const expected = {
     escooter: [1, 2, 2, 5],
     moto: [2, 3, 3, 8],
     tuktuk: [4, 4, 5, 13],
-    truck: [6, 6, 6, 18],
   };
   for (const [id, [t1, t2, t3, total]] of Object.entries(expected)) {
     const v = VEHICLES[id];
@@ -170,7 +169,7 @@ test('支撑位掉落必触发子挂点链式判定', () => {
 });
 
 test('涡轮冲刺与 S 压低都锁定抓握、不掉人', () => {
-  const v = getVehicle('truck');
+  const v = getVehicle('tuktuk');
   const turboSim = fullSim(v);
   stepSim(turboSim, 3, { latAccel: 45, accel: 8, turbo: true });
   assert.equal(turboSim.count, vehicleCapacity(v), '涡轮期间全员锁定');
@@ -192,18 +191,20 @@ test('按住 S：有效车高降低 0.65m、横向收窄 30%', () => {
 });
 
 test('侧刮只掉擦碰侧外挂，另一侧保持', () => {
-  const v = getVehicle('truck');
+  const v = getVehicle('tuktuk');
   const sim = fullSim(v);
   const before = sim.count;
   const events = sim.applySideImpact('right');
-  assert.equal(events.length, 2);
-  assert.ok(events.every((e) => e.slot.zone === 'right'));
+  stepSim(sim, 0.16);
+  const allEvents = [...events, ...sim.drainEvents().filter((e) => e.type === 'detach')];
+  assert.ok(allEvents.length >= 2);
+  assert.ok(allEvents.every((e) => e.slot.zone === 'right'));
   assert.ok(sim.isOccupied('slot_t3_left_01'));
   assert.equal(sim.count, before - 2);
 });
 
 test('追尾优先甩飞车头/车顶人员', () => {
-  const v = getVehicle('truck');
+  const v = getVehicle('tuktuk');
   const sim = fullSim(v);
   const events = sim.applyRearImpact(20, 1);
   assert.ok(events.length >= 1);
@@ -306,17 +307,17 @@ test('半路掉人回站后剩余待送人数不变（不 Game Over）', () => {
 
 test('驾驶输入：满载高速连续急甩会甩飞，按 S 做同一组动作可保人', () => {
   const level = getLevel(18);
-  const truck = getVehicle('truck');
-  const reckless = new GameSession({ level, vehicle: truck });
+  const tuktuk = getVehicle('tuktuk');
+  const reckless = new GameSession({ level, vehicle: tuktuk });
   reckless.loadMaxPreset();
   reckless.depart();
   reckless.track.entities = []; // 清空障碍，纯验离心甩飞
   for (let i = 0; i < 120; i += 1) reckless.update(DT, { steer: 0, jump: false, duck: false });
   for (let i = 0; i < 180; i += 1) reckless.update(DT, { steer: Math.floor(i / 18) % 2 ? -1 : 1 });
   assert.ok(reckless.dropped >= 1, `应甩飞外侧外挂，实际 dropped=${reckless.dropped}`);
-  assert.ok(reckless.loadCount < 18);
+  assert.ok(reckless.loadCount < 13);
 
-  const safe = new GameSession({ level, vehicle: truck });
+  const safe = new GameSession({ level, vehicle: tuktuk });
   safe.loadMaxPreset();
   safe.depart();
   safe.track.entities = [];
@@ -666,10 +667,10 @@ test('位置微调与挂点换位/互换：3D 偏移联动重心与车高，换�
 
 test('双模式与时机门禁：站台始终关闭物理模拟，发车开车后物理模式开启、非模拟模式稳态不甩人', () => {
   const level = getLevel(18);
-  const truck = getVehicle('truck');
+  const tuktuk = getVehicle('tuktuk');
 
   // 1. 物理模拟模式：站台期间 physicsActive === false，车体完全水平静止
-  const phys = new GameSession({ level, vehicle: truck, physicsMode: 'physics' });
+  const phys = new GameSession({ level, vehicle: tuktuk, physicsMode: 'physics' });
   phys.placeSlot('slot_t3_left_01');
   phys.placeSlot('slot_t3_left_02');
   for (let i = 0; i < 60; i += 1) phys.update(DT, { steer: 0, jump: false, duck: false });
@@ -686,7 +687,7 @@ test('双模式与时机门禁：站台始终关闭物理模拟，发车开车�
   assert.ok(phys.sim.roll < -0.02, '开车后左侧重真实产生左倾');
 
   // 2. 非模拟模式：开车全程保持 physicsActive === false，急弯也不甩飞
-  const staticRun = new GameSession({ level, vehicle: truck, physicsMode: 'static' });
+  const staticRun = new GameSession({ level, vehicle: tuktuk, physicsMode: 'static' });
   staticRun.loadMaxPreset();
   staticRun.depart();
   staticRun.track.entities = [];
@@ -806,4 +807,61 @@ test('手感打磨：140ms 跳跃输入缓冲、惊险钻杆奖励、擦肩连�
   assert.equal(nmRun.state, STATE.UNLOADING);
   assert.equal(nmRun.lastArrival.physicsMode, 'physics');
   assert.equal(nmRun.lastArrival.alignMode, 'free');
+});
+
+
+test('v4.0 3D 整车重心、对象相互连接图与搭肩互锁物理效果', () => {
+  const moto = getVehicle('moto');
+  const sim = new OverloadSim(moto);
+  sim.loadSlot('slot_t1_01', { pose: 'sit', archetype: 'normal' });
+  sim.loadSlot('slot_t1_02', { pose: 'sit', archetype: 'gymbro' });
+  sim.loadSlot('slot_t2_shoulder_01', { pose: 'stand', archetype: 'acrobat' });
+  sim.loadSlot('slot_t3_left_01', { pose: 'cling', archetype: 'normal' });
+
+  const report = sim.getStabilityReport();
+  assert.equal(report.wheelCount, 2);
+  assert.ok(report.supportHalfWidth < 0.35, '两轮摩托支持底宽应显著窄于三轮');
+  assert.ok(report.systemCom.y > 0.7, '叠罗汉站立应抬高整车系统重心高度');
+  assert.ok(report.humanChainCount >= 1, '邻近乘客与司机之间应建立扶肩/搭肩互锁连接');
+  assert.ok(report.shoulderMountCount >= 1, '2层骑肩应建立踩肩支撑连接');
+  assert.ok(report.links.some((l) => l.type === 'support' && l.fromSlotId === 'slot_t2_shoulder_01'));
+  assert.ok(sim.linkInfoOf('slot_t1_01')?.handhold?.kind === 'driver', '前排乘客应自动扶住司机双肩');
+
+  // 偏心放置导致系统重心左偏，且两轮车倾覆余量比三轮更敏感
+  assert.ok(report.systemCom.x < -0.02, '左侧挂人应让系统重心左移');
+
+  // 搭肩互锁牵拉：若被扶伙伴掉落，扶着 TA 的邻近乘客会受到真实拉扯减抓握（不直接瞬飞）
+  const sim2 = new OverloadSim(getVehicle('tuktuk'));
+  sim2.loadSlot('slot_t2_roof_01', { pose: 'cling', archetype: 'normal' });
+  sim2.loadSlot('slot_t2_roof_02', { pose: 'cling', archetype: 'normal' });
+  const link2 = sim2.linkInfoOf('slot_t2_roof_02');
+  assert.equal(link2?.handhold?.targetId, 'slot_t2_roof_01');
+  const gripBefore = sim2.gripOf('slot_t2_roof_02');
+  sim2.detach('slot_t2_roof_01', 'side');
+  assert.ok(sim2.isOccupied('slot_t2_roof_02'), '邻近搭肩伙伴受拉扯但不应无故瞬飞');
+  assert.ok(sim2.gripOf('slot_t2_roof_02') < gripBefore, '失去搭肩伙伴后抓握应真实受拉扯下降');
+});
+
+test('方案A：两乘客可零重叠紧密抱在一起（前后抱腰 / 并排抱团）且享抗甩增益', () => {
+  const sim = new OverloadSim(getVehicle('moto'));
+  sim.loadSlot('slot_t1_01', { pose: 'sit', archetype: 'gymbro' });
+  sim.loadSlot('slot_t1_02', { pose: 'sit', archetype: 'normal' });
+  const snapRes = sim.snapToHugOffset('slot_t1_02', 'slot_t1_01');
+  assert.equal(snapRes.ok, true, '应能一键贴紧前座形成零重叠抱团');
+  assert.equal(sim.findOverlaps().length, 0, '紧抱后绝不能发生躯干重叠');
+
+  const p1 = sim.slotLocalPos('slot_t1_01');
+  const p2 = sim.slotLocalPos('slot_t1_02');
+  const dist = Math.hypot(p1[0] - p2[0], p1[2] - p2[2]);
+  assert.ok(dist >= 0.299 && dist <= 0.65, `两人应紧密贴近且满足防重叠底线，实际=${dist}`);
+
+  const link = sim.linkInfoOf('slot_t1_02');
+  assert.ok(link?.hug?.type === 'waist_hug' || link?.hug?.type === 'shoulder_hug', '应生成真实环抱连接');
+  assert.ok(link.handhold.cfMult <= 0.71, '紧密环抱应显著降低离心衰减系数');
+  if (link.hug.type === 'waist_hug') {
+    assert.ok(link.hug.leftTarget && link.hug.rightTarget, '前后抱腰应提供左右双臂绕腰外侧锚点');
+    const span = Math.abs(link.hug.rightTarget[0] - link.hug.leftTarget[0]);
+    assert.ok(span >= 0.42, '双臂目标点应位于前人躯干硬壳外侧，绝不穿胸');
+  }
+  assert.ok(sim.getStabilityReport().hugCount >= 1, '稳定报告应统计抱团对数');
 });

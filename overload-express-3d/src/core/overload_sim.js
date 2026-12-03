@@ -56,6 +56,9 @@ export class OverloadSim {
     this.physicsActive = true; // 独立单测默认开启；GameSession 仅在开车且物理模式下开启
     this.alignMode = 'free'; // 'free' | 'grid' | 'center' | 'symmetry' | 'compact'
     this.com = { x: 0, y: vehicle.baseHeight * 0.5, z: 0 };
+    this.systemCom = { x: 0, y: vehicle.baseHeight * 0.38, z: 0 };
+    this.links = [];
+    this.riderLinkMap = new Map();
     this.lateralDrift = 0;
     this.events = [];
     this._updateDerived();
@@ -395,11 +398,398 @@ export class OverloadSim {
     this.com = massUnits
       ? { x: comX / massUnits, y: comY / massUnits, z: comZ / massUnits }
       : { x: 0, y: v.baseHeight * 0.5, z: 0 };
+
+    // 真实整车+司机+乘客质量加权 3D 重心（用于两轮/三轮倾覆力矩与站台 3D 重心球投影）
+    const driverMass = v.driver ? 70 : 0;
+    const dSeat = v.driver?.seat ?? [0, v.baseHeight * 0.5, 0];
+    const vehY = v.baseHeight * 0.34;
+    const effScale = this.balloon ? 0.45 : 1;
+    const totalW = v.emptyMass + driverMass + passengerMass * effScale;
+    const sysX = (driverMass * dSeat[0] + comX * PASSENGER_MASS * effScale) / Math.max(1, totalW);
+    const sysY = (v.emptyMass * vehY + driverMass * (dSeat[1] + 0.42) + comY * PASSENGER_MASS * effScale) / Math.max(1, totalW);
+    const sysZ = (driverMass * dSeat[2] + comZ * PASSENGER_MASS * effScale) / Math.max(1, totalW);
+    this.systemCom = { x: sysX, y: sysY, z: sysZ };
+
+    // 动态计算角色与车架/司机/邻近乘客之间的 3D 支撑与抓握连接图（人链互锁/踩肩叠罗汉/独立杂技站立）
+    this.computeLinks();
+
     // 左右严重偏心时产生轻度跑偏感（气球减重时大幅削弱）
-    const effectiveMass = passengerMass * (this.balloon ? 0.45 : 1);
+    const effectiveMass = passengerMass * effScale;
     const massWeight = clamp(effectiveMass / (v.emptyMass + passengerMass), 0, 0.8);
     const rawDrift = Math.abs(this.com.x) > 0.16 ? this.com.x * 2.1 * massWeight : 0;
     this.lateralDrift = clamp(rawDrift, -1.65, 1.65);
+  }
+
+  /**
+   * 动态求解所有在车乘客的 3D 物理连接与零重叠环抱关系：
+   * - support：脚部支撑（车架 或 下方乘客双肩）
+   * - handhold：手部抓握 / 抱团（前后抱腰 / 并排抱团 / 扶司机肩 / 搭乘客肩互锁 / 抓车架 / 独立杂技）
+   * - hug：双臂绕壳环抱几何锚点（严格绕开对方躯干硬壳，绝不穿模）
+   */
+  computeLinks() {
+    const v = this.vehicle;
+    const links = [];
+    const map = new Map();
+    const riders = [];
+    for (const id of this.occupied) {
+      const m = this.slotMetrics(id);
+      const pos = this.slotLocalPos(id);
+      const chestY = pos[1] + (m.pose === 'stand' ? 0.92 : m.pose === 'prone' ? 0.28 : 0.48);
+      const waistY = pos[1] + (m.pose === 'stand' ? 0.68 : m.pose === 'prone' ? 0.22 : 0.34);
+      const shoulderY = pos[1] + (m.pose === 'stand' ? 1.12 : m.pose === 'prone' ? 0.34 : 0.62);
+      const torsoR = m.archetype === 'gymbro' ? 0.22 : 0.175;
+      riders.push({
+        id,
+        m,
+        pos,
+        torsoR,
+        chest: [pos[0], chestY, pos[2]],
+        waist: [pos[0], waistY, pos[2]],
+        shoulder: [pos[0], shoulderY, pos[2]],
+      });
+    }
+    const driverSeat = v.driver?.seat ?? null;
+    const driverShoulder = driverSeat ? [driverSeat[0], driverSeat[1] + 0.54, driverSeat[2] - 0.06] : null;
+    const driverWaist = driverSeat ? [driverSeat[0], driverSeat[1] + 0.32, driverSeat[2] + 0.02] : null;
+    const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const hugPairs = [];
+    const hugPairKeys = new Set();
+
+    const tryBuildHug = (r, targetId, targetKind, targetPos, targetWaist, targetShoulder, targetR) => {
+      if (r.m.pose === 'prone') return null;
+      const dx = targetPos[0] - r.pos[0];
+      const dy = targetPos[1] - r.pos[1];
+      const dz = targetPos[2] - r.pos[2];
+      const hDist = Math.hypot(dx, dz);
+      // 严守核心硬壳不重叠，同时处于手臂环抱包络内
+      if (hDist < BODY_SEP_XZ - 0.015 || hDist > 0.68 || Math.abs(dy) > 0.36) return null;
+
+      // 1. 前后抱腰：后方乘客紧贴前人背部，双臂从两侧外缘环抱腰部（绝不穿胸）
+      if (dz >= 0.12 && Math.abs(dx) <= 0.28 && hDist <= 0.64) {
+        const wrapX = targetR + 0.05;
+        const wy = targetWaist[1];
+        const wz = targetWaist[2] + 0.03;
+        return {
+          type: 'waist_hug',
+          targetId,
+          targetKind,
+          label: targetKind === 'driver' ? '🤝 抱紧司机腰' : '🤝 前后抱腰',
+          leftTarget: [targetPos[0] - wrapX, wy, wz],
+          rightTarget: [targetPos[0] + wrapX, wy, wz],
+          toPos: [targetPos[0], wy, targetPos[2] - targetR],
+          cfMult: 0.65,
+          styleBonus: 0.14,
+          score: hDist * 0.72,
+        };
+      }
+      // 2. 并排勾肩抱团：两人同排贴肩不穿模，内侧手臂绕到对方后背/肩膀互锁
+      if (Math.abs(dx) >= 0.28 && Math.abs(dx) <= 0.64 && Math.abs(dz) <= 0.34 && targetKind === 'rider') {
+        const toward = Math.sign(dx); // +1 表示目标在右侧
+        const sy = targetShoulder[1] - 0.04;
+        const wrapPos = [targetPos[0] + toward * 0.06, sy, targetPos[2] - 0.13];
+        return {
+          type: 'shoulder_hug',
+          targetId,
+          targetKind,
+          label: '🫶 并排抱团',
+          side: toward,
+          leftTarget: toward < 0 ? wrapPos : null,
+          rightTarget: toward > 0 ? wrapPos : null,
+          toPos: wrapPos,
+          cfMult: 0.70,
+          styleBonus: 0.15,
+          score: hDist * 0.78,
+        };
+      }
+      return null;
+    };
+
+    for (const r of riders) {
+      // 1. 支撑连接（脚踩谁）
+      let support = { kind: 'vehicle', targetId: 'chassis', label: '车体支撑', fromPos: r.pos, toPos: r.pos };
+      let baseRider = null;
+      if (r.m.slot.parentSlotId && this.occupied.has(r.m.slot.parentSlotId)) {
+        baseRider = riders.find((o) => o.id === r.m.slot.parentSlotId) ?? null;
+      }
+      if (!baseRider) {
+        let bestDy = Infinity;
+        for (const o of riders) {
+          if (o.id === r.id) continue;
+          const hDist = Math.hypot(r.pos[0] - o.pos[0], r.pos[2] - o.pos[2]);
+          const dy = r.pos[1] - o.pos[1];
+          if (hDist < 0.44 && dy > 0.38 && dy < 1.05 && dy < bestDy) {
+            bestDy = dy;
+            baseRider = o;
+          }
+        }
+      }
+      if (baseRider) {
+        support = {
+          kind: 'rider',
+          targetId: baseRider.id,
+          label: '踩肩叠罗汉',
+          fromPos: r.pos,
+          toPos: baseRider.shoulder,
+        };
+        links.push({
+          fromSlotId: r.id,
+          toId: baseRider.id,
+          toKind: 'rider',
+          type: 'support',
+          label: '踩肩叠罗汉',
+          fromPos: r.pos,
+          toPos: baseRider.shoulder,
+        });
+      }
+
+      // 2. 优先检测「零重叠紧密环抱」与「搭肩互锁」
+      let handhold = null;
+      let hug = null;
+      let bestScore = Infinity;
+
+      if (driverSeat && driverWaist && driverShoulder) {
+        const dHug = tryBuildHug(r, 'driver', 'driver', driverSeat, driverWaist, driverShoulder, 0.18);
+        if (dHug && dHug.score < bestScore) {
+          bestScore = dHug.score;
+          hug = dHug;
+          handhold = {
+            kind: 'driver',
+            targetId: 'driver',
+            label: dHug.label,
+            fromPos: r.chest,
+            toPos: dHug.toPos,
+            cfMult: dHug.cfMult,
+            styleBonus: dHug.styleBonus,
+            hugType: dHug.type,
+          };
+        } else {
+          const d = dist3(r.chest, driverShoulder);
+          const maxReach = r.m.pose === 'stand' ? 0.88 : 0.82;
+          if (d <= maxReach && r.pos[1] <= driverSeat[1] + 0.85 && d * 0.92 < bestScore) {
+            bestScore = d * 0.92;
+            handhold = {
+              kind: 'driver',
+              targetId: 'driver',
+              label: '扶司机肩',
+              fromPos: r.chest,
+              toPos: driverShoulder,
+              cfMult: 0.80,
+              styleBonus: 0.08,
+            };
+          }
+        }
+      }
+
+      for (const o of riders) {
+        if (o.id === r.id || o.id === support.targetId) continue;
+        const rHug = tryBuildHug(r, o.id, 'rider', o.pos, o.waist, o.shoulder, o.torsoR);
+        if (rHug && rHug.score < bestScore) {
+          bestScore = rHug.score;
+          hug = rHug;
+          handhold = {
+            kind: 'rider',
+            targetId: o.id,
+            label: rHug.label,
+            fromPos: r.chest,
+            toPos: rHug.toPos,
+            cfMult: rHug.cfMult,
+            styleBonus: rHug.styleBonus,
+            hugType: rHug.type,
+          };
+          continue;
+        }
+        const d = dist3(r.chest, o.shoulder);
+        const maxReach = r.m.pose === 'stand' ? 0.86 : 0.78;
+        if (d <= maxReach) {
+          const forwardBias = o.pos[2] >= r.pos[2] - 0.08 ? 0.92 : 1.04;
+          const score = d * forwardBias;
+          if (score < bestScore) {
+            bestScore = score;
+            hug = null;
+            handhold = {
+              kind: 'rider',
+              targetId: o.id,
+              label: '搭肩互锁',
+              fromPos: r.chest,
+              toPos: o.shoulder,
+              cfMult: 0.82,
+              styleBonus: 0.12,
+            };
+          }
+        }
+      }
+
+      // 骑肩锁腿：上层双腿分跨下层脖颈外侧
+      if (!hug && support.kind === 'rider') {
+        hug = {
+          type: 'piggyback_hug',
+          targetId: support.targetId,
+          targetKind: 'rider',
+          label: '🪜 骑肩锁腿',
+          leftTarget: null,
+          rightTarget: null,
+          toPos: support.toPos,
+        };
+      }
+
+      // 没扶到人时：非高位独立站立则抓车架/行李架；高位无扶手站立则为真实印度阅兵独立杂技平衡
+      if (!handhold) {
+        if (r.m.pose === 'stand' && (r.m.slot.layer >= 2 || r.m.slot.zone === 'roof' || r.m.slot.zone === 'shoulder')) {
+          handhold = {
+            kind: 'none',
+            targetId: null,
+            label: '独立杂技平衡',
+            fromPos: r.chest,
+            toPos: null,
+            cfMult: 1.15,
+            styleBonus: 0.25,
+          };
+        } else {
+          const chassisAnchor = [
+            clamp(r.pos[0] * 0.55, -v.baseHalfWidth, v.baseHalfWidth),
+            clamp(r.pos[1] + 0.26, 0.45, v.baseHeight + 0.18),
+            clamp(r.pos[2] + 0.18, -v.length * 0.46, v.length * 0.46),
+          ];
+          handhold = {
+            kind: 'chassis',
+            targetId: 'chassis',
+            label: r.m.pose === 'stand' ? '扎马步扶车架' : '紧抓车架',
+            fromPos: r.chest,
+            toPos: chassisAnchor,
+            cfMult: 0.94,
+            styleBonus: 0,
+          };
+        }
+      }
+
+      if (hug && (hug.type === 'waist_hug' || hug.type === 'shoulder_hug')) {
+        const pairKey = [r.id, hug.targetId].sort().join('|');
+        if (!hugPairKeys.has(pairKey)) {
+          hugPairKeys.add(pairKey);
+          hugPairs.push({ a: r.id, b: hug.targetId, type: hug.type, label: hug.label });
+        }
+        links.push({
+          fromSlotId: r.id,
+          toId: hug.targetId,
+          toKind: hug.targetKind,
+          type: 'hug',
+          hugType: hug.type,
+          label: hug.label,
+          fromPos: r.chest,
+          toPos: hug.toPos,
+        });
+      } else if (handhold.toPos) {
+        links.push({
+          fromSlotId: r.id,
+          toId: handhold.targetId,
+          toKind: handhold.kind,
+          type: 'handhold',
+          label: handhold.label,
+          fromPos: handhold.fromPos,
+          toPos: handhold.toPos,
+        });
+      }
+      map.set(r.id, {
+        support,
+        handhold,
+        hug,
+        label: support.kind === 'rider'
+          ? `${support.label} · ${handhold.label}`
+          : handhold.label,
+      });
+    }
+
+    this.links = links;
+    this.hugPairs = hugPairs;
+    this.riderLinkMap = map;
+    return links;
+  }
+
+  /** 将已放置乘客一键磁吸贴近最近对象（司机或邻座）形成零重叠紧抱 */
+  snapToHugOffset(slotId, preferredTargetId = null) {
+    if (!this.occupied.has(slotId)) return { ok: false, reason: 'empty' };
+    const s = this.slotMap.get(slotId);
+    const curPos = this.slotLocalPos(slotId);
+    const targets = [];
+    if (this.vehicle.driver?.seat) {
+      targets.push({ id: 'driver', pos: this.vehicle.driver.seat });
+    }
+    for (const id of this.occupied) {
+      if (id !== slotId) targets.push({ id, pos: this.slotLocalPos(id) });
+    }
+    if (!targets.length) return { ok: false, reason: 'no_target' };
+    targets.sort((a, b) => {
+      if (preferredTargetId) {
+        if (a.id === preferredTargetId) return -1;
+        if (b.id === preferredTargetId) return 1;
+      }
+      const da = Math.hypot(a.pos[0] - curPos[0], (a.pos[1] - curPos[1]) * 1.4, a.pos[2] - curPos[2]);
+      const db = Math.hypot(b.pos[0] - curPos[0], (b.pos[1] - curPos[1]) * 1.4, b.pos[2] - curPos[2]);
+      return da - db;
+    });
+    const snug = BODY_SEP_XZ + 0.03; // 0.33m 严丝合缝且绝不穿模
+    const ignore = new Set([slotId]);
+    for (const t of targets) {
+      const candidates = [
+        // 优先紧贴对方正后方（前后抱腰）
+        [t.pos[0], t.pos[1], t.pos[2] - snug],
+        // 其次左右并排贴肩抱团
+        [t.pos[0] - snug, t.pos[1], t.pos[2]],
+        [t.pos[0] + snug, t.pos[1], t.pos[2]],
+        // 若自己在前方则贴紧前侧
+        [t.pos[0], t.pos[1], t.pos[2] + snug],
+      ];
+      for (const cand of candidates) {
+        const off = this._clampOffset([cand[0] - s.localPos[0], cand[1] - s.localPos[1], cand[2] - s.localPos[2]]);
+        const realPos = this.slotLocalPos(slotId, off);
+        const hDist = Math.hypot(realPos[0] - t.pos[0], realPos[2] - t.pos[2]);
+        if (hDist >= BODY_SEP_XZ - 1e-4 && hDist <= 0.62 && !this._conflictsAt(realPos, ignore)) {
+          const faceYaw = Math.atan2(t.pos[0] - realPos[0], t.pos[2] - realPos[2]);
+          const snappedYaw = normalizeYaw(Math.round(faceYaw / (Math.PI / 2)) * (Math.PI / 2));
+          const res = this.setSlotConfig(slotId, { offset: off, yaw: snappedYaw });
+          if (res.ok) {
+            return { ok: true, targetId: t.id, hug: this.linkInfoOf(slotId)?.hug ?? null, placement: res.placement };
+          }
+        }
+      }
+    }
+    return { ok: false, reason: 'no_space' };
+  }
+
+  linkInfoOf(slotId) {
+    return this.riderLinkMap.get(slotId) ?? null;
+  }
+
+  /** 返回 3D 重心、稳定支撑区与全部对象连接，供物理力矩与 UE 视口实时可视化 */
+  getStabilityReport() {
+    const v = this.vehicle;
+    const supportHalfWidth = v.supportHalfWidth ?? (v.wheelCount === 2 ? 0.25 : 0.56);
+    const lateralMargin = Math.abs(this.systemCom.x) / Math.max(0.1, supportHalfWidth);
+    const heightLever = this.systemCom.y / Math.max(0.6, v.baseHeight);
+    let humanChainCount = 0;
+    let freeStandCount = 0;
+    let shoulderMountCount = 0;
+    for (const info of this.riderLinkMap.values()) {
+      if (info.handhold?.kind === 'driver' || info.handhold?.kind === 'rider') humanChainCount += 1;
+      if (info.handhold?.kind === 'none') freeStandCount += 1;
+      if (info.support?.kind === 'rider') shoulderMountCount += 1;
+    }
+    const risk = lateralMargin >= 0.95 ? 'danger' : lateralMargin >= 0.55 ? 'warn' : 'ok';
+    return {
+      systemCom: { ...this.systemCom },
+      passengerCom: { ...this.com },
+      supportHalfWidth,
+      wheelCount: v.wheelCount,
+      lateralMargin: Math.round(lateralMargin * 100) / 100,
+      heightLever: Math.round(heightLever * 100) / 100,
+      risk,
+      humanChainCount,
+      freeStandCount,
+      shoulderMountCount,
+      hugCount: this.hugPairs?.length ?? 0,
+      hugPairs: this.hugPairs ?? [],
+      links: this.links,
+    };
   }
 
   /** 从左/右有效半宽（未含 S 缩身，由 collision.computeEnvelope 应用缩身） */
@@ -959,16 +1349,22 @@ export class OverloadSim {
     // 避震弹簧（临界阻尼近似）
     this.suspension = lerp(this.suspension, this.suspensionTarget, clamp(dt * 7, 0, 1));
 
-    // 侧倾：横向加速度 + 3D 重心左右偏心（气球减重时侧倾大幅降低）
+    // 侧倾：基于真实整车+乘客 3D 重心高度杠杆、两轮/三轮支撑宽度差与偏心力矩
     const load = this.sideLoad();
     const imbalance = (load.right - load.left) / PASSENGER_MASS;
     const massRatio = this.totalMass / vehicle.emptyMass;
-    const heightFactor = Math.pow(Math.max(1.2, this.com.y * 1.45) / 1.8, 1.15);
+    const twoWheelGain = vehicle.wheelCount === 2 ? 1.18 : 1.0;
+    const supportHalf = vehicle.supportHalfWidth ?? (vehicle.wheelCount === 2 ? 0.25 : 0.56);
+    const comTorque = (this.systemCom.x / Math.max(0.2, supportHalf)) * 0.095;
+    const heightFactor = Math.pow(Math.max(1.2, Math.max(this.com.y * 1.45, this.systemCom.y * 1.55)) / 1.8, 1.15);
     const balloonFactor = balloon ? 0.55 : 1;
     const rollTarget = clamp(
-      (this.latAccel * 0.011 * heightFactor * Math.pow(massRatio, 0.6) + imbalance * 0.036) * balloonFactor,
-      -0.42,
-      0.42,
+      (this.latAccel * 0.011 * heightFactor * Math.pow(massRatio, 0.6) * twoWheelGain +
+        imbalance * 0.032 * twoWheelGain +
+        comTorque) *
+        balloonFactor,
+      -0.44,
+      0.44,
     );
     this.roll = lerp(this.roll, rollTarget, clamp(dt * 6, 0, 1));
 
@@ -1029,7 +1425,8 @@ export class OverloadSim {
               ? turnDir < 0
               : s.layer >= 2 || s.tier >= 3 || m.pose === 'stand';
         if (outward) {
-          const damage = stress * m.centrifugalFactor * 6;
+          const linkCf = this.riderLinkMap.get(id)?.handhold?.cfMult ?? 1;
+          const damage = stress * m.centrifugalFactor * linkCf * 6;
           grip = hazard ? grip - damage * dt : Math.max(1, grip - Math.min(damage, m.gripMax * 0.24) * dt);
         }
       } else {
@@ -1168,6 +1565,7 @@ export class OverloadSim {
    */
   detach(slotId, reason = 'manual', opts = {}) {
     if (!this.occupied.has(slotId) || (this.pendingChain.has(slotId) && reason !== 'chain')) return [];
+    const prevLinkMap = new Map(this.riderLinkMap);
     const s = this.slotMap.get(slotId);
     const placement = this.getPlacement(slotId);
     const localPos = this.slotLocalPos(slotId);
@@ -1192,12 +1590,22 @@ export class OverloadSim {
     };
     this.events.push(event);
     const children = this.vehicle.slots.filter(
-      (c) => c.parentSlotId === slotId && this.occupied.has(c.id),
+      (c) => (c.parentSlotId === slotId || prevLinkMap.get(c.id)?.support?.targetId === slotId) && this.occupied.has(c.id),
     );
     for (const c of children) {
       this.grace.delete(c.id);
       this.pendingChain.set(c.id, { remaining: CHAIN_DELAY, parentSlotId: slotId, side: opts.side });
       this.events.push({ type: 'chain_warning', slotId: c.id, parentSlotId: slotId, delay: CHAIN_DELAY });
+    }
+    // 搭肩互锁牵拉效应：若邻近乘客正扶着脱落者，会受到一次真实拉扯冲击（保留不低于 1 点，不凭空瞬飞）
+    for (const [otherId, info] of prevLinkMap) {
+      if (otherId === slotId || !this.occupied.has(otherId) || this.pendingChain.has(otherId)) continue;
+      if (info?.handhold?.targetId !== slotId) continue;
+      const om = this.slotMetrics(otherId);
+      if (om.slot.tier > 1 && !this.grace.has(otherId)) {
+        this._setGrip(otherId, Math.max(1, this.gripOf(otherId) - 16), om.gripMax, 'partner_tug');
+        this.events.push({ type: 'partner_tug', slotId: otherId, lostPartnerId: slotId });
+      }
     }
     this._updateDerived();
     return [event];

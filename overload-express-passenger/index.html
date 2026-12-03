@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>挤车狂飙 3D：乘客视角 · Overload Passenger 3D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff6338'/%3E%3Ccircle cx='32' cy='28' r='14' fill='%23ffd13b'/%3E%3Crect x='14' y='44' width='36' height='10' rx='5' fill='%2326d8e8'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- TITLE OVERLAY -->
+  <div id="title-screen" class="overlay title-overlay">
+    <header class="title-header">
+      <div class="title-pill">PASSENGER POV · ZERO-OVERLAP HUG</div>
+      <h1 class="title-main">挤车狂飙 3D<span class="title-sub-cn">：乘客视角</span></h1>
+      <p class="title-desc">自己跳上超载车 · 抱稳队友大腿 · 反向压弯 · 贴头躲杆 · 空中换人！</p>
+    </header>
+
+    <section class="title-dock">
+      <div class="stage-strip" id="stage-strip"></div>
+      <div class="title-actions">
+        <div class="vehicle-meta" id="title-vehicle-meta">城市电驴 · 4 NPC + 你</div>
+        <button id="btn-start" class="btn-primary btn-cta">🔥 开始挤车！</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- GAMEPLAY HUD (BOARDING + RIDING) -->
+  <div id="game-hud" class="hud hidden">
+    <!-- Top Row -->
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="pill stage-pill" id="hud-stage">第1关 · 早高峰巷口</div>
+        <div class="grip-wrap hidden" id="hud-grip-wrap">
+          <div class="grip-head">
+            <span>💪 抓力</span>
+            <span id="hud-grip-val">100%</span>
+          </div>
+          <div class="grip-track">
+            <div class="grip-fill" id="hud-grip-fill"></div>
+          </div>
+          <div class="grace-alert hidden" id="hud-grace-alert">⚠️ 极限抓牢缓冲中！快低头/换大腿！</div>
+        </div>
+        <div class="boarding-timer-pill hidden" id="hud-boarding-timer">
+          ⏱ 发车倒计时 <strong id="hud-timer-num">12.0s</strong>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="progress-wrap hidden" id="hud-progress-wrap">
+          <div class="progress-text" id="hud-progress-text">0m / 360m</div>
+          <div class="progress-track">
+            <div class="progress-fill" id="hud-progress-fill"></div>
+          </div>
+        </div>
+        <div class="callout-bubble hidden" id="hud-callout">准备上车！</div>
+      </div>
+
+      <div class="hud-right">
+        <div class="score-box">
+          <div class="score-line">🏆 <span id="hud-score">0</span></div>
+          <div class="meta-line">🪙 <span id="hud-coins">0</span> · 🔥 <span id="hud-heat">x1.0</span></div>
+        </div>
+        <div class="icon-btns">
+          <button id="btn-cam" class="btn-icon" title="切换第一/第三人称 (V)">👁 3P</button>
+          <button id="btn-mute" class="btn-icon" title="音效开关">🔊</button>
+          <button id="btn-pause" class="btn-icon" title="暂停">⏸</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dynamic Turn / Danger Telegraph Banners -->
+    <div class="telegraph-left hidden" id="telegraph-left">⬅ 按 A 左倾压弯</div>
+    <div class="telegraph-right hidden" id="telegraph-right">按 D 右倾压弯 ➡</div>
+    <div class="telegraph-center hidden" id="telegraph-center">🚨 队友快飞了！按 E / 空格 换大腿！</div>
+
+    <!-- Bottom Footer (Partner Trait + Actions + Mobile Touch Pad docked cleanly at bottom!) -->
+    <div class="hud-footer">
+      <div class="hud-bottom">
+        <div class="partner-card" id="hud-partner-card">
+          <div class="partner-title" id="hud-partner-name">未抱稳 · 靠近按 E 上车</div>
+          <div class="partner-desc" id="hud-partner-trait">WASD 移动 · Space 跳跃 · E 抱紧 · 1-4 姿势</div>
+        </div>
+
+        <div class="pose-bar" id="hud-pose-bar">
+          <button class="pose-btn" data-pose="1">1 坐</button>
+          <button class="pose-btn" data-pose="2">2 趴</button>
+          <button class="pose-btn active" data-pose="3">3 抱</button>
+          <button class="pose-btn" data-pose="4">4 站</button>
+        </div>
+
+        <div class="action-bar" id="hud-boarding-actions">
+          <button id="btn-hug" class="btn-action btn-hug">🫶 抱紧 (E)</button>
+          <button id="btn-depart" class="btn-action btn-depart">🚀 立刻发车</button>
+        </div>
+
+        <div class="action-bar hidden" id="hud-riding-actions">
+          <button id="btn-regrab" class="btn-action btn-hug">🫶 换大腿 (E)</button>
+        </div>
+      </div>
+
+      <!-- Mobile / Touch Control Pad (also clickable on desktop) -->
+      <div class="touch-pad" id="touch-pad">
+        <div class="touch-left">
+          <button class="t-btn" id="t-left" aria-label="Left">◀</button>
+          <div class="t-mid-col">
+            <button class="t-btn t-sm" id="t-up" aria-label="Up / Surf">▲</button>
+            <button class="t-btn t-sm" id="t-down" aria-label="Down / Duck">▼</button>
+          </div>
+          <button class="t-btn" id="t-right" aria-label="Right">▶</button>
+        </div>
+        <div class="touch-right">
+          <button class="t-btn t-act t-duck" id="t-duck">低头<br/><small>S</small></button>
+          <button class="t-btn t-act t-surf" id="t-surf">冲浪<br/><small>W</small></button>
+          <button class="t-btn t-act t-jump" id="t-jump">跳/换<br/><small>Space</small></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-overlay" class="overlay modal-overlay hidden">
+    <div class="modal-card">
+      <h2>⏸ 暂停喘口气</h2>
+      <p>V 键可随时切换第一人称 / 第三人称视角！</p>
+      <div class="modal-btns">
+        <button id="btn-resume" class="btn-primary">▶ 继续狂飙</button>
+        <button id="btn-restart-pause" class="btn-secondary">🔁 重开本关</button>
+        <button id="btn-home-pause" class="btn-secondary">🏠 返回选关</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLOID RESULTS OVERLAY -->
+  <div id="results-overlay" class="overlay modal-overlay hidden">
+    <div class="tabloid-card">
+      <div class="tabloid-masthead">
+        <span>📰 早高峰超载头条 · OVERLOAD EXPRESS DAILY</span>
+        <span id="res-stamp" class="res-stamp win">安全到站</span>
+      </div>
+      <h2 id="res-headline" class="tabloid-headline">惊！超载乘客单手抱腰狂飙百米！</h2>
+      <div class="tabloid-sub" id="res-sub">第1关 · 城市电驴 · 前后抱腰【健身壮汉】</div>
+
+      <div class="stats-grid">
+        <div class="stat-item"><label>总得分</label><strong id="res-score">0</strong></div>
+        <div class="stat-item"><label>金币</label><strong id="res-coins">0</strong></div>
+        <div class="stat-item"><label>行驶距离</label><strong id="res-dist">0m</strong></div>
+        <div class="stat-item"><label>贴头躲杆</label><strong id="res-ducks">0</strong></div>
+        <div class="stat-item"><label>空中换大腿</label><strong id="res-regrabs">0</strong></div>
+        <div class="stat-item"><label>最高热度</label><strong id="res-heat">x1.0</strong></div>
+      </div>
+
+      <div class="modal-btns">
+        <button id="btn-next-stage" class="btn-primary">▶ 下一关</button>
+        <button id="btn-retry" class="btn-secondary">🔁 再挤一次</button>
+        <button id="btn-home" class="btn-secondary">🏠 返回主菜单</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
